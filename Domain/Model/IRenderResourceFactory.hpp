@@ -1,6 +1,6 @@
 #pragma once
 #include <string>
-#include <Renderer/Resource/ITexture.hpp>
+#include <Systems/Renderer/Resource/ITexture.hpp>
 
 namespace CoreEngine {
 	class IRenderResourceFactory {

@@ -1,6 +1,6 @@
 #pragma once
 #include <vector>
-#include <Renderer/IRenderer.hpp>
+#include <Systems/Renderer/IRenderer.hpp>
 #include <Model/Mesh.hpp>
 
 namespace Model {

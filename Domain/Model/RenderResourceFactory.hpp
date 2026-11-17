@@ -2,7 +2,7 @@
 #include <unordered_map>
 #include <mutex>
 #include <memory>
-#include <Renderer/Resource/IResourceManager.hpp>
+#include <Systems/Renderer/Resource/IResourceManager.hpp>
 #include <Model/IRenderResourceFactory.hpp>
 
 namespace CoreEngine {

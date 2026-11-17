@@ -1,7 +1,7 @@
 #pragma once
 #include "ModelFormatHandler.hpp"
 #include <Model/Importers/AssimpModelImporter/AssimpModelImporter.hpp>
-#include <Renderer/Resource/IResourceManager.hpp>
+#include <Systems/Renderer/Resource/IResourceManager.hpp>
 #include <filesystem>
 #include <algorithm>
 #include <cctype>

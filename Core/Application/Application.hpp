@@ -2,7 +2,7 @@
 #include <Event/EventContext.hpp>
 #include <Window/IWindow.hpp>
 #include <Window/WindowPlatformFactory.hpp>
-#include <Renderer/IRenderer.hpp>
+#include <Systems/Renderer/IRenderer.hpp>
 #include <Input/InputState.hpp>
 #include <Time/Time.hpp>
 #include <Event/EventDispatcher.hpp>
