@@ -3,8 +3,9 @@
 //
 //   ECS::Actor        - every triangle is an Actor created with ECS::CreateActor(); the player is one too
 //   Components        - Transform, Velocity, Spin, Tint, Lifetime, PlayerControl (plain data, IComponent)
-//   ComponentManager  - components live in MemoryChunkManager blocks, systems walk them with
-//                       GetAllComponents<T>() and look up siblings with GetComponentByEntityID<T>()
+//   ComponentManager  - components live in MemoryChunkManager blocks, systems walk the enabled ones
+//                       with GetEnabledComponents<T>() and look up siblings with GetComponentByEntityID<T>();
+//                       GetAllComponents<T>() (enabled or not) is used where every component matters
 //   SystemManager     - systems run in a topological order (Kahn) built from AddDependency:
 //                       PlayerInput -> Movement -> Lifetime -> Render, Spin -> Render
 //   EntityManager     - expired actors are destroyed and their ids are recycled by the next spawn
@@ -161,7 +162,7 @@ void main()
             if (IsAnyPressed(keyboard, CoreEngine::KeyboardKey::Down, CoreEngine::KeyboardKey::S)) moveY -= 1.0f;
 
             ECS::ComponentManager& components = ECS::ComponentManager::GetInstance();
-            for (PlayerControl& player : components.GetAllComponents<PlayerControl>())
+            for (PlayerControl& player : components.GetEnabledComponents<PlayerControl>())
             {
                 if (Velocity* velocity = components.GetComponentByEntityID<Velocity>(player.GetOwner()))
                 {
@@ -187,7 +188,7 @@ void main()
         void OnUpdate(float deltaTime) override
         {
             ECS::ComponentManager& components = ECS::ComponentManager::GetInstance();
-            for (Velocity& velocity : components.GetAllComponents<Velocity>())
+            for (Velocity& velocity : components.GetEnabledComponents<Velocity>())
             {
                 Transform* transform = components.GetComponentByEntityID<Transform>(velocity.GetOwner());
                 if (!transform)
@@ -227,7 +228,7 @@ void main()
         void OnUpdate(float deltaTime) override
         {
             ECS::ComponentManager& components = ECS::ComponentManager::GetInstance();
-            for (Spin& spin : components.GetAllComponents<Spin>())
+            for (Spin& spin : components.GetEnabledComponents<Spin>())
             {
                 if (Transform* transform = components.GetComponentByEntityID<Transform>(spin.GetOwner()))
                 {
@@ -250,13 +251,14 @@ void main()
         void OnUpdate(float deltaTime) override
         {
             ECS::ComponentManager& components = ECS::ComponentManager::GetInstance();
-            ECS::ComponentView<Lifetime> lifetimes = components.GetAllComponents<Lifetime>();
+            ECS::ComponentView<Lifetime> lifetimes = components.GetEnabledComponents<Lifetime>();
             if (lifetimes.Empty())
             {
                 return;
             }
 
-            void* memory = mMemory.AllocateOnPerframe(sizeof(ECS::EntityID) * lifetimes.Size(), alignof(ECS::EntityID));
+            // The total count is an O(1) upper bound; Size() of an enabled-only view would walk the list.
+            void* memory = mMemory.AllocateOnPerframe(sizeof(ECS::EntityID) * components.GetComponentCount<Lifetime>(), alignof(ECS::EntityID));
             if (!memory)
             {
                 return;
@@ -310,7 +312,7 @@ void main()
             mTriangle->Bind();
 
             ECS::ComponentManager& components = ECS::ComponentManager::GetInstance();
-            for (const Transform& transform : components.GetAllComponents<Transform>())
+            for (const Transform& transform : components.GetEnabledComponents<Transform>())
             {
                 float r = 1.0f, g = 1.0f, b = 1.0f;
                 if (const Tint* tint = components.GetComponentByEntityID<Tint>(transform.GetOwner()))
@@ -411,6 +413,7 @@ void main()
                       << "  Space             spawn a burst of " << SpawnBurstCount << " actors\n"
                       << "  Mouse wheel       scale the player\n"
                       << "  P                 pause / resume the simulation (disables systems)\n"
+                      << "  F                 turn the swarm's spin on / off (disables Spin components)\n"
                       << "  Backspace         destroy every actor except the player\n"
                       << "  R                 reset\n"
                       << "  Escape            quit\n";
@@ -493,6 +496,9 @@ void main()
                 case CoreEngine::KeyboardKey::P:
                     TogglePause();
                     return true;
+                case CoreEngine::KeyboardKey::F:
+                    ToggleSwarmSpin();
+                    return true;
                 case CoreEngine::KeyboardKey::Backspace:
                     DestroySwarm();
                     return true;
@@ -532,6 +538,7 @@ void main()
             mPlayer.AddComponent<PlayerControl>();
 
             if (mPaused) TogglePause();
+            mSpinEnabled = true; // The swarm is gone, so only the flag needs resetting.
             SpawnBurst();
             IP_CLIENT_DEBUG("Demo state reset, player is entity {}", mPlayer.GetID());
         }
@@ -556,14 +563,15 @@ void main()
                 ECS::Actor actor = ECS::CreateActor();
                 actor.AddComponent<Transform>(origin ? origin->X : 0.0f, origin ? origin->Y : 0.0f, scale(mRandom));
                 actor.AddComponent<Velocity>(std::cos(direction) * startSpeed, std::sin(direction) * startSpeed);
-                actor.AddComponent<Spin>(spin(mRandom));
+                // New actors follow the current F toggle.
+                if (Spin* actorSpin = actor.AddComponent<Spin>(spin(mRandom))) actorSpin->SetEnabled(mSpinEnabled);
                 actor.AddComponent<Tint>(tint.R, tint.G, tint.B);
                 actor.AddComponent<Lifetime>(lifetime(mRandom));
             }
             IP_CLIENT_TRACE("Spawned {} actors", spawned);
         }
 
-        // Destroys every actor that has a Lifetime (everything but the player).
+        // Destroys every actor that has a Lifetime (everything but the player), enabled or not.
         void DestroySwarm()
         {
             ECS::ComponentManager& components = ECS::ComponentManager::GetInstance();
@@ -593,6 +601,17 @@ void main()
             systems.GetSystem<SpinSystem>()->SetEnabled(!mPaused);
             systems.GetSystem<LifetimeSystem>()->SetEnabled(!mPaused);
             IP_CLIENT_DEBUG("Simulation {}", mPaused ? "paused" : "resumed");
+        }
+
+        // Component-level toggle (unlike TogglePause, which disables whole systems): SpinSystem keeps
+        // running but GetEnabledComponents<Spin>() skips the disabled ones. Enabling or disabling
+        // doesn't add or remove components, so it's safe to do while walking the view.
+        void ToggleSwarmSpin()
+        {
+            mSpinEnabled = !mSpinEnabled;
+            ECS::ComponentView<Spin> spins = ECS::ComponentManager::GetInstance().GetAllComponents<Spin>();
+            for (Spin& spin : spins) spin.SetEnabled(mSpinEnabled);
+            IP_CLIENT_DEBUG("Swarm spin {} ({} components)", mSpinEnabled ? "on" : "off", spins.Size());
         }
 
         void UpdateStats(float deltaTime)
@@ -625,6 +644,7 @@ void main()
         LifetimeSystem* mLifetimeSystem = nullptr; // Owned by the SystemManager
         std::mt19937 mRandom{std::random_device{}()};
         bool mPaused = false;
+        bool mSpinEnabled = true; // F toggle, applied to every Spin component
 
         float mElapsed = 0.0f;
         float mStatsTime = 0.0f;

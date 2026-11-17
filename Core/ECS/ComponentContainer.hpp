@@ -28,11 +28,13 @@ namespace CoreEngine
             virtual size_t GetCount() const = 0;
         };
 
-        // Range over every component of type T, usable with range-for.
-        // Adding or removing a component of type T invalidates it.
+        // Range over the components of type T, usable with range-for. With enabledOnly the
+        // disabled components are skipped. Adding or removing a component of type T invalidates it.
         template <typename T>
         class ComponentView
         {
+            using VectorIterator = typename std::vector<T*>::const_iterator;
+
         public:
             class Iterator
             {
@@ -44,9 +46,12 @@ namespace CoreEngine
                 using reference = T&;
 
                 Iterator() = default;
-                explicit Iterator(typename std::vector<T*>::const_iterator iterator)
+                Iterator(VectorIterator iterator, VectorIterator end, bool enabledOnly)
                     : mIterator(iterator)
+                    , mEnd(end)
+                    , mEnabledOnly(enabledOnly)
                 {
+                    SkipDisabled();
                 }
 
                 CORE_FORCE_INLINE T& operator*() const { return **mIterator; }
@@ -55,13 +60,14 @@ namespace CoreEngine
                 Iterator& operator++()
                 {
                     ++mIterator;
+                    SkipDisabled();
                     return *this;
                 }
 
                 Iterator operator++(int)
                 {
                     Iterator previous = *this;
-                    ++mIterator;
+                    ++(*this);
                     return previous;
                 }
 
@@ -69,24 +75,51 @@ namespace CoreEngine
                 CORE_FORCE_INLINE bool operator!=(const Iterator& other) const { return mIterator != other.mIterator; }
 
             private:
-                typename std::vector<T*>::const_iterator mIterator;
+                void SkipDisabled()
+                {
+                    while (mEnabledOnly && mIterator != mEnd && !(*mIterator)->IsEnabled())
+                    {
+                        ++mIterator;
+                    }
+                }
+
+            private:
+                VectorIterator mIterator;
+                VectorIterator mEnd;
+                bool mEnabledOnly = false;
             };
 
         public:
             ComponentView() = default;
-            explicit ComponentView(const std::vector<T*>* components)
+            explicit ComponentView(const std::vector<T*>* components, bool enabledOnly = false)
                 : mComponents(components)
+                , mEnabledOnly(enabledOnly)
             {
             }
 
-            Iterator begin() const { return mComponents ? Iterator(mComponents->begin()) : Iterator(); }
-            Iterator end() const { return mComponents ? Iterator(mComponents->end()) : Iterator(); }
+            Iterator begin() const { return mComponents ? Iterator(mComponents->begin(), mComponents->end(), mEnabledOnly) : Iterator(); }
+            Iterator end() const { return mComponents ? Iterator(mComponents->end(), mComponents->end(), mEnabledOnly) : Iterator(); }
 
-            CORE_FORCE_INLINE size_t Size() const { return mComponents ? mComponents->size() : 0; }
-            CORE_FORCE_INLINE bool Empty() const { return Size() == 0; }
+            // O(1) for a full view, O(n) for an enabled-only view (it counts the enabled components).
+            size_t Size() const
+            {
+                if (!mComponents)
+                {
+                    return 0;
+                }
+                if (!mEnabledOnly)
+                {
+                    return mComponents->size();
+                }
+                return static_cast<size_t>(std::count_if(mComponents->begin(), mComponents->end(), [](const T* component) { return component->IsEnabled(); }));
+            }
+
+            CORE_FORCE_INLINE bool Empty() const { return begin() == end(); }
+            CORE_FORCE_INLINE bool IsEnabledOnly() const { return mEnabledOnly; }
 
         private:
             const std::vector<T*>* mComponents = nullptr; // Borrowed
+            bool mEnabledOnly = false;
         };
 
         // Stores every component of type T in fixed-size blocks of a MemoryChunkManager.
@@ -179,7 +212,7 @@ namespace CoreEngine
 
             size_t GetCount() const override { return mComponents.size(); }
 
-            ComponentView<T> GetView() const { return ComponentView<T>(&mComponents); }
+            ComponentView<T> GetView(bool enabledOnly = false) const { return ComponentView<T>(&mComponents, enabledOnly); }
 
         private:
             static MemoryChunkManagerConfiguration CreateConfiguration()
