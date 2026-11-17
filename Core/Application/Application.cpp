@@ -18,6 +18,7 @@ namespace CoreEngine
         if (!mConfig.Width || !mConfig.Height || !mConfig.MaxFPS || !mConfig.Title)
             throw std::invalid_argument("Invalid application configuration");
         SetupLogger();
+        SetupMemory();
         SetupWindow();
         if (!mWindow || mWindow->CheckShouldClose()) return false;
         SetupRenderer();
@@ -75,6 +76,7 @@ namespace CoreEngine
         time->SetDeltaTime(currentTime - prevFrameTime);
         time->SetTimeNow(currentTime);
 
+        GetGlobalMemoryManager()->Update(); // Releases last frame's per-frame allocations.
         mWindow->PollEvents();
     }
 
@@ -90,6 +92,7 @@ namespace CoreEngine
         if (mWindow) mWindow->Close();
         mWindow.reset();
         mInputState = {};
+        GetGlobalMemoryManager()->Shutdown(); // Reports stack leaks while the logger is still alive.
     }
 
     void Application::SetupWindow()
@@ -119,6 +122,11 @@ namespace CoreEngine
     {
         Logger::SetClientImplementation(LoggerFactory::Create(LoggerSpec::SpdLog, "CLIENT"));
         Logger::SetEngineImplementation(LoggerFactory::Create(LoggerSpec::SpdLog, "CORE_ENGINE"));
+    }
+
+    void Application::SetupMemory()
+    {
+        GetGlobalMemoryManager()->Init(mConfig.GlobalMemoryConfig);
     }
 
     void Application::SetupRenderer()

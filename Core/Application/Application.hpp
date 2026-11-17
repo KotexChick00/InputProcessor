@@ -6,6 +6,7 @@
 #include <Input/InputState.hpp>
 #include <Time/Time.hpp>
 #include <Event/EventDispatcher.hpp>
+#include <Application/GlobalMemoryManager.hpp>
 #include <pch.h>
 
 namespace CoreEngine
@@ -31,6 +32,8 @@ namespace CoreEngine
 
         CoreEngine::RenderAPI RenderAPI = RenderAPI::Opengl;
         IRenderer* InjectedRenderer = nullptr; // If RenderAPI is Injection
+
+        GlobalMemoryConfiguration GlobalMemoryConfig;
     };
 
     class CORE_API Application
@@ -51,6 +54,7 @@ namespace CoreEngine
         CORE_FORCE_INLINE Time* GetTime() const { return Time::GetInstance(); }
         CORE_FORCE_INLINE const InputState& GetInput() const { return mInputState; }
         CORE_FORCE_INLINE EventDispatcher* GetEventDispatcher() const { return (EventDispatcher*)&mEventDispatcher; }
+        CORE_FORCE_INLINE GlobalMemoryManager* GetGlobalMemoryManager() const { return GlobalMemoryManager::GetInstance(); }
 
     protected:
         Application(ApplicationConfiguration& configuration);
@@ -65,6 +69,7 @@ namespace CoreEngine
         void SetupWindow();
         void SetupEvents();
         void SetupRenderer();
+        void SetupMemory();
 
     private:
         ApplicationConfiguration mConfig;

@@ -26,6 +26,7 @@
     <ClCompile Include="Core\UI\Imgui\ImguiUIWindowVisitor.cpp" />
     <ClCompile Include="Core\UI\Imgui\ImguiUIRenderer.cpp" />
     <ClCompile Include="Core\Application\Application.cpp" />
+    <ClCompile Include="Core\Application\GlobalMemoryManager.cpp" />
     <ClCompile Include="Core\Window\WindowPlatformFactory.cpp" />
     <ClCompile Include="Core\Logger\LoggerFactory.cpp" />
     <ClCompile Include="Core\Systems\Renderer\RendererFactory.cpp" />
@@ -112,6 +113,7 @@
     <ClInclude Include="Core\Input\InputState.hpp" />
     <ClInclude Include="Core\pch.h" />
     <ClInclude Include="Core\Application\Application.hpp" />
+    <ClInclude Include="Core\Application\GlobalMemoryManager.hpp" />
     <ClInclude Include="Core\Window\WindowPlatformFactory.hpp" />
     <ClInclude Include="Core\Logger\LoggerFactory.hpp" />
     <ClInclude Include="Core\Time\Time.hpp" />

@@ -173,6 +173,7 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="Core\Application\Application.cpp" />
+    <ClCompile Include="Core\Application\GlobalMemoryManager.cpp" />
     <ClCompile Include="Core\Logger\LoggerFactory.cpp" />
     <ClCompile Include="Core\Logger\SpdLog\SpdLogLoggerAdapter.cpp" />
     <ClCompile Include="Core\Memory\LinearAllocator.cpp" />
@@ -228,6 +229,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Core\Application\Application.hpp" />
+    <ClInclude Include="Core\Application\GlobalMemoryManager.hpp" />
     <ClInclude Include="Core\Event\EventAction.hpp" />
     <ClInclude Include="Core\Event\EventContext.hpp" />
     <ClInclude Include="Core\Input\InputCodes.hpp" />

@@ -9,14 +9,15 @@
 //   SystemManager     - systems run in a topological order (Kahn) built from AddDependency:
 //                       PlayerInput -> Movement -> Lifetime -> Render, Spin -> Render
 //   EntityManager     - expired actors are destroyed and their ids are recycled by the next spawn
-//   MemoryManager     - per-frame allocator: list of expired actors, reset every frame by Update()
+//   GlobalMemoryManager - engine singleton owning a MemoryManager, sized by ApplicationConfiguration::GlobalMemoryConfig
+//                       per-frame allocator: list of expired actors, reset every frame by the Application
 //                       stack allocator: spawn palette allocated at init, freed at shutdown
 //
 // Frame pacing is done by Application (ApplicationConfiguration::MaxFPS, 60 by default).
 
 #include <Application/Application.hpp>
 #include <ECS/ECS.hpp>
-#include <Memory/MemoryManager.hpp>
+#include <Application/GlobalMemoryManager.hpp>
 #include <algorithm>
 #include <cmath>
 #include <iostream>
@@ -243,11 +244,6 @@ void main()
     class LifetimeSystem : public ECS::ISystem
     {
     public:
-        explicit LifetimeSystem(CoreEngine::MemoryManager& memory)
-            : mMemory(memory)
-        {
-        }
-
         void OnUpdate(float deltaTime) override
         {
             ECS::ComponentManager& components = ECS::ComponentManager::GetInstance();
@@ -258,7 +254,8 @@ void main()
             }
 
             // The total count is an O(1) upper bound; Size() of an enabled-only view would walk the list.
-            void* memory = mMemory.AllocateOnPerframe(sizeof(ECS::EntityID) * components.GetComponentCount<Lifetime>(), alignof(ECS::EntityID));
+            CoreEngine::MemoryManager* memoryManager = CoreEngine::GlobalMemoryManager::GetInstance()->GetMemoryManager();
+            void* memory = memoryManager->AllocateOnPerframe(sizeof(ECS::EntityID) * components.GetComponentCount<Lifetime>(), alignof(ECS::EntityID));
             if (!memory)
             {
                 return;
@@ -286,7 +283,6 @@ void main()
         size_t GetDestroyedCount() const { return mDestroyedCount; }
 
     private:
-        CoreEngine::MemoryManager& mMemory; // Owned by the application
         size_t mDestroyedCount = 0;
     };
 
@@ -354,7 +350,6 @@ void main()
     public:
         explicit EcsDemo(CoreEngine::ApplicationConfiguration& config)
             : Application(config)
-            , mMemory(CreateMemoryConfiguration())
         {
         }
 
@@ -373,7 +368,6 @@ void main()
         {
             const float deltaTime = GetTime()->GetDeltaTime();
 
-            mMemory.Update(); // Frees last frame's per-frame allocations.
             HandleInput();
             ECS::Update(deltaTime);
             UpdateStats(deltaTime);
@@ -387,10 +381,9 @@ void main()
 
             if (mPalette)
             {
-                mMemory.FreeOnStack(mPalette);
+                GetMemoryManager()->FreeOnStack(mPalette);
                 mPalette = nullptr;
             }
-            mMemory.DetectMemoryLeak();
 
             mShader = nullptr;
             mTriangle = nullptr;
@@ -398,13 +391,8 @@ void main()
         }
 
     private:
-        static CoreEngine::MemoryConfiguration CreateMemoryConfiguration()
-        {
-            CoreEngine::MemoryConfiguration config;
-            config.LinearAllocateSize = 64 * 1024;
-            config.StackAllocateSize = 4 * 1024;
-            return config;
-        }
+        // The Application resets its per-frame memory every frame and reports stack leaks at shutdown.
+        CoreEngine::MemoryManager* GetMemoryManager() const { return GetGlobalMemoryManager()->GetMemoryManager(); }
 
         static void PrintControls()
         {
@@ -445,10 +433,10 @@ void main()
             GetRenderer()->Config(config);
         }
 
-        // The palette lives on the MemoryManager stack for the whole run and is freed at shutdown.
+        // The palette lives on the global MemoryManager stack for the whole run and is freed at shutdown.
         void CreatePalette()
         {
-            void* memory = mMemory.AllocateOnStack(sizeof(Color) * PaletteSize, alignof(Color));
+            void* memory = GetMemoryManager()->AllocateOnStack(sizeof(Color) * PaletteSize, alignof(Color));
             if (!memory) throw std::runtime_error("Failed to allocate the palette");
 
             static constexpr Color Colors[PaletteSize] = {
@@ -469,7 +457,7 @@ void main()
             systems.AddSystem<PlayerInputSystem>(GetInput());
             systems.AddSystem<MovementSystem>();
             systems.AddSystem<SpinSystem>();
-            mLifetimeSystem = systems.AddSystem<LifetimeSystem>(mMemory);
+            mLifetimeSystem = systems.AddSystem<LifetimeSystem>();
             systems.AddSystem<RenderSystem>(GetRenderer(), mShader, mTriangle);
 
             // Execution order: PlayerInput -> Movement -> Lifetime -> Render, Spin -> Render.
@@ -579,7 +567,7 @@ void main()
             if (lifetimes.Empty()) return;
 
             // Same pattern as LifetimeSystem: collect first, destroy after the iteration.
-            void* memory = mMemory.AllocateOnPerframe(sizeof(ECS::EntityID) * lifetimes.Size(), alignof(ECS::EntityID));
+            void* memory = GetMemoryManager()->AllocateOnPerframe(sizeof(ECS::EntityID) * lifetimes.Size(), alignof(ECS::EntityID));
             if (!memory) return;
 
             ECS::EntityID* swarm = static_cast<ECS::EntityID*>(memory);
@@ -634,8 +622,7 @@ void main()
         }
 
     private:
-        CoreEngine::MemoryManager mMemory;
-        Color* mPalette = nullptr; // Lives in mMemory's stack allocator
+        Color* mPalette = nullptr; // Lives in the global MemoryManager's stack allocator
 
         CoreEngine::IShader* mShader = nullptr;
         CoreEngine::IVertexBuffer* mTriangle = nullptr;
@@ -657,6 +644,8 @@ int main()
     try
     {
         CoreEngine::ApplicationConfiguration config{960, 640, "CoreEngine ECS Demo"};
+        config.GlobalMemoryConfig.MemoryManagerConfig.LinearAllocateSize = 64 * 1024;
+        config.GlobalMemoryConfig.MemoryManagerConfig.StackAllocateSize = 4 * 1024;
         EcsDemo demo(config);
         demo.Run();
     }
