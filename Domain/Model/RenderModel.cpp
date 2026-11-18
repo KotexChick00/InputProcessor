@@ -57,7 +57,7 @@ namespace Model {
 		mIndexBuffer->SetData(indices.data(), static_cast<unsigned int>(indices.size() * sizeof(unsigned int)));
 	}
 
-	void RenderModel::Render(CoreEngine::IRendererSystem* renderer, CoreEngine::IShader* shader) {
+	void RenderModel::Render(CoreEngine::RendererSystem* renderer, CoreEngine::IShader* shader) {
 		if (!renderer || !shader) {
 			IP_ENGINE_WARN("RenderModel::Render: renderer or shader is null, skip");
 			return;

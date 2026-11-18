@@ -27,9 +27,9 @@ void main()
 }
 )";
 
-    // Shader of the meshes whose MeshMaterialComponent has no shader: Phong shading with one directional
-    // light (uniform names in ShaderUniforms.hpp and Material/PhongShaderUniforms.hpp, material set by
-    // PhongMaterialData).
+    // Shader of the meshes whose MeshMaterialComponent has no shader: Phong shading with the scene ambient and
+    // every light of the LightBlock (LightData.hpp, filled by the LightManager); uniform names in
+    // ShaderUniforms.hpp and Material/PhongShaderUniforms.hpp, material set by PhongMaterialData.
     // Attribute locations match MeshData: 0 position, 1 normal, 2 texture coordinate, 3 color.
     // The pipeline uniforms default to identity matrices; the renderer sets View/Projection from the main camera.
     inline constexpr const char* DEFAULT_PHONG_VERTEX_SHADER = R"(#version 330 core
@@ -75,10 +75,36 @@ struct Material
 uniform Material uMaterial;
 
 uniform vec3 uViewPosition = vec3(0.0, 0.0, 1.0);
-uniform vec3 uLightDirection = vec3(-0.2, -1.0, -0.3);
-uniform vec3 uLightAmbient = vec3(0.2);
-uniform vec3 uLightDiffuse = vec3(0.8);
-uniform vec3 uLightSpecular = vec3(1.0);
+
+// Lights (LightData.hpp, std140): colors are premultiplied by the intensity.
+// The array sizes must match MAX_DIRECTIONAL_LIGHTS, MAX_POINT_LIGHTS and MAX_SPOT_LIGHTS.
+struct DirectionalLight
+{
+    vec4 Direction;
+    vec4 Color;
+};
+
+struct PointLight
+{
+    vec4 PositionRange;
+    vec4 Color;
+};
+
+struct SpotLight
+{
+    vec4 PositionRange;
+    vec4 DirectionCosOuter;
+    vec4 ColorCosInner;
+};
+
+layout(std140) uniform LightBlock
+{
+    vec4 uAmbient;
+    ivec4 uLightCounts;
+    DirectionalLight uDirectionalLights[4];
+    PointLight uPointLights[16];
+    SpotLight uSpotLights[8];
+};
 
 in vec3 vFragPosition;
 in vec3 vNormal;
@@ -86,6 +112,27 @@ in vec2 vTextureCoordinate;
 in vec4 vColor;
 
 out vec4 FragColor;
+
+// Diffuse + specular of one light: lightDirection points from the fragment to the light.
+vec3 Shade(vec3 lightDirection, vec3 radiance, vec3 normal, vec3 viewDirection, vec3 baseColor, vec3 specularColor)
+{
+    float diffuseFactor = max(dot(normal, lightDirection), 0.0);
+    float specularFactor = 0.0;
+    if (diffuseFactor > 0.0)
+    {
+        vec3 reflectDirection = reflect(-lightDirection, normal);
+        specularFactor = pow(max(dot(viewDirection, reflectDirection), 0.0), max(uMaterial.Shininess, 1.0));
+    }
+    return radiance * (diffuseFactor * baseColor + specularFactor * specularColor);
+}
+
+// Inverse square falloff, smoothly windowed to reach 0 at range.
+float Attenuation(float lightDistance, float range)
+{
+    float ratio = lightDistance / max(range, 1e-4);
+    float window = clamp(1.0 - ratio * ratio * ratio * ratio, 0.0, 1.0);
+    return window * window / (lightDistance * lightDistance + 1.0);
+}
 
 void main()
 {
@@ -113,15 +160,40 @@ void main()
     }
 
     vec3 normal = normalize(vNormal);
-    vec3 lightDirection = normalize(-uLightDirection);
     vec3 viewDirection = normalize(uViewPosition - vFragPosition);
-    vec3 reflectDirection = reflect(-lightDirection, normal);
+    vec3 color = uAmbient.rgb * uMaterial.Ambient.rgb * baseColor.rgb;
 
-    vec3 ambient = uLightAmbient * uMaterial.Ambient.rgb * baseColor.rgb;
-    vec3 diffuse = uLightDiffuse * max(dot(normal, lightDirection), 0.0) * baseColor.rgb;
-    vec3 specular = uLightSpecular * pow(max(dot(viewDirection, reflectDirection), 0.0), max(uMaterial.Shininess, 1.0)) * specularColor;
+    for (int i = 0; i < min(uLightCounts.x, 4); ++i)
+    {
+        color += Shade(normalize(-uDirectionalLights[i].Direction.xyz), uDirectionalLights[i].Color.rgb, normal, viewDirection, baseColor.rgb, specularColor);
+    }
 
-    FragColor = vec4(ambient + diffuse + specular, baseColor.a);
+    for (int i = 0; i < min(uLightCounts.y, 16); ++i)
+    {
+        vec3 toLight = uPointLights[i].PositionRange.xyz - vFragPosition;
+        float lightDistance = length(toLight);
+        float attenuation = Attenuation(lightDistance, uPointLights[i].PositionRange.w);
+        if (attenuation > 0.0)
+        {
+            color += attenuation * Shade(toLight / max(lightDistance, 1e-4), uPointLights[i].Color.rgb, normal, viewDirection, baseColor.rgb, specularColor);
+        }
+    }
+
+    for (int i = 0; i < min(uLightCounts.z, 8); ++i)
+    {
+        vec3 toLight = uSpotLights[i].PositionRange.xyz - vFragPosition;
+        float lightDistance = length(toLight);
+        vec3 lightDirection = toLight / max(lightDistance, 1e-4);
+        float theta = dot(-lightDirection, uSpotLights[i].DirectionCosOuter.xyz);
+        float cone = smoothstep(uSpotLights[i].DirectionCosOuter.w, uSpotLights[i].ColorCosInner.w, theta);
+        float attenuation = cone * Attenuation(lightDistance, uSpotLights[i].PositionRange.w);
+        if (attenuation > 0.0)
+        {
+            color += attenuation * Shade(lightDirection, uSpotLights[i].ColorCosInner.rgb, normal, viewDirection, baseColor.rgb, specularColor);
+        }
+    }
+
+    FragColor = vec4(color, baseColor.a);
 }
 )";
 }

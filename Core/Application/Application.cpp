@@ -1,9 +1,10 @@
 #include <Window/WindowPlatformFactory.hpp>
 #include <Logger/LoggerFactory.hpp>
-#include <Systems/Renderer/RendererSystemFactory.hpp>
+#include <Systems/Renderer/RendererPlatformFactory.hpp>
 #include <Application/Application.hpp>
 #include <ECS/ECS.hpp>
 #include <Systems/Renderer/CameraManager.hpp>
+#include <Systems/Renderer/LightManager.hpp>
 #include <chrono>
 #include <thread>
 #include <stdexcept>
@@ -94,8 +95,9 @@ namespace CoreEngine
 
     void Application::Shutdown()
     {
-        ECS::Shutdown();   // Components (MeshComponent buffers) are released while the renderer is alive.
+        ECS::Shutdown(); // Components (MeshComponent buffers) are released while the renderer is alive.
         CameraManager::GetInstance().Clear();
+        LightManager::GetInstance().Clear();
         mRenderer.reset(); // Release GPU resources while the window's context is current.
         if (mWindow) mWindow->Close();
         mWindow.reset();
@@ -139,9 +141,10 @@ namespace CoreEngine
 
     void Application::SetupRenderer()
     {
+        Unique<IRendererPlatform> platform = nullptr;
         if (mConfig.RenderAPI == RenderAPI::Injection)
         {
-            mRenderer.reset(mConfig.InjectedRenderer);
+            platform.reset(mConfig.InjectedRendererPlatform);
         }
         else
         {
@@ -163,7 +166,12 @@ namespace CoreEngine
                 break;
             }
 
-            mRenderer.reset(RendererSystemFactory::Create(spec));
+            platform.reset(RendererPlatformFactory::Create(spec));
+        }
+
+        if (platform != nullptr)
+        {
+            mRenderer = std::make_unique<RendererSystem>(std::move(platform));
         }
 
         if (!mRenderer) throw std::runtime_error("Renderer is unavailable");

@@ -2,7 +2,7 @@
 #include <Event/EventContext.hpp>
 #include <Window/IWindow.hpp>
 #include <Window/WindowPlatformFactory.hpp>
-#include <Systems/Renderer/IRendererSystem.hpp>
+#include <Systems/Renderer/RendererSystem.hpp>
 #include <Input/InputState.hpp>
 #include <Time/Time.hpp>
 #include <Event/EventDispatcher.hpp>
@@ -31,7 +31,7 @@ namespace CoreEngine
         IWindow* InjectedWindow = nullptr; // If WindowPlatformSpec is Injection
 
         CoreEngine::RenderAPI RenderAPI = RenderAPI::Opengl;
-        IRendererSystem* InjectedRenderer = nullptr; // If RenderAPI is Injection
+        IRendererPlatform* InjectedRendererPlatform = nullptr; // If RenderAPI is Injection (ownership is taken)
 
         GlobalMemoryConfiguration GlobalMemoryConfig;
     };
@@ -50,7 +50,7 @@ namespace CoreEngine
         virtual void OnShutdownClient() { }
 
         // Client API
-        CORE_FORCE_INLINE IRendererSystem* GetRenderer() const { return mRenderer.get(); }
+        CORE_FORCE_INLINE RendererSystem* GetRenderer() const { return mRenderer.get(); }
         CORE_FORCE_INLINE Time* GetTime() const { return Time::GetInstance(); }
         CORE_FORCE_INLINE const InputState& GetInput() const { return mInputState; }
         CORE_FORCE_INLINE EventDispatcher* GetEventDispatcher() const { return (EventDispatcher*)&mEventDispatcher; }
@@ -75,7 +75,7 @@ namespace CoreEngine
         ApplicationConfiguration mConfig;
         bool mCloseRequested = false;
         Unique<IWindow> mWindow = nullptr;
-        Unique<IRendererSystem> mRenderer = nullptr;
+        Unique<RendererSystem> mRenderer = nullptr;
 
         EventDispatcher mEventDispatcher;
         InputState mInputState;

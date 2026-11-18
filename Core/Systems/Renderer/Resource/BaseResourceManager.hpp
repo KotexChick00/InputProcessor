@@ -43,6 +43,6 @@ namespace CoreEngine
         virtual ITexture* CreateTextureFromMemory(const unsigned char* data, unsigned int size) = 0;
         virtual ICubeMap* CreateCubeMap(const CubemapTextureFiles& textureFiles) = 0;
         virtual IUniformBuffer* CreateUniformBuffer() = 0;
-        // Framebuffers are created by BaseFrameBufferManager (IRendererSystem::GetFrameBufferManager()).
+        // Framebuffers are created by BaseFrameBufferManager (RendererSystem::GetFrameBufferManager()).
     };
 }

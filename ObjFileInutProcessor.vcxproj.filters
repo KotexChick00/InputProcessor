@@ -7,7 +7,7 @@
     <ClCompile Include="Core\Systems\Renderer\Opengl\OpenglFrameBuffer.cpp" />
     <ClCompile Include="Core\Systems\Renderer\Opengl\OpenglFrameBufferManager.cpp" />
     <ClCompile Include="Core\Systems\Renderer\Opengl\OpenglIndexBuffer.cpp" />
-    <ClCompile Include="Core\Systems\Renderer\Opengl\OpenglRendererSystem.cpp" />
+    <ClCompile Include="Core\Systems\Renderer\Opengl\OpenglRendererPlatform.cpp" />
     <ClCompile Include="Core\Systems\Renderer\Opengl\OpenglRendererCommand.cpp" />
     <ClCompile Include="Core\Systems\Renderer\Opengl\OpenglResourceManager.cpp" />
     <ClCompile Include="Core\Systems\Renderer\Opengl\OpenglTexture.cpp" />
@@ -29,11 +29,14 @@
     <ClCompile Include="Core\Application\GlobalMemoryManager.cpp" />
     <ClCompile Include="Core\Window\WindowPlatformFactory.cpp" />
     <ClCompile Include="Core\Logger\LoggerFactory.cpp" />
-    <ClCompile Include="Core\Systems\Renderer\RendererSystemFactory.cpp" />
+    <ClCompile Include="Core\Systems\Renderer\RendererPlatformFactory.cpp" />
+    <ClCompile Include="Core\Systems\Renderer\RendererSystem.cpp" />
     <ClCompile Include="Core\Systems\Renderer\Components\MeshComponent.cpp" />
     <ClCompile Include="Core\Systems\Renderer\Material\PhongMaterialData.cpp" />
     <ClCompile Include="Core\Systems\Renderer\Components\CameraComponent.cpp" />
     <ClCompile Include="Core\Systems\Renderer\CameraManager.cpp" />
+    <ClCompile Include="Core\Systems\Renderer\LightManager.cpp" />
+    <ClCompile Include="Core\Systems\Renderer\Components\LightComponent.cpp" />
     <ClCompile Include="Core\Memory\MemoryAllocator.cpp" />
     <ClCompile Include="Core\Memory\LinearAllocator.cpp" />
     <ClCompile Include="Core\Memory\StackAllocator.cpp" />
@@ -63,7 +66,8 @@
   <ItemGroup>
     <ClInclude Include="Core\Logger\Logger.hpp" />
     <ClInclude Include="Core\Logger\SpdLog\SpdLogLoggerAdapter.hpp" />
-    <ClInclude Include="Core\Systems\Renderer\IRendererSystem.hpp" />
+    <ClInclude Include="Core\Systems\Renderer\RendererSystem.hpp" />
+    <ClInclude Include="Core\Systems\Renderer\IRendererPlatform.hpp" />
     <ClInclude Include="Core\Systems\Renderer\BaseRendererCommand.hpp" />
     <ClInclude Include="Core\Systems\Renderer\BaseRendererModule.hpp" />
     <ClInclude Include="Core\Systems\Renderer\Opengl\OpenglConstantFactory.hpp" />
@@ -71,7 +75,7 @@
     <ClInclude Include="Core\Systems\Renderer\Opengl\OpenglFrameBuffer.hpp" />
     <ClInclude Include="Core\Systems\Renderer\Opengl\OpenglFrameBufferManager.hpp" />
     <ClInclude Include="Core\Systems\Renderer\Opengl\OpenglIndexBuffer.hpp" />
-    <ClInclude Include="Core\Systems\Renderer\Opengl\OpenglRendererSystem.hpp" />
+    <ClInclude Include="Core\Systems\Renderer\Opengl\OpenglRendererPlatform.hpp" />
     <ClInclude Include="Core\Systems\Renderer\Opengl\OpenglRendererCommand.hpp" />
     <ClInclude Include="Core\Systems\Renderer\Opengl\OpenglResourceManager.hpp" />
     <ClInclude Include="Core\Systems\Renderer\Opengl\OpenglShader.hpp" />
@@ -97,6 +101,9 @@
     <ClInclude Include="Core\Systems\Renderer\Opengl\OpenglDefaultShaders.hpp" />
     <ClInclude Include="Core\Systems\Renderer\Components\CameraComponent.hpp" />
     <ClInclude Include="Core\Systems\Renderer\CameraManager.hpp" />
+    <ClInclude Include="Core\Systems\Renderer\LightManager.hpp" />
+    <ClInclude Include="Core\Systems\Renderer\LightData.hpp" />
+    <ClInclude Include="Core\Systems\Renderer\Components\LightComponent.hpp" />
     <ClInclude Include="Core\Systems\Renderer\ShaderUniforms.hpp" />
     <ClInclude Include="Core\Window\IWindow.hpp" />
     <ClInclude Include="src\FormatChecker.h" />
@@ -133,7 +140,7 @@
     <ClInclude Include="Core\Window\WindowPlatformFactory.hpp" />
     <ClInclude Include="Core\Logger\LoggerFactory.hpp" />
     <ClInclude Include="Core\Time\Time.hpp" />
-    <ClInclude Include="Core\Systems\Renderer\RendererSystemFactory.hpp" />
+    <ClInclude Include="Core\Systems\Renderer\RendererPlatformFactory.hpp" />
     <ClInclude Include="Core\Memory\MemoryAllocator.hpp" />
     <ClInclude Include="Core\Memory\LinearAllocator.hpp" />
     <ClInclude Include="Core\Memory\StackAllocator.hpp" />

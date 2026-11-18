@@ -1,7 +1,7 @@
 // Headless test program for the CoreEngine module (Core/).
 //
 // Covers: EventDispatcher, Logger, Time, Memory allocators, Wx input state machines
-// and the Application loop (driven by an injected fake window + fake renderer, so no
+// and the Application loop (driven by an injected fake window + fake renderer platform, so no
 // display or OpenGL context is needed).
 //
 // Usage:
@@ -552,33 +552,31 @@ public:
     void DrawIndex(RenderMode, unsigned int, unsigned int) override { }
 };
 
-class FakeRenderer : public IRendererSystem
+class FakeRendererPlatform : public IRendererPlatform
 {
 public:
-    explicit FakeRenderer(ApplicationProbe* probe)
+    explicit FakeRendererPlatform(ApplicationProbe* probe)
         : mProbe(probe)
     {
     }
 
-    ~FakeRenderer() override { mProbe->Lifecycle.push_back("renderer-destroyed"); }
-
-    void Config(RendererConfiguration configuration) override
-    {
-        mConfig = configuration;
-        mProbe->LastRendererConfig = configuration;
-        ++mProbe->ConfigCalls;
-    }
+    ~FakeRendererPlatform() override { mProbe->Lifecycle.push_back("renderer-destroyed"); }
 
     BaseRendererCommand* GetRendererCommand() override { return &mCommand; }
     BaseResourceManager* GetResourceManager() override { return nullptr; }
     BaseFrameBufferManager* GetFrameBufferManager() override { return nullptr; }
-    void OnUpdate(float) override { }
-    void Free() override { }
-    RendererConfiguration GetConfig() override { return mConfig; }
+
+    void ApplyConfiguration(const RendererConfiguration& configuration) override
+    {
+        mProbe->LastRendererConfig = configuration;
+        ++mProbe->ConfigCalls;
+    }
+
+    void ApplyRenderStates(const DepthOptions&, const StencilOptions&, const BlendOptions&, const CullFaceOptions&) override { }
+    ShaderSources GetDefaultShaderSources(DefaultShaderType) const override { return {}; }
 
 private:
     ApplicationProbe* mProbe;
-    RendererConfiguration mConfig{};
     FakeRendererCommand mCommand;
 };
 
@@ -747,7 +745,7 @@ static ApplicationConfiguration MakeInjectedConfiguration(ApplicationProbe* prob
     config.WindowPlatformSpec = WindowPlatformSpec::Injection;
     config.InjectedWindow = new FakeWindow(probe);
     config.RenderAPI = RenderAPI::Injection;
-    config.InjectedRenderer = new FakeRenderer(probe);
+    config.InjectedRendererPlatform = new FakeRendererPlatform(probe);
     return config;
 }
 

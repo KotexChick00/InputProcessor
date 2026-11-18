@@ -24,6 +24,8 @@ namespace CoreEngine
 
         // True when the program declares (and uses) the uniform, so it can be set without a warning.
         virtual bool HasUniform(const std::string& name) const = 0;
+        // True when the program declares (and uses) the uniform block, so SetUniformBuffer won't warn.
+        virtual bool HasUniformBlock(const std::string& name) const = 0;
 
         virtual void Use() = 0;
         virtual void Unuse() = 0;

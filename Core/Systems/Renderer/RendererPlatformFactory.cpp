@@ -1,13 +1,13 @@
-#include <Systems/Renderer/RendererSystemFactory.hpp>
-#include <Systems/Renderer/Opengl/OpenglRendererSystem.hpp>
+#include <Systems/Renderer/RendererPlatformFactory.hpp>
+#include <Systems/Renderer/Opengl/OpenglRendererPlatform.hpp>
 
 namespace CoreEngine
 {
-    IRendererSystem* RendererSystemFactory::Create(RendererSpec spec)
+    IRendererPlatform* RendererPlatformFactory::Create(RendererSpec spec)
     {
         switch (spec)
         {
-        case RendererSpec::Opengl: return OpenglRendererSystem::GetInstance();
+        case RendererSpec::Opengl: return new OpenglRendererPlatform();
         case RendererSpec::DirectX:
             CORE_ASSERT(false && "DirectX renderer currently not supported");
             break;

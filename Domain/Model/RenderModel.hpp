@@ -1,6 +1,6 @@
 #pragma once
 #include <vector>
-#include <Systems/Renderer/IRendererSystem.hpp>
+#include <Systems/Renderer/RendererSystem.hpp>
 #include <Model/Mesh.hpp>
 
 namespace Model {
@@ -10,7 +10,7 @@ namespace Model {
 		~RenderModel();
 		const std::vector<Mesh>& GetMeshes() const { return mMeshes; }
 
-		void Render(CoreEngine::IRendererSystem* renderer, CoreEngine::IShader* shader);
+		void Render(CoreEngine::RendererSystem* renderer, CoreEngine::IShader* shader);
 
 	private:
 		struct SubMesh {

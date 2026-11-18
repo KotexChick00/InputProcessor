@@ -289,7 +289,7 @@ void main()
     class RenderSystem : public ECS::ISystem
     {
     public:
-        RenderSystem(CoreEngine::IRendererSystem* renderer, CoreEngine::IShader* shader, CoreEngine::IVertexBuffer* triangle)
+        RenderSystem(CoreEngine::RendererSystem* renderer, CoreEngine::IShader* shader, CoreEngine::IVertexBuffer* triangle)
             : ISystem(ECS::ESystemPriority::Low)
             , mRenderer(renderer)
             , mShader(shader)
@@ -336,7 +336,7 @@ void main()
         }
 
     private:
-        CoreEngine::IRendererSystem* mRenderer;       // Borrowed
+        CoreEngine::RendererSystem* mRenderer;       // Borrowed
         CoreEngine::IShader* mShader;           // Borrowed, owned by the resource manager
         CoreEngine::IVertexBuffer* mTriangle;   // Borrowed, owned by the resource manager
     };
