@@ -13,8 +13,9 @@ namespace CoreEngine
 
     // Renderer facade, also an ECS system, independent of the graphics API: the API-specific work goes
     // through its IRendererPlatform. The Application owns it (it is not added to the SystemManager) and calls
-    // OnUpdate after OnLoopClient, so it draws after the gameplay systems ran.
-    // OnUpdate draws in two groups: the opaque meshes first, in component order, then the transparent ones
+    // OnUpdate after OnLoopClient and ECS::Update, so it draws after the gameplay systems ran.
+    // OnUpdate first clears the color and depth buffers (ClearBufferColor), so anything drawn by hand in
+    // OnLoopClient is erased; then it draws in two groups: the opaque meshes first, in component order, then the transparent ones
     // (MeshConfigComponent with BlendOptions.Enabled), sorted from the farthest to the nearest to the camera
     // and without depth writes, so they blend over everything behind them.
     // Each mesh is uploaded when dirty and drawn with its vertex colors when the

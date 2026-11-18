@@ -1,30 +1,39 @@
-// CoreEngine demo: a small 3D scene drawn by the RendererSystem from ECS components.
+// CoreEngine demo: a small 3D scene built from ECS components and drawn by the RendererSystem.
 //
-//   TransformComponent     - position / rotation / scale, sent by the renderer as uModel / uNormalMatrix,
-//                            so the meshes stay in local space and spinning costs no re-upload
-//   MeshComponent          - geometry (cubes, ground) uploaded and drawn by the RendererSystem
-//   MeshMaterialComponent  - PhongMaterialData on the shared Phong shader; without it a mesh is drawn with
-//                            its vertex colors (the light markers, and every cube while M is toggled)
-//   MeshConfigComponent    - render states for one mesh only: the glass cubes blend, so the renderer draws them
-//                            after the opaque meshes, sorted from the farthest to the nearest
-//   CameraComponent        - orbit camera, registered as the CameraManager's main camera; it looks from its
-//                            actor's TransformComponent (moved with SetPosition + LookAt)
-//   LightComponent         - one directional sun, three orbiting point lights, one sweeping spot light,
-//                            gathered by the LightManager into the LightBlock every frame; their position and
-//                            direction (forward) come from their actor's TransformComponent too
+//   TransformComponent     - position / rotation / scale, sent by the renderer as uModel / uNormalMatrix
+//   MeshComponent          - local-space geometry (cubes, ground), uploaded and drawn by the RendererSystem
+//   MeshMaterialComponent  - PhongMaterialData on the shared Phong shader; without one a mesh is drawn with its
+//                            vertex colors (the light markers, and every cube while M is toggled)
+//   MeshConfigComponent    - render states for one mesh: the glass cubes blend, so they are drawn after the
+//                            opaque meshes, from the farthest to the nearest
+//   CameraComponent        - orbit camera, the CameraManager's main camera, placed by its TransformComponent
+//   LightComponent         - a directional sun, three orbiting point lights and a sweeping spot light
+//
+// The client only creates the systems and the scene in OnInitClient. Every frame the Application runs
+// OnLoopClient, then the ECS systems (ECS::Update), then the RendererSystem clears the frame and draws.
 
 #include <Application/Application.hpp>
 #include <ECS/ECS.hpp>
+#include <Event/EventContext.hpp>
+#include <Input/InputCodes.hpp>
+#include <Input/InputState.hpp>
+#include <Input/KeyboardInput.hpp>
+#include <Input/MouseInput.hpp>
+#include <Logger/Logger.hpp>
+#include <Systems/Renderer/RendererSystem.hpp>
+#include <Systems/Renderer/RendererPrimitives.hpp>
 #include <Systems/Renderer/CameraManager.hpp>
 #include <Systems/Renderer/LightManager.hpp>
 #include <Systems/Renderer/Components/CameraComponent.hpp>
 #include <Systems/Renderer/Components/LightComponent.hpp>
 #include <Systems/Renderer/Components/MeshComponent.hpp>
 #include <Systems/Renderer/Components/MeshConfigComponent.hpp>
+#include <Systems/Renderer/Components/MeshData.hpp>
 #include <Systems/Renderer/Components/MeshMaterialComponent.hpp>
 #include <Systems/Renderer/Material/PhongMaterialData.hpp>
 #include <Systems/Transform/TransformComponent.hpp>
 #include <glm/glm.hpp>
+#include <glm/gtc/quaternion.hpp>
 #include <algorithm>
 #include <cmath>
 #include <iostream>
@@ -40,22 +49,25 @@ using CoreEngine::MeshComponent;
 using CoreEngine::MeshData;
 using CoreEngine::MeshMaterialComponent;
 using CoreEngine::PhongMaterialData;
+using CoreEngine::RendererSystem;
 using CoreEngine::TransformComponent;
 
 namespace
 {
     constexpr float Pi = 3.14159265f;
+    const glm::quat IdentityRotation = glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
 
-    // -------------------------------------------------------------------------
+    // =========================================================================
     // Meshes (local space, centered on the origin)
-    // -------------------------------------------------------------------------
+    // =========================================================================
 
-    // Unit cube: 4 vertices per face so every face has its own normal. colors[face] tints each face.
+    // Unit cube with 4 vertices per face, so every face has its own normal. colors[face] tints each face.
     MeshData MakeCube(const ColorRGBA (&colors)[6])
     {
         // Outward normal and one in-plane axis per face; the other axis is cross(normal, axis).
         static const glm::vec3 Normals[6] = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
         static const glm::vec3 Axes[6] = {{0, 0, -1}, {0, 0, 1}, {1, 0, 0}, {1, 0, 0}, {1, 0, 0}, {-1, 0, 0}};
+        static const glm::vec2 Uvs[4] = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
 
         MeshData mesh;
         for (int face = 0; face < 6; ++face)
@@ -64,15 +76,14 @@ namespace
             const glm::vec3 u = Axes[face] * 0.5f;
             const glm::vec3 v = glm::cross(normal, Axes[face]) * 0.5f;
             const glm::vec3 center = normal * 0.5f;
+            const glm::vec3 corners[4] = {center - u - v, center + u - v, center + u + v, center - u + v};
             const unsigned int first = static_cast<unsigned int>(mesh.Positions.size());
 
-            const glm::vec3 corners[4] = {center - u - v, center + u - v, center + u + v, center - u + v};
-            const glm::vec2 uvs[4] = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
             for (int corner = 0; corner < 4; ++corner)
             {
                 mesh.Positions.push_back(corners[corner]);
                 mesh.Normals.push_back(normal);
-                mesh.TextureCoordinates.push_back(uvs[corner]);
+                mesh.TextureCoordinates.push_back(Uvs[corner]);
                 mesh.Colors.push_back(colors[face]);
             }
 
@@ -91,7 +102,7 @@ namespace
         return MakeCube(colors);
     }
 
-    // Square on the XZ plane facing +Y, size x size.
+    // Square of size x size on the XZ plane, facing +Y.
     MeshData MakeGround(float size, const ColorRGBA& color)
     {
         const float half = size * 0.5f;
@@ -104,10 +115,11 @@ namespace
         return mesh;
     }
 
-    // -------------------------------------------------------------------------
-    // Demo components: plain data
-    // -------------------------------------------------------------------------
+    // =========================================================================
+    // Demo components (plain data, read by the demo systems)
+    // =========================================================================
 
+    // Rotates the actor's TransformComponent.
     struct Spin : public ECS::IComponent
     {
         explicit Spin(const glm::vec3& speed)
@@ -118,7 +130,7 @@ namespace
         glm::vec3 Speed; // Radians per second around the local X and Y axes
     };
 
-    // Circles around Center at Radius, used by the point lights.
+    // Moves the actor's TransformComponent on a circle around the origin (the point lights).
     struct Orbit : public ECS::IComponent
     {
         Orbit(float radius, float height, float speed, float angle)
@@ -135,7 +147,7 @@ namespace
         float Angle;
     };
 
-    // Swings the forward of a spot light's TransformComponent around the vertical axis.
+    // Swings the forward of the actor's TransformComponent around the vertical axis (the spot light).
     struct SpotSweep : public ECS::IComponent
     {
         float Angle = 0.0f;
@@ -148,14 +160,14 @@ namespace
     {
         glm::vec3 Target = glm::vec3(0.0f, 0.5f, 0.0f);
         float Distance = 9.0f;
-        float Azimuth = 0.6f;    // Around Y
-        float Elevation = 0.45f; // Above the XZ plane
+        float Azimuth = 0.6f;     // Around Y
+        float Elevation = 0.45f;  // Above the XZ plane
         float PendingZoom = 0.0f; // Mouse wheel steps since the last frame
     };
 
-    // -------------------------------------------------------------------------
-    // Demo systems
-    // -------------------------------------------------------------------------
+    // =========================================================================
+    // Demo systems (run by the Application every frame, before the RendererSystem)
+    // =========================================================================
 
     class CameraControlSystem : public ECS::ISystem
     {
@@ -171,30 +183,7 @@ namespace
             ECS::ComponentManager& components = ECS::ComponentManager::GetInstance();
             for (CameraOrbit& orbit : components.GetEnabledComponents<CameraOrbit>())
             {
-                // Keyboard: arrows / WASD rotate, Q/E zoom. Mouse: left drag rotates, wheel zooms.
-                float rotateX = 0.0f, rotateY = 0.0f, zoom = orbit.PendingZoom;
-                if (CoreEngine::KeyboardInput* keyboard = mInput.KeyboardInput)
-                {
-                    if (keyboard->CheckIsPressed(KeyboardKey::Left) || keyboard->CheckIsPressed(KeyboardKey::A)) rotateX -= 1.5f * deltaTime;
-                    if (keyboard->CheckIsPressed(KeyboardKey::Right) || keyboard->CheckIsPressed(KeyboardKey::D)) rotateX += 1.5f * deltaTime;
-                    if (keyboard->CheckIsPressed(KeyboardKey::Up) || keyboard->CheckIsPressed(KeyboardKey::W)) rotateY += 1.0f * deltaTime;
-                    if (keyboard->CheckIsPressed(KeyboardKey::Down) || keyboard->CheckIsPressed(KeyboardKey::S)) rotateY -= 1.0f * deltaTime;
-                    if (keyboard->CheckIsPressed(KeyboardKey::Q)) zoom += 4.0f * deltaTime;
-                    if (keyboard->CheckIsPressed(KeyboardKey::E)) zoom -= 4.0f * deltaTime;
-                }
-                if (CoreEngine::MouseInput* mouse = mInput.MouseInput)
-                {
-                    if (mouse->CheckIsPressed(CoreEngine::MouseButton::Button1))
-                    {
-                        rotateX += mouse->GetDeltaX() * 0.008f;
-                        rotateY += mouse->GetDeltaY() * 0.008f;
-                    }
-                }
-
-                orbit.Azimuth += rotateX;
-                orbit.Elevation = std::clamp(orbit.Elevation + rotateY, -0.2f, 1.45f);
-                orbit.Distance = std::clamp(orbit.Distance * std::pow(0.9f, zoom), 2.5f, 30.0f);
-                orbit.PendingZoom = 0.0f;
+                ApplyInput(orbit, deltaTime);
 
                 if (TransformComponent* transform = components.GetComponentByEntityID<TransformComponent>(orbit.GetOwner()))
                 {
@@ -209,7 +198,58 @@ namespace
         }
 
     private:
-        const CoreEngine::InputState& mInput; // Owned by the application
+        // Keyboard: arrows / WASD rotate, Q / E zoom. Mouse: left drag rotates, wheel zooms.
+        void ApplyInput(CameraOrbit& orbit, float deltaTime) const
+        {
+            float rotateX = 0.0f;
+            float rotateY = 0.0f;
+            float zoom = orbit.PendingZoom;
+
+            if (CoreEngine::KeyboardInput* keyboard = mInput.KeyboardInput)
+            {
+                if (keyboard->CheckIsPressed(KeyboardKey::Left) || keyboard->CheckIsPressed(KeyboardKey::A))
+                {
+                    rotateX -= 1.5f * deltaTime;
+                }
+                if (keyboard->CheckIsPressed(KeyboardKey::Right) || keyboard->CheckIsPressed(KeyboardKey::D))
+                {
+                    rotateX += 1.5f * deltaTime;
+                }
+                if (keyboard->CheckIsPressed(KeyboardKey::Up) || keyboard->CheckIsPressed(KeyboardKey::W))
+                {
+                    rotateY += 1.0f * deltaTime;
+                }
+                if (keyboard->CheckIsPressed(KeyboardKey::Down) || keyboard->CheckIsPressed(KeyboardKey::S))
+                {
+                    rotateY -= 1.0f * deltaTime;
+                }
+                if (keyboard->CheckIsPressed(KeyboardKey::Q))
+                {
+                    zoom += 4.0f * deltaTime;
+                }
+                if (keyboard->CheckIsPressed(KeyboardKey::E))
+                {
+                    zoom -= 4.0f * deltaTime;
+                }
+            }
+
+            if (CoreEngine::MouseInput* mouse = mInput.MouseInput)
+            {
+                if (mouse->CheckIsPressed(CoreEngine::MouseButton::Button1))
+                {
+                    rotateX += mouse->GetDeltaX() * 0.008f;
+                    rotateY += mouse->GetDeltaY() * 0.008f;
+                }
+            }
+
+            orbit.Azimuth += rotateX;
+            orbit.Elevation = std::clamp(orbit.Elevation + rotateY, -0.2f, 1.45f);
+            orbit.Distance = std::clamp(orbit.Distance * std::pow(0.9f, zoom), 2.5f, 30.0f);
+            orbit.PendingZoom = 0.0f;
+        }
+
+    private:
+        const CoreEngine::InputState& mInput; // Owned by the Application
     };
 
     class SpinSystem : public ECS::ISystem
@@ -263,9 +303,9 @@ namespace
         }
     };
 
-    // -------------------------------------------------------------------------
+    // =========================================================================
     // Application
-    // -------------------------------------------------------------------------
+    // =========================================================================
 
     class SceneDemo : public CoreEngine::Application
     {
@@ -288,14 +328,10 @@ namespace
         void OnLoopClient() override
         {
             CoreEngine::KeyboardInput* keyboard = GetInput().KeyboardInput;
-            if (keyboard && keyboard->CheckIsPressed(KeyboardKey::Escape))
+            if (keyboard != nullptr && keyboard->CheckIsPressed(KeyboardKey::Escape))
             {
                 RequestClose();
             }
-
-            // The RendererSystem draws after this, into a cleared frame.
-            GetRenderer()->GetRendererCommand()->ClearBuffers(CoreEngine::ClearBufferMasks::Color | CoreEngine::ClearBufferMasks::Depth);
-            ECS::Update(GetTime()->GetDeltaTime());
         }
 
     private:
@@ -313,16 +349,18 @@ namespace
 
         void ConfigureRenderer()
         {
-            CoreEngine::RendererConfiguration config = GetRenderer()->GetConfig();
+            RendererSystem* renderer = GetRenderer();
+            CoreEngine::RendererConfiguration config = renderer->GetConfig();
             config.ClearBufferColor = {0.05f, 0.06f, 0.09f, 1.0f};
             config.DepthOptions.Enabled = true;
             config.DepthOptions.PassFunc = CoreEngine::DepthPassFunc::Less;
             config.DepthOptions.Operation = CoreEngine::DepthOperation::ReadAndWrite;
-            GetRenderer()->Config(config);
+            renderer->Config(config);
 
             CoreEngine::LightManager::GetInstance().SetAmbient(ColorRGBA(0.12f, 0.12f, 0.15f));
         }
 
+        // Only registers the systems (AddSystem calls OnCreate); the Application updates them every frame.
         void CreateSystems()
         {
             ECS::SystemManager& systems = ECS::SystemManager::GetInstance();
@@ -332,16 +370,15 @@ namespace
             systems.AddSystem<SpotSweepSystem>();
         }
 
+        // ---------------------------------------------------------------------
+        // Scene
+        // ---------------------------------------------------------------------
+
         void CreateScene()
         {
-            // Camera
-            ECS::Actor camera = ECS::CreateActor();
-            camera.AddComponent<TransformComponent>(); // Placed by CameraControlSystem
-            camera.AddComponent<CameraComponent>()->SetPerspective(glm::radians(50.0f), 0.1f, 100.0f);
-            camera.AddComponent<CameraOrbit>();
-            CoreEngine::CameraManager::GetInstance().SetMainCamera(camera.GetID());
+            CreateCamera();
 
-            // Glass cubes, created before the opaque meshes on purpose: the renderer still draws them after,
+            // Glass cubes, created before the opaque meshes on purpose: the renderer still draws them last,
             // from the farthest to the nearest (their MeshConfigComponent enables blending).
             CreateGlass(glm::vec3(-1.0f, 1.6f, 1.2f), ColorRGBA(0.6f, 0.85f, 1.0f, 0.35f), glm::vec3(0.2f, -0.4f, 0.0f));
             CreateGlass(glm::vec3(1.2f, 1.3f, 2.4f), ColorRGBA(1.0f, 0.6f, 0.8f, 0.3f), glm::vec3(-0.3f, 0.3f, 0.0f));
@@ -370,6 +407,15 @@ namespace
             CreateLights();
         }
 
+        void CreateCamera()
+        {
+            ECS::Actor camera = ECS::CreateActor();
+            camera.AddComponent<TransformComponent>(); // Placed by the CameraControlSystem
+            camera.AddComponent<CameraComponent>()->SetPerspective(glm::radians(50.0f), 0.1f, 100.0f);
+            camera.AddComponent<CameraOrbit>();
+            CoreEngine::CameraManager::GetInstance().SetMainCamera(camera.GetID());
+        }
+
         void CreateLights()
         {
             // Sun
@@ -377,27 +423,27 @@ namespace
             mSun.AddComponent<TransformComponent>()->SetForward(glm::vec3(-0.4f, -1.0f, -0.3f));
             mSun.AddComponent<LightComponent>(LightComponent::MakeDirectional(ColorRGBA(1.0f, 0.95f, 0.85f), 0.35f));
 
-            // Point lights: each one carries a small unlit marker cube (MeshComponent without a material,
-            // so the vertex color shader draws it in the light's color).
+            // Point lights, each with a small unlit marker cube (a MeshComponent without a material,
+            // so the vertex color shader draws it in the light's color), moved by the OrbitSystem.
             const ColorRGBA colors[3] = {{1.0f, 0.3f, 0.2f}, {0.3f, 1.0f, 0.4f}, {0.3f, 0.5f, 1.0f}};
             for (int index = 0; index < 3; ++index)
             {
                 ECS::Actor light = ECS::CreateActor();
-                light.AddComponent<TransformComponent>(glm::vec3(0.0f), glm::quat(1.0f, 0.0f, 0.0f, 0.0f), glm::vec3(0.15f));
+                light.AddComponent<TransformComponent>(glm::vec3(0.0f), IdentityRotation, glm::vec3(0.15f));
                 light.AddComponent<MeshComponent>(MakeCube(colors[index]));
                 light.AddComponent<Orbit>(3.8f, 1.4f + 0.4f * index, 0.7f + 0.25f * index, index * 2.0f * Pi / 3.0f);
-                light.AddComponent<LightComponent>(LightComponent::MakePoint(colors[index], 6.0f, 7.0f)); // At its Transform, moved by Orbit
+                light.AddComponent<LightComponent>(LightComponent::MakePoint(colors[index], 6.0f, 7.0f));
                 mPointLights.push_back(light);
             }
 
-            // Spot light from above, sweeping around
+            // Spot light from above, turned by the SpotSweepSystem
             mSpot = ECS::CreateActor();
-            mSpot.AddComponent<TransformComponent>(glm::vec3(0.0f, 5.0f, 0.0f))->SetForward(glm::vec3(0.0f, -1.0f, 0.0f)); // Turned by SpotSweep
+            mSpot.AddComponent<TransformComponent>(glm::vec3(0.0f, 5.0f, 0.0f))->SetForward(glm::vec3(0.0f, -1.0f, 0.0f));
             mSpot.AddComponent<LightComponent>(LightComponent::MakeSpot(glm::radians(12.0f), glm::radians(20.0f), ColorRGBA(1.0f, 0.95f, 0.8f), 30.0f, 12.0f));
             mSpot.AddComponent<SpotSweep>();
         }
 
-        // Translucent cube: color.Alpha is its opacity, blended by its MeshConfigComponent.
+        // Translucent cube: color.Alpha is its opacity, blended through its MeshConfigComponent.
         void CreateGlass(const glm::vec3& position, const ColorRGBA& color, const glm::vec3& spinSpeed)
         {
             ECS::Actor glass = CreateMesh(MakeCube(ColorRGBA(1, 1, 1)), position, glm::vec3(0.8f), [&](PhongMaterialData& material)
@@ -424,15 +470,16 @@ namespace
             }, spinSpeed);
         }
 
-        // Actor with a TransformComponent, its local-space mesh and a MeshMaterialComponent whose PhongMaterialData is set up by setupMaterial.
+        // Actor with a TransformComponent, its local-space mesh and a MeshMaterialComponent (the shared Phong
+        // shader) whose PhongMaterialData is filled by setupMaterial; it also spins when spinSpeed isn't zero.
         template <typename TSetup>
         ECS::Actor CreateMesh(const MeshData& local, const glm::vec3& position, const glm::vec3& scale, TSetup&& setupMaterial, const glm::vec3& spinSpeed = glm::vec3(0.0f))
         {
             ECS::Actor actor = ECS::CreateActor();
-            actor.AddComponent<TransformComponent>(position, glm::quat(1.0f, 0.0f, 0.0f, 0.0f), scale);
+            actor.AddComponent<TransformComponent>(position, IdentityRotation, scale);
             actor.AddComponent<MeshComponent>(local);
 
-            MeshMaterialComponent* material = actor.AddComponent<MeshMaterialComponent>(); // Null shader: the shared Phong shader
+            MeshMaterialComponent* material = actor.AddComponent<MeshMaterialComponent>();
             setupMaterial(material->EmplaceMaterialData<PhongMaterialData>());
             mMaterials.push_back(actor);
 
@@ -442,6 +489,10 @@ namespace
             }
             return actor;
         }
+
+        // ---------------------------------------------------------------------
+        // Events
+        // ---------------------------------------------------------------------
 
         void SubscribeEvents()
         {
@@ -455,13 +506,13 @@ namespace
                 switch (e.GetKey())
                 {
                 case KeyboardKey::One:
-                    Toggle("Sun", {mSun});
+                    ToggleLights("Sun", {mSun});
                     return true;
                 case KeyboardKey::Two:
-                    Toggle("Point lights", mPointLights);
+                    ToggleLights("Point lights", mPointLights);
                     return true;
                 case KeyboardKey::Three:
-                    Toggle("Spot light", {mSpot});
+                    ToggleLights("Spot light", {mSpot});
                     return true;
                 case KeyboardKey::M:
                     ToggleMaterials();
@@ -484,8 +535,8 @@ namespace
             });
         }
 
-        // Enables or disables the LightComponents of the actors (the markers stay visible).
-        static void Toggle(const char* name, const std::vector<ECS::Actor>& actors)
+        // Enables or disables the LightComponents of the actors (their markers stay visible).
+        static void ToggleLights(const char* name, const std::vector<ECS::Actor>& actors)
         {
             bool enabled = false;
             for (const ECS::Actor& actor : actors)
@@ -513,6 +564,7 @@ namespace
             IP_CLIENT_DEBUG("Materials {}", mMaterialsEnabled ? "on" : "off");
         }
 
+        // A disabled system is skipped by ECS::Update.
         void TogglePause()
         {
             mPaused = !mPaused;

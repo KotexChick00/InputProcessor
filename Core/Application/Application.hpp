@@ -62,6 +62,8 @@ namespace CoreEngine
     private:
         bool Init();
         void BeginLoop();
+        // Runs the SystemManager's systems, then the RendererSystem (owned here, not added to the SystemManager).
+        void UpdateSystems();
         void EndLoop();
         void Shutdown();
 

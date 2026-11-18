@@ -41,6 +41,9 @@ namespace CoreEngine
 
     void RendererSystem::OnUpdate(float deltaTime)
     {
+        // Every frame starts cleared with the configured ClearBufferColor, even when there is nothing to draw.
+        GetRendererCommand()->ClearBuffers(ClearBufferMasks::Color | ClearBufferMasks::Depth);
+
         ECS::ComponentManager& components = ECS::ComponentManager::GetInstance();
         ECS::ComponentView<MeshComponent> meshes = components.GetEnabledComponents<MeshComponent>();
         if (meshes.Empty() || !CreateDefaultResources())

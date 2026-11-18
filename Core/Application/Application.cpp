@@ -41,10 +41,7 @@ namespace CoreEngine
                 BeginLoop();
                 if (mCloseRequested || mWindow->CheckShouldClose()) break;
                 OnLoopClient();
-                if (mRenderer->IsEnabled())
-                {
-                    mRenderer->OnUpdate(GetTime()->GetDeltaTime()); // Draws the MeshComponents
-                }
+                UpdateSystems();
                 EndLoop();
             }
         }
@@ -85,6 +82,16 @@ namespace CoreEngine
 
         GetGlobalMemoryManager()->Update(); // Releases last frame's per-frame allocations.
         mWindow->PollEvents();
+    }
+
+    void Application::UpdateSystems()
+    {
+        const float deltaTime = GetTime()->GetDeltaTime();
+        ECS::Update(deltaTime); // Client systems added to the SystemManager, in dependency order
+        if (mRenderer->IsEnabled())
+        {
+            mRenderer->OnUpdate(deltaTime); // Draws the MeshComponents after the client systems ran
+        }
     }
 
     void Application::EndLoop()
