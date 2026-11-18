@@ -80,8 +80,7 @@ namespace CoreEngine
         }
 
         // Group 2: the transparent meshes from the farthest to the nearest, so each one blends over what is behind it.
-        std::sort(transparentDraws, transparentDraws + transparentCount, [](const TransparentDraw& first, const TransparentDraw& second)
-        {
+        std::sort(transparentDraws, transparentDraws + transparentCount, [](const TransparentDraw& first, const TransparentDraw& second) {
             return first.DistanceSquared > second.DistanceSquared;
         });
         for (size_t index = 0; index < transparentCount; ++index)
@@ -172,7 +171,7 @@ namespace CoreEngine
     {
         // Without a camera: identity, as if the positions were already in clip space.
         static const glm::mat4 IDENTITY = glm::mat4(1.f);
-        const glm::mat4& view = camera != nullptr ? camera->GetViewMatrix() : IDENTITY;
+        const glm::mat4 view = camera != nullptr ? camera->GetViewMatrix() : IDENTITY;
         const glm::mat4& projection = camera != nullptr ? camera->GetProjectionMatrix() : IDENTITY;
         const glm::vec3 viewPosition = camera != nullptr ? camera->GetPosition() : DEFAULT_VIEW_POSITION;
 

@@ -1,31 +1,32 @@
 #include <Systems/Renderer/Components/CameraComponent.hpp>
+#include <Systems/Transform/TransformComponent.hpp>
+#include <ECS/ComponentManager.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 
 namespace CoreEngine
 {
-    CameraComponent::CameraComponent(const glm::vec3& position, const glm::vec3& target, const glm::vec3& up)
+    const TransformComponent* CameraComponent::GetTransform() const
     {
-        LookAt(position, target, up);
+        const TransformComponent* transform = ECS::ComponentManager::GetInstance().GetComponentByEntityID<TransformComponent>(GetOwner());
+        return transform != nullptr && transform->IsEnabled() ? transform : nullptr;
     }
 
-    void CameraComponent::LookAt(const glm::vec3& position, const glm::vec3& target, const glm::vec3& up)
+    glm::vec3 CameraComponent::GetPosition() const
     {
-        mPosition = position;
-        SetDirection(target - position, up);
+        const TransformComponent* transform = GetTransform();
+        return transform != nullptr ? transform->GetPosition() : glm::vec3(0.f);
     }
 
-    void CameraComponent::SetPosition(const glm::vec3& position)
+    glm::vec3 CameraComponent::GetForward() const
     {
-        mPosition = position;
-        mViewDirty = true;
+        const TransformComponent* transform = GetTransform();
+        return transform != nullptr ? transform->GetForward() : glm::vec3(0.f, 0.f, -1.f);
     }
 
-    void CameraComponent::SetDirection(const glm::vec3& forward, const glm::vec3& up)
+    glm::vec3 CameraComponent::GetUp() const
     {
-        CORE_ASSERT(glm::dot(forward, forward) > 0.f && "The camera direction can't be zero!");
-        mForward = glm::normalize(forward);
-        mUp = glm::normalize(up);
-        mViewDirty = true;
+        const TransformComponent* transform = GetTransform();
+        return transform != nullptr ? transform->GetUp() : glm::vec3(0.f, 1.f, 0.f);
     }
 
     void CameraComponent::SetPerspective(float fovYRadians, float nearClip, float farClip)
@@ -67,14 +68,16 @@ namespace CoreEngine
         mProjectionDirty = true;
     }
 
-    const glm::mat4& CameraComponent::GetViewMatrix() const
+    glm::mat4 CameraComponent::GetViewMatrix() const
     {
-        if (mViewDirty)
+        const TransformComponent* transform = GetTransform();
+        if (transform == nullptr)
         {
-            mViewMatrix = glm::lookAt(mPosition, mPosition + mForward, mUp);
-            mViewDirty = false;
+            return glm::mat4(1.f); // At the origin looking down -Z
         }
-        return mViewMatrix;
+
+        const glm::vec3 position = transform->GetPosition();
+        return glm::lookAt(position, position + transform->GetForward(), transform->GetUp());
     }
 
     const glm::mat4& CameraComponent::GetProjectionMatrix() const

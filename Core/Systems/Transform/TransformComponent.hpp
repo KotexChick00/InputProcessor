@@ -29,6 +29,11 @@ namespace CoreEngine
         glm::vec3 GetRotationEuler() const;
         // Rotates by angleRadians around an axis of the entity's local space.
         void Rotate(float angleRadians, const glm::vec3& localAxis);
+        // Turns the entity so its forward (-Z) points along forward, keeping its up close to up.
+        // Cameras look and lights shine along the forward. A zero forward is ignored.
+        void SetForward(const glm::vec3& forward, const glm::vec3& up = glm::vec3(0.f, 1.f, 0.f));
+        // Turns the entity to look at target from its current position (SetForward(target - position)).
+        void LookAt(const glm::vec3& target, const glm::vec3& up = glm::vec3(0.f, 1.f, 0.f));
 
         // --- Scale ---
         CORE_FORCE_INLINE const glm::vec3& GetScale() const { return mScale; }

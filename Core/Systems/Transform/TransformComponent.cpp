@@ -45,6 +45,32 @@ namespace CoreEngine
         SetRotation(mRotation * glm::angleAxis(angleRadians, glm::normalize(localAxis)));
     }
 
+    void TransformComponent::SetForward(const glm::vec3& forward, const glm::vec3& up)
+    {
+        if (glm::dot(forward, forward) <= 0.f)
+        {
+            return;
+        }
+
+        const glm::vec3 back = -glm::normalize(forward);
+        // An up parallel to the forward gives no right axis: use another one.
+        glm::vec3 right = glm::cross(up, back);
+        if (glm::dot(right, right) < 1e-8f)
+        {
+            right = glm::cross(glm::abs(back.y) < 0.99f ? glm::vec3(0.f, 1.f, 0.f) : glm::vec3(1.f, 0.f, 0.f), back);
+        }
+        right = glm::normalize(right);
+        const glm::vec3 realUp = glm::cross(back, right);
+
+        // The columns are where the local X, Y and Z axes end up.
+        SetRotation(glm::quat_cast(glm::mat3(right, realUp, back)));
+    }
+
+    void TransformComponent::LookAt(const glm::vec3& target, const glm::vec3& up)
+    {
+        SetForward(target - mPosition, up);
+    }
+
     void TransformComponent::SetScale(const glm::vec3& scale)
     {
         mScale = scale;

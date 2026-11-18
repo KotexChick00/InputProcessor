@@ -7,9 +7,11 @@
 //                            its vertex colors (the light markers, and every cube while M is toggled)
 //   MeshConfigComponent    - render states for one mesh only: the glass cubes blend, so the renderer draws them
 //                            after the opaque meshes, sorted from the farthest to the nearest
-//   CameraComponent        - orbit camera, registered as the CameraManager's main camera
+//   CameraComponent        - orbit camera, registered as the CameraManager's main camera; it looks from its
+//                            actor's TransformComponent (moved with SetPosition + LookAt)
 //   LightComponent         - one directional sun, three orbiting point lights, one sweeping spot light,
-//                            gathered by the LightManager into the LightBlock every frame
+//                            gathered by the LightManager into the LightBlock every frame; their position and
+//                            direction (forward) come from their actor's TransformComponent too
 
 #include <Application/Application.hpp>
 #include <ECS/ECS.hpp>
@@ -133,7 +135,7 @@ namespace
         float Angle;
     };
 
-    // Swings a spot light's direction around the vertical axis.
+    // Swings the forward of a spot light's TransformComponent around the vertical axis.
     struct SpotSweep : public ECS::IComponent
     {
         float Angle = 0.0f;
@@ -141,7 +143,7 @@ namespace
         float Tilt = 0.6f;  // How far from straight down the cone points
     };
 
-    // Orbit camera state, applied to the CameraComponent of the same actor.
+    // Orbit camera state, applied to the TransformComponent of the same actor (the CameraComponent reads it).
     struct CameraOrbit : public ECS::IComponent
     {
         glm::vec3 Target = glm::vec3(0.0f, 0.5f, 0.0f);
@@ -194,13 +196,14 @@ namespace
                 orbit.Distance = std::clamp(orbit.Distance * std::pow(0.9f, zoom), 2.5f, 30.0f);
                 orbit.PendingZoom = 0.0f;
 
-                if (CameraComponent* camera = components.GetComponentByEntityID<CameraComponent>(orbit.GetOwner()))
+                if (TransformComponent* transform = components.GetComponentByEntityID<TransformComponent>(orbit.GetOwner()))
                 {
                     const glm::vec3 offset(
                         std::cos(orbit.Elevation) * std::sin(orbit.Azimuth),
                         std::sin(orbit.Elevation),
                         std::cos(orbit.Elevation) * std::cos(orbit.Azimuth));
-                    camera->LookAt(orbit.Target + offset * orbit.Distance, orbit.Target);
+                    transform->SetPosition(orbit.Target + offset * orbit.Distance);
+                    transform->LookAt(orbit.Target);
                 }
             }
         }
@@ -252,26 +255,9 @@ namespace
             for (SpotSweep& sweep : components.GetEnabledComponents<SpotSweep>())
             {
                 sweep.Angle += sweep.Speed * deltaTime;
-                if (LightComponent* light = components.GetComponentByEntityID<LightComponent>(sweep.GetOwner()))
+                if (TransformComponent* transform = components.GetComponentByEntityID<TransformComponent>(sweep.GetOwner()))
                 {
-                    light->Direction = glm::vec3(std::cos(sweep.Angle) * sweep.Tilt, -1.0f, std::sin(sweep.Angle) * sweep.Tilt);
-                }
-            }
-        }
-    };
-
-    // LightComponents keep their own position: put them where their actor's TransformComponent is.
-    class LightFollowSystem : public ECS::ISystem
-    {
-    public:
-        void OnUpdate(float) override
-        {
-            ECS::ComponentManager& components = ECS::ComponentManager::GetInstance();
-            for (LightComponent& light : components.GetAllComponents<LightComponent>())
-            {
-                if (const TransformComponent* transform = components.GetComponentByEntityID<TransformComponent>(light.GetOwner()))
-                {
-                    light.Position = transform->GetPosition();
+                    transform->SetForward(glm::vec3(std::cos(sweep.Angle) * sweep.Tilt, -1.0f, std::sin(sweep.Angle) * sweep.Tilt));
                 }
             }
         }
@@ -344,16 +330,13 @@ namespace
             systems.AddSystem<SpinSystem>();
             systems.AddSystem<OrbitSystem>();
             systems.AddSystem<SpotSweepSystem>();
-            systems.AddSystem<LightFollowSystem>();
-
-            // The point lights follow their actor once OrbitSystem moved it.
-            systems.AddDependency<LightFollowSystem, OrbitSystem>();
         }
 
         void CreateScene()
         {
             // Camera
             ECS::Actor camera = ECS::CreateActor();
+            camera.AddComponent<TransformComponent>(); // Placed by CameraControlSystem
             camera.AddComponent<CameraComponent>()->SetPerspective(glm::radians(50.0f), 0.1f, 100.0f);
             camera.AddComponent<CameraOrbit>();
             CoreEngine::CameraManager::GetInstance().SetMainCamera(camera.GetID());
@@ -391,7 +374,8 @@ namespace
         {
             // Sun
             mSun = ECS::CreateActor();
-            mSun.AddComponent<LightComponent>(LightComponent::MakeDirectional(glm::vec3(-0.4f, -1.0f, -0.3f), ColorRGBA(1.0f, 0.95f, 0.85f), 0.35f));
+            mSun.AddComponent<TransformComponent>()->SetForward(glm::vec3(-0.4f, -1.0f, -0.3f));
+            mSun.AddComponent<LightComponent>(LightComponent::MakeDirectional(ColorRGBA(1.0f, 0.95f, 0.85f), 0.35f));
 
             // Point lights: each one carries a small unlit marker cube (MeshComponent without a material,
             // so the vertex color shader draws it in the light's color).
@@ -402,13 +386,14 @@ namespace
                 light.AddComponent<TransformComponent>(glm::vec3(0.0f), glm::quat(1.0f, 0.0f, 0.0f, 0.0f), glm::vec3(0.15f));
                 light.AddComponent<MeshComponent>(MakeCube(colors[index]));
                 light.AddComponent<Orbit>(3.8f, 1.4f + 0.4f * index, 0.7f + 0.25f * index, index * 2.0f * Pi / 3.0f);
-                light.AddComponent<LightComponent>(LightComponent::MakePoint(glm::vec3(0.0f), colors[index], 6.0f, 7.0f));
+                light.AddComponent<LightComponent>(LightComponent::MakePoint(colors[index], 6.0f, 7.0f)); // At its Transform, moved by Orbit
                 mPointLights.push_back(light);
             }
 
             // Spot light from above, sweeping around
             mSpot = ECS::CreateActor();
-            mSpot.AddComponent<LightComponent>(LightComponent::MakeSpot(glm::vec3(0.0f, 5.0f, 0.0f), glm::vec3(0.0f, -1.0f, 0.0f), glm::radians(12.0f), glm::radians(20.0f), ColorRGBA(1.0f, 0.95f, 0.8f), 30.0f, 12.0f));
+            mSpot.AddComponent<TransformComponent>(glm::vec3(0.0f, 5.0f, 0.0f))->SetForward(glm::vec3(0.0f, -1.0f, 0.0f)); // Turned by SpotSweep
+            mSpot.AddComponent<LightComponent>(LightComponent::MakeSpot(glm::radians(12.0f), glm::radians(20.0f), ColorRGBA(1.0f, 0.95f, 0.8f), 30.0f, 12.0f));
             mSpot.AddComponent<SpotSweep>();
         }
 

@@ -5,33 +5,31 @@
 
 namespace CoreEngine
 {
+    class TransformComponent;
+
     enum class CameraProjection
     {
         Perspective,
         Orthographic
     };
 
-    // Camera of an entity: where it looks from (position, forward, up) and how it projects.
-    // The View and Projection matrices are computed lazily from these values.
+    // Projection of the camera of an entity. Where it looks from is the entity's TransformComponent: its
+    // position, and its forward (-Z) / up as the view direction (move and turn the camera with
+    // TransformComponent::SetPosition / LookAt). Without a TransformComponent the camera sits at the origin
+    // looking down -Z.
     // The renderer draws with the CameraManager's main camera; when IsAspectRatioFromViewport() it sets the
     // aspect ratio from the renderer's viewport before every frame.
     class CORE_API CameraComponent : public ECS::IComponent
     {
     public:
         CameraComponent() = default;
-        CameraComponent(const glm::vec3& position, const glm::vec3& target, const glm::vec3& up = glm::vec3(0.f, 1.f, 0.f));
 
-        // --- View ---
-        // Looks from position at target. up doesn't have to be orthogonal to the view direction,
-        // but must not be parallel to it.
-        void LookAt(const glm::vec3& position, const glm::vec3& target, const glm::vec3& up = glm::vec3(0.f, 1.f, 0.f));
-        void SetPosition(const glm::vec3& position);
-        // forward must not be zero (it is normalized).
-        void SetDirection(const glm::vec3& forward, const glm::vec3& up = glm::vec3(0.f, 1.f, 0.f));
-
-        CORE_FORCE_INLINE const glm::vec3& GetPosition() const { return mPosition; }
-        CORE_FORCE_INLINE const glm::vec3& GetForward() const { return mForward; }
-        CORE_FORCE_INLINE const glm::vec3& GetUp() const { return mUp; }
+        // --- View (from the TransformComponent) ---
+        glm::vec3 GetPosition() const;
+        glm::vec3 GetForward() const;
+        glm::vec3 GetUp() const;
+        // Null when the entity has none (or it is disabled).
+        const TransformComponent* GetTransform() const;
 
         // --- Projection ---
         void SetPerspective(float fovYRadians, float nearClip, float farClip);
@@ -52,15 +50,13 @@ namespace CoreEngine
         CORE_FORCE_INLINE float GetFarClip() const { return mFarClip; }
         CORE_FORCE_INLINE float GetAspectRatio() const { return mAspectRatio; }
 
-        // --- Matrices --- (the references stay valid until the camera changes)
-        const glm::mat4& GetViewMatrix() const;
+        // --- Matrices ---
+        // From the TransformComponent's position and orientation (its scale is ignored), computed on each call.
+        glm::mat4 GetViewMatrix() const;
+        // Computed lazily; the reference stays valid until the projection changes.
         const glm::mat4& GetProjectionMatrix() const;
 
     private:
-        glm::vec3 mPosition = glm::vec3(0.f, 0.f, 3.f);
-        glm::vec3 mForward = glm::vec3(0.f, 0.f, -1.f);
-        glm::vec3 mUp = glm::vec3(0.f, 1.f, 0.f);
-
         CameraProjection mProjection = CameraProjection::Perspective;
         float mFovY = glm::radians(45.f);
         float mOrthographicHeight = 2.f;
@@ -69,9 +65,7 @@ namespace CoreEngine
         float mAspectRatio = 1.f;
         bool mAspectRatioFromViewport = true;
 
-        mutable glm::mat4 mViewMatrix = glm::mat4(1.f);
         mutable glm::mat4 mProjectionMatrix = glm::mat4(1.f);
-        mutable bool mViewDirty = true;
         mutable bool mProjectionDirty = true;
     };
 }

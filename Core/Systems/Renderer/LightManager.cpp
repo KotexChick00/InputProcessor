@@ -1,4 +1,5 @@
 #include <Systems/Renderer/LightManager.hpp>
+#include <Systems/Transform/TransformComponent.hpp>
 #include <Logger/Logger.hpp>
 
 namespace CoreEngine
@@ -29,11 +30,18 @@ namespace CoreEngine
     {
         mAmbient = ColorRGBA(.2f, .2f, .2f);
         mUseDefaultLight = true;
-        mDefaultLight = LightComponent::MakeDirectional(glm::vec3(-.2f, -1.f, -.3f), ColorRGBA(1.f, 1.f, 1.f), .8f);
+        SetDefaultLight(LightComponent::MakeDirectional(ColorRGBA(1.f, 1.f, 1.f), .8f), glm::vec3(-.2f, -1.f, -.3f));
         for (bool& logged : mOverflowLogged)
         {
             logged = false;
         }
+    }
+
+    void LightManager::SetDefaultLight(const LightComponent& light, const glm::vec3& direction, const glm::vec3& position)
+    {
+        mDefaultLight = light;
+        mDefaultLightDirection = direction;
+        mDefaultLightPosition = position;
     }
 
     ECS::ComponentView<LightComponent> LightManager::GetLights() const
@@ -46,19 +54,29 @@ namespace CoreEngine
         lightBlock.Ambient = glm::vec4(mAmbient.Red, mAmbient.Green, mAmbient.Blue, 1.f);
         lightBlock.Counts = glm::ivec4(0);
 
+        ECS::ComponentManager& components = ECS::ComponentManager::GetInstance();
         for (const LightComponent& light : GetLights())
         {
-            AddLight(lightBlock, light);
+            // Without (an enabled) TransformComponent: at the origin, shining down -Z.
+            const TransformComponent* transform = components.GetComponentByEntityID<TransformComponent>(light.GetOwner());
+            if (transform != nullptr && transform->IsEnabled())
+            {
+                AddLight(lightBlock, light, transform->GetPosition(), transform->GetForward());
+            }
+            else
+            {
+                AddLight(lightBlock, light, glm::vec3(0.f), glm::vec3(0.f, 0.f, -1.f));
+            }
         }
 
         const bool hasLights = lightBlock.Counts.x + lightBlock.Counts.y + lightBlock.Counts.z > 0;
         if (!hasLights && mUseDefaultLight)
         {
-            AddLight(lightBlock, mDefaultLight);
+            AddLight(lightBlock, mDefaultLight, mDefaultLightPosition, mDefaultLightDirection);
         }
     }
 
-    void LightManager::AddLight(LightBlockData& lightBlock, const LightComponent& light)
+    void LightManager::AddLight(LightBlockData& lightBlock, const LightComponent& light, const glm::vec3& position, const glm::vec3& direction)
     {
         const glm::vec3 radiance = GetRadiance(light);
         const size_t typeIndex = static_cast<size_t>(light.Type);
@@ -96,16 +114,16 @@ namespace CoreEngine
         switch (light.Type)
         {
         case LightType::Directional:
-            lightBlock.Directional[index].Direction = glm::vec4(NormalizeDirection(light.Direction), 0.f);
+            lightBlock.Directional[index].Direction = glm::vec4(NormalizeDirection(direction), 0.f);
             lightBlock.Directional[index].Color = glm::vec4(radiance, 1.f);
             break;
         case LightType::Point:
-            lightBlock.Point[index].PositionRange = glm::vec4(light.Position, light.Range);
+            lightBlock.Point[index].PositionRange = glm::vec4(position, light.Range);
             lightBlock.Point[index].Color = glm::vec4(radiance, 1.f);
             break;
         case LightType::Spot:
-            lightBlock.Spot[index].PositionRange = glm::vec4(light.Position, light.Range);
-            lightBlock.Spot[index].DirectionCosOuter = glm::vec4(NormalizeDirection(light.Direction), glm::cos(light.OuterConeAngle));
+            lightBlock.Spot[index].PositionRange = glm::vec4(position, light.Range);
+            lightBlock.Spot[index].DirectionCosOuter = glm::vec4(NormalizeDirection(direction), glm::cos(light.OuterConeAngle));
             lightBlock.Spot[index].ColorCosInner = glm::vec4(radiance, glm::cos(light.InnerConeAngle));
             break;
         default:
