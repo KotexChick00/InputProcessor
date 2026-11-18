@@ -6,8 +6,8 @@
 namespace CoreEngine
 {
     // Render states the renderer applies before drawing the MeshComponent of the same entity.
-    // An entity without it (or with it disabled) is drawn with the renderer's RendererConfiguration,
-    // which is restored after the meshes are drawn.
+    // The states apply to the draw of this mesh only: the renderer's RendererConfiguration is restored right
+    // after it. An entity without it (or with it disabled) is drawn with the renderer's RendererConfiguration.
     struct CORE_API MeshConfigComponent : public ECS::IComponent
     {
         MeshConfigComponent() = default;

@@ -2,34 +2,15 @@
 #include <Systems/Renderer/Opengl/OpenglResourceManager.hpp>
 #include <Systems/Renderer/Components/MeshComponent.hpp>
 #include <Systems/Renderer/Components/MeshConfigComponent.hpp>
+#include <Systems/Renderer/Components/MeshMaterialComponent.hpp>
 #include <Systems/Renderer/Opengl/OpenglConstantFactory.hpp>
+#include <Systems/Renderer/Opengl/OpenglDefaultShaders.hpp>
 #include <ECS/ComponentManager.hpp>
 #include <Logger/Logger.hpp>
 #include <glad/glad.h>
 
 namespace CoreEngine
 {
-    // Default mesh shader, for the meshes without their own: positions as they are, vertex color (attribute 3, RGBA).
-    static const char* DEFAULT_MESH_VERTEX_SHADER = R"(#version 330 core
-layout(location = 0) in vec3 aPosition;
-layout(location = 3) in vec4 aColor;
-out vec4 vColor;
-void main()
-{
-    vColor = aColor;
-    gl_Position = vec4(aPosition, 1.0);
-}
-)";
-
-    static const char* DEFAULT_MESH_FRAGMENT_SHADER = R"(#version 330 core
-in vec4 vColor;
-out vec4 FragColor;
-void main()
-{
-    FragColor = vColor;
-}
-)";
-
     OpenglRendererSystem* OpenglRendererSystem::GetInstance()
     {
         if (sInstance == nullptr) sInstance = new OpenglRendererSystem();
@@ -54,87 +35,105 @@ void main()
     {
         ECS::ComponentManager& components = ECS::ComponentManager::GetInstance();
         ECS::ComponentView<MeshComponent> meshes = components.GetEnabledComponents<MeshComponent>();
-        if (meshes.Empty())
+        if (meshes.Empty() || !CreateDefaultShaders())
         {
             return;
         }
 
-        BaseResourceManager* resourceManager = GetResourceManager();
-        BaseRendererCommand* rendererCommand = GetRendererCommand();
+        // GL holds the renderer's states (Config) between draws: a MeshConfigComponent only affects the draw
+        // of its own mesh (DrawMesh restores the renderer's states right after it).
 
-        // GL holds the renderer's states (Config) until a mesh with a MeshConfigComponent is drawn.
-        // appliedConfig null = the renderer's states. States and program are switched only when they change.
-        const MeshConfigComponent* appliedConfig = nullptr;
+        // No material in the scene: skip the per-mesh MeshMaterialComponent lookup.
+        const bool hasMaterials = !components.GetEnabledComponents<MeshMaterialComponent>().Empty();
         IShader* boundShader = nullptr;
         for (MeshComponent& mesh : meshes)
         {
-            if (mesh.IsDirty())
-            {
-                mesh.UploadToGPU(resourceManager);
-            }
-            if (!mesh.IsUploaded())
-            {
-                continue;
-            }
-
-            IShader* shader = mesh.GetShader() != nullptr ? mesh.GetShader() : GetDefaultMeshShader();
-            if (shader == nullptr)
-            {
-                continue;
-            }
-            if (shader != boundShader)
-            {
-                shader->Use();
-                boundShader = shader;
-            }
-
-            // No (or a disabled) MeshConfigComponent: the renderer's states.
-            const MeshConfigComponent* config = components.GetComponentByEntityID<MeshConfigComponent>(mesh.GetOwner());
-            if (config != nullptr && !config->IsEnabled())
-            {
-                config = nullptr;
-            }
-            if (config != appliedConfig)
-            {
-                if (config != nullptr)
-                {
-                    ApplyRenderStates(config->DepthOptions, config->StencilOptions, config->BlendOptions, config->CullFaceOptions);
-                }
-                else
-                {
-                    ApplyDefaultRenderStates();
-                }
-                appliedConfig = config;
-            }
-
-            mesh.GetVertexBuffer()->Bind();
-            mesh.GetIndexBuffer()->Bind();
-            rendererCommand->DrawIndex(RenderMode::Triangles, static_cast<unsigned int>(mesh.GetIndexCount()));
-            mesh.GetIndexBuffer()->UnBind();
-            mesh.GetVertexBuffer()->UnBind();
+            DrawMesh(mesh, hasMaterials, boundShader);
         }
+
         if (boundShader != nullptr)
         {
             boundShader->Unuse();
         }
-        if (appliedConfig != nullptr)
+    }
+
+    void OpenglRendererSystem::DrawMesh(MeshComponent& mesh, bool hasMaterials, IShader*& boundShader)
+    {
+        if (mesh.IsDirty())
         {
-            ApplyDefaultRenderStates(); // Restore the renderer's states for whatever is drawn next
+            mesh.UploadToGPU(GetResourceManager());
+        }
+        if (!mesh.IsUploaded())
+        {
+            return;
+        }
+
+        ECS::ComponentManager& components = ECS::ComponentManager::GetInstance();
+
+        // No (or a disabled) MeshMaterialComponent: the vertex color shader, no material.
+        // Otherwise its shader (the shared Phong shader when it has none) with its MaterialData.
+        const MeshMaterialComponent* material = hasMaterials ? components.GetComponentByEntityID<MeshMaterialComponent>(mesh.GetOwner()) : nullptr;
+        if (material != nullptr && !material->IsEnabled())
+        {
+            material = nullptr;
+        }
+
+        IShader* shader = mVertexColorShader;
+        if (material != nullptr)
+        {
+            shader = material->GetShader() != nullptr ? material->GetShader() : mPhongShader;
+        }
+        if (shader != boundShader)
+        {
+            shader->Use();
+            boundShader = shader;
+        }
+        // Every mesh may have its own material, even with the same shader
+        if (material != nullptr && material->GetMaterialData() != nullptr)
+        {
+            material->GetMaterialData()->ApplyMaterial(shader);
+        }
+
+        // No (or a disabled) MeshConfigComponent: the renderer's states.
+        const MeshConfigComponent* config = components.GetComponentByEntityID<MeshConfigComponent>(mesh.GetOwner());
+        if (config != nullptr && !config->IsEnabled())
+        {
+            config = nullptr;
+        }
+        if (config != nullptr)
+        {
+            ApplyRenderStates(config->DepthOptions, config->StencilOptions, config->BlendOptions, config->CullFaceOptions);
+        }
+
+        mesh.GetVertexBuffer()->Bind();
+        mesh.GetIndexBuffer()->Bind();
+        GetRendererCommand()->DrawIndex(RenderMode::Triangles, static_cast<unsigned int>(mesh.GetIndexCount()));
+        mesh.GetIndexBuffer()->UnBind();
+        mesh.GetVertexBuffer()->UnBind();
+
+        if (config != nullptr)
+        {
+            ApplyDefaultRenderStates(); // Only this draw uses the mesh's states
         }
     }
 
-    IShader* OpenglRendererSystem::GetDefaultMeshShader()
+    bool OpenglRendererSystem::CreateDefaultShaders()
     {
-        if (mDefaultMeshShader == nullptr && !mDefaultMeshShaderFailed)
+        if (mDefaultShadersCreated)
         {
-            mDefaultMeshShader = GetResourceManager()->CreateShaderFromSources(DEFAULT_MESH_VERTEX_SHADER, DEFAULT_MESH_FRAGMENT_SHADER);
-            if (mDefaultMeshShader == nullptr)
-            {
-                mDefaultMeshShaderFailed = true;
-                IP_ENGINE_ERROR("OpenglRendererSystem: failed to compile the default mesh shader, meshes won't be drawn");
-            }
+            return mVertexColorShader != nullptr && mPhongShader != nullptr;
         }
-        return mDefaultMeshShader;
+
+        mDefaultShadersCreated = true; // Don't retry shaders that didn't compile
+        BaseResourceManager* resourceManager = GetResourceManager();
+        mVertexColorShader = resourceManager->CreateShaderFromSources(DEFAULT_VERTEX_COLOR_VERTEX_SHADER, DEFAULT_VERTEX_COLOR_FRAGMENT_SHADER);
+        mPhongShader = resourceManager->CreateShaderFromSources(DEFAULT_PHONG_VERTEX_SHADER, DEFAULT_PHONG_FRAGMENT_SHADER);
+        if (mVertexColorShader == nullptr || mPhongShader == nullptr)
+        {
+            IP_ENGINE_ERROR("OpenglRendererSystem: failed to compile the default shaders, meshes won't be drawn");
+            return false;
+        }
+        return true;
     }
 
     OpenglRendererSystem::OpenglRendererSystem()

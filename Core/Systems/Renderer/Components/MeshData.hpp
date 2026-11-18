@@ -11,6 +11,14 @@ namespace CoreEngine
 
     // Per-vertex attributes of a mesh, one entry per vertex in every non-empty array.
     // Positions is required; the other attribute arrays are optional (empty) or as long as Positions.
+    // Attribute locations used when uploading, shared with RenderModel and the shaders.
+    inline constexpr unsigned int MESH_POSITION_LOCATION = 0;
+    inline constexpr unsigned int MESH_NORMAL_LOCATION = 1;
+    inline constexpr unsigned int MESH_TEXTURE_COORDINATE_LOCATION = 2;
+    inline constexpr unsigned int MESH_COLOR_LOCATION = 3;
+
+    // Per-vertex attributes of a mesh, one entry per vertex in every non-empty array.
+    // Positions is required; the other attribute arrays are optional (empty) or as long as Positions.
     // Attribute locations used when uploading: 0 Positions, 1 Normals, 2 TextureCoordinates, 3 Colors.
     struct CORE_API MeshData
     {

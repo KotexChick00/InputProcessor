@@ -31,6 +31,7 @@
     <ClCompile Include="Core\Logger\LoggerFactory.cpp" />
     <ClCompile Include="Core\Systems\Renderer\RendererSystemFactory.cpp" />
     <ClCompile Include="Core\Systems\Renderer\Components\MeshComponent.cpp" />
+    <ClCompile Include="Core\Systems\Renderer\Material\PhongMaterialData.cpp" />
     <ClCompile Include="Core\Memory\MemoryAllocator.cpp" />
     <ClCompile Include="Core\Memory\LinearAllocator.cpp" />
     <ClCompile Include="Core\Memory\StackAllocator.cpp" />
@@ -87,6 +88,11 @@
     <ClInclude Include="Core\Systems\Renderer\Components\MeshData.hpp" />
     <ClInclude Include="Core\Systems\Renderer\Components\MeshComponent.hpp" />
     <ClInclude Include="Core\Systems\Renderer\Components\MeshConfigComponent.hpp" />
+    <ClInclude Include="Core\Systems\Renderer\Components\MeshMaterialComponent.hpp" />
+    <ClInclude Include="Core\Systems\Renderer\Material\IMaterialData.hpp" />
+    <ClInclude Include="Core\Systems\Renderer\Material\PhongMaterialData.hpp" />
+    <ClInclude Include="Core\Systems\Renderer\Material\PhongShaderUniforms.hpp" />
+    <ClInclude Include="Core\Systems\Renderer\Opengl\OpenglDefaultShaders.hpp" />
     <ClInclude Include="Core\Window\IWindow.hpp" />
     <ClInclude Include="src\FormatChecker.h" />
     <ClInclude Include="src\AsciiReader.h" />

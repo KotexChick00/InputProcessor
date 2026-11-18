@@ -4,12 +4,6 @@
 
 namespace CoreEngine
 {
-    // Attribute locations, shared with RenderModel and the shaders.
-    static constexpr unsigned int MESH_POSITION_LOCATION = 0;
-    static constexpr unsigned int MESH_NORMAL_LOCATION = 1;
-    static constexpr unsigned int MESH_TEXTURE_COORDINATE_LOCATION = 2;
-    static constexpr unsigned int MESH_COLOR_LOCATION = 3;
-
     // Uploads one float attribute (componentCount floats per vertex), or disables it when empty.
     template <typename T>
     static void UploadMeshAttribute(IVertexBuffer* vertexBuffer, unsigned int location, std::vector<T>& values, unsigned int componentCount)
@@ -25,8 +19,7 @@ namespace CoreEngine
         vertexBuffer->SetData(location, values.data(), static_cast<unsigned int>(values.size() * sizeof(T)), componentCount, static_cast<unsigned int>(sizeof(T)));
     }
 
-    MeshComponent::MeshComponent(MeshData meshData, IShader* shader)
-        : mShader(shader)
+    MeshComponent::MeshComponent(MeshData meshData)
     {
         SetMeshData(std::move(meshData));
     }

@@ -7,6 +7,8 @@
 
 namespace CoreEngine
 {
+    class MeshComponent;
+
     class OpenglRendererSystem : public IRendererSystem
     {
     public:
@@ -33,13 +35,23 @@ namespace CoreEngine
         static void ApplyRenderStates(const DepthOptions& depthOptions, const StencilOptions& stencilOptions, const BlendOptions& blendOptions, const CullFaceOptions& cullFaceOptions);
         void ApplyDefaultRenderStates();
 
-        // Shader for the meshes without their own: created on first use (the GL context is current by then).
-        IShader* GetDefaultMeshShader();
+        // Uploads the mesh when dirty, then draws it with the shader of its MeshMaterialComponent (the shared
+        // Phong shader when it has none) and its MaterialData applied, or the vertex color shader without one.
+        // boundShader is the program in use, switched only when it changes (null = none yet).
+        // hasMaterials false skips the MeshMaterialComponent lookup (no material in the scene).
+        // An enabled MeshConfigComponent's states are applied for this draw only: the renderer's states are
+        // restored right after it.
+        void DrawMesh(MeshComponent& mesh, bool hasMaterials, IShader*& boundShader);
+
+        // Compiles the built-in shaders once, on the first draw (the GL context is current by then).
+        // False when one of them didn't compile.
+        bool CreateDefaultShaders();
 
     private:
         RendererConfiguration mConfiguration;
-        IShader* mDefaultMeshShader = nullptr; // Owned by the resource manager
-        bool mDefaultMeshShaderFailed = false; // Don't retry a shader that didn't compile
+        IShader* mVertexColorShader = nullptr; // Meshes without a MeshMaterialComponent. Owned by the resource manager
+        IShader* mPhongShader = nullptr;       // Shared by the MeshMaterialComponents without a shader. Owned by the resource manager
+        bool mDefaultShadersCreated = false;
 
         inline static OpenglRendererSystem* sInstance = nullptr;
     };

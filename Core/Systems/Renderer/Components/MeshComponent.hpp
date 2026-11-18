@@ -4,7 +4,6 @@
 #include <Systems/Renderer/Components/MeshData.hpp>
 #include <Systems/Renderer/Resource/IVertexBuffer.hpp>
 #include <Systems/Renderer/Resource/IIndexBuffer.hpp>
-#include <Systems/Renderer/Resource/IShader.hpp>
 
 namespace CoreEngine
 {
@@ -15,13 +14,14 @@ namespace CoreEngine
     // and draws GetIndexCount() indices.
     // When the MeshData is given without Indices, they are filled with 0, 1, ..., Positions.size() - 1
     // and kept in sync with the vertex count on every edit.
+    // The shader it is drawn with lives in the MeshMaterialComponent of the same entity.
     // The component owns its buffers: destroy it (DestroyActor / ECS::Shutdown) or call ReleaseGPUBuffers()
     // while the renderer and its GL context are still alive.
     class CORE_API MeshComponent : public ECS::IComponent
     {
     public:
         MeshComponent() = default;
-        explicit MeshComponent(MeshData meshData, IShader* shader = nullptr);
+        explicit MeshComponent(MeshData meshData);
         ~MeshComponent() override;
 
         MeshComponent(const MeshComponent&) = delete;
@@ -55,11 +55,6 @@ namespace CoreEngine
         // Deletes the buffers; the next UploadToGPU() creates them again.
         void ReleaseGPUBuffers();
 
-        // Shader the mesh is drawn with. Null: the renderer's default shader (positions as they are,
-        // vertex colors). The shader is borrowed: it belongs to the resource manager and may be shared.
-        CORE_FORCE_INLINE IShader* GetShader() const { return mShader; }
-        CORE_FORCE_INLINE void SetShader(IShader* shader) { mShader = shader; }
-
         // Null until the first successful UploadToGPU().
         CORE_FORCE_INLINE IVertexBuffer* GetVertexBuffer() const { return mVertexBuffer.get(); }
         CORE_FORCE_INLINE IIndexBuffer* GetIndexBuffer() const { return mIndexBuffer.get(); }
@@ -75,7 +70,6 @@ namespace CoreEngine
         MeshData mMeshData;
         Unique<IVertexBuffer> mVertexBuffer = nullptr;
         Unique<IIndexBuffer> mIndexBuffer = nullptr;
-        IShader* mShader = nullptr; // Borrowed, owned by the resource manager
         bool mHasDefaultIndices = true;
         bool mDirty = true; // A new mesh has never been uploaded
     };

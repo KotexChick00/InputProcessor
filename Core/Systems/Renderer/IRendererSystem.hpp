@@ -10,8 +10,9 @@ namespace CoreEngine
 {
     // Renderer facade, also an ECS system. The Application owns it (it is not added to the SystemManager)
     // and calls OnUpdate after OnLoopClient, so it draws after the gameplay systems ran.
-    // OnUpdate uploads the dirty MeshComponents and draws every enabled one with its own shader
-    // (MeshComponent::GetShader), or a built-in default shader when the mesh has none.
+    // OnUpdate uploads the dirty MeshComponents and draws every enabled one: with its vertex colors when the
+    // entity has no MeshMaterialComponent, otherwise with the component's shader (the built-in Phong shader
+    // when it has none, uniforms in Material/PhongShaderUniforms.hpp) and its MaterialData applied.
     class CORE_API IRendererSystem : public ECS::ISystem
     {
     public:
