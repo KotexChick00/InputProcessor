@@ -8,6 +8,8 @@
 //                            opaque meshes, from the farthest to the nearest
 //   CameraComponent        - orbit camera, the CameraManager's main camera, placed by its TransformComponent
 //   LightComponent         - a directional sun, three orbiting point lights and a sweeping spot light
+//   Node                   - a robot built as a tree of nodes: the arms are children of the spinning robot,
+//                            so they follow it while swinging around their own shoulders
 //
 // The client only creates the systems and the scene in OnInitClient. Every frame the Application runs
 // OnLoopClient, then the ECS systems (ECS::Update), then the RendererSystem clears the frame and draws.
@@ -20,6 +22,7 @@
 #include <Input/KeyboardInput.hpp>
 #include <Input/MouseInput.hpp>
 #include <Logger/Logger.hpp>
+#include <Scene/Node.hpp>
 #include <Systems/Renderer/RendererSystem.hpp>
 #include <Systems/Renderer/RendererPrimitives.hpp>
 #include <Systems/Renderer/CameraManager.hpp>
@@ -48,6 +51,7 @@ using CoreEngine::LightComponent;
 using CoreEngine::MeshComponent;
 using CoreEngine::MeshData;
 using CoreEngine::MeshMaterialComponent;
+using CoreEngine::Node;
 using CoreEngine::PhongMaterialData;
 using CoreEngine::RendererSystem;
 using CoreEngine::TransformComponent;
@@ -325,6 +329,12 @@ namespace
             IP_CLIENT_DEBUG("Scene demo initialized");
         }
 
+        // Nodes are released before the Application shuts the ECS down.
+        void OnShutdownClient() override
+        {
+            mSceneRoot.reset();
+        }
+
         void OnLoopClient() override
         {
             CoreEngine::KeyboardInput* keyboard = GetInput().KeyboardInput;
@@ -404,7 +414,43 @@ namespace
                 material.Shininess = 32.0f;
             }, glm::vec3(0.3f, 0.7f, 0.0f));
 
+            CreateRobot(glm::vec3(-4.0f, 0.0f, -3.0f));
             CreateLights();
+        }
+
+        // Robot
+        //   Torso, Head          meshes placed in the robot's space
+        //   ArmLeft / ArmRight   shoulder pivots swinging around X (Spin)
+        //     Mesh               the arm, hanging below its shoulder
+        // The robot spins around Y: every child node follows it.
+        void CreateRobot(const glm::vec3& position)
+        {
+            mSceneRoot = Node::Create("Scene");
+            Node* robot = mSceneRoot->CreateChild("Robot");
+            robot->AddComponent<TransformComponent>(position);
+            robot->AddComponent<Spin>(glm::vec3(0.0f, 0.5f, 0.0f));
+
+            AddPhongMesh(robot->CreateChild("Torso"), glm::vec3(0.0f, 1.3f, 0.0f), glm::vec3(1.0f, 1.4f, 0.6f), ColorRGBA(0.8f, 0.8f, 0.85f));
+            AddPhongMesh(robot->CreateChild("Head"), glm::vec3(0.0f, 2.35f, 0.0f), glm::vec3(0.55f), ColorRGBA(0.95f, 0.75f, 0.3f));
+
+            for (float side : {-1.0f, 1.0f})
+            {
+                Node* shoulder = robot->CreateChild(side < 0.0f ? "ArmLeft" : "ArmRight");
+                shoulder->AddComponent<TransformComponent>(glm::vec3(side * 0.7f, 1.9f, 0.0f));
+                shoulder->AddComponent<Spin>(glm::vec3(side * 1.2f, 0.0f, 0.0f));
+                AddPhongMesh(shoulder->CreateChild("Mesh"), glm::vec3(0.0f, -0.5f, 0.0f), glm::vec3(0.25f, 1.0f, 0.25f), ColorRGBA(0.3f, 0.55f, 0.9f));
+            }
+        }
+
+        // Gives the node a TransformComponent (local to its parent), a cube mesh and a Phong material.
+        void AddPhongMesh(Node* node, const glm::vec3& position, const glm::vec3& scale, const ColorRGBA& color)
+        {
+            node->AddComponent<TransformComponent>(position, IdentityRotation, scale);
+            node->AddComponent<MeshComponent>(MakeCube(ColorRGBA(1, 1, 1)));
+            PhongMaterialData& material = node->AddComponent<MeshMaterialComponent>()->EmplaceMaterialData<PhongMaterialData>();
+            material.Diffuse = color;
+            material.Shininess = 48.0f;
+            mMaterials.push_back(node->GetActor());
         }
 
         void CreateCamera()
@@ -580,6 +626,7 @@ namespace
         ECS::Actor mSpot;
         std::vector<ECS::Actor> mPointLights;
         std::vector<ECS::Actor> mMaterials; // Actors with a MeshMaterialComponent
+        Unique<Node> mSceneRoot; // Owns the robot's nodes
         bool mMaterialsEnabled = true;
         bool mPaused = false;
     };

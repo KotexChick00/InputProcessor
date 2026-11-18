@@ -23,6 +23,9 @@
 #include <Memory/MemoryManager.hpp>
 #include <Memory/MemoryChunkManager.hpp>
 #include <Time/Time.hpp>
+#include <Scene/Node.hpp>
+#include <Systems/Transform/TransformComponent.hpp>
+#include <glm/gtc/constants.hpp>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -819,6 +822,139 @@ static void TestApplicationRejectsInvalidConfiguration()
 }
 
 // -----------------------------------------------------------------------------
+// Scene nodes
+// -----------------------------------------------------------------------------
+
+static bool Vec3Near(const glm::vec3& a, const glm::vec3& b, float epsilon = 1e-4f)
+{
+    return glm::length(a - b) <= epsilon;
+}
+
+static void TestNodeHierarchy()
+{
+    ECS::EntityManager& entities = ECS::EntityManager::GetInstance();
+    {
+        Unique<Node> root = Node::Create("Root");
+        Node* body = root->CreateChild("Body");
+        Node* armLeft = body->CreateChild("ArmLeft");
+        Node* armRight = body->CreateChild("ArmRight");
+        Node* hand = armLeft->CreateChild("Hand");
+
+        CHECK(root->IsRoot() && !body->IsRoot());
+        CHECK(body->GetParent() == root.get() && armLeft->GetParent() == body);
+        CHECK(hand->GetRoot() == root.get());
+        CHECK(body->GetChildCount() == 2 && body->GetChild(0) == armLeft && body->GetChild(1) == armRight);
+        CHECK(body->GetChild(2) == nullptr);
+        CHECK(root->FindChild("Hand") == nullptr);
+        CHECK(root->FindChild("Hand", true) == hand);
+        CHECK(root->IsAncestorOf(hand) && body->IsAncestorOf(hand) && !hand->IsAncestorOf(body) && !body->IsAncestorOf(body));
+        CHECK(Node::FromEntity(armRight->GetEntityID()) == armRight);
+        CHECK(entities.GetAliveCount() == 5);
+
+        // Pre-order traversal in child order.
+        std::vector<std::string> order;
+        root->Traverse([&order](Node& node) { order.push_back(node.GetName()); });
+        CHECK((order == std::vector<std::string>{"Root", "Body", "ArmLeft", "Hand", "ArmRight"}));
+
+        // Cycles, null parent and moving a root are refused.
+        CHECK(!body->SetParent(hand));
+        CHECK(!body->SetParent(body));
+        CHECK(!body->SetParent(nullptr));
+        CHECK(!root->SetParent(body));
+        CHECK(hand->GetParent() == armLeft && body->GetParent() == root.get());
+
+        // Re-parenting moves the whole subtree.
+        CHECK(armLeft->SetParent(armRight));
+        CHECK(body->GetChildCount() == 1 && armRight->GetChild(0) == armLeft && hand->GetRoot() == root.get());
+
+        // Detach / AddChild hand the ownership back and forth.
+        Unique<Node> detached = armRight->Detach();
+        CHECK(detached.get() == armRight && armRight->IsRoot() && body->GetChildCount() == 0);
+        CHECK(root->Detach() == nullptr);
+        CHECK(root->AddChild(std::move(detached)) == armRight && armRight->GetParent() == root.get());
+
+        // Destroying a node destroys its subtree.
+        const ECS::EntityID armLeftID = armLeft->GetEntityID();
+        const ECS::EntityID handID = hand->GetEntityID();
+        root->DestroyChild(armRight);
+        CHECK(!entities.IsAlive(armLeftID) && !entities.IsAlive(handID));
+        CHECK(root->GetChildCount() == 1 && entities.GetAliveCount() == 2);
+    }
+    // The root released its whole tree.
+    CHECK(entities.GetAliveCount() == 0);
+    ECS::Shutdown();
+}
+
+static void TestNodeTransform()
+{
+    const float halfPi = glm::half_pi<float>();
+    {
+        Unique<Node> root = Node::Create("Root");
+        Node* body = root->CreateChild("Body");
+        Node* arm = body->CreateChild("Arm");
+        TransformComponent* bodyTransform = body->AddComponent<TransformComponent>(glm::vec3(5.f, 0.f, 0.f));
+        TransformComponent* armTransform = arm->AddComponent<TransformComponent>(glm::vec3(1.f, 0.f, 0.f));
+
+        // The child follows the parent's position, rotation and scale.
+        CHECK(Vec3Near(armTransform->GetPosition(), {1.f, 0.f, 0.f}));
+        CHECK(Vec3Near(armTransform->GetWorldPosition(), {6.f, 0.f, 0.f}));
+
+        bodyTransform->SetRotationEuler({0.f, halfPi, 0.f});
+        CHECK(Vec3Near(armTransform->GetWorldPosition(), {5.f, 0.f, -1.f}));
+        CHECK(Vec3Near(armTransform->GetForward(), {-1.f, 0.f, 0.f}));
+
+        bodyTransform->SetRotation(glm::quat(1.f, 0.f, 0.f, 0.f));
+        bodyTransform->SetScale(2.f);
+        CHECK(Vec3Near(armTransform->GetWorldPosition(), {7.f, 0.f, 0.f}));
+        bodyTransform->SetScale(1.f);
+
+        // World setters write the local values that give the world ones.
+        armTransform->SetWorldPosition({0.f, 3.f, 0.f});
+        CHECK(Vec3Near(armTransform->GetPosition(), {-5.f, 3.f, 0.f}));
+        armTransform->SetPosition({1.f, 0.f, 0.f});
+
+        // A node without a TransformComponent in between acts as identity.
+        Node* group = root->CreateChild("Group");
+        CHECK(arm->SetParent(group, false));
+        CHECK(Vec3Near(armTransform->GetWorldPosition(), {1.f, 0.f, 0.f}));
+        Node* inner = group->CreateChild("Inner");
+        CHECK(arm->SetParent(inner, false));
+        group->AddComponent<TransformComponent>(glm::vec3(0.f, 10.f, 0.f));
+        CHECK(Vec3Near(armTransform->GetWorldPosition(), {1.f, 10.f, 0.f}));
+
+        // keepWorldTransform keeps the world position, otherwise the local one is kept.
+        bodyTransform->SetRotationEuler({0.f, halfPi, 0.f});
+        CHECK(arm->SetParent(body, true));
+        CHECK(Vec3Near(armTransform->GetWorldPosition(), {1.f, 10.f, 0.f}));
+        CHECK(Vec3Near(armTransform->GetForward(), {0.f, 0.f, -1.f}));
+        CHECK(arm->SetParent(group, false));
+        CHECK(Vec3Near(armTransform->GetWorldPosition(), armTransform->GetPosition() + glm::vec3(0.f, 10.f, 0.f)));
+
+        // A disabled parent transform is skipped, and the cache notices it.
+        group->GetComponent<TransformComponent>()->Disable();
+        CHECK(Vec3Near(armTransform->GetWorldPosition(), armTransform->GetPosition()));
+
+        // The world matrix holds the scale and the normal matrix follows it.
+        bodyTransform->SetRotation(glm::quat(1.f, 0.f, 0.f, 0.f));
+        bodyTransform->SetScale({2.f, 1.f, 1.f});
+        CHECK(arm->SetParent(body, false));
+        armTransform->SetPosition({1.f, 0.f, 0.f});
+        armTransform->SetRotation(glm::quat(1.f, 0.f, 0.f, 0.f)); // Turned by the keepWorldTransform above
+        const glm::mat4& model = armTransform->GetModelMatrix();
+        CHECK(Vec3Near(glm::vec3(model[3]), {7.f, 0.f, 0.f}));
+        CHECK(NearlyEqual(glm::length(glm::vec3(model[0])), 2.f));
+
+        // SetWorldMatrix decomposes back to the same world matrix.
+        const glm::mat4 world = armTransform->GetModelMatrix();
+        Unique<Node> detached = arm->Detach(true);
+        CHECK(Vec3Near(armTransform->GetPosition(), {7.f, 0.f, 0.f}));
+        CHECK(Vec3Near(armTransform->GetScale(), {2.f, 1.f, 1.f}));
+        CHECK(Vec3Near(glm::vec3(armTransform->GetModelMatrix()[0]), glm::vec3(world[0])));
+    }
+    ECS::Shutdown();
+}
+
+// -----------------------------------------------------------------------------
 // Entry point
 // -----------------------------------------------------------------------------
 
@@ -843,6 +979,8 @@ int main(int argc, char** argv)
         {"WxMouseInput", TestWxMouseInput},
         {"ApplicationLoop", TestApplicationLoop},
         {"ApplicationRejectsInvalidConfiguration", TestApplicationRejectsInvalidConfiguration},
+        {"NodeHierarchy", TestNodeHierarchy},
+        {"NodeTransform", TestNodeTransform},
     };
 
     std::string_view filter = argc > 1 ? argv[1] : "";

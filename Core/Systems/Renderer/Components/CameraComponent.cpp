@@ -14,7 +14,7 @@ namespace CoreEngine
     glm::vec3 CameraComponent::GetPosition() const
     {
         const TransformComponent* transform = GetTransform();
-        return transform != nullptr ? transform->GetPosition() : glm::vec3(0.f);
+        return transform != nullptr ? transform->GetWorldPosition() : glm::vec3(0.f);
     }
 
     glm::vec3 CameraComponent::GetForward() const
@@ -76,7 +76,7 @@ namespace CoreEngine
             return glm::mat4(1.f); // At the origin looking down -Z
         }
 
-        const glm::vec3 position = transform->GetPosition();
+        const glm::vec3 position = transform->GetWorldPosition();
         return glm::lookAt(position, position + transform->GetForward(), transform->GetUp());
     }
 

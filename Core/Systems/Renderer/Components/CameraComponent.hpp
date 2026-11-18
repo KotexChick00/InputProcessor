@@ -14,7 +14,7 @@ namespace CoreEngine
     };
 
     // Projection of the camera of an entity. Where it looks from is the entity's TransformComponent: its
-    // position, and its forward (-Z) / up as the view direction (move and turn the camera with
+    // world position, and its world forward (-Z) / up as the view direction (it follows its parent nodes) (move and turn the camera with
     // TransformComponent::SetPosition / LookAt). Without a TransformComponent the camera sits at the origin
     // looking down -Z.
     // The renderer draws with the CameraManager's main camera; when IsAspectRatioFromViewport() it sets the

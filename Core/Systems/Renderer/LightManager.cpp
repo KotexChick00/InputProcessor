@@ -61,7 +61,7 @@ namespace CoreEngine
             const TransformComponent* transform = components.GetComponentByEntityID<TransformComponent>(light.GetOwner());
             if (transform != nullptr && transform->IsEnabled())
             {
-                AddLight(lightBlock, light, transform->GetPosition(), transform->GetForward());
+                AddLight(lightBlock, light, transform->GetWorldPosition(), transform->GetForward());
             }
             else
             {

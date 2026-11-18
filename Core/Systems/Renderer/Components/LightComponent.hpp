@@ -15,7 +15,7 @@ namespace CoreEngine
 
     // Light of an entity, gathered every frame by the LightManager and uploaded to the shaders that declare the
     // LightBlock (ShaderUniforms.hpp), such as the built-in Phong shader.
-    // Where it is comes from the entity's TransformComponent: its position (Point, Spot) and its forward (-Z)
+    // Where it is comes from the entity's TransformComponent: its world position (Point, Spot) and its world forward (-Z)
     // as the direction the light travels (Directional, Spot); turn it with TransformComponent::SetForward /
     // LookAt. Without a TransformComponent the light is at the origin shining down -Z.
     struct CORE_API LightComponent : public ECS::IComponent
