@@ -2,7 +2,7 @@
 #include <pch.h>
 #include <ECS/ECSType.hpp>
 #include <ECS/ComponentManager.hpp>
-#include <Systems/Camera/CameraComponent.hpp>
+#include <Systems/Renderer/Components/CameraComponent.hpp>
 
 namespace CoreEngine
 {

@@ -1,4 +1,4 @@
-#include <Systems/Camera/CameraManager.hpp>
+#include <Systems/Renderer/CameraManager.hpp>
 
 namespace CoreEngine
 {

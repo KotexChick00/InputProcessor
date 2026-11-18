@@ -202,8 +202,8 @@
     <ClCompile Include="Core\Systems\Renderer\RendererSystemFactory.cpp" />
     <ClCompile Include="Core\Systems\Renderer\Components\MeshComponent.cpp" />
     <ClCompile Include="Core\Systems\Renderer\Material\PhongMaterialData.cpp" />
-    <ClCompile Include="Core\Systems\Camera\CameraComponent.cpp" />
-    <ClCompile Include="Core\Systems\Camera\CameraManager.cpp" />
+    <ClCompile Include="Core\Systems\Renderer\Components\CameraComponent.cpp" />
+    <ClCompile Include="Core\Systems\Renderer\CameraManager.cpp" />
     <ClCompile Include="Core\UI\Imgui\ImguiUIRenderer.cpp" />
     <ClCompile Include="Core\UI\Imgui\ImguiUIWindowVisitor.cpp" />
     <ClCompile Include="Core\Window\WindowPlatformFactory.cpp" />
@@ -294,8 +294,8 @@
     <ClInclude Include="Core\Systems\Renderer\Material\PhongMaterialData.hpp" />
     <ClInclude Include="Core\Systems\Renderer\Material\PhongShaderUniforms.hpp" />
     <ClInclude Include="Core\Systems\Renderer\Opengl\OpenglDefaultShaders.hpp" />
-    <ClInclude Include="Core\Systems\Camera\CameraComponent.hpp" />
-    <ClInclude Include="Core\Systems\Camera\CameraManager.hpp" />
+    <ClInclude Include="Core\Systems\Renderer\Components\CameraComponent.hpp" />
+    <ClInclude Include="Core\Systems\Renderer\CameraManager.hpp" />
     <ClInclude Include="Core\Systems\Renderer\ShaderUniforms.hpp" />
     <ClInclude Include="Core\Time\Time.hpp" />
     <ClInclude Include="Core\UI\Elements\IUIElement.hpp" />

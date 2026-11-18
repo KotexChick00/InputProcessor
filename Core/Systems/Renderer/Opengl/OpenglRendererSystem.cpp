@@ -6,7 +6,7 @@
 #include <Systems/Renderer/Opengl/OpenglConstantFactory.hpp>
 #include <Systems/Renderer/Opengl/OpenglDefaultShaders.hpp>
 #include <Systems/Renderer/ShaderUniforms.hpp>
-#include <Systems/Camera/CameraManager.hpp>
+#include <Systems/Renderer/CameraManager.hpp>
 #include <glm/gtc/type_ptr.hpp>
 #include <ECS/ComponentManager.hpp>
 #include <Logger/Logger.hpp>

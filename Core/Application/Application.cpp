@@ -3,7 +3,7 @@
 #include <Systems/Renderer/RendererSystemFactory.hpp>
 #include <Application/Application.hpp>
 #include <ECS/ECS.hpp>
-#include <Systems/Camera/CameraManager.hpp>
+#include <Systems/Renderer/CameraManager.hpp>
 #include <chrono>
 #include <thread>
 #include <stdexcept>

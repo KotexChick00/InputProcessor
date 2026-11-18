@@ -1,4 +1,4 @@
-#include <Systems/Camera/CameraComponent.hpp>
+#include <Systems/Renderer/Components/CameraComponent.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 
 namespace CoreEngine
