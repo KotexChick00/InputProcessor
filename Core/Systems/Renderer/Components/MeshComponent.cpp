@@ -40,6 +40,19 @@ namespace CoreEngine
         mHasDefaultIndices = mMeshData.Indices.empty();
         mMeshData.FillDefaultIndices();
         mDirty = true;
+
+        mBoundsCenter = glm::vec3(0.f);
+        if (!mMeshData.Positions.empty())
+        {
+            glm::vec3 minimum = mMeshData.Positions.front();
+            glm::vec3 maximum = minimum;
+            for (const glm::vec3& position : mMeshData.Positions)
+            {
+                minimum = glm::min(minimum, position);
+                maximum = glm::max(maximum, position);
+            }
+            mBoundsCenter = (minimum + maximum) * 0.5f;
+        }
     }
 
     bool MeshComponent::UploadToGPU(BaseResourceManager* resourceManager)

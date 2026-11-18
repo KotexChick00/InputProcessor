@@ -9,15 +9,20 @@ namespace CoreEngine
 {
     class MeshComponent;
     class CameraComponent;
+    struct MeshConfigComponent;
 
     // Renderer facade, also an ECS system, independent of the graphics API: the API-specific work goes
     // through its IRendererPlatform. The Application owns it (it is not added to the SystemManager) and calls
     // OnUpdate after OnLoopClient, so it draws after the gameplay systems ran.
-    // OnUpdate uploads the dirty MeshComponents and draws every enabled one: with its vertex colors when the
+    // OnUpdate draws in two groups: the opaque meshes first, in component order, then the transparent ones
+    // (MeshConfigComponent with BlendOptions.Enabled), sorted from the farthest to the nearest to the camera
+    // and without depth writes, so they blend over everything behind them.
+    // Each mesh is uploaded when dirty and drawn with its vertex colors when the
     // entity has no MeshMaterialComponent, otherwise with the component's shader (the built-in Phong shader
     // when it has none, uniforms in Material/PhongShaderUniforms.hpp) and its MaterialData applied.
-    // View/Projection/view position (ShaderUniforms.hpp) come from the CameraManager's main camera, and the
-    // LightBlock from the LightManager (one uniform buffer, uploaded once per frame).
+    // Model/NormalMatrix (ShaderUniforms.hpp) come from the entity's TransformComponent, View/Projection/view
+    // position from the CameraManager's main camera, and the LightBlock from the LightManager (one uniform
+    // buffer, uploaded once per frame).
     class CORE_API RendererSystem : public ECS::ISystem
     {
     public:
@@ -45,19 +50,37 @@ namespace CoreEngine
             bool HasMaterials = false;         // False skips the MeshMaterialComponent lookup
             IShader* BoundShader = nullptr;    // Program in use, switched only when it changes
             CameraComponent* Camera = nullptr; // CameraManager's main camera, null = identity View/Projection
+            bool BoundHasModel = false;        // The bound shader declares uModel
+            bool BoundHasNormalMatrix = false; // The bound shader declares uNormalMatrix
+        };
+
+        // A transparent mesh waiting for the second group, with its squared distance to the camera.
+        struct TransparentDraw
+        {
+            MeshComponent* Mesh;
+            const MeshConfigComponent* Config;
+            float DistanceSquared;
         };
 
         // Uploads the mesh when dirty, then draws it with the shader of its MeshMaterialComponent (the shared
         // Phong shader when it has none) and its MaterialData applied, or the vertex color shader without one.
-        // An enabled MeshConfigComponent's states are applied for this draw only: the renderer's states are
-        // restored right after it.
-        void DrawMesh(MeshComponent& mesh, DrawState& state);
+        // config (the mesh's enabled MeshConfigComponent, or null) is applied for this draw only: the renderer's
+        // states are restored right after it. A blending config never writes depth.
+        void DrawMesh(MeshComponent& mesh, const MeshConfigComponent* config, DrawState& state);
+
+        // Room for count transparent draws: per-frame memory of the GlobalMemoryManager, or mTransparentFallback
+        // when it isn't available. Null when count is 0.
+        TransparentDraw* AllocateTransparentDraws(size_t count);
+        // Squared distance from the camera (or the default view position) to the mesh's bounds center in world space.
+        static float GetDistanceSquared(const MeshComponent& mesh, const glm::vec3& viewPosition);
 
         // Uses the shader when it isn't bound yet; the first time this frame, also sets the camera uniforms
         // and binds the LightBlock on it.
         void BindShader(IShader* shader, DrawState& state);
-        // Sets the pipeline uniforms (ShaderUniforms.hpp) the shader declares from the camera.
+        // Sets the camera uniforms (ShaderUniforms.hpp) the shader declares.
         static void ApplyCamera(IShader* shader, const CameraComponent* camera);
+        // Sets uModel/uNormalMatrix on the bound shader from the entity's TransformComponent (identity without one).
+        static void ApplyTransform(const MeshComponent& mesh, const DrawState& state);
         // Binds the shader's LightBlock (when it declares one) to the light buffer's binding point.
         void ApplyLightBlock(IShader* shader);
         // Fills the LightBlock from the LightManager and uploads it.
@@ -78,6 +101,7 @@ namespace CoreEngine
         IUniformBuffer* mLightBuffer = nullptr; // LightBlock, owned by the resource manager (null without one)
         LightBlockData mLightBlock = {};        // CPU copy, rebuilt every frame
         bool mDefaultResourcesCreated = false;
-        std::vector<IShader*> mFrameUniformShaders; // Shaders that got the camera/LightBlock this frame (reused, no allocation)
+        std::vector<IShader*> mFrameUniformShaders;        // Shaders that got the camera/LightBlock this frame (reused, no allocation)
+        std::vector<TransparentDraw> mTransparentFallback; // Without per-frame memory (no Application, or it ran out)
     };
 }

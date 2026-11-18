@@ -31,7 +31,8 @@ void main()
     // every light of the LightBlock (LightData.hpp, filled by the LightManager); uniform names in
     // ShaderUniforms.hpp and Material/PhongShaderUniforms.hpp, material set by PhongMaterialData.
     // Attribute locations match MeshData: 0 position, 1 normal, 2 texture coordinate, 3 color.
-    // The pipeline uniforms default to identity matrices; the renderer sets View/Projection from the main camera.
+    // The pipeline uniforms default to identity matrices; the renderer sets Model/NormalMatrix from the
+    // TransformComponent and View/Projection from the main camera.
     inline constexpr const char* DEFAULT_PHONG_VERTEX_SHADER = R"(#version 330 core
 layout(location = 0) in vec3 aPosition;
 layout(location = 1) in vec3 aNormal;
@@ -39,6 +40,7 @@ layout(location = 2) in vec2 aTextureCoordinate;
 layout(location = 3) in vec4 aColor;
 
 uniform mat4 uModel = mat4(1.0);
+uniform mat3 uNormalMatrix = mat3(1.0);
 uniform mat4 uView = mat4(1.0);
 uniform mat4 uProjection = mat4(1.0);
 
@@ -51,7 +53,7 @@ void main()
 {
     vec4 worldPosition = uModel * vec4(aPosition, 1.0);
     vFragPosition = worldPosition.xyz;
-    vNormal = mat3(transpose(inverse(uModel))) * aNormal; // Zero when the mesh has no normals
+    vNormal = uNormalMatrix * aNormal; // Zero when the mesh has no normals
     vTextureCoordinate = aTextureCoordinate;
     vColor = aColor;
     gl_Position = uProjection * uView * worldPosition;

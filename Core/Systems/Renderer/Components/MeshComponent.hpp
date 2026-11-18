@@ -63,6 +63,10 @@ namespace CoreEngine
         // True when the MeshData changed since the last upload (or was never uploaded).
         CORE_FORCE_INLINE bool IsDirty() const { return mDirty; }
 
+        // Center of the positions' bounding box, in the mesh's own space (updated on every change).
+        // The renderer sorts the transparent meshes by it.
+        CORE_FORCE_INLINE const glm::vec3& GetBoundsCenter() const { return mBoundsCenter; }
+
     private:
         void OnMeshDataChanged();
 
@@ -72,5 +76,6 @@ namespace CoreEngine
         Unique<IIndexBuffer> mIndexBuffer = nullptr;
         bool mHasDefaultIndices = true;
         bool mDirty = true; // A new mesh has never been uploaded
+        glm::vec3 mBoundsCenter = glm::vec3(0.f);
     };
 }
