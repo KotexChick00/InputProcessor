@@ -22,6 +22,9 @@ namespace CoreEngine
         virtual void SetUniformBuffer(const std::string& name, unsigned int bindingPointIdx) = 0;
         virtual void SetUniformTexture(const std::string& name, ITexture* texture) = 0;
 
+        // True when the program declares (and uses) the uniform, so it can be set without a warning.
+        virtual bool HasUniform(const std::string& name) const = 0;
+
         virtual void Use() = 0;
         virtual void Unuse() = 0;
 

@@ -13,6 +13,7 @@ namespace CoreEngine
     // OnUpdate uploads the dirty MeshComponents and draws every enabled one: with its vertex colors when the
     // entity has no MeshMaterialComponent, otherwise with the component's shader (the built-in Phong shader
     // when it has none, uniforms in Material/PhongShaderUniforms.hpp) and its MaterialData applied.
+    // View/Projection/view position (ShaderUniforms.hpp) come from the CameraManager's main camera.
     class CORE_API IRendererSystem : public ECS::ISystem
     {
     public:

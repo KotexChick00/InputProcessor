@@ -2,15 +2,19 @@
 
 namespace CoreEngine
 {
-    // Shader of the meshes without a MeshMaterialComponent: positions as they are, vertex color (attribute 3, RGBA).
+    // Shader of the meshes without a MeshMaterialComponent: vertex color (attribute 3, RGBA), transformed by
+    // the pipeline matrices (ShaderUniforms.hpp, identity until set).
     inline constexpr const char* DEFAULT_VERTEX_COLOR_VERTEX_SHADER = R"(#version 330 core
 layout(location = 0) in vec3 aPosition;
 layout(location = 3) in vec4 aColor;
+uniform mat4 uModel = mat4(1.0);
+uniform mat4 uView = mat4(1.0);
+uniform mat4 uProjection = mat4(1.0);
 out vec4 vColor;
 void main()
 {
     vColor = aColor;
-    gl_Position = vec4(aPosition, 1.0);
+    gl_Position = uProjection * uView * uModel * vec4(aPosition, 1.0);
 }
 )";
 
@@ -24,10 +28,10 @@ void main()
 )";
 
     // Shader of the meshes whose MeshMaterialComponent has no shader: Phong shading with one directional
-    // light (uniform names in Material/PhongShaderUniforms.hpp, material set by PhongMaterialData).
+    // light (uniform names in ShaderUniforms.hpp and Material/PhongShaderUniforms.hpp, material set by
+    // PhongMaterialData).
     // Attribute locations match MeshData: 0 position, 1 normal, 2 texture coordinate, 3 color.
-    // The pipeline uniforms default to identity matrices, so positions are drawn as they are until a
-    // render system sets uModel/uView/uProjection.
+    // The pipeline uniforms default to identity matrices; the renderer sets View/Projection from the main camera.
     inline constexpr const char* DEFAULT_PHONG_VERTEX_SHADER = R"(#version 330 core
 layout(location = 0) in vec3 aPosition;
 layout(location = 1) in vec3 aNormal;

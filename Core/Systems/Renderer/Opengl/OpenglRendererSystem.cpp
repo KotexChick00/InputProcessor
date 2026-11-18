@@ -5,6 +5,9 @@
 #include <Systems/Renderer/Components/MeshMaterialComponent.hpp>
 #include <Systems/Renderer/Opengl/OpenglConstantFactory.hpp>
 #include <Systems/Renderer/Opengl/OpenglDefaultShaders.hpp>
+#include <Systems/Renderer/ShaderUniforms.hpp>
+#include <Systems/Camera/CameraManager.hpp>
+#include <glm/gtc/type_ptr.hpp>
 #include <ECS/ComponentManager.hpp>
 #include <Logger/Logger.hpp>
 #include <glad/glad.h>
@@ -43,21 +46,29 @@ namespace CoreEngine
         // GL holds the renderer's states (Config) between draws: a MeshConfigComponent only affects the draw
         // of its own mesh (DrawMesh restores the renderer's states right after it).
 
+        DrawState state;
         // No material in the scene: skip the per-mesh MeshMaterialComponent lookup.
-        const bool hasMaterials = !components.GetEnabledComponents<MeshMaterialComponent>().Empty();
-        IShader* boundShader = nullptr;
+        state.HasMaterials = !components.GetEnabledComponents<MeshMaterialComponent>().Empty();
+        // The main camera, with its aspect ratio following the viewport unless it opted out.
+        state.Camera = CameraManager::GetInstance().GetMainCamera();
+        if (state.Camera != nullptr && state.Camera->IsAspectRatioFromViewport())
+        {
+            state.Camera->SetViewportSize(mConfiguration.ViewPortOptions.Width, mConfiguration.ViewPortOptions.Height);
+        }
+        mCameraAppliedShaders.clear();
+
         for (MeshComponent& mesh : meshes)
         {
-            DrawMesh(mesh, hasMaterials, boundShader);
+            DrawMesh(mesh, state);
         }
 
-        if (boundShader != nullptr)
+        if (state.BoundShader != nullptr)
         {
-            boundShader->Unuse();
+            state.BoundShader->Unuse();
         }
     }
 
-    void OpenglRendererSystem::DrawMesh(MeshComponent& mesh, bool hasMaterials, IShader*& boundShader)
+    void OpenglRendererSystem::DrawMesh(MeshComponent& mesh, DrawState& state)
     {
         if (mesh.IsDirty())
         {
@@ -72,7 +83,7 @@ namespace CoreEngine
 
         // No (or a disabled) MeshMaterialComponent: the vertex color shader, no material.
         // Otherwise its shader (the shared Phong shader when it has none) with its MaterialData.
-        const MeshMaterialComponent* material = hasMaterials ? components.GetComponentByEntityID<MeshMaterialComponent>(mesh.GetOwner()) : nullptr;
+        const MeshMaterialComponent* material = state.HasMaterials ? components.GetComponentByEntityID<MeshMaterialComponent>(mesh.GetOwner()) : nullptr;
         if (material != nullptr && !material->IsEnabled())
         {
             material = nullptr;
@@ -83,11 +94,7 @@ namespace CoreEngine
         {
             shader = material->GetShader() != nullptr ? material->GetShader() : mPhongShader;
         }
-        if (shader != boundShader)
-        {
-            shader->Use();
-            boundShader = shader;
-        }
+        BindShader(shader, state);
         // Every mesh may have its own material, even with the same shader
         if (material != nullptr && material->GetMaterialData() != nullptr)
         {
@@ -114,6 +121,51 @@ namespace CoreEngine
         if (config != nullptr)
         {
             ApplyDefaultRenderStates(); // Only this draw uses the mesh's states
+        }
+    }
+
+    void OpenglRendererSystem::BindShader(IShader* shader, DrawState& state)
+    {
+        if (shader == state.BoundShader)
+        {
+            return;
+        }
+
+        shader->Use();
+        state.BoundShader = shader;
+
+        // A program keeps its uniforms: the camera is set once per frame per shader.
+        if (std::find(mCameraAppliedShaders.begin(), mCameraAppliedShaders.end(), shader) == mCameraAppliedShaders.end())
+        {
+            ApplyCamera(shader, state.Camera);
+            mCameraAppliedShaders.push_back(shader);
+        }
+    }
+
+    void OpenglRendererSystem::ApplyCamera(IShader* shader, const CameraComponent* camera)
+    {
+        // Without a camera: identity, as if the positions were already in clip space.
+        static const glm::mat4 IDENTITY = glm::mat4(1.f);
+        const glm::mat4& view = camera != nullptr ? camera->GetViewMatrix() : IDENTITY;
+        const glm::mat4& projection = camera != nullptr ? camera->GetProjectionMatrix() : IDENTITY;
+        const glm::vec3 viewPosition = camera != nullptr ? camera->GetPosition() : glm::vec3(0.f, 0.f, 1.f);
+
+        // Only the uniforms the shader declares, so a custom shader without them doesn't log every frame.
+        if (shader->HasUniform(SHADER_UNIFORM_MODEL))
+        {
+            shader->SetUniformMatrix4fv(SHADER_UNIFORM_MODEL, glm::value_ptr(IDENTITY)); // Until meshes get a transform
+        }
+        if (shader->HasUniform(SHADER_UNIFORM_VIEW))
+        {
+            shader->SetUniformMatrix4fv(SHADER_UNIFORM_VIEW, glm::value_ptr(view));
+        }
+        if (shader->HasUniform(SHADER_UNIFORM_PROJECTION))
+        {
+            shader->SetUniformMatrix4fv(SHADER_UNIFORM_PROJECTION, glm::value_ptr(projection));
+        }
+        if (shader->HasUniform(SHADER_UNIFORM_VIEW_POSITION))
+        {
+            shader->SetUniform3f(SHADER_UNIFORM_VIEW_POSITION, viewPosition.x, viewPosition.y, viewPosition.z);
         }
     }
 

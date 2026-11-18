@@ -214,6 +214,11 @@ namespace CoreEngine
         glUniformBlockBinding(mProgramID, blockIndex, static_cast<GLuint>(bindingPointIdx));
     }
 
+    bool OpenglShader::HasUniform(const std::string& name) const
+    {
+        return mProgramID != 0 && glGetUniformLocation(mProgramID, name.c_str()) != -1;
+    }
+
     void OpenglShader::SetUniformTexture(const std::string& name, ITexture* texture)
     {
         if (mProgramID == 0)

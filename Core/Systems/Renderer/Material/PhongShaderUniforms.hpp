@@ -2,13 +2,10 @@
 
 namespace CoreEngine
 {
-    // Uniforms of the renderer's default Phong shader (Opengl/OpenglDefaultShaders.hpp).
-    // The pipeline ones have defaults in the shader source, so they only need to be set to change them:
-    // identity Model/View/Projection, view position (0, 0, 1), one directional light.
-    inline constexpr const char* PHONG_UNIFORM_MODEL = "uModel";                    // mat4
-    inline constexpr const char* PHONG_UNIFORM_VIEW = "uView";                      // mat4
-    inline constexpr const char* PHONG_UNIFORM_PROJECTION = "uProjection";          // mat4
-    inline constexpr const char* PHONG_UNIFORM_VIEW_POSITION = "uViewPosition";     // vec3, world space
+    // Uniforms of the renderer's default Phong shader (Opengl/OpenglDefaultShaders.hpp), besides the
+    // pipeline ones in ShaderUniforms.hpp (Model/View/Projection/view position, set by the renderer).
+    // The light ones have defaults in the shader source (one directional light), so they only need to be
+    // set to change them.
     inline constexpr const char* PHONG_UNIFORM_LIGHT_DIRECTION = "uLightDirection"; // vec3, the direction the light travels
     inline constexpr const char* PHONG_UNIFORM_LIGHT_AMBIENT = "uLightAmbient";     // vec3
     inline constexpr const char* PHONG_UNIFORM_LIGHT_DIFFUSE = "uLightDiffuse";     // vec3

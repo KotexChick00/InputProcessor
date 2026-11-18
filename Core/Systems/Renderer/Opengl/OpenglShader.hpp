@@ -22,6 +22,7 @@ namespace CoreEngine
         virtual void SetUniform4f(const std::string& name, float v0, float v1, float v2, float v3) override;
         virtual void SetUniformBuffer(const std::string& name, unsigned int bindingPointIdx) override;
         virtual void SetUniformTexture(const std::string& name, ITexture* texture) override;
+        virtual bool HasUniform(const std::string& name) const override;
 
         virtual void Use() override;
         virtual void Unuse() override;

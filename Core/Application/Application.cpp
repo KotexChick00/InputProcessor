@@ -3,6 +3,7 @@
 #include <Systems/Renderer/RendererSystemFactory.hpp>
 #include <Application/Application.hpp>
 #include <ECS/ECS.hpp>
+#include <Systems/Camera/CameraManager.hpp>
 #include <chrono>
 #include <thread>
 #include <stdexcept>
@@ -94,6 +95,7 @@ namespace CoreEngine
     void Application::Shutdown()
     {
         ECS::Shutdown();   // Components (MeshComponent buffers) are released while the renderer is alive.
+        CameraManager::GetInstance().Clear();
         mRenderer.reset(); // Release GPU resources while the window's context is current.
         if (mWindow) mWindow->Close();
         mWindow.reset();
