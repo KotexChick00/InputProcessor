@@ -5,7 +5,7 @@
 #include <stdexcept>
 
 namespace Model {
-	AssimpModelImporter::AssimpModelImporter(CoreEngine::IResourceManager* resourceManager)
+	AssimpModelImporter::AssimpModelImporter(CoreEngine::BaseResourceManager* resourceManager)
 		: mResourceManager(resourceManager) {}
 
 	std::unique_ptr<RenderModel> AssimpModelImporter::Import(const char* file) {

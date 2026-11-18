@@ -15,7 +15,7 @@ Repo có hai chương trình. InputProcessor là viewer chính cho GLTF/GLB; Dom
 
 Phần camera dùng nguyên namespace `Domain::Camera::OrbitCamera`, `InputMap` và state machine của nhánh `feat/domain` (`35c6905`). Các TODO bàn phím được hoàn thành trong `States/OrbitingState.cpp`, `PanningState.cpp` và `DollyingState.cpp`; không còn controller riêng ở `Domain/Camera/`.
 
-`Application::GetInput()` trả về tham chiếu tới input được lưu trong application, để controller không giữ tham chiếu tới một giá trị tạm. Resource manager dùng tên header chuẩn `IResourceManager.hpp` và giữ cả factory framebuffer của nhóm lẫn API upload texture nhúng cho GLB.
+`Application::GetInput()` trả về tham chiếu tới input được lưu trong application, để controller không giữ tham chiếu tới một giá trị tạm. Resource manager (`BaseResourceManager.hpp`) giữ API upload texture nhúng cho GLB; framebuffer (Color/Depth) được tạo qua `BaseFrameBufferManager` (`GetRenderer()->GetFrameBufferManager()`).
 
 Viewer GLTF nằm ở `examples/gltf_viewer.cpp`, được build thành target `InputProcessor`. `main.cpp` giữ demo của nhánh domain và được build riêng thành `DomainDemo`; demo này dùng đường dẫn OBJ mẫu cũ của nhóm, nên cần có asset tương ứng nếu muốn chạy. Hai entry point được biên dịch thành hai executable riêng.
 

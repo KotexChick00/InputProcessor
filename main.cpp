@@ -289,7 +289,7 @@ void main()
     class RenderSystem : public ECS::ISystem
     {
     public:
-        RenderSystem(CoreEngine::IRenderer* renderer, CoreEngine::IShader* shader, CoreEngine::IVertexBuffer* triangle)
+        RenderSystem(CoreEngine::IRendererSystem* renderer, CoreEngine::IShader* shader, CoreEngine::IVertexBuffer* triangle)
             : ISystem(ECS::ESystemPriority::Low)
             , mRenderer(renderer)
             , mShader(shader)
@@ -336,7 +336,7 @@ void main()
         }
 
     private:
-        CoreEngine::IRenderer* mRenderer;       // Borrowed
+        CoreEngine::IRendererSystem* mRenderer;       // Borrowed
         CoreEngine::IShader* mShader;           // Borrowed, owned by the resource manager
         CoreEngine::IVertexBuffer* mTriangle;   // Borrowed, owned by the resource manager
     };
@@ -409,7 +409,7 @@ void main()
 
         void CreateGpuResources()
         {
-            CoreEngine::IResourceManager* resources = GetRenderer()->GetResourceManager();
+            CoreEngine::BaseResourceManager* resources = GetRenderer()->GetResourceManager();
 
             mShader = resources->CreateShaderFromSources(VertexSource, FragmentSource);
             if (!mShader || !mShader->GetShaderId()) throw std::runtime_error("Failed to create demo shader");

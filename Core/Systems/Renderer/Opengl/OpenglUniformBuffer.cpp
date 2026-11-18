@@ -76,4 +76,14 @@ namespace CoreEngine
     {
         return mUniformId;
     }
+
+    void* OpenglUniformBuffer::operator new(size_t size)
+    {
+        return OpenglResourceManager::AllocateUniformBufferMemory(size);
+    }
+
+    void OpenglUniformBuffer::operator delete(void* memory)
+    {
+        OpenglResourceManager::FreeUniformBufferMemory(memory);
+    }
 }

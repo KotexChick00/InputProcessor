@@ -61,4 +61,14 @@ namespace CoreEngine
     {
         return static_cast<IndexBufferID>(mEboId);
     }
+
+    void* OpenglIndexBuffer::operator new(size_t size)
+    {
+        return OpenglResourceManager::AllocateIndexBufferMemory(size);
+    }
+
+    void OpenglIndexBuffer::operator delete(void* memory)
+    {
+        OpenglResourceManager::FreeIndexBufferMemory(memory);
+    }
 }

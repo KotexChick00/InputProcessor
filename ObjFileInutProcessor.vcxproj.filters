@@ -7,7 +7,7 @@
     <ClCompile Include="Core\Systems\Renderer\Opengl\OpenglFrameBuffer.cpp" />
     <ClCompile Include="Core\Systems\Renderer\Opengl\OpenglFrameBufferManager.cpp" />
     <ClCompile Include="Core\Systems\Renderer\Opengl\OpenglIndexBuffer.cpp" />
-    <ClCompile Include="Core\Systems\Renderer\Opengl\OpenglRenderer.cpp" />
+    <ClCompile Include="Core\Systems\Renderer\Opengl\OpenglRendererSystem.cpp" />
     <ClCompile Include="Core\Systems\Renderer\Opengl\OpenglRendererCommand.cpp" />
     <ClCompile Include="Core\Systems\Renderer\Opengl\OpenglResourceManager.cpp" />
     <ClCompile Include="Core\Systems\Renderer\Opengl\OpenglTexture.cpp" />
@@ -29,7 +29,8 @@
     <ClCompile Include="Core\Application\GlobalMemoryManager.cpp" />
     <ClCompile Include="Core\Window\WindowPlatformFactory.cpp" />
     <ClCompile Include="Core\Logger\LoggerFactory.cpp" />
-    <ClCompile Include="Core\Systems\Renderer\RendererFactory.cpp" />
+    <ClCompile Include="Core\Systems\Renderer\RendererSystemFactory.cpp" />
+    <ClCompile Include="Core\Systems\Renderer\Components\MeshComponent.cpp" />
     <ClCompile Include="Core\Memory\MemoryAllocator.cpp" />
     <ClCompile Include="Core\Memory\LinearAllocator.cpp" />
     <ClCompile Include="Core\Memory\StackAllocator.cpp" />
@@ -59,14 +60,15 @@
   <ItemGroup>
     <ClInclude Include="Core\Logger\Logger.hpp" />
     <ClInclude Include="Core\Logger\SpdLog\SpdLogLoggerAdapter.hpp" />
-    <ClInclude Include="Core\Systems\Renderer\IRenderer.hpp" />
-    <ClInclude Include="Core\Systems\Renderer\IRendererCommand.hpp" />
+    <ClInclude Include="Core\Systems\Renderer\IRendererSystem.hpp" />
+    <ClInclude Include="Core\Systems\Renderer\BaseRendererCommand.hpp" />
+    <ClInclude Include="Core\Systems\Renderer\BaseRendererModule.hpp" />
     <ClInclude Include="Core\Systems\Renderer\Opengl\OpenglConstantFactory.hpp" />
     <ClInclude Include="Core\Systems\Renderer\Opengl\OpenglCubeMap.hpp" />
     <ClInclude Include="Core\Systems\Renderer\Opengl\OpenglFrameBuffer.hpp" />
     <ClInclude Include="Core\Systems\Renderer\Opengl\OpenglFrameBufferManager.hpp" />
     <ClInclude Include="Core\Systems\Renderer\Opengl\OpenglIndexBuffer.hpp" />
-    <ClInclude Include="Core\Systems\Renderer\Opengl\OpenglRenderer.hpp" />
+    <ClInclude Include="Core\Systems\Renderer\Opengl\OpenglRendererSystem.hpp" />
     <ClInclude Include="Core\Systems\Renderer\Opengl\OpenglRendererCommand.hpp" />
     <ClInclude Include="Core\Systems\Renderer\Opengl\OpenglResourceManager.hpp" />
     <ClInclude Include="Core\Systems\Renderer\Opengl\OpenglShader.hpp" />
@@ -75,13 +77,16 @@
     <ClInclude Include="Core\Systems\Renderer\RendererPrimitives.hpp" />
     <ClInclude Include="Core\Systems\Renderer\Resource\ICubeMap.hpp" />
     <ClInclude Include="Core\Systems\Renderer\Resource\IFrameBuffer.hpp" />
-    <ClInclude Include="Core\Systems\Renderer\Resource\IFrameBufferManager.hpp" />
+    <ClInclude Include="Core\Systems\Renderer\Resource\BaseFrameBufferManager.hpp" />
     <ClInclude Include="Core\Systems\Renderer\Resource\IIndexBuffer.hpp" />
     <ClInclude Include="Core\Systems\Renderer\Resource\IShader.hpp" />
     <ClInclude Include="Core\Systems\Renderer\Resource\ITexture.hpp" />
     <ClInclude Include="Core\Systems\Renderer\Resource\IUniformBuffer.hpp" />
     <ClInclude Include="Core\Systems\Renderer\Resource\IVertexBuffer.hpp" />
-    <ClInclude Include="Core\Systems\Renderer\Resource\IResourceManager.hpp" />
+    <ClInclude Include="Core\Systems\Renderer\Resource\BaseResourceManager.hpp" />
+    <ClInclude Include="Core\Systems\Renderer\Components\MeshData.hpp" />
+    <ClInclude Include="Core\Systems\Renderer\Components\MeshComponent.hpp" />
+    <ClInclude Include="Core\Systems\Renderer\Components\MeshConfigComponent.hpp" />
     <ClInclude Include="Core\Window\IWindow.hpp" />
     <ClInclude Include="src\FormatChecker.h" />
     <ClInclude Include="src\AsciiReader.h" />
@@ -117,7 +122,7 @@
     <ClInclude Include="Core\Window\WindowPlatformFactory.hpp" />
     <ClInclude Include="Core\Logger\LoggerFactory.hpp" />
     <ClInclude Include="Core\Time\Time.hpp" />
-    <ClInclude Include="Core\Systems\Renderer\RendererFactory.hpp" />
+    <ClInclude Include="Core\Systems\Renderer\RendererSystemFactory.hpp" />
     <ClInclude Include="Core\Memory\MemoryAllocator.hpp" />
     <ClInclude Include="Core\Memory\LinearAllocator.hpp" />
     <ClInclude Include="Core\Memory\StackAllocator.hpp" />

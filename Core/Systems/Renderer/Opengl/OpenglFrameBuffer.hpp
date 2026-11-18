@@ -7,6 +7,11 @@ namespace CoreEngine
     class OpenglFrameTextureAttachment : public IFrameTextureAttachment
     {
     public:
+        // The object lives in the OpenglFrameBufferManager's MemoryChunkManager of this type,
+        // so `delete` (also through the interface pointer) gives the block back to it.
+        static void* operator new(size_t size);
+        static void operator delete(void* memory);
+
         OpenglFrameTextureAttachment(GLuint texId, GLenum target = GL_TEXTURE_2D);
         ~OpenglFrameTextureAttachment();
 
@@ -18,15 +23,14 @@ namespace CoreEngine
         GLenum mTarget{GL_TEXTURE_2D};
     };
 
-    struct FrameBufferCreateInfo
-    {
-        unsigned int Width;
-        unsigned int Height;
-    };
-
     class OpenglColorFrameBuffer : public IFrameBuffer
     {
     public:
+        // The object lives in the OpenglFrameBufferManager's MemoryChunkManager of this type,
+        // so `delete` (also through the interface pointer) gives the block back to it.
+        static void* operator new(size_t size);
+        static void operator delete(void* memory);
+
         ~OpenglColorFrameBuffer() override;
 
         void Bind() override;
@@ -39,6 +43,7 @@ namespace CoreEngine
     private:
         OpenglColorFrameBuffer(unsigned int width, unsigned int height);
 
+    private:
         GLuint mFbo{0};
         GLuint mTexture{0};
         GLuint mRbo{0};
@@ -46,13 +51,17 @@ namespace CoreEngine
         unsigned int mHeight{0};
         OpenglFrameTextureAttachment* mAttachment{nullptr};
 
-    public:
-        static OpenglColorFrameBuffer* Create(FrameBufferCreateInfo createInfo);
+        friend class OpenglFrameBufferManager; // Only the manager creates framebuffers
     };
 
     class OpenglDepthFrameBuffer : public IFrameBuffer
     {
     public:
+        // The object lives in the OpenglFrameBufferManager's MemoryChunkManager of this type,
+        // so `delete` (also through the interface pointer) gives the block back to it.
+        static void* operator new(size_t size);
+        static void operator delete(void* memory);
+
         ~OpenglDepthFrameBuffer() override;
 
         void Bind() override;
@@ -65,6 +74,7 @@ namespace CoreEngine
     private:
         OpenglDepthFrameBuffer(unsigned int width, unsigned int height);
 
+    private:
         GLuint mFbo{0};
         GLuint mDepthTexture{0};
         GLuint mStencilRbo{0};
@@ -72,7 +82,6 @@ namespace CoreEngine
         unsigned int mHeight{0};
         OpenglFrameTextureAttachment* mAttachment{nullptr};
 
-    public:
-        static OpenglDepthFrameBuffer* Create(FrameBufferCreateInfo createInfo);
+        friend class OpenglFrameBufferManager; // Only the manager creates framebuffers
     };
 }

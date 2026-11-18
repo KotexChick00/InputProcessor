@@ -1,0 +1,100 @@
+#include <Systems/Renderer/Components/MeshComponent.hpp>
+#include <Systems/Renderer/Resource/BaseResourceManager.hpp>
+#include <Logger/Logger.hpp>
+
+namespace CoreEngine
+{
+    // Attribute locations, shared with RenderModel and the shaders.
+    static constexpr unsigned int MESH_POSITION_LOCATION = 0;
+    static constexpr unsigned int MESH_NORMAL_LOCATION = 1;
+    static constexpr unsigned int MESH_TEXTURE_COORDINATE_LOCATION = 2;
+    static constexpr unsigned int MESH_COLOR_LOCATION = 3;
+
+    // Uploads one float attribute (componentCount floats per vertex), or disables it when empty.
+    template <typename T>
+    static void UploadMeshAttribute(IVertexBuffer* vertexBuffer, unsigned int location, std::vector<T>& values, unsigned int componentCount)
+    {
+        if (values.empty())
+        {
+            vertexBuffer->Bind();
+            vertexBuffer->DisableAttrib(location);
+            vertexBuffer->UnBind();
+            return;
+        }
+
+        vertexBuffer->SetData(location, values.data(), static_cast<unsigned int>(values.size() * sizeof(T)), componentCount, static_cast<unsigned int>(sizeof(T)));
+    }
+
+    MeshComponent::MeshComponent(MeshData meshData, IShader* shader)
+        : mShader(shader)
+    {
+        SetMeshData(std::move(meshData));
+    }
+
+    MeshComponent::~MeshComponent()
+    {
+        ReleaseGPUBuffers();
+    }
+
+    void MeshComponent::SetMeshData(MeshData meshData)
+    {
+        mMeshData = std::move(meshData);
+        OnMeshDataChanged();
+    }
+
+    void MeshComponent::OnMeshDataChanged()
+    {
+        mHasDefaultIndices = mMeshData.Indices.empty();
+        mMeshData.FillDefaultIndices();
+        mDirty = true;
+    }
+
+    bool MeshComponent::UploadToGPU(BaseResourceManager* resourceManager)
+    {
+        if (resourceManager == nullptr)
+        {
+            IP_ENGINE_ERROR("MeshComponent of entity {}: can't upload without a resource manager", GetOwner());
+            return false;
+        }
+
+        if (!mMeshData.IsValid())
+        {
+            IP_ENGINE_WARN("MeshComponent of entity {}: invalid MeshData (no position, attribute count mismatch or index out of range), it won't be drawn", GetOwner());
+            ReleaseGPUBuffers();
+            mDirty = false; // Don't retry (and warn) every frame: the next edit marks it dirty again
+            return false;
+        }
+
+        if (mVertexBuffer == nullptr)
+        {
+            mVertexBuffer.reset(resourceManager->CreateVertexBuffer());
+        }
+        if (mIndexBuffer == nullptr)
+        {
+            mIndexBuffer.reset(resourceManager->CreateIndexBuffer());
+        }
+        if (!IsUploaded())
+        {
+            IP_ENGINE_ERROR("MeshComponent of entity {}: failed to create the GPU buffers", GetOwner());
+            ReleaseGPUBuffers();
+            return false;
+        }
+
+        UploadMeshAttribute(mVertexBuffer.get(), MESH_POSITION_LOCATION, mMeshData.Positions, 3);
+        UploadMeshAttribute(mVertexBuffer.get(), MESH_NORMAL_LOCATION, mMeshData.Normals, 3);
+        UploadMeshAttribute(mVertexBuffer.get(), MESH_TEXTURE_COORDINATE_LOCATION, mMeshData.TextureCoordinates, 2);
+        UploadMeshAttribute(mVertexBuffer.get(), MESH_COLOR_LOCATION, mMeshData.Colors, 4);
+
+        mIndexBuffer->SetData(mMeshData.Indices.data(), static_cast<unsigned int>(mMeshData.Indices.size() * sizeof(unsigned int)));
+
+        mDirty = false;
+        return true;
+    }
+
+    void MeshComponent::ReleaseGPUBuffers()
+    {
+        mVertexBuffer.reset();
+        mIndexBuffer.reset();
+        mDirty = true;
+    }
+}

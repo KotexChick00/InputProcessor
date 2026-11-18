@@ -3,14 +3,14 @@
 #include <assimp/scene.h>
 #include <assimp/postprocess.h>
 #include <Model/Importers/IModelImporter.hpp>
-#include <Systems/Renderer/Resource/IResourceManager.hpp>
+#include <Systems/Renderer/Resource/BaseResourceManager.hpp>
 
 namespace Model {
 
 
 	class AssimpModelImporter : public IModelImporter {
 	public:
-		explicit AssimpModelImporter(CoreEngine::IResourceManager* resourceManager);
+		explicit AssimpModelImporter(CoreEngine::BaseResourceManager* resourceManager);
 		std::unique_ptr<RenderModel> Import(const char* file) override;
 		~AssimpModelImporter() override = default;
 
@@ -21,7 +21,7 @@ namespace Model {
 		std::vector<CoreEngine::ITexture*> LoadMaterialTextures(aiMaterial* material, aiTextureType type, const aiScene* scene, const std::string& directory);
 
 	private:
-		CoreEngine::IResourceManager* mResourceManager;
+		CoreEngine::BaseResourceManager* mResourceManager;
 		std::unordered_map<const aiTexture*, CoreEngine::ITexture*> mEmbeddedTextures;
 	};
 }

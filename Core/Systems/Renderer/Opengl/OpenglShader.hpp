@@ -7,6 +7,11 @@ namespace CoreEngine
     class OpenglShader : public IShader
     {
     public:
+        // The object lives in the OpenglResourceManager's MemoryChunkManager of this type,
+        // so `delete` (also through the interface pointer) gives the block back to it.
+        static void* operator new(size_t size);
+        static void operator delete(void* memory);
+
         virtual ~OpenglShader() override;
         virtual void SetUniformMatrix4fv(const std::string& name, const float* value) override;
         virtual void SetUniformMatrix3fv(const std::string& name, const float* value) override;

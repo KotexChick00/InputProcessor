@@ -305,4 +305,13 @@ namespace CoreEngine
         return FromSource(vertexSrc, fragmentSrc);
     }
 
+    void* OpenglShader::operator new(size_t size)
+    {
+        return OpenglResourceManager::AllocateShaderMemory(size);
+    }
+
+    void OpenglShader::operator delete(void* memory)
+    {
+        OpenglResourceManager::FreeShaderMemory(memory);
+    }
 }

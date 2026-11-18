@@ -161,4 +161,14 @@ namespace CoreEngine
         OpenglResourceManager::GetInstance()->InsertCubeMap(cubeMap);
         return cubeMap;
     }
+
+    void* OpenglCubeMap::operator new(size_t size)
+    {
+        return OpenglResourceManager::AllocateCubeMapMemory(size);
+    }
+
+    void OpenglCubeMap::operator delete(void* memory)
+    {
+        OpenglResourceManager::FreeCubeMapMemory(memory);
+    }
 }

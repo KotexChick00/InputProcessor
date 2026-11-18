@@ -138,4 +138,140 @@ namespace CoreEngine
             return GL_LINEAR;
         }
     }
+
+    GLenum OpenglConstantFactory::ToGLEnum(DepthPassFunc depthPassFunc)
+    {
+        switch (depthPassFunc)
+        {
+        case DepthPassFunc::Always:       return GL_ALWAYS;
+        case DepthPassFunc::Never:        return GL_NEVER;
+        case DepthPassFunc::Less:         return GL_LESS;
+        case DepthPassFunc::Equal:        return GL_EQUAL;
+        case DepthPassFunc::LessEqual:    return GL_LEQUAL;
+        case DepthPassFunc::Greater:      return GL_GREATER;
+        case DepthPassFunc::NotEqual:     return GL_NOTEQUAL;
+        case DepthPassFunc::GreaterEqual: return GL_GEQUAL;
+        default:
+            IP_ENGINE_WARN("Undefined DepthPassFunc, defaulting to GL_LESS");
+            return GL_LESS;
+        }
+    }
+
+    GLenum OpenglConstantFactory::ToGLEnum(StencilPassFunc stencilPassFunc)
+    {
+        switch (stencilPassFunc)
+        {
+        case StencilPassFunc::Always:       return GL_ALWAYS;
+        case StencilPassFunc::Never:        return GL_NEVER;
+        case StencilPassFunc::Less:         return GL_LESS;
+        case StencilPassFunc::Equal:        return GL_EQUAL;
+        case StencilPassFunc::LessEqual:    return GL_LEQUAL;
+        case StencilPassFunc::Greater:      return GL_GREATER;
+        case StencilPassFunc::NotEqual:     return GL_NOTEQUAL;
+        case StencilPassFunc::GreaterEqual: return GL_GEQUAL;
+        default:
+            IP_ENGINE_WARN("Undefined StencilPassFunc, defaulting to GL_ALWAYS");
+            return GL_ALWAYS;
+        }
+    }
+
+    GLenum OpenglConstantFactory::ToGLEnum(StencilAction stencilAction)
+    {
+        switch (stencilAction)
+        {
+        case StencilAction::Keep:          return GL_KEEP;
+        case StencilAction::SetZero:       return GL_ZERO;
+        case StencilAction::Replace:       return GL_REPLACE;
+        case StencilAction::Increment:     return GL_INCR;
+        case StencilAction::IncrementWrap: return GL_INCR_WRAP;
+        case StencilAction::Decrement:     return GL_DECR;
+        case StencilAction::DecrementWrap: return GL_DECR_WRAP;
+        case StencilAction::InvertBitWise: return GL_INVERT;
+        default:
+            IP_ENGINE_WARN("Undefined StencilAction, defaulting to GL_KEEP");
+            return GL_KEEP;
+        }
+    }
+
+    GLenum OpenglConstantFactory::ToGLEnum(BlendEquation blendEquation)
+    {
+        switch (blendEquation)
+        {
+        case BlendEquation::Add:              return GL_FUNC_ADD;
+        case BlendEquation::Substract:        return GL_FUNC_SUBTRACT;
+        case BlendEquation::ReverseSubstract: return GL_FUNC_REVERSE_SUBTRACT;
+        case BlendEquation::Min:              return GL_MIN;
+        case BlendEquation::Max:              return GL_MAX;
+        default:
+            IP_ENGINE_WARN("Undefined BlendEquation, defaulting to GL_FUNC_ADD");
+            return GL_FUNC_ADD;
+        }
+    }
+
+    GLenum OpenglConstantFactory::ToGLEnum(BlendRGBFactorFunc blendFactorFunc)
+    {
+        switch (blendFactorFunc)
+        {
+        case BlendRGBFactorFunc::Zero:                     return GL_ZERO;
+        case BlendRGBFactorFunc::One:                      return GL_ONE;
+        case BlendRGBFactorFunc::SourceColor:              return GL_SRC_COLOR;
+        case BlendRGBFactorFunc::OneMinusSourceColor:      return GL_ONE_MINUS_SRC_COLOR;
+        case BlendRGBFactorFunc::DestinationColor:         return GL_DST_COLOR;
+        case BlendRGBFactorFunc::OneMinusDestinationColor: return GL_ONE_MINUS_DST_COLOR;
+        case BlendRGBFactorFunc::SourceAlpha:              return GL_SRC_ALPHA;
+        case BlendRGBFactorFunc::OneMinusSourceAlpha:      return GL_ONE_MINUS_SRC_ALPHA;
+        case BlendRGBFactorFunc::DestinationAlpha:         return GL_DST_ALPHA;
+        case BlendRGBFactorFunc::OneMinusDestinationAlpha: return GL_ONE_MINUS_DST_ALPHA;
+        case BlendRGBFactorFunc::ConstantColor:            return GL_CONSTANT_COLOR;
+        case BlendRGBFactorFunc::OneMinusConstantColor:    return GL_ONE_MINUS_CONSTANT_COLOR;
+        case BlendRGBFactorFunc::ConstantAlpha:            return GL_CONSTANT_ALPHA;
+        case BlendRGBFactorFunc::OneMinusConstantAlpha:    return GL_ONE_MINUS_CONSTANT_ALPHA;
+        default:
+            IP_ENGINE_WARN("Undefined BlendRGBFactorFunc, defaulting to GL_ONE");
+            return GL_ONE;
+        }
+    }
+
+    GLenum OpenglConstantFactory::ToGLEnum(BlendAlphaFactorFunc blendFactorFunc)
+    {
+        switch (blendFactorFunc)
+        {
+        case BlendAlphaFactorFunc::Zero:                     return GL_ZERO;
+        case BlendAlphaFactorFunc::One:                      return GL_ONE;
+        case BlendAlphaFactorFunc::SourceAlpha:              return GL_SRC_ALPHA;
+        case BlendAlphaFactorFunc::OneMinusSourceAlpha:      return GL_ONE_MINUS_SRC_ALPHA;
+        case BlendAlphaFactorFunc::DestinationAlpha:         return GL_DST_ALPHA;
+        case BlendAlphaFactorFunc::OneMinusDestinationAlpha: return GL_ONE_MINUS_DST_ALPHA;
+        case BlendAlphaFactorFunc::ConstantAlpha:            return GL_CONSTANT_ALPHA;
+        case BlendAlphaFactorFunc::OneMinusConstantAlpha:    return GL_ONE_MINUS_CONSTANT_ALPHA;
+        default:
+            IP_ENGINE_WARN("Undefined BlendAlphaFactorFunc, defaulting to GL_ONE");
+            return GL_ONE;
+        }
+    }
+
+    GLenum OpenglConstantFactory::ToGLEnum(CullFaceMode cullFaceMode)
+    {
+        switch (cullFaceMode)
+        {
+        case CullFaceMode::Front:        return GL_FRONT;
+        case CullFaceMode::Back:         return GL_BACK;
+        case CullFaceMode::FrontAndBack: return GL_FRONT_AND_BACK;
+        default:
+            IP_ENGINE_WARN("Undefined CullFaceMode, defaulting to GL_BACK");
+            return GL_BACK;
+        }
+    }
+
+    GLenum OpenglConstantFactory::ToGLEnum(CullFaceDirection cullFaceDirection)
+    {
+        switch (cullFaceDirection)
+        {
+        case CullFaceDirection::ClockWise:        return GL_CW;
+        case CullFaceDirection::CounterClockWise: return GL_CCW;
+        default:
+            IP_ENGINE_WARN("Undefined CullFaceDirection, defaulting to GL_CCW");
+            return GL_CCW;
+        }
+    }
 }

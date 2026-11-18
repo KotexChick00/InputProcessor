@@ -132,4 +132,14 @@ namespace CoreEngine
         OpenglResourceManager::GetInstance()->InsertVertexBuffer(newVertexBuffer);
         return newVertexBuffer;
     }
+
+    void* OpenglVertexBuffer::operator new(size_t size)
+    {
+        return OpenglResourceManager::AllocateVertexBufferMemory(size);
+    }
+
+    void OpenglVertexBuffer::operator delete(void* memory)
+    {
+        OpenglResourceManager::FreeVertexBufferMemory(memory);
+    }
 }

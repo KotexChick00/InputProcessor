@@ -1,11 +1,11 @@
 #pragma once
 #include <iostream>
-#include <Systems/Renderer/IRendererCommand.hpp>
+#include <Systems/Renderer/BaseRendererCommand.hpp>
 #include <glad/glad.h>
 
 namespace CoreEngine
 {
-    class OpenglRendererCommand : public IRendererCommand
+    class OpenglRendererCommand : public BaseRendererCommand
     {
     public:
         static OpenglRendererCommand* GetInstance();
@@ -17,7 +17,7 @@ namespace CoreEngine
 
     private:
         OpenglRendererCommand() = default;
-        ~OpenglRendererCommand() = default;
+        ~OpenglRendererCommand() override = default;
 
         inline static OpenglRendererCommand* sInstance = nullptr;
     };

@@ -2,16 +2,16 @@
 #include <unordered_map>
 #include <mutex>
 #include <memory>
-#include <Systems/Renderer/Resource/IResourceManager.hpp>
+#include <Systems/Renderer/Resource/BaseResourceManager.hpp>
 #include <Model/IRenderResourceFactory.hpp>
 
 namespace CoreEngine {
-        // Wraps an IResourceManager with a path-keyed texture cache.
+        // Wraps an BaseResourceManager with a path-keyed texture cache.
         // Returned ITexture* pointers are non-owning; the manager (and this
         // factory's cache) retains ownership.
         class RenderResourceFactory : public IRenderResourceFactory {
         public:
-                explicit RenderResourceFactory(IResourceManager* resourceManager)
+                explicit RenderResourceFactory(BaseResourceManager* resourceManager)
                         : mResourceManager(resourceManager) {}
 
                 ~RenderResourceFactory() override = default;
@@ -19,7 +19,7 @@ namespace CoreEngine {
                 ITexture* CreateTexture(const std::string& filePath) override;
 
         private:
-                IResourceManager* mResourceManager = nullptr;
+                BaseResourceManager* mResourceManager = nullptr;
                 std::unordered_map<std::string, ITexture*> mTextureCache;
                 std::mutex mTextureCacheMutex; // bảo vệ cache khi nhiều thread cùng CreateTexture()
         };

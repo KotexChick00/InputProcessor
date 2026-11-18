@@ -1,13 +1,13 @@
 #pragma once
 #include <pch.h>
 #include <Logger/Logger.hpp>
+#include <Systems/Renderer/BaseRendererModule.hpp>
 #include <Systems/Renderer/Resource/IVertexBuffer.hpp>
 #include <Systems/Renderer/Resource/IIndexBuffer.hpp>
 #include <Systems/Renderer/Resource/ITexture.hpp>
 #include <Systems/Renderer/Resource/IShader.hpp>
 #include <Systems/Renderer/Resource/ICubeMap.hpp>
 #include <Systems/Renderer/Resource/IUniformBuffer.hpp>
-#include <Systems/Renderer/Resource/IFrameBuffer.hpp>
 
 namespace CoreEngine
 {
@@ -22,10 +22,11 @@ namespace CoreEngine
         std::string Right;
     };
 
-    class CORE_API IResourceManager
+    // Base of every resource manager. GetGlobalMemoryManager() comes from BaseRendererModule.
+    class CORE_API BaseResourceManager : public BaseRendererModule
     {
     public:
-        virtual ~IResourceManager() = default;
+        virtual ~BaseResourceManager() = default;
 
         virtual IVertexBuffer* GetVertexBuffer(VertexBufferID vertexBufferId) = 0;
         virtual IIndexBuffer* GetIndexBuffer(IndexBufferID indexBufferId) = 0;
@@ -42,8 +43,6 @@ namespace CoreEngine
         virtual ITexture* CreateTextureFromMemory(const unsigned char* data, unsigned int size) = 0;
         virtual ICubeMap* CreateCubeMap(const CubemapTextureFiles& textureFiles) = 0;
         virtual IUniformBuffer* CreateUniformBuffer() = 0;
-        // MỚI — framebuffer màu (kèm depth/stencil renderbuffer), dùng làm render target
-        // cho scene (Forward pass) hoặc buffer trung gian cho Post-Process Pass.
-        virtual IFrameBuffer* CreateColorFrameBuffer(unsigned int width, unsigned int height) = 0;
+        // Framebuffers are created by BaseFrameBufferManager (IRendererSystem::GetFrameBufferManager()).
     };
 }

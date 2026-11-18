@@ -131,13 +131,6 @@ namespace CoreEngine
         return {mWidth, mHeight};
     }
 
-    OpenglColorFrameBuffer* OpenglColorFrameBuffer::Create(FrameBufferCreateInfo createInfo)
-    {
-        OpenglColorFrameBuffer* newColorFrameBuffer = new OpenglColorFrameBuffer(createInfo.Width, createInfo.Height);
-        OpenglFrameBufferManager::GetInstance()->InsertFrameBuffer(newColorFrameBuffer);
-        return newColorFrameBuffer;
-    }
-
     // --- OpenglDepthFrameBuffer ---
     OpenglDepthFrameBuffer::OpenglDepthFrameBuffer(unsigned int width, unsigned int height)
         : mWidth(width)
@@ -230,10 +223,34 @@ namespace CoreEngine
         return {mWidth, mHeight};
     }
 
-    OpenglDepthFrameBuffer* OpenglDepthFrameBuffer::Create(FrameBufferCreateInfo createInfo)
+    // --- Memory (OpenglFrameBufferManager's MemoryChunkManagers) ---
+    void* OpenglFrameTextureAttachment::operator new(size_t size)
     {
-        OpenglDepthFrameBuffer* newDepthFrameBuffer = new OpenglDepthFrameBuffer(createInfo.Width, createInfo.Height);
-        OpenglFrameBufferManager::GetInstance()->InsertFrameBuffer(newDepthFrameBuffer);
-        return newDepthFrameBuffer;
+        return OpenglFrameBufferManager::AllocateAttachmentMemory(size);
+    }
+
+    void OpenglFrameTextureAttachment::operator delete(void* memory)
+    {
+        OpenglFrameBufferManager::FreeAttachmentMemory(memory);
+    }
+
+    void* OpenglColorFrameBuffer::operator new(size_t size)
+    {
+        return OpenglFrameBufferManager::AllocateColorFrameBufferMemory(size);
+    }
+
+    void OpenglColorFrameBuffer::operator delete(void* memory)
+    {
+        OpenglFrameBufferManager::FreeColorFrameBufferMemory(memory);
+    }
+
+    void* OpenglDepthFrameBuffer::operator new(size_t size)
+    {
+        return OpenglFrameBufferManager::AllocateDepthFrameBufferMemory(size);
+    }
+
+    void OpenglDepthFrameBuffer::operator delete(void* memory)
+    {
+        OpenglFrameBufferManager::FreeDepthFrameBufferMemory(memory);
     }
 }

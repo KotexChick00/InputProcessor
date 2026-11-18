@@ -7,6 +7,11 @@ namespace CoreEngine
     class OpenglTexture : public ITexture
     {
     public:
+        // The object lives in the OpenglResourceManager's MemoryChunkManager of this type,
+        // so `delete` (also through the interface pointer) gives the block back to it.
+        static void* operator new(size_t size);
+        static void operator delete(void* memory);
+
         OpenglTexture(GLuint textId);
         ~OpenglTexture();
 

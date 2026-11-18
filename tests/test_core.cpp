@@ -544,7 +544,7 @@ struct ApplicationProbe
     RendererConfiguration LastRendererConfig{};
 };
 
-class FakeRendererCommand : public IRendererCommand
+class FakeRendererCommand : public BaseRendererCommand
 {
 public:
     void ClearBuffers(ClearBufferMasks) override { }
@@ -552,7 +552,7 @@ public:
     void DrawIndex(RenderMode, unsigned int, unsigned int) override { }
 };
 
-class FakeRenderer : public IRenderer
+class FakeRenderer : public IRendererSystem
 {
 public:
     explicit FakeRenderer(ApplicationProbe* probe)
@@ -569,9 +569,10 @@ public:
         ++mProbe->ConfigCalls;
     }
 
-    IRendererCommand* GetRendererCommand() override { return &mCommand; }
-    IResourceManager* GetResourceManager() override { return nullptr; }
-    IFrameBufferManager* GetFrameBufferManager() override { return nullptr; }
+    BaseRendererCommand* GetRendererCommand() override { return &mCommand; }
+    BaseResourceManager* GetResourceManager() override { return nullptr; }
+    BaseFrameBufferManager* GetFrameBufferManager() override { return nullptr; }
+    void OnUpdate(float) override { }
     void Free() override { }
     RendererConfiguration GetConfig() override { return mConfig; }
 

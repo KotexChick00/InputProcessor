@@ -18,6 +18,11 @@ namespace CoreEngine
     class OpenglCubeMap : public ICubeMap
     {
     public:
+        // The object lives in the OpenglResourceManager's MemoryChunkManager of this type,
+        // so `delete` (also through the interface pointer) gives the block back to it.
+        static void* operator new(size_t size);
+        static void operator delete(void* memory);
+
         ~OpenglCubeMap();
 
         void Config(const CubeMapConfiguration& configuration) override;

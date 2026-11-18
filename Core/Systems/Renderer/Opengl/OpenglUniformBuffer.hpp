@@ -8,6 +8,11 @@ namespace CoreEngine
     class OpenglUniformBuffer : public IUniformBuffer
     {
     public:
+        // The object lives in the OpenglResourceManager's MemoryChunkManager of this type,
+        // so `delete` (also through the interface pointer) gives the block back to it.
+        static void* operator new(size_t size);
+        static void operator delete(void* memory);
+
         ~OpenglUniformBuffer();
 
         void Allocate(const size_t& memorySize) override;

@@ -1,7 +1,8 @@
 #include <Window/WindowPlatformFactory.hpp>
 #include <Logger/LoggerFactory.hpp>
-#include <Systems/Renderer/RendererFactory.hpp>
+#include <Systems/Renderer/RendererSystemFactory.hpp>
 #include <Application/Application.hpp>
+#include <ECS/ECS.hpp>
 #include <chrono>
 #include <thread>
 #include <stdexcept>
@@ -38,6 +39,10 @@ namespace CoreEngine
                 BeginLoop();
                 if (mCloseRequested || mWindow->CheckShouldClose()) break;
                 OnLoopClient();
+                if (mRenderer->IsEnabled())
+                {
+                    mRenderer->OnUpdate(GetTime()->GetDeltaTime()); // Draws the MeshComponents
+                }
                 EndLoop();
             }
         }
@@ -88,6 +93,7 @@ namespace CoreEngine
 
     void Application::Shutdown()
     {
+        ECS::Shutdown();   // Components (MeshComponent buffers) are released while the renderer is alive.
         mRenderer.reset(); // Release GPU resources while the window's context is current.
         if (mWindow) mWindow->Close();
         mWindow.reset();
@@ -155,7 +161,7 @@ namespace CoreEngine
                 break;
             }
 
-            mRenderer.reset(RendererFactory::Create(spec));
+            mRenderer.reset(RendererSystemFactory::Create(spec));
         }
 
         if (!mRenderer) throw std::runtime_error("Renderer is unavailable");

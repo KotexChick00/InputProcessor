@@ -229,7 +229,7 @@ public:
     CoreEngine::TextureID GetTextureId() const override { return 1; }
 };
 
-class TestResources : public CoreEngine::IResourceManager {
+class TestResources : public CoreEngine::BaseResourceManager {
 public:
     int externalCount = 0, embeddedCount = 0;
     TestTexture texture;
@@ -245,7 +245,6 @@ public:
     CoreEngine::IShader* CreateShaderFromFiles(const std::string&, const std::string&) override { return nullptr; }
     CoreEngine::ICubeMap* CreateCubeMap(const CoreEngine::CubemapTextureFiles&) override { return nullptr; }
     CoreEngine::IUniformBuffer* CreateUniformBuffer() override { return nullptr; }
-    CoreEngine::IFrameBuffer* CreateColorFrameBuffer(unsigned int, unsigned int) override { return nullptr; }
     CoreEngine::ITexture* CreateTexture(const std::string& path) override {
         assert(std::filesystem::exists(path));
         assert(std::filesystem::path(path).filename() == "texture.png");

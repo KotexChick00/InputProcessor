@@ -8,6 +8,11 @@ namespace CoreEngine
     class OpenglVertexBuffer : public IVertexBuffer
     {
     public:
+        // The object lives in the OpenglResourceManager's MemoryChunkManager of this type,
+        // so `delete` (also through the interface pointer) gives the block back to it.
+        static void* operator new(size_t size);
+        static void operator delete(void* memory);
+
         ~OpenglVertexBuffer();
 
         void SetData(

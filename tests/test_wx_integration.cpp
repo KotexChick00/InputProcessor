@@ -38,7 +38,7 @@ public:
         controller = std::make_unique<Domain::Camera::OrbitCamera::OrbitCameraController>(camera, *inputState);
 
         // Keep the teammate's framebuffer factory usable alongside embedded texture uploads.
-        auto* framebuffer = GetRenderer()->GetResourceManager()->CreateColorFrameBuffer(64, 32);
+        auto* framebuffer = GetRenderer()->GetFrameBufferManager()->CreateColorFrameBuffer(64, 32);
         assert(framebuffer && framebuffer->GetFrameBufferId());
         auto size = framebuffer->GetViewPortSize();
         assert(size.Width == 64 && size.Height == 32);

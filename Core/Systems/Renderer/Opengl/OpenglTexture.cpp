@@ -102,4 +102,14 @@ namespace CoreEngine
         OpenglResourceManager::GetInstance()->InsertTexture(texture);
         return texture;
     }
+
+    void* OpenglTexture::operator new(size_t size)
+    {
+        return OpenglResourceManager::AllocateTextureMemory(size);
+    }
+
+    void OpenglTexture::operator delete(void* memory)
+    {
+        OpenglResourceManager::FreeTextureMemory(memory);
+    }
 }

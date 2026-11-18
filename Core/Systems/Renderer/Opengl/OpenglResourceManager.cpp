@@ -2,9 +2,108 @@
 #include <Logger/Logger.hpp>
 #include <string>
 #include <fstream>
+#include <new>
 
 namespace CoreEngine
 {
+
+    OpenglResourceManager::OpenglResourceManager()
+        : mVertexBufferMemory(CreateResourceMemoryConfig<OpenglVertexBuffer>())
+        , mIndexBufferMemory(CreateResourceMemoryConfig<OpenglIndexBuffer>())
+        , mShaderMemory(CreateResourceMemoryConfig<OpenglShader>())
+        , mTextureMemory(CreateResourceMemoryConfig<OpenglTexture>())
+        , mCubeMapMemory(CreateResourceMemoryConfig<OpenglCubeMap>())
+        , mUniformBufferMemory(CreateResourceMemoryConfig<OpenglUniformBuffer>())
+    {
+    }
+
+    // --- Resource memory ---
+
+    void* OpenglResourceManager::AllocateFrom(MemoryChunkManager& memoryChunkManager, size_t size, size_t blockSize, const char* resourceName)
+    {
+        CORE_ASSERT(size <= blockSize && "Resource object is bigger than the blocks of its MemoryChunkManager!");
+        void* memory = memoryChunkManager.Allocate();
+        if (memory == nullptr)
+        {
+            IP_ENGINE_ERROR("OpenglResourceManager: no memory left for {}", resourceName);
+            throw std::bad_alloc();
+        }
+        return memory;
+    }
+
+    void OpenglResourceManager::FreeTo(MemoryChunkManager OpenglResourceManager::* memoryChunkManager, void* memory, const char* resourceName)
+    {
+        if (memory == nullptr)
+        {
+            return;
+        }
+        if (sInstance == nullptr)
+        {
+            IP_ENGINE_ERROR("OpenglResourceManager: {} deleted after the manager was freed, its memory is already released", resourceName);
+            return;
+        }
+        (sInstance->*memoryChunkManager).Free(memory);
+    }
+
+    void* OpenglResourceManager::AllocateVertexBufferMemory(size_t size)
+    {
+        return AllocateFrom(GetInstance()->mVertexBufferMemory, size, sizeof(OpenglVertexBuffer), "OpenglVertexBuffer");
+    }
+
+    void OpenglResourceManager::FreeVertexBufferMemory(void* memory)
+    {
+        FreeTo(&OpenglResourceManager::mVertexBufferMemory, memory, "OpenglVertexBuffer");
+    }
+
+    void* OpenglResourceManager::AllocateIndexBufferMemory(size_t size)
+    {
+        return AllocateFrom(GetInstance()->mIndexBufferMemory, size, sizeof(OpenglIndexBuffer), "OpenglIndexBuffer");
+    }
+
+    void OpenglResourceManager::FreeIndexBufferMemory(void* memory)
+    {
+        FreeTo(&OpenglResourceManager::mIndexBufferMemory, memory, "OpenglIndexBuffer");
+    }
+
+    void* OpenglResourceManager::AllocateShaderMemory(size_t size)
+    {
+        return AllocateFrom(GetInstance()->mShaderMemory, size, sizeof(OpenglShader), "OpenglShader");
+    }
+
+    void OpenglResourceManager::FreeShaderMemory(void* memory)
+    {
+        FreeTo(&OpenglResourceManager::mShaderMemory, memory, "OpenglShader");
+    }
+
+    void* OpenglResourceManager::AllocateTextureMemory(size_t size)
+    {
+        return AllocateFrom(GetInstance()->mTextureMemory, size, sizeof(OpenglTexture), "OpenglTexture");
+    }
+
+    void OpenglResourceManager::FreeTextureMemory(void* memory)
+    {
+        FreeTo(&OpenglResourceManager::mTextureMemory, memory, "OpenglTexture");
+    }
+
+    void* OpenglResourceManager::AllocateCubeMapMemory(size_t size)
+    {
+        return AllocateFrom(GetInstance()->mCubeMapMemory, size, sizeof(OpenglCubeMap), "OpenglCubeMap");
+    }
+
+    void OpenglResourceManager::FreeCubeMapMemory(void* memory)
+    {
+        FreeTo(&OpenglResourceManager::mCubeMapMemory, memory, "OpenglCubeMap");
+    }
+
+    void* OpenglResourceManager::AllocateUniformBufferMemory(size_t size)
+    {
+        return AllocateFrom(GetInstance()->mUniformBufferMemory, size, sizeof(OpenglUniformBuffer), "OpenglUniformBuffer");
+    }
+
+    void OpenglResourceManager::FreeUniformBufferMemory(void* memory)
+    {
+        FreeTo(&OpenglResourceManager::mUniformBufferMemory, memory, "OpenglUniformBuffer");
+    }
 
     OpenglResourceManager::~OpenglResourceManager()
     {
@@ -133,12 +232,6 @@ namespace CoreEngine
     IUniformBuffer* OpenglResourceManager::CreateUniformBuffer()
     {
         return OpenglUniformBuffer::Create();
-    }
-
-    IFrameBuffer* OpenglResourceManager::CreateColorFrameBuffer(unsigned int width, unsigned int height)
-    {
-        FrameBufferCreateInfo info{width, height};
-        return OpenglColorFrameBuffer::Create(info);
     }
 
     IIndexBuffer* OpenglResourceManager::GetIndexBuffer(IndexBufferID indexBufferId)

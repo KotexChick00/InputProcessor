@@ -20,5 +20,15 @@ namespace CoreEngine
         static GLenum ToGLWrap(CubeMapWrapMethod wrap);
         static GLenum ToGLMinFilter(CubeMapMinFilterMethod minFilter);
         static GLenum ToGLMagFilter(CubeMapMagFilterMethod magFilter);
+
+        // Render states
+        static GLenum ToGLEnum(DepthPassFunc depthPassFunc);
+        static GLenum ToGLEnum(StencilPassFunc stencilPassFunc);
+        static GLenum ToGLEnum(StencilAction stencilAction);
+        static GLenum ToGLEnum(BlendEquation blendEquation);
+        static GLenum ToGLEnum(BlendRGBFactorFunc blendFactorFunc);
+        static GLenum ToGLEnum(BlendAlphaFactorFunc blendFactorFunc);
+        static GLenum ToGLEnum(CullFaceMode cullFaceMode);
+        static GLenum ToGLEnum(CullFaceDirection cullFaceDirection);
     };
 }
