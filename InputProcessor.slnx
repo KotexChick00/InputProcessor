@@ -1,7 +1,12 @@
 <Solution>
   <Configurations>
     <Platform Name="x64" />
-    <Platform Name="x86" />
   </Configurations>
-  <Project Path="ObjFileInutProcessor.vcxproj" Id="bed805ab-1c8c-4d81-bc4e-628ea4e01d60" />
+  <Project Path="msvc/DomainDemo.vcxproj" Id="045f9621-c5c8-5a49-b8a6-2f177b1f508e" />
+  <Project Path="msvc/engine.vcxproj" Id="3749e150-775e-51f5-87bf-3b433b7e5e79" />
+  <Folder Name="/tests/">
+    <Project Path="msvc/test_core.vcxproj" Id="1e459660-7877-544d-a338-55a54d140219" />
+    <Project Path="msvc/test_engine_logic.vcxproj" Id="c9f28644-6b2f-5730-b92a-815a48637050" />
+    <Project Path="msvc/test_wx_integration.vcxproj" Id="85e95d8f-d65d-519d-9534-0393f9112e53" />
+  </Folder>
 </Solution>

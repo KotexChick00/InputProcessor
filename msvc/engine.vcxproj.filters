@@ -1,0 +1,594 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <Filter Include="Core">
+      <UniqueIdentifier>{D5B37227-ED44-5155-B57F-4745C6FC33F0}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Core\Application">
+      <UniqueIdentifier>{AEB2224C-0D9F-5A64-BF9A-67C2F0122672}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Core\ECS">
+      <UniqueIdentifier>{E8DEBE3B-9039-58A2-AFB5-362CFD7DFF0D}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Core\Event">
+      <UniqueIdentifier>{A3CE2DE2-F94E-53BC-A1F2-79E736E1101A}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Core\Input">
+      <UniqueIdentifier>{61C63B4F-16A5-5551-9CA0-F3BF0E15C544}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Core\Input\Wx">
+      <UniqueIdentifier>{6600AE28-5E15-5547-93E2-85D8A7E9BAB0}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Core\Logger">
+      <UniqueIdentifier>{F5165ADE-DB49-546D-BCC0-C96C6659E1F1}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Core\Logger\SpdLog">
+      <UniqueIdentifier>{BC02BE71-3C54-58CC-A7D3-90EE8EAF923D}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Core\Memory">
+      <UniqueIdentifier>{14AA35BE-B088-591A-A3BB-30074D9E840B}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Core\Scene">
+      <UniqueIdentifier>{F1CE11AF-5A58-580A-9AA2-47161CCD92F3}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Core\Systems">
+      <UniqueIdentifier>{FD7F62D7-E2E5-5A5A-A93B-F36952855AE7}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Core\Systems\Renderer">
+      <UniqueIdentifier>{B7EC4D77-1397-528E-84CF-957DF749DC52}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Core\Systems\Renderer\Components">
+      <UniqueIdentifier>{36B5B6AC-E6BD-5027-907B-02953B35746A}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Core\Systems\Renderer\Material">
+      <UniqueIdentifier>{9A1DCA72-7F46-5F69-8561-131CBE3A2B19}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Core\Systems\Renderer\Opengl">
+      <UniqueIdentifier>{A16A4ED2-6FCE-5157-97DE-336BCC090165}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Core\Systems\Renderer\Resource">
+      <UniqueIdentifier>{7343F5C2-C973-5CAE-83FE-012B6BA22FAC}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Core\Systems\Script">
+      <UniqueIdentifier>{8A7D39FF-0013-5F32-870B-7840F703FE95}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Core\Systems\Transform">
+      <UniqueIdentifier>{25F3482F-B728-5EFB-A8A3-3153A6273593}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Core\Time">
+      <UniqueIdentifier>{F2A1911B-5DE5-56EF-82C3-60AF0E8AF35C}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Core\Window">
+      <UniqueIdentifier>{ED0160F2-6801-5507-980B-E2A75E6E8A3E}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Core\Window\Wx">
+      <UniqueIdentifier>{E5CED813-2BE4-5DB8-B527-CA2A4755C0F4}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Domain">
+      <UniqueIdentifier>{EC2682C1-CA5E-52EC-9597-1778F10DDEEA}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Domain\Camera">
+      <UniqueIdentifier>{79DD7257-D0B7-5871-9316-02AA55D618DB}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Domain\Camera\FreeCamera">
+      <UniqueIdentifier>{929DEB63-82E8-5C0C-97B9-ECDE996C1E97}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Domain\Camera\OrbitCamera">
+      <UniqueIdentifier>{500EC1E7-2CF6-5122-B36E-BDEFD8D3E0E8}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Domain\Camera\OrbitCamera\States">
+      <UniqueIdentifier>{E3E616A5-D68F-5E9F-BBC2-E2B9615F927A}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Domain\Model">
+      <UniqueIdentifier>{933E1267-1F56-57F5-98DE-2F5D3EC94CBF}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Domain\Model\Importers">
+      <UniqueIdentifier>{9606267D-D1C9-5626-9DFE-2A41D21C342C}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Domain\Model\Importers\AssimpModelImporter">
+      <UniqueIdentifier>{904F4699-B4D8-5879-9DD5-24D57184DCC7}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Domain\Model\Importers\ModelImporter">
+      <UniqueIdentifier>{FA245C6D-A561-503B-B98C-D5C44462C115}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Library">
+      <UniqueIdentifier>{222C9D1C-5940-5235-BAC2-50FFAFCA7D6C}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Library\Glad">
+      <UniqueIdentifier>{E6187222-2331-540F-AB4E-436F7E613678}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Library\Glad\src">
+      <UniqueIdentifier>{017FB1BE-1943-5F91-B799-97B91565CA3A}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="$(IPRoot)Core\Application\Application.cpp">
+      <Filter>Core\Application</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\Application\GlobalMemoryManager.cpp">
+      <Filter>Core\Application</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\ECS\Actor.cpp">
+      <Filter>Core\ECS</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\ECS\ComponentManager.cpp">
+      <Filter>Core\ECS</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\ECS\ECS.cpp">
+      <Filter>Core\ECS</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\ECS\EntityManager.cpp">
+      <Filter>Core\ECS</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\ECS\SystemManager.cpp">
+      <Filter>Core\ECS</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\Input\Wx\WxKeyboardInput.cpp">
+      <Filter>Core\Input\Wx</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\Input\Wx\WxMouseInput.cpp">
+      <Filter>Core\Input\Wx</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\Logger\LoggerFactory.cpp">
+      <Filter>Core\Logger</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\Logger\SpdLog\SpdLogLoggerAdapter.cpp">
+      <Filter>Core\Logger\SpdLog</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\Memory\LinearAllocator.cpp">
+      <Filter>Core\Memory</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\Memory\MemoryAllocator.cpp">
+      <Filter>Core\Memory</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\Memory\MemoryChunkManager.cpp">
+      <Filter>Core\Memory</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\Memory\MemoryManager.cpp">
+      <Filter>Core\Memory</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\Memory\PoolAllocator.cpp">
+      <Filter>Core\Memory</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\Memory\StackAllocator.cpp">
+      <Filter>Core\Memory</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\Scene\Node.cpp">
+      <Filter>Core\Scene</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\Systems\Renderer\CameraManager.cpp">
+      <Filter>Core\Systems\Renderer</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Components\CameraComponent.cpp">
+      <Filter>Core\Systems\Renderer\Components</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Components\LightComponent.cpp">
+      <Filter>Core\Systems\Renderer\Components</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Components\MeshComponent.cpp">
+      <Filter>Core\Systems\Renderer\Components</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\Systems\Renderer\LightManager.cpp">
+      <Filter>Core\Systems\Renderer</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Material\PhongMaterialData.cpp">
+      <Filter>Core\Systems\Renderer\Material</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglConstantFactory.cpp">
+      <Filter>Core\Systems\Renderer\Opengl</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglCubeMap.cpp">
+      <Filter>Core\Systems\Renderer\Opengl</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglFrameBuffer.cpp">
+      <Filter>Core\Systems\Renderer\Opengl</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglFrameBufferManager.cpp">
+      <Filter>Core\Systems\Renderer\Opengl</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglIndexBuffer.cpp">
+      <Filter>Core\Systems\Renderer\Opengl</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglRendererCommand.cpp">
+      <Filter>Core\Systems\Renderer\Opengl</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglRendererPlatform.cpp">
+      <Filter>Core\Systems\Renderer\Opengl</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglResourceManager.cpp">
+      <Filter>Core\Systems\Renderer\Opengl</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglShader.cpp">
+      <Filter>Core\Systems\Renderer\Opengl</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglTexture.cpp">
+      <Filter>Core\Systems\Renderer\Opengl</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglUniformBuffer.cpp">
+      <Filter>Core\Systems\Renderer\Opengl</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglVertexBuffer.cpp">
+      <Filter>Core\Systems\Renderer\Opengl</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\Systems\Renderer\RendererPlatformFactory.cpp">
+      <Filter>Core\Systems\Renderer</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\Systems\Renderer\RendererSystem.cpp">
+      <Filter>Core\Systems\Renderer</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\Systems\Script\ScriptComponent.cpp">
+      <Filter>Core\Systems\Script</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\Systems\Script\ScriptSystem.cpp">
+      <Filter>Core\Systems\Script</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\Systems\Transform\TransformComponent.cpp">
+      <Filter>Core\Systems\Transform</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\Window\WindowPlatformFactory.cpp">
+      <Filter>Core\Window</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\Window\Wx\WxWindow.cpp">
+      <Filter>Core\Window\Wx</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Domain\Camera\OrbitCamera\OrbitCamera.cpp">
+      <Filter>Domain\Camera\OrbitCamera</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Domain\Camera\OrbitCamera\OrbitCameraController.cpp">
+      <Filter>Domain\Camera\OrbitCamera</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Domain\Camera\OrbitCamera\States\DollyingState.cpp">
+      <Filter>Domain\Camera\OrbitCamera\States</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Domain\Camera\OrbitCamera\States\IdleState.cpp">
+      <Filter>Domain\Camera\OrbitCamera\States</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Domain\Camera\OrbitCamera\States\OrbitingState.cpp">
+      <Filter>Domain\Camera\OrbitCamera\States</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Domain\Camera\OrbitCamera\States\PanningState.cpp">
+      <Filter>Domain\Camera\OrbitCamera\States</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Domain\Model\AdsMaterial.cpp">
+      <Filter>Domain\Model</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Domain\Model\Importers\AssimpModelImporter\AssimpModelImporter.cpp">
+      <Filter>Domain\Model\Importers\AssimpModelImporter</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Domain\Model\RenderModel.cpp">
+      <Filter>Domain\Model</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Library\Glad\src\glad.c">
+      <Filter>Library\Glad\src</Filter>
+    </ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="$(IPRoot)Core\Application\Application.hpp">
+      <Filter>Core\Application</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Application\GlobalMemoryManager.hpp">
+      <Filter>Core\Application</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\ECS\Actor.hpp">
+      <Filter>Core\ECS</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\ECS\ComponentContainer.hpp">
+      <Filter>Core\ECS</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\ECS\ComponentManager.hpp">
+      <Filter>Core\ECS</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\ECS\ECS.hpp">
+      <Filter>Core\ECS</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\ECS\ECSType.hpp">
+      <Filter>Core\ECS</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\ECS\EntityManager.hpp">
+      <Filter>Core\ECS</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\ECS\IComponent.hpp">
+      <Filter>Core\ECS</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\ECS\ISystem.hpp">
+      <Filter>Core\ECS</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\ECS\SystemManager.hpp">
+      <Filter>Core\ECS</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Event\EventAction.hpp">
+      <Filter>Core\Event</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Event\EventContext.hpp">
+      <Filter>Core\Event</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Event\EventDispatcher.hpp">
+      <Filter>Core\Event</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Input\InputCodes.hpp">
+      <Filter>Core\Input</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Input\InputState.hpp">
+      <Filter>Core\Input</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Input\KeyboardInput.hpp">
+      <Filter>Core\Input</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Input\MouseInput.hpp">
+      <Filter>Core\Input</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Input\Wx\WxKeyboardInput.hpp">
+      <Filter>Core\Input\Wx</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Input\Wx\WxMouseInput.hpp">
+      <Filter>Core\Input\Wx</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Logger\Logger.hpp">
+      <Filter>Core\Logger</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Logger\LoggerFactory.hpp">
+      <Filter>Core\Logger</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Logger\SpdLog\SpdLogLoggerAdapter.hpp">
+      <Filter>Core\Logger\SpdLog</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Memory\LinearAllocator.hpp">
+      <Filter>Core\Memory</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Memory\MemoryAllocator.hpp">
+      <Filter>Core\Memory</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Memory\MemoryChunkManager.hpp">
+      <Filter>Core\Memory</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Memory\MemoryManager.hpp">
+      <Filter>Core\Memory</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Memory\PoolAllocator.hpp">
+      <Filter>Core\Memory</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Memory\StackAllocator.hpp">
+      <Filter>Core\Memory</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Scene\Node.hpp">
+      <Filter>Core\Scene</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Scene\NodeComponent.hpp">
+      <Filter>Core\Scene</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\BaseRendererCommand.hpp">
+      <Filter>Core\Systems\Renderer</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\BaseRendererModule.hpp">
+      <Filter>Core\Systems\Renderer</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\CameraManager.hpp">
+      <Filter>Core\Systems\Renderer</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Components\CameraComponent.hpp">
+      <Filter>Core\Systems\Renderer\Components</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Components\LightComponent.hpp">
+      <Filter>Core\Systems\Renderer\Components</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Components\MeshComponent.hpp">
+      <Filter>Core\Systems\Renderer\Components</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Components\MeshConfigComponent.hpp">
+      <Filter>Core\Systems\Renderer\Components</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Components\MeshData.hpp">
+      <Filter>Core\Systems\Renderer\Components</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Components\MeshMaterialComponent.hpp">
+      <Filter>Core\Systems\Renderer\Components</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\IRendererPlatform.hpp">
+      <Filter>Core\Systems\Renderer</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\LightData.hpp">
+      <Filter>Core\Systems\Renderer</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\LightManager.hpp">
+      <Filter>Core\Systems\Renderer</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Material\IMaterialData.hpp">
+      <Filter>Core\Systems\Renderer\Material</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Material\PhongMaterialData.hpp">
+      <Filter>Core\Systems\Renderer\Material</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Material\PhongShaderUniforms.hpp">
+      <Filter>Core\Systems\Renderer\Material</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglConstantFactory.hpp">
+      <Filter>Core\Systems\Renderer\Opengl</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglCubeMap.hpp">
+      <Filter>Core\Systems\Renderer\Opengl</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglDefaultShaders.hpp">
+      <Filter>Core\Systems\Renderer\Opengl</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglFrameBuffer.hpp">
+      <Filter>Core\Systems\Renderer\Opengl</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglFrameBufferManager.hpp">
+      <Filter>Core\Systems\Renderer\Opengl</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglIndexBuffer.hpp">
+      <Filter>Core\Systems\Renderer\Opengl</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglRendererCommand.hpp">
+      <Filter>Core\Systems\Renderer\Opengl</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglRendererPlatform.hpp">
+      <Filter>Core\Systems\Renderer\Opengl</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglResourceManager.hpp">
+      <Filter>Core\Systems\Renderer\Opengl</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglShader.hpp">
+      <Filter>Core\Systems\Renderer\Opengl</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglTexture.hpp">
+      <Filter>Core\Systems\Renderer\Opengl</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglUniformBuffer.hpp">
+      <Filter>Core\Systems\Renderer\Opengl</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglVertexBuffer.hpp">
+      <Filter>Core\Systems\Renderer\Opengl</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\RendererPlatformFactory.hpp">
+      <Filter>Core\Systems\Renderer</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\RendererPrimitives.hpp">
+      <Filter>Core\Systems\Renderer</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\RendererSystem.hpp">
+      <Filter>Core\Systems\Renderer</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Resource\BaseFrameBufferManager.hpp">
+      <Filter>Core\Systems\Renderer\Resource</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Resource\BaseResourceManager.hpp">
+      <Filter>Core\Systems\Renderer\Resource</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Resource\ICubeMap.hpp">
+      <Filter>Core\Systems\Renderer\Resource</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Resource\IFrameBuffer.hpp">
+      <Filter>Core\Systems\Renderer\Resource</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Resource\IIndexBuffer.hpp">
+      <Filter>Core\Systems\Renderer\Resource</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Resource\IShader.hpp">
+      <Filter>Core\Systems\Renderer\Resource</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Resource\ITexture.hpp">
+      <Filter>Core\Systems\Renderer\Resource</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Resource\IUniformBuffer.hpp">
+      <Filter>Core\Systems\Renderer\Resource</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Resource\IVertexBuffer.hpp">
+      <Filter>Core\Systems\Renderer\Resource</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\ShaderUniforms.hpp">
+      <Filter>Core\Systems\Renderer</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Script\Script.hpp">
+      <Filter>Core\Systems\Script</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Script\ScriptComponent.hpp">
+      <Filter>Core\Systems\Script</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Script\ScriptSystem.hpp">
+      <Filter>Core\Systems\Script</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Transform\TransformComponent.hpp">
+      <Filter>Core\Systems\Transform</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Time\Time.hpp">
+      <Filter>Core\Time</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Window\IWindow.hpp">
+      <Filter>Core\Window</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Window\IWindowVisitor.hpp">
+      <Filter>Core\Window</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Window\WindowPlatformFactory.hpp">
+      <Filter>Core\Window</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Window\Wx\WxWindow.hpp">
+      <Filter>Core\Window\Wx</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\pch.h">
+      <Filter>Core</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Domain\Camera\FreeCamera\FreeCameara.hpp">
+      <Filter>Domain\Camera\FreeCamera</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Domain\Camera\ICamera.hpp">
+      <Filter>Domain\Camera</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Domain\Camera\ICameraController.hpp">
+      <Filter>Domain\Camera</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Domain\Camera\InputBinding.hpp">
+      <Filter>Domain\Camera</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Domain\Camera\InputMap.hpp">
+      <Filter>Domain\Camera</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Domain\Camera\OrbitCamera\IOrbitControllerState.hpp">
+      <Filter>Domain\Camera\OrbitCamera</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Domain\Camera\OrbitCamera\OrbitCamera.hpp">
+      <Filter>Domain\Camera\OrbitCamera</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Domain\Camera\OrbitCamera\OrbitCameraAction.hpp">
+      <Filter>Domain\Camera\OrbitCamera</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Domain\Camera\OrbitCamera\OrbitCameraController.hpp">
+      <Filter>Domain\Camera\OrbitCamera</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Domain\Camera\OrbitCamera\States\DollyingState.hpp">
+      <Filter>Domain\Camera\OrbitCamera\States</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Domain\Camera\OrbitCamera\States\IdleState.hpp">
+      <Filter>Domain\Camera\OrbitCamera\States</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Domain\Camera\OrbitCamera\States\OrbitingState.hpp">
+      <Filter>Domain\Camera\OrbitCamera\States</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Domain\Camera\OrbitCamera\States\PanningState.hpp">
+      <Filter>Domain\Camera\OrbitCamera\States</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Domain\Model\AdsMaterial.hpp">
+      <Filter>Domain\Model</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Domain\Model\IBoundingBox.hpp">
+      <Filter>Domain\Model</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Domain\Model\IMaterial.hpp">
+      <Filter>Domain\Model</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Domain\Model\IRenderResourceFactory.hpp">
+      <Filter>Domain\Model</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Domain\Model\Importers\AssimpModelImporter\AssimpBoundingBox.h">
+      <Filter>Domain\Model\Importers\AssimpModelImporter</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Domain\Model\Importers\AssimpModelImporter\AssimpModelImporter.hpp">
+      <Filter>Domain\Model\Importers\AssimpModelImporter</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Domain\Model\Importers\IModelImporter.hpp">
+      <Filter>Domain\Model\Importers</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Domain\Model\Importers\ModelImporter\GltfModelFormatHandler.hpp">
+      <Filter>Domain\Model\Importers\ModelImporter</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Domain\Model\Importers\ModelImporter\ModelFormatHandler.hpp">
+      <Filter>Domain\Model\Importers\ModelImporter</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Domain\Model\Importers\ModelImporter\ModelImporter.hpp">
+      <Filter>Domain\Model\Importers\ModelImporter</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Domain\Model\Importers\ModelImporter\ObjModelFormatHandler.hpp">
+      <Filter>Domain\Model\Importers\ModelImporter</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Domain\Model\Mesh.hpp">
+      <Filter>Domain\Model</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Domain\Model\RenderModel.hpp">
+      <Filter>Domain\Model</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Domain\Model\RenderResourceFactory.hpp">
+      <Filter>Domain\Model</Filter>
+    </ClInclude>
+  </ItemGroup>
+</Project>

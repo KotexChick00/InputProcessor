@@ -18,7 +18,8 @@ ctest --preset vcpkg-debug -R wx_integration   # needs a display + OpenGL 3.3
 
 - On a Linux CI without a display: `GDK_BACKEND=x11 xvfb-run -a ctest --preset debug`.
 - Tests have no framework. Each of `tests/test_engine_logic.cpp` and `tests/test_wx_integration.cpp` is its own `main()` that calls `TestXxx()` functions using `assert` (NDEBUG is force-disabled). To run a single group, temporarily comment out the other calls in `main()`. Fixtures live in `tests/assets` (`TEST_ASSET_DIR`).
-- `CMakeLists.txt` uses `file(GLOB ...)` → adding a new `.cpp` only requires re-running configure. **Only Wx/OpenGL/SpdLog sources are compiled**; `Core/Input/GLFW`, `Core/Window/GLFW` and `Core/UI/Imgui` are not in the CMake build (they are still listed in the legacy `ObjFileInutProcessor.vcxproj`). When adding or removing headers, update the `.vcxproj`/`.vcxproj.filters` too if you want the `.slnx` project to stay in sync.
+- `CMakeLists.txt` uses `file(GLOB ...)` → adding a new `.cpp` only requires re-running configure. **Only Wx/OpenGL/SpdLog sources are compiled**; `Core/Input/GLFW`, `Core/Window/GLFW` and `Core/UI/Imgui` are not in the build.
+- Visual Studio: `InputProcessor.slnx` opens the projects in `msvc/` (`engine`, `DomainDemo`, `test_core`, `test_engine_logic`, `test_wx_integration`), which mirror the CMake targets; shared settings (defines, wx `setup.h` folder, vcpkg manifest) are in `msvc/InputProcessor.props`. They are generated: after adding/removing a file (or changing the lists in `CMakeLists.txt`, then the same lists in `msvc/generate.py`), run `python msvc/generate.py`. Output goes to `x64/<Config>/`.
 - The README mentions an `InputProcessor` target (`examples/gltf_viewer.cpp`, `--frames N` option), but the current `CMakeLists.txt` only defines `engine`, `DomainDemo` (`main.cpp`) and the two tests. Check before you rely on it.
 
 ## Core architecture (`Core/`)
