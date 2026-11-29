@@ -10,6 +10,7 @@
 #include <wx/wx.h>
 #include <wx/aui/aui.h>
 #include <wx/evtloop.h>
+#include <wx/tglbtn.h>
 #include <stdexcept>
 
 namespace Editor
@@ -29,11 +30,14 @@ namespace Editor
             ID_Delete,
             ID_Focus,
             ID_ResetCamera,
+            ID_ToolFirst, // Move, Rotate, Scale (GizmoMode order)
+            ID_ToolLast = ID_ToolFirst + 2,
             ID_CreateFirst, // One ID per NodePreset from here
         };
 
-        const char* const ControlsHelp = "Viewport: RMB + mouse look, WASD move, Q/E down/up, Shift faster, RMB + wheel speed | "
-                                         "MMB orbit, Shift + MMB pan, wheel zoom | LMB select, F focus, Del delete";
+        const char* const ControlsHelp = "Viewport: RMB + mouse look, WASD move, Q/E down/up, Shift faster | MMB orbit, Shift + MMB pan, "
+                                         "wheel zoom | LMB select / drag handles (Ctrl snaps) | W move, E rotate, R scale, F focus, Del delete";
+        const char* const ToolLabels[3] = {"Move (W)", "Rotate (E)", "Scale (R)"};
     }
 
     WxEditorWindow::WxEditorWindow()
@@ -118,6 +122,7 @@ namespace Editor
         mCanvas = new WxEditorViewportCanvas(*this, mFrame, display);
         mHierarchy = new HierarchyPanel(mFrame);
         mInspector = new InspectorPanel(mFrame);
+        mAui->AddPane(CreateToolBar(), wxAuiPaneInfo().Name("Tools").Top().CaptionVisible(false).PaneBorder(false).Floatable(false).Movable(false).Gripper(false).Resizable(false).CloseButton(false));
         mAui->AddPane(mCanvas, wxAuiPaneInfo().Name("Viewport").CenterPane());
         mAui->AddPane(mHierarchy, wxAuiPaneInfo().Name("Hierarchy").Caption("Hierarchy").Left().BestSize(260, -1).MinSize(180, 120).CloseButton(false));
         mAui->AddPane(mInspector, wxAuiPaneInfo().Name("Inspector").Caption("Inspector").Right().BestSize(360, -1).MinSize(260, 120).CloseButton(false));
@@ -175,6 +180,12 @@ namespace Editor
             }
         }
 
+        auto* tools = new wxMenu();
+        for (int tool = 0; tool < 3; ++tool)
+        {
+            tools->AppendRadioItem(ID_ToolFirst + tool, ToolLabels[tool]);
+        }
+
         auto* view = new wxMenu();
         view->Append(ID_Focus, "&Focus Selected (F)");
         view->Append(ID_ResetCamera, "&Reset Camera");
@@ -183,9 +194,51 @@ namespace Editor
         menuBar->Append(file, "&File");
         menuBar->Append(edit, "&Edit");
         menuBar->Append(create, "&Create");
+        menuBar->Append(tools, "&Tools");
         menuBar->Append(view, "&View");
         mFrame->SetMenuBar(menuBar);
         mFrame->Bind(wxEVT_MENU, &WxEditorWindow::OnMenu, this);
+    }
+
+    wxWindow* WxEditorWindow::CreateToolBar()
+    {
+        auto* bar = new wxPanel(mFrame);
+        auto* sizer = new wxBoxSizer(wxHORIZONTAL);
+        for (int tool = 0; tool < 3; ++tool)
+        {
+            wxToggleButton* button = new wxToggleButton(bar, ID_ToolFirst + tool, ToolLabels[tool]);
+            button->Bind(wxEVT_TOGGLEBUTTON, [this, tool](wxCommandEvent&)
+            {
+                if (mEditor != nullptr)
+                {
+                    mEditor->SetGizmoMode(static_cast<GizmoMode>(tool));
+                }
+                else
+                {
+                    ShowGizmoMode(GizmoMode::Translate);
+                }
+            });
+            mToolButtons[tool] = button;
+            sizer->Add(button, 0, wxALL, 3);
+        }
+        bar->SetSizerAndFit(sizer);
+        return bar;
+    }
+
+    void WxEditorWindow::ShowGizmoMode(GizmoMode mode)
+    {
+        const int selected = static_cast<int>(mode);
+        for (int tool = 0; tool < 3; ++tool)
+        {
+            if (mToolButtons[tool] != nullptr)
+            {
+                mToolButtons[tool]->SetValue(tool == selected);
+            }
+        }
+        if (mFrame != nullptr && mFrame->GetMenuBar() != nullptr)
+        {
+            mFrame->GetMenuBar()->Check(ID_ToolFirst + selected, true);
+        }
     }
 
     void WxEditorWindow::OnMenu(wxCommandEvent& event)
@@ -223,6 +276,10 @@ namespace Editor
         else if (id == ID_ResetCamera)
         {
             mEditor->ResetCamera();
+        }
+        else if (id >= ID_ToolFirst && id <= ID_ToolLast)
+        {
+            mEditor->SetGizmoMode(static_cast<GizmoMode>(id - ID_ToolFirst));
         }
         else if (id >= ID_CreateFirst && id < ID_CreateFirst + static_cast<int>(NodePreset::Count))
         {

@@ -84,6 +84,14 @@ namespace Editor
         return property;
     }
 
+    wxPGProperty* PropertyBuilder::AddFile(const char* label, const std::string& path, const wxString& wildcard)
+    {
+        wxPGProperty* property = Append(new wxFileProperty(label, mPrefix + "." + label, wxString::FromUTF8(path)));
+        property->SetAttribute(wxPG_FILE_WILDCARD, wildcard);
+        property->SetAttribute(wxPG_DIALOG_TITLE, wxString("Choose ") + label);
+        return property;
+    }
+
     glm::vec3 PropertyReader::ReadVec3(const wxPGProperty& property)
     {
         glm::vec3 value(0.0f);
@@ -107,6 +115,13 @@ namespace Editor
     int PropertyReader::ReadEnum(const wxPGProperty& property)
     {
         return static_cast<int>(property.GetValue().GetLong());
+    }
+
+    std::string PropertyReader::ReadString(const wxPGProperty& property)
+    {
+        wxString text = property.GetValue().GetString();
+        text.Trim().Trim(false);
+        return text.utf8_string();
     }
 
     CoreEngine::ColorRGBA PropertyReader::ReadColour(const wxPGProperty& property, float alpha)

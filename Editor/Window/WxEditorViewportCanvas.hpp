@@ -1,5 +1,9 @@
 #pragma once
-// glad must come before any header that includes the system GL header (wx/glcanvas.h does).
+// windows.h first (it defines APIENTRY, which glad would define too), then glad before any header that includes the
+// system GL header (wx/glcanvas.h does).
+#ifdef _WIN32
+#include <wx/msw/wrapwin.h>
+#endif
 #include <glad/glad.h>
 #include <wx/glcanvas.h>
 

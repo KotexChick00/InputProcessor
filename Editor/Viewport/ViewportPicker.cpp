@@ -12,19 +12,12 @@ namespace Editor
 
     Node* ViewportPicker::Pick(Node& root, const CoreEngine::CameraComponent& camera, const glm::vec2& mouse, const glm::vec2& viewportSize)
     {
-        if (viewportSize.x <= 0.0f || viewportSize.y <= 0.0f)
+        glm::vec3 origin;
+        glm::vec3 direction;
+        if (!GetMouseRay(camera, mouse, viewportSize, origin, direction))
         {
             return nullptr;
         }
-
-        const glm::vec2 ndc(2.0f * mouse.x / viewportSize.x - 1.0f, 1.0f - 2.0f * mouse.y / viewportSize.y);
-        const glm::mat4 inverseViewProjection = glm::inverse(camera.GetProjectionMatrix() * camera.GetViewMatrix());
-        glm::vec4 nearPoint = inverseViewProjection * glm::vec4(ndc, -1.0f, 1.0f);
-        glm::vec4 farPoint = inverseViewProjection * glm::vec4(ndc, 1.0f, 1.0f);
-        nearPoint /= nearPoint.w;
-        farPoint /= farPoint.w;
-        const glm::vec3 origin(nearPoint);
-        const glm::vec3 direction = glm::normalize(glm::vec3(farPoint) - origin);
 
         Node* closest = nullptr;
         float closestDistance = std::numeric_limits<float>::max();
@@ -62,6 +55,35 @@ namespace Editor
             }
         });
         return closest;
+    }
+
+    bool ViewportPicker::GetMouseRay(const CoreEngine::CameraComponent& camera, const glm::vec2& mouse, const glm::vec2& viewportSize, glm::vec3& origin, glm::vec3& direction)
+    {
+        if (viewportSize.x <= 0.0f || viewportSize.y <= 0.0f)
+        {
+            return false;
+        }
+        const glm::vec2 ndc(2.0f * mouse.x / viewportSize.x - 1.0f, 1.0f - 2.0f * mouse.y / viewportSize.y);
+        const glm::mat4 inverseViewProjection = glm::inverse(camera.GetProjectionMatrix() * camera.GetViewMatrix());
+        glm::vec4 nearPoint = inverseViewProjection * glm::vec4(ndc, -1.0f, 1.0f);
+        glm::vec4 farPoint = inverseViewProjection * glm::vec4(ndc, 1.0f, 1.0f);
+        nearPoint /= nearPoint.w;
+        farPoint /= farPoint.w;
+        origin = glm::vec3(nearPoint);
+        direction = glm::normalize(glm::vec3(farPoint) - origin);
+        return true;
+    }
+
+    bool ViewportPicker::WorldToScreen(const CoreEngine::CameraComponent& camera, const glm::vec3& point, const glm::vec2& viewportSize, glm::vec2& screen)
+    {
+        const glm::vec4 clip = camera.GetProjectionMatrix() * camera.GetViewMatrix() * glm::vec4(point, 1.0f);
+        if (clip.w <= 1e-5f)
+        {
+            return false;
+        }
+        const glm::vec2 ndc = glm::vec2(clip) / clip.w;
+        screen = glm::vec2((ndc.x + 1.0f) * 0.5f * viewportSize.x, (1.0f - ndc.y) * 0.5f * viewportSize.y);
+        return true;
     }
 
     float ViewportPicker::IntersectBox(const glm::vec3& origin, const glm::vec3& direction, const glm::vec3& boxMin, const glm::vec3& boxMax)

@@ -26,6 +26,8 @@ namespace Editor
         wxPGProperty* AddColour(const char* label, const CoreEngine::ColorRGBA& value);
         wxPGProperty* AddEnum(const char* label, std::initializer_list<const char*> choices, int index);
         wxPGProperty* AddReadOnly(const char* label, const wxString& value);
+        // A file path with a "..." browse button; wildcard as in wxFileDialog. Empty text means no file.
+        wxPGProperty* AddFile(const char* label, const std::string& path, const wxString& wildcard);
 
     private:
         wxPGProperty* Append(wxPGProperty* property);
@@ -52,6 +54,8 @@ namespace Editor
         static float ReadFloat(const wxPGProperty& property);
         static bool ReadBool(const wxPGProperty& property);
         static int ReadEnum(const wxPGProperty& property);
+        // UTF-8, trimmed.
+        static std::string ReadString(const wxPGProperty& property);
         // Keeps alpha.
         static CoreEngine::ColorRGBA ReadColour(const wxPGProperty& property, float alpha = 1.0f);
     };

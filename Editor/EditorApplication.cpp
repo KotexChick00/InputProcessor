@@ -33,8 +33,11 @@ namespace Editor
     {
         CoreEngine::LightManager::GetInstance().SetAmbient(CoreEngine::ColorRGBA(0.15f, 0.15f, 0.18f));
         CreateEditorCamera();
+        mGizmo.Create(GetConfiguration().RendererConfig);
+        mLightGizmo.Create(GetConfiguration().RendererConfig);
         NewScene();
         mWindow->AttachEditor(this);
+        mWindow->ShowGizmoMode(mGizmo.GetMode());
         IP_CLIENT_DEBUG("Editor initialized");
     }
 
@@ -50,6 +53,7 @@ namespace Editor
         mSelected = nullptr;
         mSceneRoot.reset();
         mCameraScript = nullptr;
+        mTextures.Clear(); // The renderer frees the textures
     }
 
     void EditorApplication::CreateEditorCamera()
@@ -64,32 +68,68 @@ namespace Editor
     void EditorApplication::HandleViewportInput()
     {
         const CoreEngine::InputState& input = GetInput();
-        if (input.KeyboardInput == nullptr || input.MouseInput == nullptr)
+        const CoreEngine::CameraComponent* camera = mCameraActor.GetComponent<CoreEngine::CameraComponent>();
+        if (input.KeyboardInput == nullptr || input.MouseInput == nullptr || camera == nullptr)
         {
             return;
         }
 
-        // Keys reach the input only while the viewport has the focus.
+        // Keys reach the input only while the viewport has the focus. W / E / R / F are free while not flying.
         CoreEngine::KeyboardInput& keyboard = *input.KeyboardInput;
-        const bool flying = input.MouseInput->CheckIsPressed(MouseButton::Button2);
-        if (!flying && keyboard.CheckIsJustPressed(KeyboardKey::F))
+        CoreEngine::MouseInput& mouse = *input.MouseInput;
+        const bool flying = mouse.CheckIsPressed(MouseButton::Button2);
+        if (!flying && !mGizmo.IsDragging())
         {
-            FocusSelected();
-        }
-        if (keyboard.CheckIsJustPressed(KeyboardKey::Delete))
-        {
-            DeleteNode(mSelected);
-        }
-        if (keyboard.CheckIsJustPressed(KeyboardKey::Escape))
-        {
-            Select(nullptr);
+            if (keyboard.CheckIsJustPressed(KeyboardKey::W))
+            {
+                SetGizmoMode(GizmoMode::Translate);
+            }
+            if (keyboard.CheckIsJustPressed(KeyboardKey::E))
+            {
+                SetGizmoMode(GizmoMode::Rotate);
+            }
+            if (keyboard.CheckIsJustPressed(KeyboardKey::R))
+            {
+                SetGizmoMode(GizmoMode::Scale);
+            }
+            if (keyboard.CheckIsJustPressed(KeyboardKey::F))
+            {
+                FocusSelected();
+            }
+            if (keyboard.CheckIsJustPressed(KeyboardKey::Delete))
+            {
+                DeleteNode(mSelected);
+            }
+            if (keyboard.CheckIsJustPressed(KeyboardKey::Escape))
+            {
+                Select(nullptr);
+            }
         }
 
-        CoreEngine::MouseInput& mouse = *input.MouseInput;
         const glm::vec2 position(mouse.GetPositionX(), mouse.GetPositionY());
-        if (mouse.CheckIsJustPressed(MouseButton::Button1))
+        const glm::vec2 viewportSize = mWindow->GetViewportSize();
+        mGizmo.Update(mSelected, *camera, position, viewportSize);
+        mLightGizmo.Update(mSelected, *camera);
+
+        // A handle takes the left button first; otherwise a click (press and release without dragging) selects.
+        if (mGizmo.IsDragging())
         {
-            mClickPending = true;
+            if (mouse.CheckIsPressed(MouseButton::Button1))
+            {
+                const bool snap = keyboard.CheckIsPressed(KeyboardKey::LeftControl) || keyboard.CheckIsPressed(KeyboardKey::RightControl);
+                mGizmo.Drag(position, snap);
+            }
+            else
+            {
+                mGizmo.EndDrag();
+                mWindow->RefreshInspector();
+            }
+            return;
+        }
+
+        if (mouse.CheckIsJustPressed(MouseButton::Button1) && !flying)
+        {
+            mClickPending = !mGizmo.BeginDrag(position);
             mClickStart = position;
         }
         if (mClickPending && glm::length(position - mClickStart) > ClickDragThreshold)
@@ -99,10 +139,9 @@ namespace Editor
         if (mClickPending && mouse.GetMouseButtonState(MouseButton::Button1) == CoreEngine::MouseButtonState::Released)
         {
             mClickPending = false;
-            const CoreEngine::CameraComponent* camera = mCameraActor.GetComponent<CoreEngine::CameraComponent>();
-            if (camera != nullptr && mSceneRoot)
+            if (mSceneRoot)
             {
-                Select(ViewportPicker::Pick(*mSceneRoot, *camera, position, mWindow->GetViewportSize()));
+                Select(ViewportPicker::Pick(*mSceneRoot, *camera, position, viewportSize));
             }
         }
     }
@@ -244,6 +283,12 @@ namespace Editor
         {
             mCameraScript->Reset();
         }
+    }
+
+    void EditorApplication::SetGizmoMode(GizmoMode mode)
+    {
+        mGizmo.SetMode(mode);
+        mWindow->ShowGizmoMode(mGizmo.GetMode());
     }
 
     std::string EditorApplication::MakeUniqueChildName(const Node& parent, const std::string& name)

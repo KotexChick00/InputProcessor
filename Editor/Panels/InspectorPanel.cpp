@@ -67,7 +67,7 @@ namespace Editor
         {
             mInspectors.push_back(std::make_unique<TransformInspector>());
             mInspectors.push_back(std::make_unique<MeshInspector>());
-            mInspectors.push_back(std::make_unique<MaterialInspector>());
+            mInspectors.push_back(std::make_unique<MaterialInspector>(editor->GetTextureLibrary()));
             mInspectors.push_back(std::make_unique<MeshConfigInspector>(editor->GetConfiguration().RendererConfig));
             mInspectors.push_back(std::make_unique<LightInspector>());
             mInspectors.push_back(std::make_unique<CameraInspector>());

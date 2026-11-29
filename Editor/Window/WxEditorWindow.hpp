@@ -3,6 +3,8 @@
 #include <Window/IWindow.hpp>
 #include <Editor/Window/WxEditorKeyboardInput.hpp>
 #include <Editor/Window/WxEditorMouseInput.hpp>
+#include <Editor/Gizmo/TransformGizmo.hpp>
+#include <array>
 #include <glm/glm.hpp>
 #include <chrono>
 
@@ -12,6 +14,8 @@ class wxAuiManager;
 class wxEventLoopBase;
 class wxEventLoopActivator;
 class wxCommandEvent;
+class wxToggleButton;
+class wxWindow;
 
 namespace Editor
 {
@@ -64,6 +68,8 @@ namespace Editor
         void RefreshSelection();
         // Rebuilds the inspector only (components added, removed or changed outside it).
         void RefreshInspector();
+        // Checks the tool of the mode in the toolbar and the Tools menu.
+        void ShowGizmoMode(GizmoMode mode);
         void SetStatusText(const std::string& text);
         // Size of the viewport in logical pixels (the mouse coordinates).
         glm::vec2 GetViewportSize() const;
@@ -79,6 +85,7 @@ namespace Editor
 
     private:
         void CreateMenuBar();
+        wxWindow* CreateToolBar();
         void OnMenu(wxCommandEvent& event);
 
     private:
@@ -87,6 +94,7 @@ namespace Editor
         WxEditorViewportCanvas* mCanvas = nullptr;
         HierarchyPanel* mHierarchy = nullptr;
         InspectorPanel* mInspector = nullptr;
+        std::array<wxToggleButton*, 3> mToolButtons{}; // Move, Rotate, Scale (GizmoMode order)
         wxGLContext* mGLContext = nullptr;
         Unique<wxAuiManager> mAui;
         Unique<wxEventLoopBase> mEventLoop;

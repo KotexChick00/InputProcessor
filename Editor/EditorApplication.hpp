@@ -2,6 +2,9 @@
 #include <Application/Application.hpp>
 #include <ECS/ECS.hpp>
 #include <Scene/Node.hpp>
+#include <Editor/Assets/TextureLibrary.hpp>
+#include <Editor/Gizmo/LightGizmo.hpp>
+#include <Editor/Gizmo/TransformGizmo.hpp>
 #include <Editor/Scene/NodePresets.hpp>
 #include <glm/glm.hpp>
 #include <string>
@@ -49,6 +52,12 @@ namespace Editor
         void FocusSelected();
         void ResetCamera();
 
+        // --- Tools ---
+        // Move / Rotate / Scale handles of the selected node (W / E / R in the viewport).
+        void SetGizmoMode(GizmoMode mode);
+        CORE_FORCE_INLINE GizmoMode GetGizmoMode() const { return mGizmo.GetMode(); }
+        CORE_FORCE_INLINE TextureLibrary& GetTextureLibrary() { return mTextures; }
+
     private:
         void CreateEditorCamera();
         void HandleViewportInput();
@@ -60,6 +69,9 @@ namespace Editor
         CoreEngine::Node* mSelected = nullptr; // In mSceneRoot's tree, or null
         CoreEngine::ECS::Actor mCameraActor;
         EditorCameraScript* mCameraScript = nullptr; // Owned by mCameraActor's ScriptComponent
+        TransformGizmo mGizmo;
+        LightGizmo mLightGizmo;
+        TextureLibrary mTextures;
 
         // Left click selection: a press and release without dragging
         bool mClickPending = false;

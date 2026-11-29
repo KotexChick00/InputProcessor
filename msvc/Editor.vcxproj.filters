@@ -4,8 +4,14 @@
     <Filter Include="Editor">
       <UniqueIdentifier>{0224C5D9-62E9-5A01-9200-1DC139A0452D}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Editor\Assets">
+      <UniqueIdentifier>{D4231F39-2B31-5053-A447-557095C1D009}</UniqueIdentifier>
+    </Filter>
     <Filter Include="Editor\Camera">
       <UniqueIdentifier>{AC12179D-7948-5FD3-96EB-440736E913A7}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Editor\Gizmo">
+      <UniqueIdentifier>{05129DAD-BBAC-565F-AB55-449FA436DA62}</UniqueIdentifier>
     </Filter>
     <Filter Include="Editor\Inspectors">
       <UniqueIdentifier>{6F747D83-2A34-5CB2-B733-599D88BA1896}</UniqueIdentifier>
@@ -24,11 +30,23 @@
     </Filter>
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="$(IPRoot)Editor\Assets\TextureLibrary.cpp">
+      <Filter>Editor\Assets</Filter>
+    </ClCompile>
     <ClCompile Include="$(IPRoot)Editor\Camera\EditorCameraScript.cpp">
       <Filter>Editor\Camera</Filter>
     </ClCompile>
     <ClCompile Include="$(IPRoot)Editor\EditorApplication.cpp">
       <Filter>Editor</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Editor\Gizmo\GizmoMeshes.cpp">
+      <Filter>Editor\Gizmo</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Editor\Gizmo\LightGizmo.cpp">
+      <Filter>Editor\Gizmo</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Editor\Gizmo\TransformGizmo.cpp">
+      <Filter>Editor\Gizmo</Filter>
     </ClCompile>
     <ClCompile Include="$(IPRoot)Editor\Inspectors\CameraInspector.cpp">
       <Filter>Editor\Inspectors</Filter>
@@ -83,11 +101,23 @@
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="$(IPRoot)Editor\Assets\TextureLibrary.hpp">
+      <Filter>Editor\Assets</Filter>
+    </ClInclude>
     <ClInclude Include="$(IPRoot)Editor\Camera\EditorCameraScript.hpp">
       <Filter>Editor\Camera</Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Editor\EditorApplication.hpp">
       <Filter>Editor</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Editor\Gizmo\GizmoMeshes.hpp">
+      <Filter>Editor\Gizmo</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Editor\Gizmo\LightGizmo.hpp">
+      <Filter>Editor\Gizmo</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Editor\Gizmo\TransformGizmo.hpp">
+      <Filter>Editor\Gizmo</Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Editor\Inspectors\CameraInspector.hpp">
       <Filter>Editor\Inspectors</Filter>

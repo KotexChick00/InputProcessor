@@ -48,8 +48,12 @@
     </ClCompile>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClCompile Include="$(IPRoot)Editor\Assets\TextureLibrary.cpp" />
     <ClCompile Include="$(IPRoot)Editor\Camera\EditorCameraScript.cpp" />
     <ClCompile Include="$(IPRoot)Editor\EditorApplication.cpp" />
+    <ClCompile Include="$(IPRoot)Editor\Gizmo\GizmoMeshes.cpp" />
+    <ClCompile Include="$(IPRoot)Editor\Gizmo\LightGizmo.cpp" />
+    <ClCompile Include="$(IPRoot)Editor\Gizmo\TransformGizmo.cpp" />
     <ClCompile Include="$(IPRoot)Editor\Inspectors\CameraInspector.cpp" />
     <ClCompile Include="$(IPRoot)Editor\Inspectors\LightInspector.cpp" />
     <ClCompile Include="$(IPRoot)Editor\Inspectors\MaterialInspector.cpp" />
@@ -69,8 +73,12 @@
     <ClCompile Include="$(IPRoot)Editor\main.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="$(IPRoot)Editor\Assets\TextureLibrary.hpp" />
     <ClInclude Include="$(IPRoot)Editor\Camera\EditorCameraScript.hpp" />
     <ClInclude Include="$(IPRoot)Editor\EditorApplication.hpp" />
+    <ClInclude Include="$(IPRoot)Editor\Gizmo\GizmoMeshes.hpp" />
+    <ClInclude Include="$(IPRoot)Editor\Gizmo\LightGizmo.hpp" />
+    <ClInclude Include="$(IPRoot)Editor\Gizmo\TransformGizmo.hpp" />
     <ClInclude Include="$(IPRoot)Editor\Inspectors\CameraInspector.hpp" />
     <ClInclude Include="$(IPRoot)Editor\Inspectors\IComponentInspector.hpp" />
     <ClInclude Include="$(IPRoot)Editor\Inspectors\LightInspector.hpp" />
