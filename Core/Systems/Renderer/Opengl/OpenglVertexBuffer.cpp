@@ -16,14 +16,11 @@ namespace CoreEngine
             IP_ENGINE_ERROR("Can't generate Vertex Array Object");
             return;
         }
-
-        IP_ENGINE_TRACE("Opengl Vertex Array created with id: {}", mVaoID);
     }
 
     OpenglVertexBuffer::~OpenglVertexBuffer()
     {
         OpenglResourceManager::GetInstance()->RemoveVertexBuffer(GetVertexBufferId());
-        IP_ENGINE_TRACE("Opengl Vertex Array destroy with id: {}", mVaoID);
 
         for (std::unordered_map<unsigned int, unsigned int>::iterator it = mVboIds.begin(); it != mVboIds.end(); ++it)
         {

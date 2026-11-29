@@ -20,7 +20,6 @@ namespace CoreEngine
     {
         if (mCubemapId != 0)
         {
-            IP_ENGINE_TRACE("OpenglCubeMap destroy with id: {}", mCubemapId);
             OpenglResourceManager::GetInstance()->RemoveCubeMap(GetCubeMapId());
             glDeleteTextures(1, &mCubemapId);
             mCubemapId = 0;
@@ -156,7 +155,6 @@ namespace CoreEngine
 
         glBindTexture(GL_TEXTURE_CUBE_MAP, 0);
 
-        IP_ENGINE_TRACE("Loaded cubemap (ID: {})", texId);
         OpenglCubeMap* cubeMap = new OpenglCubeMap(texId);
         OpenglResourceManager::GetInstance()->InsertCubeMap(cubeMap);
         return cubeMap;

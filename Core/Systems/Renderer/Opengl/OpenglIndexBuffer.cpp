@@ -17,7 +17,6 @@ namespace CoreEngine
             return nullptr;
         }
 
-        IP_ENGINE_TRACE("Created Element Buffer Object with id: {}", eboId);
         OpenglIndexBuffer* newIndexBuffer = new OpenglIndexBuffer(eboId);
         OpenglResourceManager::GetInstance()->InsertIndexBuffer(newIndexBuffer);
         return newIndexBuffer;
@@ -33,7 +32,6 @@ namespace CoreEngine
         OpenglResourceManager::GetInstance()->RemoveIndexBuffer(GetIndexBufferId());
 
         glDeleteBuffers(1, &mEboId);
-        IP_ENGINE_TRACE("Destroyed Element Buffer Object with id: {}", mEboId);
     }
 
     void OpenglIndexBuffer::SetData(

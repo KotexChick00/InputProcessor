@@ -78,7 +78,6 @@ namespace CoreEngine
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
 
         mAttachment = new OpenglFrameTextureAttachment(mTexture, GL_TEXTURE_2D);
-        IP_ENGINE_TRACE("Created color framebuffer (FBO: {}, Tex: {}, RBO: {})", mFbo, mTexture, mRbo);
     }
 
     OpenglColorFrameBuffer::~OpenglColorFrameBuffer()
@@ -170,7 +169,6 @@ namespace CoreEngine
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
 
         mAttachment = new OpenglFrameTextureAttachment(mDepthTexture, GL_TEXTURE_2D);
-        IP_ENGINE_TRACE("Created depth framebuffer (FBO: {}, DepthTex: {}, StencilRBO: {})", mFbo, mDepthTexture, mStencilRbo);
     }
 
     OpenglDepthFrameBuffer::~OpenglDepthFrameBuffer()

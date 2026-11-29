@@ -25,7 +25,6 @@ namespace CoreEngine
     {
         if (mTextureIdx != 0)
         {
-            IP_ENGINE_TRACE("Texture destroy with id: {}", mTextureIdx);
             OpenglResourceManager::GetInstance()->RemoveTexture(GetTextureId());
             glDeleteTextures(1, &mTextureIdx);
             mTextureIdx = 0;

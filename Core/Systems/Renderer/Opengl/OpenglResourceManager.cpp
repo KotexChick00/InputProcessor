@@ -107,8 +107,6 @@ namespace CoreEngine
 
     OpenglResourceManager::~OpenglResourceManager()
     {
-        IP_ENGINE_TRACE("OpenglResourceManager destroy resources");
-
         isOnFree = true;
 
         for (auto kv : mVertexBuffers)
@@ -145,7 +143,6 @@ namespace CoreEngine
     {
         if (mVertexBuffers.contains(vertexBufferId))
         {
-            IP_ENGINE_TRACE("OpenglResourceManager get vertex buffer with id: {}", vertexBufferId);
             return mVertexBuffers.at(vertexBufferId);
         }
 
@@ -157,7 +154,6 @@ namespace CoreEngine
     {
         if (mUniformBuffers.contains(uniformBufferId))
         {
-            IP_ENGINE_TRACE("OpenglResourceManager get uniform buffer with id: {}", uniformBufferId);
             return mUniformBuffers.at(uniformBufferId);
         }
 
@@ -194,18 +190,14 @@ namespace CoreEngine
         auto it = mTexturePathCache.find(file);
         if (it != mTexturePathCache.end())
         {
-            TextureID textureId = it->second;
-            IP_ENGINE_TRACE("OpenglResourceManager get cached texture with id: {} for file: {}", textureId, file);
-            return GetTexture(textureId);
+            return GetTexture(it->second);
         }
 
         OpenglTexture* texture = OpenglTexture::FromFile(file);
 
         if (texture != nullptr)
         {
-            TextureID textureId = texture->GetTextureId();
-            mTexturePathCache[file] = textureId;
-            IP_ENGINE_TRACE("OpenglResourceManager create new texture with id: {} for file: {}", textureId, file);
+            mTexturePathCache[file] = texture->GetTextureId();
         }
 
         return texture; // ham nay da bi sua
@@ -238,7 +230,6 @@ namespace CoreEngine
     {
         if (mIndexBuffers.contains(indexBufferId))
         {
-            IP_ENGINE_TRACE("OpenglResourceManager get vertex buffer with id: {}", indexBufferId);
             return mIndexBuffers.at(indexBufferId);
         }
 
@@ -250,7 +241,6 @@ namespace CoreEngine
     {
         if (mShaders.contains(shaderId))
         {
-            IP_ENGINE_TRACE("OpenglResourceManager get shader with id: {}", shaderId);
             return mShaders.at(shaderId);
         }
 
@@ -262,7 +252,6 @@ namespace CoreEngine
     {
         if (mTextures.contains(textureId))
         {
-            IP_ENGINE_TRACE("OpenglResourceManager get texture with id: {}", textureId);
             return mTextures.at(textureId);
         }
 
@@ -274,7 +263,6 @@ namespace CoreEngine
     {
         if (mCubeMaps.contains(cubeMapId))
         {
-            IP_ENGINE_TRACE("OpenglResourceManager get cube map with id: {}", cubeMapId);
             return mCubeMaps.at(cubeMapId);
         }
 
@@ -301,7 +289,6 @@ namespace CoreEngine
             return;
         }
         mVertexBuffers.insert({id, vertexBuffer});
-        IP_ENGINE_TRACE("OpenglResourceManager insert vertex buffer with id: {}", id);
     }
 
     void OpenglResourceManager::InsertIndexBuffer(OpenglIndexBuffer* openglIndexBuffer)
@@ -314,7 +301,6 @@ namespace CoreEngine
             return;
         }
         mIndexBuffers.insert({id, openglIndexBuffer});
-        IP_ENGINE_TRACE("OpenglResourceManager insert index buffer with id: {}", id);
     }
 
     void OpenglResourceManager::InsertShader(OpenglShader* shader)
@@ -327,7 +313,6 @@ namespace CoreEngine
             return;
         }
         mShaders.insert({id, shader});
-        IP_ENGINE_TRACE("OpenglResourceManager insert shader with id: {}", id);
     }
 
     void OpenglResourceManager::InsertTexture(OpenglTexture* texture)
@@ -340,7 +325,6 @@ namespace CoreEngine
             return;
         }
         mTextures.insert({id, texture});
-        IP_ENGINE_TRACE("OpenglResourceManager insert texture with id: {}", id);
     }
 
     void OpenglResourceManager::InsertCubeMap(OpenglCubeMap* cubeMap)
@@ -353,7 +337,6 @@ namespace CoreEngine
             return;
         }
         mCubeMaps.insert({id, cubeMap});
-        IP_ENGINE_TRACE("OpenglResourceManager insert cubemap with id: {}", id);
     }
 
     void OpenglResourceManager::InsertUniformBuffer(OpenglUniformBuffer* uniformBuffer)
@@ -366,7 +349,6 @@ namespace CoreEngine
             return;
         }
         mUniformBuffers.insert({id, uniformBuffer});
-        IP_ENGINE_TRACE("OpenglResourceManager insert uniform buffer with id: {}", id);
     }
 
     void OpenglResourceManager::RemoveUniformBuffer(UniformBufferID uniformBufferId)
@@ -375,7 +357,6 @@ namespace CoreEngine
         if (mUniformBuffers.contains(uniformBufferId))
         {
             mUniformBuffers.erase(uniformBufferId);
-            IP_ENGINE_TRACE("OpenglResourceManager removed uniform buffer with id: {}", uniformBufferId);
             return;
         }
         IP_ENGINE_WARN("OpenglResourceManager cannot remove uniform buffer with id {} because it does not exist", uniformBufferId);
@@ -387,7 +368,6 @@ namespace CoreEngine
         if (mVertexBuffers.contains(vertexBufferId))
         {
             mVertexBuffers.erase(vertexBufferId);
-            IP_ENGINE_TRACE("OpenglResourceManager removed vertex buffer with id: {}", vertexBufferId);
             return;
         }
         IP_ENGINE_WARN("OpenglResourceManager cannot remove vertex buffer with id {} because it does not exist", vertexBufferId);
@@ -399,7 +379,6 @@ namespace CoreEngine
         if (mIndexBuffers.contains(indexBufferId))
         {
             mIndexBuffers.erase(indexBufferId);
-            IP_ENGINE_TRACE("OpenglResourceManager removed index buffer with id: {}", indexBufferId);
             return;
         }
         IP_ENGINE_WARN("OpenglResourceManager cannot remove index buffer with id {} because it does not exist", indexBufferId);
@@ -411,7 +390,6 @@ namespace CoreEngine
         if (mShaders.contains(shaderId))
         {
             mShaders.erase(shaderId);
-            IP_ENGINE_TRACE("OpenglResourceManager removed shader with id: {}", shaderId);
             return;
         }
         IP_ENGINE_WARN("OpenglResourceManager cannot remove shader with id {} because it does not exist", shaderId);
@@ -434,7 +412,6 @@ namespace CoreEngine
                     ++it;
                 }
             }
-            IP_ENGINE_TRACE("OpenglResourceManager removed texture with id: {}", textureId);
             return;
         }
         IP_ENGINE_WARN("OpenglResourceManager cannot remove texture with id {} because it does not exist", textureId);
@@ -446,7 +423,6 @@ namespace CoreEngine
         if (mCubeMaps.contains(cubeMapId))
         {
             mCubeMaps.erase(cubeMapId);
-            IP_ENGINE_TRACE("OpenglResourceManager removed cubemap with id: {}", cubeMapId);
             return;
         }
         IP_ENGINE_WARN("OpenglResourceManager cannot remove cubemap with id {} because it does not exist", cubeMapId);

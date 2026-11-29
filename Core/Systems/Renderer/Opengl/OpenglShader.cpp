@@ -55,7 +55,6 @@ namespace CoreEngine
         if (mProgramID != 0)
         {
             OpenglResourceManager::GetInstance()->RemoveShader(GetShaderId());
-            IP_ENGINE_TRACE("Shader program destroyed id: {}", mProgramID);
             glDeleteProgram(mProgramID);
         }
     }
@@ -270,10 +269,6 @@ namespace CoreEngine
 
     OpenglShader* OpenglShader::FromSource(const std::string& vertexSource, const std::string& fragmentSource)
     {
-        IP_ENGINE_TRACE("Creating shader from raw sources. Vertex source length: {}, Fragment source length: {}", vertexSource.size(), fragmentSource.size());
-        IP_ENGINE_TRACE("Vertex Source:\n{}", vertexSource);
-        IP_ENGINE_TRACE("Fragment Source:\n{}", fragmentSource);
-
         OpenglShader* shader = new OpenglShader(vertexSource, fragmentSource);
         if (shader->GetShaderId() == 0)
         {
@@ -307,10 +302,6 @@ namespace CoreEngine
             IP_ENGINE_ERROR("Failed to read fragment shader file: {}", fragmentFile);
             return nullptr;
         }
-
-        IP_ENGINE_TRACE("Loaded shader files. Vertex file: {} ({} bytes), Fragment file: {} ({} bytes)", vertexFile, vertexSrc.size(), fragmentFile, fragmentSrc.size());
-        IP_ENGINE_TRACE("Vertex Source:\n{}", vertexSrc);
-        IP_ENGINE_TRACE("Fragment Source:\n{}", fragmentSrc);
 
         return FromSource(vertexSrc, fragmentSrc);
     }
