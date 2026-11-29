@@ -51,6 +51,22 @@ target_link_libraries(engine PUBLIC ${WX_LIBRARIES} OpenGL::GL assimp::assimp sp
 add_executable(DomainDemo main.cpp)
 target_link_libraries(DomainDemo PRIVATE engine)
 
+# Editor: its own window and panels (wxAUI + wxPropertyGrid), injected into the Application (Editor/main.cpp).
+option(INPUTPROCESSOR_BUILD_EDITOR "Build the Editor app" ON)
+if(INPUTPROCESSOR_BUILD_EDITOR)
+    if(TARGET wx::core)
+        set(EDITOR_WX_LIBRARIES wx::aui wx::propgrid)
+    else()
+        find_package(wxWidgets 3.2 REQUIRED COMPONENTS aui propgrid core base gl)
+        set(EDITOR_WX_LIBRARIES ${wxWidgets_LIBRARIES})
+    endif()
+    file(GLOB EDITOR_SOURCES CONFIGURE_DEPENDS Editor/*.cpp Editor/*/*.cpp)
+    add_executable(Editor ${EDITOR_SOURCES})
+    # Editor headers are included as <Editor/...>.
+    target_include_directories(Editor PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    target_link_libraries(Editor PRIVATE engine ${EDITOR_WX_LIBRARIES})
+endif()
+
 enable_testing()
 foreach(test_name IN ITEMS test_core test_engine_logic test_wx_integration)
     add_executable(${test_name} tests/${test_name}.cpp)

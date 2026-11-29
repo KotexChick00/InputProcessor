@@ -1,0 +1,258 @@
+#include <Editor/EditorApplication.hpp>
+#include <Editor/Camera/EditorCameraScript.hpp>
+#include <Editor/Viewport/ViewportPicker.hpp>
+#include <Editor/Window/WxEditorWindow.hpp>
+#include <Input/KeyboardInput.hpp>
+#include <Logger/Logger.hpp>
+#include <Systems/Renderer/CameraManager.hpp>
+#include <Systems/Renderer/LightManager.hpp>
+#include <Systems/Renderer/Components/CameraComponent.hpp>
+#include <Systems/Script/ScriptComponent.hpp>
+#include <Systems/Transform/TransformComponent.hpp>
+#include <algorithm>
+#include <format>
+
+namespace Editor
+{
+    using CoreEngine::KeyboardKey;
+    using CoreEngine::MouseButton;
+    using CoreEngine::Node;
+
+    namespace
+    {
+        constexpr float ClickDragThreshold = 4.0f; // Pixels: a longer move is a drag, not a click
+    }
+
+    EditorApplication::EditorApplication(CoreEngine::ApplicationConfiguration& configuration, WxEditorWindow& window)
+        : Application(configuration)
+        , mWindow(&window)
+    {
+    }
+
+    void EditorApplication::OnInitClient()
+    {
+        CoreEngine::LightManager::GetInstance().SetAmbient(CoreEngine::ColorRGBA(0.15f, 0.15f, 0.18f));
+        CreateEditorCamera();
+        NewScene();
+        mWindow->AttachEditor(this);
+        IP_CLIENT_DEBUG("Editor initialized");
+    }
+
+    void EditorApplication::OnLoopClient()
+    {
+        HandleViewportInput();
+    }
+
+    // The panels stop using the scene before it is destroyed; the camera actor goes with the ECS shutdown.
+    void EditorApplication::OnShutdownClient()
+    {
+        mWindow->DetachEditor();
+        mSelected = nullptr;
+        mSceneRoot.reset();
+        mCameraScript = nullptr;
+    }
+
+    void EditorApplication::CreateEditorCamera()
+    {
+        mCameraActor = CoreEngine::ECS::CreateActor();
+        mCameraActor.AddComponent<CoreEngine::TransformComponent>();
+        mCameraActor.AddComponent<CoreEngine::CameraComponent>()->SetPerspective(glm::radians(60.0f), 0.05f, 1000.0f);
+        mCameraScript = CoreEngine::ScriptComponent::AddTo<EditorCameraScript>(mCameraActor, GetInput(), *mWindow);
+        CoreEngine::CameraManager::GetInstance().SetMainCamera(mCameraActor.GetID());
+    }
+
+    void EditorApplication::HandleViewportInput()
+    {
+        const CoreEngine::InputState& input = GetInput();
+        if (input.KeyboardInput == nullptr || input.MouseInput == nullptr)
+        {
+            return;
+        }
+
+        // Keys reach the input only while the viewport has the focus.
+        CoreEngine::KeyboardInput& keyboard = *input.KeyboardInput;
+        const bool flying = input.MouseInput->CheckIsPressed(MouseButton::Button2);
+        if (!flying && keyboard.CheckIsJustPressed(KeyboardKey::F))
+        {
+            FocusSelected();
+        }
+        if (keyboard.CheckIsJustPressed(KeyboardKey::Delete))
+        {
+            DeleteNode(mSelected);
+        }
+        if (keyboard.CheckIsJustPressed(KeyboardKey::Escape))
+        {
+            Select(nullptr);
+        }
+
+        CoreEngine::MouseInput& mouse = *input.MouseInput;
+        const glm::vec2 position(mouse.GetPositionX(), mouse.GetPositionY());
+        if (mouse.CheckIsJustPressed(MouseButton::Button1))
+        {
+            mClickPending = true;
+            mClickStart = position;
+        }
+        if (mClickPending && glm::length(position - mClickStart) > ClickDragThreshold)
+        {
+            mClickPending = false;
+        }
+        if (mClickPending && mouse.GetMouseButtonState(MouseButton::Button1) == CoreEngine::MouseButtonState::Released)
+        {
+            mClickPending = false;
+            const CoreEngine::CameraComponent* camera = mCameraActor.GetComponent<CoreEngine::CameraComponent>();
+            if (camera != nullptr && mSceneRoot)
+            {
+                Select(ViewportPicker::Pick(*mSceneRoot, *camera, position, mWindow->GetViewportSize()));
+            }
+        }
+    }
+
+    bool EditorApplication::ContainsNode(const Node* node) const
+    {
+        if (node == nullptr || !mSceneRoot)
+        {
+            return false;
+        }
+        return node == mSceneRoot.get() || mSceneRoot->IsAncestorOf(node);
+    }
+
+    void EditorApplication::NewScene(bool withDefaultContent)
+    {
+        mSelected = nullptr;
+        mSceneRoot.reset();
+        mSceneRoot = Node::Create("Scene");
+        if (withDefaultContent)
+        {
+            NodePresets::CreateDefaultScene(*mSceneRoot);
+        }
+        ResetCamera();
+        mWindow->RefreshScene();
+    }
+
+    Node* EditorApplication::CreateNode(NodePreset preset, Node* parent)
+    {
+        if (!mSceneRoot)
+        {
+            return nullptr;
+        }
+        if (!ContainsNode(parent))
+        {
+            parent = mSelected != nullptr ? mSelected : mSceneRoot.get();
+        }
+
+        Node* node = parent->CreateChild(MakeUniqueChildName(*parent, GetNodePresetName(preset)));
+        NodePresets::Apply(*node, preset);
+
+        // New objects at the root appear where the camera looks (resting on the ground); lights and cameras keep
+        // the place of their preset.
+        const bool isObject = preset == NodePreset::Empty || preset == NodePreset::Cube || preset == NodePreset::Plane || preset == NodePreset::Sphere || preset == NodePreset::Cylinder;
+        if (parent == mSceneRoot.get() && mCameraScript != nullptr && isObject)
+        {
+            const glm::vec3 pivot = mCameraScript->GetPivot();
+            const float height = preset == NodePreset::Plane || preset == NodePreset::Empty ? 0.0f : 0.5f;
+            node->GetComponent<CoreEngine::TransformComponent>()->SetPosition(glm::vec3(pivot.x, height, pivot.z));
+        }
+
+        mSelected = node;
+        mWindow->RefreshScene();
+        mWindow->SetStatusText(std::format("Created '{}'", node->GetName()));
+        return node;
+    }
+
+    void EditorApplication::DeleteNode(Node* node)
+    {
+        if (!ContainsNode(node) || node == mSceneRoot.get())
+        {
+            return;
+        }
+
+        Node* parent = node->GetParent();
+        if (mSelected == node || node->IsAncestorOf(mSelected))
+        {
+            mSelected = parent != mSceneRoot.get() ? parent : nullptr;
+        }
+        const std::string name = node->GetName();
+        parent->DestroyChild(node);
+        mWindow->RefreshScene();
+        mWindow->SetStatusText(std::format("Deleted '{}'", name));
+    }
+
+    void EditorApplication::RenameNode(Node* node, const std::string& name)
+    {
+        if (!ContainsNode(node) || name.empty() || node->GetName() == name)
+        {
+            return;
+        }
+        node->SetName(name);
+        mWindow->RefreshScene();
+    }
+
+    bool EditorApplication::ReparentNode(Node* node, Node* newParent)
+    {
+        if (!ContainsNode(node) || !ContainsNode(newParent) || node == mSceneRoot.get() || node->GetParent() == newParent)
+        {
+            return false;
+        }
+        if (!node->SetParent(newParent, true))
+        {
+            return false;
+        }
+        mWindow->RefreshScene();
+        return true;
+    }
+
+    void EditorApplication::NotifyComponentsChanged()
+    {
+        mWindow->RefreshInspector();
+    }
+
+    void EditorApplication::Select(Node* node)
+    {
+        if (node != nullptr && !ContainsNode(node))
+        {
+            node = nullptr;
+        }
+        if (node == mSelected)
+        {
+            return;
+        }
+        mSelected = node;
+        mWindow->RefreshSelection();
+    }
+
+    void EditorApplication::FocusSelected()
+    {
+        if (mCameraScript == nullptr || mSelected == nullptr)
+        {
+            return;
+        }
+
+        glm::vec3 target(0.0f);
+        float radius = 0.5f;
+        if (const CoreEngine::TransformComponent* transform = mSelected->GetComponent<CoreEngine::TransformComponent>())
+        {
+            const glm::mat4& model = transform->GetModelMatrix();
+            target = glm::vec3(model[3]);
+            radius = 0.5f * std::max({glm::length(glm::vec3(model[0])), glm::length(glm::vec3(model[1])), glm::length(glm::vec3(model[2]))});
+        }
+        mCameraScript->Focus(target, std::max(radius, 0.5f));
+    }
+
+    void EditorApplication::ResetCamera()
+    {
+        if (mCameraScript != nullptr)
+        {
+            mCameraScript->Reset();
+        }
+    }
+
+    std::string EditorApplication::MakeUniqueChildName(const Node& parent, const std::string& name)
+    {
+        std::string candidate = name;
+        for (int index = 1; parent.FindChild(candidate) != nullptr; ++index)
+        {
+            candidate = std::format("{} ({})", name, index);
+        }
+        return candidate;
+    }
+}

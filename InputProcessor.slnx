@@ -3,6 +3,7 @@
     <Platform Name="x64" />
   </Configurations>
   <Project Path="msvc/DomainDemo.vcxproj" Id="045f9621-c5c8-5a49-b8a6-2f177b1f508e" />
+  <Project Path="msvc/Editor.vcxproj" Id="84b20da9-0715-576e-aeff-96e155053e25" />
   <Project Path="msvc/engine.vcxproj" Id="3749e150-775e-51f5-87bf-3b433b7e5e79" />
   <Folder Name="/tests/">
     <Project Path="msvc/test_core.vcxproj" Id="1e459660-7877-544d-a338-55a54d140219" />

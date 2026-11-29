@@ -1,0 +1,111 @@
+#pragma once
+#include <pch.h>
+#include <Window/IWindow.hpp>
+#include <Editor/Window/WxEditorKeyboardInput.hpp>
+#include <Editor/Window/WxEditorMouseInput.hpp>
+#include <glm/glm.hpp>
+#include <chrono>
+
+class wxFrame;
+class wxGLContext;
+class wxAuiManager;
+class wxEventLoopBase;
+class wxEventLoopActivator;
+class wxCommandEvent;
+
+namespace Editor
+{
+    class EditorApplication;
+    class WxEditorViewportCanvas;
+    class HierarchyPanel;
+    class InspectorPanel;
+
+    // The editor's own platform window, written for the editor (it doesn't use the engine's WxWindow): a wxFrame with
+    // a menu bar, the Hierarchy and Inspector panels docked by wxAUI around the OpenGL viewport
+    // (WxEditorViewportCanvas), and the viewport's input (WxEditorKeyboardInput / WxEditorMouseInput).
+    // It is given to the Application through ApplicationConfiguration::InjectedWindow: the Application calls Init,
+    // drives the frame loop (PollEvents dispatches the wx events, so the panels run between two frames) and deletes
+    // the window at shutdown, after the GPU resources are released.
+    class WxEditorWindow : public CoreEngine::IWindow
+    {
+    public:
+        WxEditorWindow();
+        ~WxEditorWindow() override;
+
+        WxEditorWindow(const WxEditorWindow&) = delete;
+        WxEditorWindow& operator=(const WxEditorWindow&) = delete;
+
+        // --- IWindow ---
+        void Init(const CoreEngine::WindowConfiguration& config) override;
+        void PollEvents() override;
+        void SwapBuffers() override;
+        bool CheckShouldClose() override { return mShouldClose; }
+        void Close() override { mShouldClose = true; }
+
+        void OnMouseMoveEventCallback(std::function<void(const CoreEngine::WindowMouseMoveEventContext&)> callback) override;
+        void OnMouseButtonEventCallback(std::function<void(const CoreEngine::WindowMouseButtonEventContext&)> callback) override;
+        void OnKeyboardEventCallback(std::function<void(const CoreEngine::WindowKeyboardKeyEventContext&)> callback) override;
+        void OnMouseSrollEventCallback(std::function<void(const CoreEngine::WindowMouseScrollEventContext&)> callback) override;
+        // Also called right away with the current viewport size.
+        void OnWindowReiszeEventCallback(std::function<void(const CoreEngine::WindowSizeEventContext&)> callback) override;
+
+        CoreEngine::InputState GetInput() const override;
+        float GetCurrentSeconds() override;
+        void Accept(CoreEngine::IWindowVisitor* visitor) override;
+        void EndFrame() override;
+
+        // --- Editor ---
+        // Connects the panels and menus to the editor (OnInitClient); DetachEditor before the scene is destroyed.
+        void AttachEditor(EditorApplication* editor);
+        void DetachEditor();
+        // Rebuilds the hierarchy and the inspector (after the next event dispatch).
+        void RefreshScene();
+        // Shows the editor's selection in the hierarchy and rebuilds the inspector.
+        void RefreshSelection();
+        // Rebuilds the inspector only (components added, removed or changed outside it).
+        void RefreshInspector();
+        void SetStatusText(const std::string& text);
+        // Size of the viewport in logical pixels (the mouse coordinates).
+        glm::vec2 GetViewportSize() const;
+
+        // --- Used by WxEditorViewportCanvas ---
+        CORE_FORCE_INLINE WxEditorKeyboardInput& GetKeyboard() { return *mKeyboard; }
+        CORE_FORCE_INLINE WxEditorMouseInput& GetMouse() { return *mMouse; }
+        void DispatchMouseMove(const CoreEngine::WindowMouseMoveEventContext& context);
+        void DispatchMouseButton(const CoreEngine::WindowMouseButtonEventContext& context);
+        void DispatchKeyboard(const CoreEngine::WindowKeyboardKeyEventContext& context);
+        void DispatchMouseScroll(const CoreEngine::WindowMouseScrollEventContext& context);
+        void DispatchResize(const CoreEngine::WindowSizeEventContext& context);
+
+    private:
+        void CreateMenuBar();
+        void OnMenu(wxCommandEvent& event);
+
+    private:
+        // wx objects: the frame owns its children (canvas, panels); the window owns the frame and the GL context.
+        wxFrame* mFrame = nullptr;
+        WxEditorViewportCanvas* mCanvas = nullptr;
+        HierarchyPanel* mHierarchy = nullptr;
+        InspectorPanel* mInspector = nullptr;
+        wxGLContext* mGLContext = nullptr;
+        Unique<wxAuiManager> mAui;
+        Unique<wxEventLoopBase> mEventLoop;
+        Unique<wxEventLoopActivator> mEventLoopActivator;
+        bool mOwnsWxApp = false;
+
+        Unique<WxEditorKeyboardInput> mKeyboard;
+        Unique<WxEditorMouseInput> mMouse;
+
+        std::function<void(const CoreEngine::WindowMouseMoveEventContext&)> mMouseMoveCallback;
+        std::function<void(const CoreEngine::WindowMouseButtonEventContext&)> mMouseButtonCallback;
+        std::function<void(const CoreEngine::WindowKeyboardKeyEventContext&)> mKeyboardCallback;
+        std::function<void(const CoreEngine::WindowMouseScrollEventContext&)> mMouseScrollCallback;
+        std::function<void(const CoreEngine::WindowSizeEventContext&)> mResizeCallback;
+
+        EditorApplication* mEditor = nullptr; // Borrowed, between AttachEditor and DetachEditor
+        bool mShouldClose = false;
+        bool mSceneRefreshQueued = false;
+        bool mInspectorRefreshQueued = false;
+        std::chrono::steady_clock::time_point mStartTime;
+    };
+}

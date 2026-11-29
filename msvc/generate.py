@@ -143,8 +143,22 @@ tests = ['test_core', 'test_engine_logic', 'test_wx_integration']
 for t in tests:
     write(os.path.join(OUT, f'{t}.vcxproj'), project(t, 'Application', [f'tests\\{t}.cpp'], refs=['engine'], extra=test_extra))
 
+# Editor: its own project in InputProcessor.slnx.
+editor_src = g('Editor/**/*.cpp')
+editor_hdr = g('Editor/**/*.hpp')
+editor_extra = demo_extra + '''  <ItemDefinitionGroup>
+    <ClCompile>
+      <!-- Editor headers are included as <Editor/...>. -->
+      <AdditionalIncludeDirectories>$(IPRoot);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ClCompile>
+  </ItemDefinitionGroup>
+'''
+write(os.path.join(OUT, 'Editor.vcxproj'), project('Editor', 'Application', editor_src, editor_hdr, refs=['engine'], extra=editor_extra))
+write(os.path.join(OUT, 'Editor.vcxproj.filters'), filters([('ClCompile', editor_src), ('ClInclude', editor_hdr)]))
+
 sln = '<Solution>\n  <Configurations>\n    <Platform Name="x64" />\n  </Configurations>\n'
 sln += f'  <Project Path="msvc/DomainDemo.vcxproj" Id="{guid("DomainDemo")[1:-1].lower()}" />\n'
+sln += f'  <Project Path="msvc/Editor.vcxproj" Id="{guid("Editor")[1:-1].lower()}" />\n'
 sln += f'  <Project Path="msvc/engine.vcxproj" Id="{guid("engine")[1:-1].lower()}" />\n'
 sln += '  <Folder Name="/tests/">\n'
 for t in tests:

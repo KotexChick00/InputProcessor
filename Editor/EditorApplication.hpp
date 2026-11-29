@@ -1,0 +1,68 @@
+#pragma once
+#include <Application/Application.hpp>
+#include <ECS/ECS.hpp>
+#include <Scene/Node.hpp>
+#include <Editor/Scene/NodePresets.hpp>
+#include <glm/glm.hpp>
+#include <string>
+
+namespace Editor
+{
+    class WxEditorWindow;
+    class EditorCameraScript;
+
+    // The editor: an Application drawing into the injected WxEditorWindow. It owns the edited scene (a Node tree
+    // under mSceneRoot), the selection and the editor camera (an actor outside the scene, the CameraManager's main
+    // camera, moved by an EditorCameraScript). The window's panels and menus change the scene through these commands
+    // between two frames; each command asks the window to refresh what it shows.
+    class EditorApplication : public CoreEngine::Application
+    {
+    public:
+        // window is the configuration's InjectedWindow (owned by the Application).
+        EditorApplication(CoreEngine::ApplicationConfiguration& configuration, WxEditorWindow& window);
+
+        void OnInitClient() override;
+        void OnLoopClient() override;
+        void OnShutdownClient() override;
+
+        // --- Scene ---
+        CORE_FORCE_INLINE CoreEngine::Node* GetSceneRoot() const { return mSceneRoot.get(); }
+        // True when node is in the scene tree (a panel may hold a pointer to a node destroyed since).
+        bool ContainsNode(const CoreEngine::Node* node) const;
+        // Replaces the scene with a new one (the default content when withDefaultContent).
+        void NewScene(bool withDefaultContent = true);
+        // A new node under parent (null: the selected node, else the root), selected. Returns it.
+        CoreEngine::Node* CreateNode(NodePreset preset, CoreEngine::Node* parent);
+        // Destroys the node and its subtree; the root can't be deleted.
+        void DeleteNode(CoreEngine::Node* node);
+        void RenameNode(CoreEngine::Node* node, const std::string& name);
+        // Moves node under newParent, keeping its world transform. False when not allowed (root, own subtree).
+        bool ReparentNode(CoreEngine::Node* node, CoreEngine::Node* newParent);
+        // Call after a component of a node was added, removed or changed outside the inspector.
+        void NotifyComponentsChanged();
+
+        // --- Selection ---
+        CORE_FORCE_INLINE CoreEngine::Node* GetSelected() const { return mSelected; }
+        void Select(CoreEngine::Node* node);
+
+        // --- Camera ---
+        void FocusSelected();
+        void ResetCamera();
+
+    private:
+        void CreateEditorCamera();
+        void HandleViewportInput();
+        static std::string MakeUniqueChildName(const CoreEngine::Node& parent, const std::string& name);
+
+    private:
+        WxEditorWindow* mWindow;            // Borrowed (owned by the Application)
+        Unique<CoreEngine::Node> mSceneRoot;
+        CoreEngine::Node* mSelected = nullptr; // In mSceneRoot's tree, or null
+        CoreEngine::ECS::Actor mCameraActor;
+        EditorCameraScript* mCameraScript = nullptr; // Owned by mCameraActor's ScriptComponent
+
+        // Left click selection: a press and release without dragging
+        bool mClickPending = false;
+        glm::vec2 mClickStart = glm::vec2(0.0f);
+    };
+}
