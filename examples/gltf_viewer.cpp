@@ -71,7 +71,7 @@ public:
     void OnLoopClient() override {
         auto input = GetInput();
         if (input.KeyboardInput->CheckIsPressed(CoreEngine::KeyboardKey::Escape)) RequestClose();
-        if (input.KeyboardInput->CheckIsJustPressed(CoreEngine::KeyboardKey::R)) FitCamera();
+        if (input.KeyboardInput->CheckIsSinglePressed(CoreEngine::KeyboardKey::R)) FitCamera();
         mController->Update(GetTime()->GetDeltaTime());
         auto* renderer = GetRenderer();
         renderer->GetRendererCommand()->ClearBuffers(CoreEngine::ClearBufferMasks::Color | CoreEngine::ClearBufferMasks::Depth);

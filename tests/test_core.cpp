@@ -475,13 +475,13 @@ static void TestWxKeyboardInput()
 
     keyboard.NotifyKeyDown('A');
     CHECK(keyboard.CheckIsPressed(KeyboardKey::A));
-    CHECK(keyboard.CheckIsJustPressed(KeyboardKey::A));
+    CHECK(keyboard.CheckIsSinglePressed(KeyboardKey::A));
     CHECK(keyboard.GetKeyState(KeyboardKey::A) == KeyState::Pressed);
     CHECK(!keyboard.CheckIsPressed(KeyboardKey::B));
 
     keyboard.Update(); // next frame: still held, no longer "just" pressed
     CHECK(keyboard.CheckIsPressed(KeyboardKey::A));
-    CHECK(!keyboard.CheckIsJustPressed(KeyboardKey::A));
+    CHECK(!keyboard.CheckIsSinglePressed(KeyboardKey::A));
 
     keyboard.NotifyKeyUp('A');
     CHECK(!keyboard.CheckIsPressed(KeyboardKey::A));
@@ -508,12 +508,12 @@ static void TestWxMouseInput()
     mouse.SetDelta(3.0f, -4.0f);
     mouse.SetScroll(0.0f, 1.0f);
     CHECK(mouse.CheckIsPressed(MouseButton::ButtonRight));
-    CHECK(mouse.CheckIsJustPressed(MouseButton::ButtonRight));
+    CHECK(mouse.CheckIsSinglePressed(MouseButton::ButtonRight));
     CHECK(mouse.GetMouseButtonState(MouseButton::ButtonRight) == MouseButtonState::Pressed);
     CHECK(!mouse.CheckIsPressed(MouseButton::ButtonLeft));
 
     mouse.Update(); // deltas and scroll are per-frame, position persists
-    CHECK(!mouse.CheckIsJustPressed(MouseButton::ButtonRight));
+    CHECK(!mouse.CheckIsSinglePressed(MouseButton::ButtonRight));
     CHECK(mouse.CheckIsPressed(MouseButton::ButtonRight));
     CHECK(NearlyEqual(mouse.GetDeltaX(), 0.0f) && NearlyEqual(mouse.GetDeltaY(), 0.0f));
     CHECK(NearlyEqual(mouse.GetScrollY(), 0.0f));
@@ -740,7 +740,7 @@ public:
         if (input.KeyboardInput && input.KeyboardInput->CheckIsPressed(KeyboardKey::W))
         {
             SawPolledKey = true;
-            if (LoopFrames == 2) SawJustPressed = input.KeyboardInput->CheckIsJustPressed(KeyboardKey::W);
+            if (LoopFrames == 2) SawJustPressed = input.KeyboardInput->CheckIsSinglePressed(KeyboardKey::W);
         }
 
         if (LoopFrames == 3) RequestClose();

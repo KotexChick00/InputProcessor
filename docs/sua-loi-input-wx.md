@@ -19,7 +19,7 @@ Lỗi #1 và #2 che nhau một cách tình cờ ở code cũ (cú bấm thật b
 
 ## Lỗi 1 — bấm nhanh bị mất
 
-**Nguyên nhân.** `WxKeyboardInput::CheckIsJustPressed` (và `WxMouseInput` tương tự) tính:
+**Nguyên nhân.** `WxKeyboardInput::CheckIsSinglePressed` (và `WxMouseInput` tương tự) tính:
 
 ```cpp
 return isHeld && !wasPressed;   // đang giữ lúc frame đọc && frame trước chưa giữ
@@ -31,7 +31,7 @@ Nếu `KEY_DOWN` và `KEY_UP` cùng đến trước khi frame đọc input, lúc
 
 **Cách sửa.** Thêm cờ `mPressedThisFrame`:
 - đặt `true` trong `NotifyKeyDown`/`NotifyButtonDown` **khi chuyển từ thả sang nhấn** (auto-repeat lúc đang giữ không tính);
-- `CheckIsJustPressed` trả về cờ này;
+- `CheckIsSinglePressed` trả về cờ này;
 - `Update()` (gọi ở `EndFrame`) xoá cờ;
 - mất focus: `ResetInput()` thay cả object input nên cờ cũng bị xoá (giữ invariant "mất focus giải phóng phím").
 
@@ -61,7 +61,7 @@ Hệ quả của lỗi 2: chuỗi `KEY_DOWN, KEY_UP, KEY_DOWN(lặp)` làm phím
 
 ## `main.cpp`
 
-Esc trước đây kiểm tra bằng `CheckIsPressed` (đang giữ) → Esc bấm nhanh bị mất (trước đây chạy được nhờ bản lặp gây kẹt phím). Nay đóng khi `CheckIsJustPressed || CheckIsPressed`.
+Esc trước đây kiểm tra bằng `CheckIsPressed` (đang giữ) → Esc bấm nhanh bị mất (trước đây chạy được nhờ bản lặp gây kẹt phím). Nay đóng khi `CheckIsSinglePressed || CheckIsPressed`.
 
 ---
 
@@ -88,5 +88,5 @@ Esc trước đây kiểm tra bằng `CheckIsPressed` (đang giữ) → Esc bấ
 
 - **Windows (wxMSW):** chưa chạy. Lỗi 2 quan sát trên wxGTK; bộ lọc theo timestamp vô hại nếu wxMSW không gửi lặp. Cần build + chạy `ctest --preset vcpkg-debug` và thử bấm phím trên Windows.
 - **Chuột:** không thấy sự kiện chuột bị lặp; chỉ sửa lỗi 1 cho chuột.
-- **Ngữ nghĩa mới của `CheckIsJustPressed`:** "đã có một lần chuyển thả → nhấn từ lần `Update()` trước", **không còn hàm ý đang giữ**. Code nào cần "vừa nhấn và còn giữ" thì kiểm tra thêm `CheckIsPressed` (như `OrbitCameraController`).
+- **Ngữ nghĩa mới của `CheckIsSinglePressed`:** "đã có một lần chuyển thả → nhấn từ lần `Update()` trước", **không còn hàm ý đang giữ**. Code nào cần "vừa nhấn và còn giữ" thì kiểm tra thêm `CheckIsPressed` (như `OrbitCameraController`).
 - Backend GLFW (`Core/Input/GLFW`) không nằm trong build CMake nên không sửa. *(Ghi chú sau: toàn bộ backend GLFW — `Core/Input/GLFW`, `Core/Window/GLFW` — đã bị xóa khỏi repo.)*

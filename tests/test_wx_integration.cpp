@@ -161,8 +161,8 @@ public:
             canvas->GetEventHandler()->ProcessEvent(wheel);
             wheel.m_wheelRotation = 240;
             canvas->GetEventHandler()->ProcessEvent(wheel);
-            assert(input.KeyboardInput->CheckIsJustPressed(KeyboardKey::R));
-            assert(input.MouseInput->CheckIsJustPressed(MouseButton::ButtonLeft));
+            assert(input.KeyboardInput->CheckIsSinglePressed(KeyboardKey::R));
+            assert(input.MouseInput->CheckIsSinglePressed(MouseButton::ButtonLeft));
             assert(input.MouseInput->GetDeltaX() == 8 && input.MouseInput->GetDeltaY() == 10);
             assert(input.MouseInput->GetScrollY() == 3);
             key.m_keyCode = WXK_RIGHT;
@@ -191,10 +191,10 @@ public:
             assert(frame->ProcessWindowEvent(openEvent));
             assert(fileSelectedCount == 1);
         } else if (frames == 1) {
-            assert(!input.KeyboardInput->CheckIsJustPressed(KeyboardKey::R));
+            assert(!input.KeyboardInput->CheckIsSinglePressed(KeyboardKey::R));
             assert(input.KeyboardInput->CheckIsPressed(KeyboardKey::R));
             assert(input.MouseInput->CheckIsPressed(MouseButton::ButtonLeft));
-            assert(!input.MouseInput->CheckIsJustPressed(MouseButton::ButtonLeft));
+            assert(!input.MouseInput->CheckIsSinglePressed(MouseButton::ButtonLeft));
             assert(input.MouseInput->GetDeltaX() == 0 && input.MouseInput->GetScrollY() == 0);
             wxFocusEvent lost(wxEVT_KILL_FOCUS);
             canvas->GetEventHandler()->ProcessEvent(lost);
@@ -224,7 +224,7 @@ public:
             canvas->GetEventHandler()->ProcessEvent(tapDown);
             canvas->GetEventHandler()->ProcessEvent(tapUp);
             canvas->GetEventHandler()->ProcessEvent(tapDown); // bản lặp đến sau key-up
-            assert(input.KeyboardInput->CheckIsJustPressed(KeyboardKey::Q));
+            assert(input.KeyboardInput->CheckIsSinglePressed(KeyboardKey::Q));
             assert(!input.KeyboardInput->CheckIsPressed(KeyboardKey::Q));
             // Lần bấm mới (timestamp khác) vẫn được nhận.
             wxKeyEvent nextDown(wxEVT_KEY_DOWN);

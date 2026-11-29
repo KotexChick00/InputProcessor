@@ -160,13 +160,13 @@ void TestWxInputStateMachine() {
 
     // Initially idle
     assert(mouse.CheckIsPressed(MouseButton::ButtonLeft) == false);
-    assert(mouse.CheckIsJustPressed(MouseButton::ButtonLeft) == false);
+    assert(mouse.CheckIsSinglePressed(MouseButton::ButtonLeft) == false);
     assert(mouse.CheckIsReleased(MouseButton::ButtonLeft) == true);
 
     // Frame 1: Button Pressed down
     mouse.NotifyButtonDown(MouseButton::ButtonLeft);
     assert(mouse.CheckIsPressed(MouseButton::ButtonLeft) == true);
-    assert(mouse.CheckIsJustPressed(MouseButton::ButtonLeft) == true);
+    assert(mouse.CheckIsSinglePressed(MouseButton::ButtonLeft) == true);
     assert(mouse.GetMouseButtonState(MouseButton::ButtonLeft) == MouseButtonState::Pressed);
 
     // Frame 1 ends: Update() called
@@ -176,7 +176,7 @@ void TestWxInputStateMachine() {
 
     // Frame 2: Still held!
     assert(mouse.CheckIsPressed(MouseButton::ButtonLeft) == true);      // Must STILL be true!
-    assert(mouse.CheckIsJustPressed(MouseButton::ButtonLeft) == false); // Not "just pressed" anymore!
+    assert(mouse.CheckIsSinglePressed(MouseButton::ButtonLeft) == false); // Not "just pressed" anymore!
     assert(mouse.GetDeltaX() == 0.0f); // Delta reset
     assert(mouse.GetScrollY() == 0.0f); // Scroll reset
 
@@ -198,12 +198,12 @@ void TestWxInputStateMachine() {
     // Key Down
     keyboard.NotifyKeyDown(32); // ' ' ASCII = Space
     assert(keyboard.CheckIsPressed(KeyboardKey::Space) == true);
-    assert(keyboard.CheckIsJustPressed(KeyboardKey::Space) == true);
+    assert(keyboard.CheckIsSinglePressed(KeyboardKey::Space) == true);
 
     keyboard.Update();
     // Still held next frame
     assert(keyboard.CheckIsPressed(KeyboardKey::Space) == true);
-    assert(keyboard.CheckIsJustPressed(KeyboardKey::Space) == false);
+    assert(keyboard.CheckIsSinglePressed(KeyboardKey::Space) == false);
 
     // Key Up
     keyboard.NotifyKeyUp(32);
@@ -226,41 +226,41 @@ void TestWxInputTapWithinOneFrame() {
     WxKeyboardInput keyboard;
     keyboard.NotifyKeyDown('2');
     keyboard.NotifyKeyUp('2');
-    assert(keyboard.CheckIsJustPressed(KeyboardKey::Two));
+    assert(keyboard.CheckIsSinglePressed(KeyboardKey::Two));
     assert(!keyboard.CheckIsPressed(KeyboardKey::Two));
     assert(keyboard.GetKeyState(KeyboardKey::Two) == KeyState::Released);
     keyboard.Update();
-    assert(!keyboard.CheckIsJustPressed(KeyboardKey::Two)); // chỉ một frame
+    assert(!keyboard.CheckIsSinglePressed(KeyboardKey::Two)); // chỉ một frame
     assert(keyboard.GetKeyState(KeyboardKey::Two) == KeyState::None);
 
     // Giữ phím: auto-repeat của hệ điều hành gửi thêm key-down nhưng không phải lần nhấn mới.
     keyboard.NotifyKeyDown('2');
-    assert(keyboard.CheckIsJustPressed(KeyboardKey::Two));
+    assert(keyboard.CheckIsSinglePressed(KeyboardKey::Two));
     keyboard.Update();
     keyboard.NotifyKeyDown('2');
-    assert(!keyboard.CheckIsJustPressed(KeyboardKey::Two) && keyboard.CheckIsPressed(KeyboardKey::Two));
+    assert(!keyboard.CheckIsSinglePressed(KeyboardKey::Two) && keyboard.CheckIsPressed(KeyboardKey::Two));
     // Nhả rồi nhấn lại trong cùng một frame: là lần nhấn mới.
     keyboard.NotifyKeyUp('2');
     keyboard.NotifyKeyDown('2');
-    assert(keyboard.CheckIsJustPressed(KeyboardKey::Two) && keyboard.CheckIsPressed(KeyboardKey::Two));
+    assert(keyboard.CheckIsSinglePressed(KeyboardKey::Two) && keyboard.CheckIsPressed(KeyboardKey::Two));
     keyboard.Update();
-    assert(!keyboard.CheckIsJustPressed(KeyboardKey::Two));
+    assert(!keyboard.CheckIsSinglePressed(KeyboardKey::Two));
     // Phím khác không bị ảnh hưởng.
-    assert(!keyboard.CheckIsJustPressed(KeyboardKey::Three));
+    assert(!keyboard.CheckIsSinglePressed(KeyboardKey::Three));
 
     WxMouseInput mouse;
     mouse.NotifyButtonDown(MouseButton::ButtonLeft);
     mouse.NotifyButtonUp(MouseButton::ButtonLeft);
-    assert(mouse.CheckIsJustPressed(MouseButton::ButtonLeft));
+    assert(mouse.CheckIsSinglePressed(MouseButton::ButtonLeft));
     assert(!mouse.CheckIsPressed(MouseButton::ButtonLeft));
     assert(mouse.GetMouseButtonState(MouseButton::ButtonLeft) == MouseButtonState::Released);
     mouse.Update();
-    assert(!mouse.CheckIsJustPressed(MouseButton::ButtonLeft));
+    assert(!mouse.CheckIsSinglePressed(MouseButton::ButtonLeft));
     mouse.NotifyButtonDown(MouseButton::ButtonLeft);
     mouse.Update();
     mouse.NotifyButtonDown(MouseButton::ButtonLeft); // sự kiện lặp khi đang giữ
-    assert(!mouse.CheckIsJustPressed(MouseButton::ButtonLeft));
-    assert(!mouse.CheckIsJustPressed(MouseButton::ButtonRight));
+    assert(!mouse.CheckIsSinglePressed(MouseButton::ButtonLeft));
+    assert(!mouse.CheckIsSinglePressed(MouseButton::ButtonRight));
 
     // Ở mức controller camera:
     OrbitCamera camera(glm::vec3(0.0f), 5.0f);
