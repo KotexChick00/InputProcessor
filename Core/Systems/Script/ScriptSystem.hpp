@@ -1,0 +1,23 @@
+#pragma once
+#include <pch.h>
+#include <ECS/ISystem.hpp>
+#include <vector>
+
+namespace CoreEngine
+{
+    // Runs the scripts of every enabled ScriptComponent (Script.hpp). Registered by the Application with
+    // ESystemPriority::Medium, so the scripts run before the RendererSystem (ESystemPriority::Last) draws.
+    class CORE_API ScriptSystem : public ECS::ISystem
+    {
+    public:
+        ScriptSystem();
+
+        void OnUpdate(float deltaTime) override;
+        // Calls OnDestroy on every script while all the components still exist (ECS::Shutdown destroys the
+        // systems before the components).
+        void OnDestroy() override;
+
+    private:
+        std::vector<ECS::EntityID> mEntities; // Owners of the ScriptComponents to update this frame (reused)
+    };
+}

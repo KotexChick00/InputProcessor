@@ -21,7 +21,7 @@ namespace CoreEngine
     };
 
     // Graphics API side of the renderer: everything the RendererSystem needs that depends on the API
-    // (Opengl, DirectX, Vulkan). Created by RendererPlatformFactory and owned by the RendererSystem; GPU
+    // (Opengl, DirectX, Vulkan). Created by RendererPlatformFactory and owned by the Application (the RendererSystem borrows it); GPU
     // resources must be released while its context is still current.
     class CORE_API IRendererPlatform
     {

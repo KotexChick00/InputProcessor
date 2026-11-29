@@ -37,6 +37,8 @@
     <ClCompile Include="Core\Systems\Renderer\CameraManager.cpp" />
     <ClCompile Include="Core\Systems\Renderer\LightManager.cpp" />
     <ClCompile Include="Core\Systems\Transform\TransformComponent.cpp" />
+    <ClCompile Include="Core\Systems\Script\ScriptComponent.cpp" />
+    <ClCompile Include="Core\Systems\Script\ScriptSystem.cpp" />
     <ClCompile Include="Core\Scene\Node.cpp" />
     <ClCompile Include="Core\Systems\Renderer\Components\LightComponent.cpp" />
     <ClCompile Include="Core\Memory\MemoryAllocator.cpp" />
@@ -105,6 +107,9 @@
     <ClInclude Include="Core\Systems\Renderer\CameraManager.hpp" />
     <ClInclude Include="Core\Systems\Renderer\LightManager.hpp" />
     <ClInclude Include="Core\Systems\Transform\TransformComponent.hpp" />
+    <ClInclude Include="Core\Systems\Script\Script.hpp" />
+    <ClInclude Include="Core\Systems\Script\ScriptComponent.hpp" />
+    <ClInclude Include="Core\Systems\Script\ScriptSystem.hpp" />
     <ClInclude Include="Core\Scene\Node.hpp" />
     <ClInclude Include="Core\Scene\NodeComponent.hpp" />
     <ClInclude Include="Core\Systems\Renderer\LightData.hpp" />

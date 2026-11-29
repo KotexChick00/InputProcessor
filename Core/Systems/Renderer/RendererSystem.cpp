@@ -25,9 +25,9 @@ namespace CoreEngine
         return component != nullptr && component->IsEnabled() ? component : nullptr;
     }
 
-    RendererSystem::RendererSystem(Unique<IRendererPlatform> platform)
-        : ISystem(ECS::ESystemPriority::Low)
-        , mPlatform(std::move(platform))
+    RendererSystem::RendererSystem(IRendererPlatform* platform)
+        : ISystem(ECS::ESystemPriority::Last)
+        , mPlatform(platform)
     {
         CORE_ASSERT(mPlatform != nullptr && "The RendererSystem needs a platform!");
     }

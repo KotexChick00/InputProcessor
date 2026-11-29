@@ -12,7 +12,7 @@ namespace CoreEngine
     {
         MeshConfigComponent() = default;
 
-        // Starts from the renderer's states (e.g. GetRenderer()->GetConfig()), so only the changes need to be set.
+        // Starts from the renderer's states (e.g. GetConfiguration().RendererConfig in the Application), so only the changes need to be set.
         explicit MeshConfigComponent(const RendererConfiguration& configuration)
             : DepthOptions(configuration.DepthOptions)
             , StencilOptions(configuration.StencilOptions)

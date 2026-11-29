@@ -12,8 +12,8 @@ namespace CoreEngine
     struct MeshConfigComponent;
 
     // Renderer facade, also an ECS system, independent of the graphics API: the API-specific work goes
-    // through its IRendererPlatform. The Application owns it (it is not added to the SystemManager) and calls
-    // OnUpdate after OnLoopClient and ECS::Update, so it draws after the gameplay systems ran.
+    // through its IRendererPlatform (borrowed: the Application owns it). The Application adds it to the
+    // SystemManager with ESystemPriority::Last, so SystemManager::Update runs it after the gameplay systems.
     // OnUpdate first clears the color and depth buffers (ClearBufferColor), so anything drawn by hand in
     // OnLoopClient is erased; then it draws in two groups: the opaque meshes first, in component order, then the transparent ones
     // (MeshConfigComponent with BlendOptions.Enabled), sorted from the farthest to the nearest to the camera
@@ -27,7 +27,7 @@ namespace CoreEngine
     class CORE_API RendererSystem : public ECS::ISystem
     {
     public:
-        explicit RendererSystem(Unique<IRendererPlatform> platform);
+        explicit RendererSystem(IRendererPlatform* platform);
         ~RendererSystem() override = default;
 
         RendererSystem(const RendererSystem&) = delete;
@@ -39,7 +39,7 @@ namespace CoreEngine
         void Config(RendererConfiguration configuration);
         CORE_FORCE_INLINE RendererConfiguration GetConfig() const { return mConfiguration; }
 
-        CORE_FORCE_INLINE IRendererPlatform* GetPlatform() const { return mPlatform.get(); }
+        CORE_FORCE_INLINE IRendererPlatform* GetPlatform() const { return mPlatform; }
         CORE_FORCE_INLINE BaseRendererCommand* GetRendererCommand() const { return mPlatform->GetRendererCommand(); }
         CORE_FORCE_INLINE BaseResourceManager* GetResourceManager() const { return mPlatform->GetResourceManager(); }
         CORE_FORCE_INLINE BaseFrameBufferManager* GetFrameBufferManager() const { return mPlatform->GetFrameBufferManager(); }
@@ -95,7 +95,7 @@ namespace CoreEngine
         IShader* CreateDefaultShader(DefaultShaderType type);
 
     private:
-        Unique<IRendererPlatform> mPlatform;
+        IRendererPlatform* mPlatform; // Borrowed, outlives the system
         RendererConfiguration mConfiguration;
         IShader* mVertexColorShader = nullptr;  // Meshes without a MeshMaterialComponent. Owned by the resource manager
         IShader* mPhongShader = nullptr;        // Shared by the MeshMaterialComponents without a shader. Owned by the resource manager

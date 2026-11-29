@@ -11,7 +11,7 @@ namespace CoreEngine
         DirectX
     };
 
-    // Creates the platform of a graphics API; the caller owns it (the Application hands it to the RendererSystem).
+    // Creates the platform of a graphics API; the caller owns it (the Application keeps it and lends it to the RendererSystem).
     class RendererPlatformFactory
     {
     public:

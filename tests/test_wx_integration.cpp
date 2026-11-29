@@ -8,6 +8,8 @@
 
 #include <glad/glad.h>
 #include <Application/Application.hpp>
+#include <ECS/SystemManager.hpp>
+#include <Systems/Renderer/RendererSystem.hpp>
 #include <Model/Importers/AssimpModelImporter/AssimpModelImporter.hpp>
 #include <Camera/OrbitCamera/OrbitCameraController.hpp>
 #include <wx/wx.h>
@@ -29,6 +31,9 @@ public:
         : Application(config), window(window), requestClose(requestClose) {}
     int frames = 0;
     bool stopped = false;
+
+    // Engine test: the client API doesn't expose the RendererSystem, look it up in the SystemManager.
+    static CoreEngine::RendererSystem* GetRenderer() { return CoreEngine::ECS::SystemManager::GetInstance().GetSystem<CoreEngine::RendererSystem>(); }
 
     void OnInitClient() override {
         frame = static_cast<wxFrame*>(wxTopLevelWindows.GetFirst()->GetData());

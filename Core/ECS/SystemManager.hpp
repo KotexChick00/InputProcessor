@@ -14,6 +14,9 @@ namespace CoreEngine
 
         // Owns the systems and runs them in a topological order of their dependencies (Kahn's algorithm).
         // Systems without a dependency between them run by ESystemPriority, then by registration order.
+        // Engine-internal: the Application drives its whole lifecycle (AddSystem then Init, Update every frame,
+        // Shutdown) and clients never see it, they write scripts (Systems/Script/Script.hpp).
+        // ECS.hpp doesn't include this header.
         class CORE_API SystemManager
         {
         public:
@@ -27,6 +30,19 @@ namespace CoreEngine
             {
                 return SystemTypeIDGenerator::Get<T>();
             }
+
+            template <typename T>
+            T* GetSystem() const
+            {
+                SystemTypeID typeID = GetSystemTypeID<T>();
+                return typeID < mSystems.size() ? static_cast<T*>(mSystems[typeID].get()) : nullptr;
+            }
+
+            // True when the last order build found a dependency cycle: the systems in the cycle
+            // (and the ones depending on them) don't run.
+            CORE_FORCE_INLINE bool HasDependencyCycle() const { return mHasDependencyCycle; }
+            CORE_FORCE_INLINE const std::vector<SystemTypeID>& GetExecutionOrder() const { return mExecutionOrder; }
+            size_t GetSystemCount() const;
 
             // Creates the system and calls OnCreate. Returns the existing one if T is already added.
             template <typename T, typename... Args>
@@ -46,13 +62,6 @@ namespace CoreEngine
                 return result;
             }
 
-            template <typename T>
-            T* GetSystem() const
-            {
-                SystemTypeID typeID = GetSystemTypeID<T>();
-                return typeID < mSystems.size() ? static_cast<T*>(mSystems[typeID].get()) : nullptr;
-            }
-
             // Calls OnDestroy and deletes the system. Its dependencies are kept for when it is added again.
             template <typename T>
             void RemoveSystem()
@@ -67,20 +76,18 @@ namespace CoreEngine
                 AddDependency(GetSystemTypeID<TSystem>(), GetSystemTypeID<TDependency>());
             }
 
+            void RemoveSystem(SystemTypeID typeID);
+            void AddDependency(SystemTypeID systemTypeID, SystemTypeID dependencyTypeID);
+
+            // Builds the execution order of the added systems. False when they have a dependency cycle
+            // (logged): the systems in the cycle would never run.
+            bool Init();
+
             // Rebuilds the execution order if needed, then updates every enabled system.
             void Update(float deltaTime);
 
             // Calls OnDestroy in reverse execution order and removes every system and dependency.
-            void Clear();
-
-            // True when the last order build found a dependency cycle: the systems in the cycle
-            // (and the ones depending on them) don't run.
-            CORE_FORCE_INLINE bool HasDependencyCycle() const { return mHasDependencyCycle; }
-            CORE_FORCE_INLINE const std::vector<SystemTypeID>& GetExecutionOrder() const { return mExecutionOrder; }
-            size_t GetSystemCount() const;
-
-            void RemoveSystem(SystemTypeID typeID);
-            void AddDependency(SystemTypeID systemTypeID, SystemTypeID dependencyTypeID);
+            void Shutdown();
 
         private:
             SystemManager() = default;
