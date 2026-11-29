@@ -1,3 +1,11 @@
+// Force `assert()` to remain active even when the build system defines
+// NDEBUG (Release presets, third-party toolchains). Without this guard the
+// entire test suite silently degrades to a no-op because every check is an
+// `assert(...)` call.
+#ifdef NDEBUG
+#undef NDEBUG
+#endif
+
 #include <iostream>
 #include <cassert>
 #include <cmath>
@@ -6,7 +14,7 @@
 #include <filesystem>
 #include <stdexcept>
 #include <wx/defs.h>
-#include <Model/Importers/ModelImporter/ModelImporter.hpp>
+#include <Model/Importers/AssimpModelImporter/AssimpModelImporter.hpp>
 #include <Model/Importers/AssimpModelImporter/AssimpBoundingBox.h>
 
 // Math & Core
@@ -23,13 +31,12 @@
 #include <Input/Wx/WxKeyboardInput.hpp>
 
 // Importers
-#include <Model/Importers/ModelImporter/ModelFormatHandler.hpp>
-#include <Model/Importers/ModelImporter/GltfModelFormatHandler.hpp>
+// (ModelImporter/ chain-of-responsibility folder removed; tests now use
+// AssimpModelImporter directly.)
 
 using OrbitCamera = Domain::Camera::OrbitCamera::OrbitCamera;
 using OrbitCameraController = Domain::Camera::OrbitCamera::OrbitCameraController;
-using namespace CoreEngine::Input;
-using namespace CoreEngine::Input::Wx;
+using namespace CoreEngine;
 using namespace Model;
 
 // Helper: check float equality with epsilon
@@ -153,13 +160,13 @@ void TestWxInputStateMachine() {
 
     // Initially idle
     assert(mouse.CheckIsPressed(MouseButton::ButtonLeft) == false);
-    assert(mouse.CheckIsJustPressed(MouseButton::ButtonLeft) == false);
+    assert(mouse.CheckIsSinglePressed(MouseButton::ButtonLeft) == false);
     assert(mouse.CheckIsReleased(MouseButton::ButtonLeft) == true);
 
     // Frame 1: Button Pressed down
     mouse.NotifyButtonDown(MouseButton::ButtonLeft);
     assert(mouse.CheckIsPressed(MouseButton::ButtonLeft) == true);
-    assert(mouse.CheckIsJustPressed(MouseButton::ButtonLeft) == true);
+    assert(mouse.CheckIsSinglePressed(MouseButton::ButtonLeft) == true);
     assert(mouse.GetMouseButtonState(MouseButton::ButtonLeft) == MouseButtonState::Pressed);
 
     // Frame 1 ends: Update() called
@@ -169,7 +176,7 @@ void TestWxInputStateMachine() {
 
     // Frame 2: Still held!
     assert(mouse.CheckIsPressed(MouseButton::ButtonLeft) == true);      // Must STILL be true!
-    assert(mouse.CheckIsJustPressed(MouseButton::ButtonLeft) == false); // Not "just pressed" anymore!
+    assert(mouse.CheckIsSinglePressed(MouseButton::ButtonLeft) == false); // Not "just pressed" anymore!
     assert(mouse.GetDeltaX() == 0.0f); // Delta reset
     assert(mouse.GetScrollY() == 0.0f); // Scroll reset
 
@@ -191,12 +198,12 @@ void TestWxInputStateMachine() {
     // Key Down
     keyboard.NotifyKeyDown(32); // ' ' ASCII = Space
     assert(keyboard.CheckIsPressed(KeyboardKey::Space) == true);
-    assert(keyboard.CheckIsJustPressed(KeyboardKey::Space) == true);
+    assert(keyboard.CheckIsSinglePressed(KeyboardKey::Space) == true);
 
     keyboard.Update();
     // Still held next frame
     assert(keyboard.CheckIsPressed(KeyboardKey::Space) == true);
-    assert(keyboard.CheckIsJustPressed(KeyboardKey::Space) == false);
+    assert(keyboard.CheckIsSinglePressed(KeyboardKey::Space) == false);
 
     // Key Up
     keyboard.NotifyKeyUp(32);
@@ -209,75 +216,123 @@ void TestWxInputStateMachine() {
     std::cout << "  -> WxInput State Machine PASS!\n";
 }
 
-// Mock handler to test Chain of Responsibility forwarding
-class MockFallbackHandler : public ModelFormatHandler {
-public:
-    bool wasCalled = false;
-    std::string handledPath;
+// Mock handler removed (chain-of-responsibility folder was deleted).
+// TestRealGltfImports below now exercises AssimpModelImporter directly.
 
-    RenderModel* Handle(const char* file) override {
-        wasCalled = true;
-        handledPath = file;
-        return nullptr;
-    }
-};
+// Nhấn + nhả trong cùng một frame (bấm rất nhanh hoặc FPS thấp) vẫn phải được tính là "vừa nhấn".
+void TestWxInputTapWithinOneFrame() {
+    std::cout << "[RUN] Testing taps/clicks that start and end within one frame...\n";
 
-void TestGltfFormatChain() {
-    std::cout << "[RUN] Testing GltfModelFormatHandler Chain of Responsibility...\n";
+    WxKeyboardInput keyboard;
+    keyboard.NotifyKeyDown('2');
+    keyboard.NotifyKeyUp('2');
+    assert(keyboard.CheckIsSinglePressed(KeyboardKey::Two));
+    assert(!keyboard.CheckIsPressed(KeyboardKey::Two));
+    assert(keyboard.GetKeyState(KeyboardKey::Two) == KeyState::Released);
+    keyboard.Update();
+    assert(!keyboard.CheckIsSinglePressed(KeyboardKey::Two)); // chỉ một frame
+    assert(keyboard.GetKeyState(KeyboardKey::Two) == KeyState::None);
 
-    // Test chain delegation when non-gltf file is passed
-    // GltfModelFormatHandler calls Next(file) for non-gltf files
-    GltfModelFormatHandler gltfHandler(nullptr);
-    MockFallbackHandler fallback;
-    gltfHandler.SetNext(&fallback);
+    // Giữ phím: auto-repeat của hệ điều hành gửi thêm key-down nhưng không phải lần nhấn mới.
+    keyboard.NotifyKeyDown('2');
+    assert(keyboard.CheckIsSinglePressed(KeyboardKey::Two));
+    keyboard.Update();
+    keyboard.NotifyKeyDown('2');
+    assert(!keyboard.CheckIsSinglePressed(KeyboardKey::Two) && keyboard.CheckIsPressed(KeyboardKey::Two));
+    // Nhả rồi nhấn lại trong cùng một frame: là lần nhấn mới.
+    keyboard.NotifyKeyUp('2');
+    keyboard.NotifyKeyDown('2');
+    assert(keyboard.CheckIsSinglePressed(KeyboardKey::Two) && keyboard.CheckIsPressed(KeyboardKey::Two));
+    keyboard.Update();
+    assert(!keyboard.CheckIsSinglePressed(KeyboardKey::Two));
+    // Phím khác không bị ảnh hưởng.
+    assert(!keyboard.CheckIsSinglePressed(KeyboardKey::Three));
 
-    // Non-gltf file should bypass gltf handler and reach fallback handler
-    gltfHandler.Handle("house.obj");
-    assert(fallback.wasCalled == true);
-    assert(fallback.handledPath == "house.obj");
+    WxMouseInput mouse;
+    mouse.NotifyButtonDown(MouseButton::ButtonLeft);
+    mouse.NotifyButtonUp(MouseButton::ButtonLeft);
+    assert(mouse.CheckIsSinglePressed(MouseButton::ButtonLeft));
+    assert(!mouse.CheckIsPressed(MouseButton::ButtonLeft));
+    assert(mouse.GetMouseButtonState(MouseButton::ButtonLeft) == MouseButtonState::Released);
+    mouse.Update();
+    assert(!mouse.CheckIsSinglePressed(MouseButton::ButtonLeft));
+    mouse.NotifyButtonDown(MouseButton::ButtonLeft);
+    mouse.Update();
+    mouse.NotifyButtonDown(MouseButton::ButtonLeft); // sự kiện lặp khi đang giữ
+    assert(!mouse.CheckIsSinglePressed(MouseButton::ButtonLeft));
+    assert(!mouse.CheckIsSinglePressed(MouseButton::ButtonRight));
 
-    fallback.wasCalled = false;
-    gltfHandler.Handle("scene.fbx");
-    assert(fallback.wasCalled == true);
-    assert(fallback.handledPath == "scene.fbx");
+    // Ở mức controller camera:
+    OrbitCamera camera(glm::vec3(0.0f), 5.0f);
+    WxKeyboardInput keys;
+    WxMouseInput buttons;
+    InputState state{ &keys, &buttons };
+    OrbitCameraController controller(camera, state);
 
-    std::cout << "  -> GltfModelFormatHandler Chain PASS!\n";
+    // Bấm nhanh R (nhấn + nhả cùng frame) vẫn reset camera — trước đây bị mất.
+    camera.Rotate(0.5f, 0.2f);
+    keys.NotifyKeyDown('R');
+    keys.NotifyKeyUp('R');
+    controller.Update(0.016f);
+    assert(FloatEqual(camera.GetAzimuth(), 0.0f) && FloatEqual(camera.GetElevation(), 0.0f));
+    keys.Update();
+    buttons.Update();
+
+    // Đang kéo chuột trái (orbit) mà click nhanh chuột phải: cú click đã nhả không được
+    // giành quyền gesture đang giữ, orbit vẫn tiếp tục và không pan.
+    buttons.NotifyButtonDown(MouseButton::ButtonLeft);
+    buttons.SetDelta(10.0f, 0.0f);
+    controller.Update(0.016f);
+    controller.Update(0.016f);
+    keys.Update();
+    buttons.Update();
+    const float azimuth = camera.GetAzimuth();
+    const glm::vec3 target = camera.GetTarget();
+    buttons.NotifyButtonDown(MouseButton::ButtonRight);
+    buttons.NotifyButtonUp(MouseButton::ButtonRight);
+    buttons.SetDelta(10.0f, 0.0f);
+    controller.Update(0.016f);
+    controller.Update(0.016f);
+    assert(!FloatEqual(camera.GetAzimuth(), azimuth));
+    assert(Vec3Equal(camera.GetTarget(), target));
+
+    std::cout << "  -> Tap within one frame PASS!\n";
 }
 
 #ifndef TEST_ASSET_DIR
 #define TEST_ASSET_DIR "tests/assets"
 #endif
 
-class TestTexture : public CoreEngine::Renderer::ITexture {
+class TestTexture : public CoreEngine::ITexture {
 public:
-    void Config(const CoreEngine::Renderer::TextureConfiguration&) override {}
-    CoreEngine::Renderer::TextureID GetTextureId() const override { return 1; }
+    void Config(const CoreEngine::TextureConfiguration&) override {}
+    CoreEngine::TextureID GetTextureId() const override { return 1; }
 };
 
-class TestResources : public CoreEngine::Renderer::IResourceManager {
+class TestResources : public CoreEngine::IResourceManager {
 public:
     int externalCount = 0, embeddedCount = 0;
     TestTexture texture;
-    CoreEngine::Renderer::IVertexBuffer* GetVertexBuffer(unsigned int) override { return nullptr; }
-    CoreEngine::Renderer::IIndexBuffer* GetIndexBuffer(unsigned int) override { return nullptr; }
-    CoreEngine::Renderer::IShader* GetShader(unsigned int) override { return nullptr; }
-    CoreEngine::Renderer::ITexture* GetTexture(unsigned int) override { return nullptr; }
-    CoreEngine::Renderer::ICubeMap* GetCubeMap(unsigned int) override { return nullptr; }
-    CoreEngine::Renderer::IUniformBuffer* GetUniformBuffer(unsigned int) override { return nullptr; }
-    CoreEngine::Renderer::IVertexBuffer* CreateVertexBuffer() override { return nullptr; }
-    CoreEngine::Renderer::IIndexBuffer* CreateIndexBuffer() override { return nullptr; }
-    CoreEngine::Renderer::IShader* CreateShaderFromSources(const std::string&, const std::string&) override { return nullptr; }
-    CoreEngine::Renderer::IShader* CreateShaderFromFiles(const std::string&, const std::string&) override { return nullptr; }
-    CoreEngine::Renderer::ICubeMap* CreateCubeMap(const CoreEngine::Renderer::CubemapTextureFiles&) override { return nullptr; }
-    CoreEngine::Renderer::IUniformBuffer* CreateUniformBuffer() override { return nullptr; }
-    CoreEngine::Renderer::IFrameBuffer* CreateColorFrameBuffer(unsigned int, unsigned int) override { return nullptr; }
-    CoreEngine::Renderer::ITexture* CreateTexture(const std::string& path) override {
+    CoreEngine::IVertexBuffer* GetVertexBuffer(unsigned int) override { return nullptr; }
+    CoreEngine::IIndexBuffer* GetIndexBuffer(unsigned int) override { return nullptr; }
+    CoreEngine::IShader* GetShader(unsigned int) override { return nullptr; }
+    CoreEngine::ITexture* GetTexture(unsigned int) override { return nullptr; }
+    CoreEngine::ICubeMap* GetCubeMap(unsigned int) override { return nullptr; }
+    CoreEngine::IUniformBuffer* GetUniformBuffer(unsigned int) override { return nullptr; }
+    CoreEngine::IVertexBuffer* CreateVertexBuffer() override { return nullptr; }
+    CoreEngine::IIndexBuffer* CreateIndexBuffer() override { return nullptr; }
+    CoreEngine::IShader* CreateShaderFromSources(const std::string&, const std::string&) override { return nullptr; }
+    CoreEngine::IShader* CreateShaderFromFiles(const std::string&, const std::string&) override { return nullptr; }
+    CoreEngine::ICubeMap* CreateCubeMap(const CoreEngine::CubemapTextureFiles&) override { return nullptr; }
+    CoreEngine::IUniformBuffer* CreateUniformBuffer() override { return nullptr; }
+    CoreEngine::IFrameBuffer* CreateColorFrameBuffer(unsigned int, unsigned int) override { return nullptr; }
+    CoreEngine::ITexture* CreateTexture(const std::string& path) override {
         assert(std::filesystem::exists(path));
         assert(std::filesystem::path(path).filename() == "texture.png");
         ++externalCount;
         return &texture;
     }
-    CoreEngine::Renderer::ITexture* CreateTextureFromMemory(const unsigned char* data, unsigned int size) override {
+    CoreEngine::ITexture* CreateTextureFromMemory(const unsigned char* data, unsigned int size) override {
         assert(size > 8 && data[0] == 0x89 && data[1] == 'P' && data[2] == 'N' && data[3] == 'G');
         ++embeddedCount;
         return &texture;
@@ -287,8 +342,7 @@ public:
 void TestRealGltfImports() {
     std::cout << "[RUN] Reading real GLTF and GLB assets...\n";
     TestResources resources;
-    GltfModelFormatHandler handler(&resources);
-    ModelImporter importer(&handler);
+    AssimpModelImporter importer(&resources);
     auto load = [&](const char* name) {
         return importer.Import((std::filesystem::path(TEST_ASSET_DIR) / name).string().c_str());
     };
@@ -321,15 +375,12 @@ void TestRealGltfImports() {
     assert(shared && resources.embeddedCount == 2); // Cache keys must not outlive an Assimp scene.
     assert(!load("invalid.gltf"));
     assert(!load("missing.glb"));
+    // .obj fallback is now handled by Assimp directly (no chain); an unknown
+    // .obj file is reported as a load failure rather than forwarded to a
+    // chain-of-responsibility next handler.
     assert(!load("unknown.obj"));
     assert(!importer.Import(nullptr));
     assert(!importer.Import(""));
-    MockFallbackHandler fallback;
-    handler.SetNext(&fallback);
-    handler.Handle("missing.GLTF");
-    assert(!fallback.wasCalled); // Uppercase extensions route through the importer.
-    ModelImporter empty(nullptr);
-    assert(!empty.Import("triangle.gltf"));
     std::cout << "  -> Real GLTF/GLB imports PASS!\n";
 }
 
@@ -459,7 +510,7 @@ int main() {
     TestOrbitCamera();
     TestOrbitCameraController();
     TestWxInputStateMachine();
-    TestGltfFormatChain();
+    TestWxInputTapWithinOneFrame();
     TestRealGltfImports();
     TestCameraBoundariesAndKeyboard();
     TestCameraBindingsAndGestures();

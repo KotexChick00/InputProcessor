@@ -2,6 +2,7 @@
 #include <vector>
 #include <Renderer/IRenderer.hpp>
 #include <Model/Mesh.hpp>
+#include <Model/ImportedLight.hpp>
 
 namespace Model {
 	class RenderModel {
@@ -10,7 +11,11 @@ namespace Model {
 		~RenderModel();
 		const std::vector<Mesh>& GetMeshes() const { return mMeshes; }
 
-		void Render(CoreEngine::Renderer::IRenderer* renderer, CoreEngine::Renderer::IShader* shader);
+		// Nguồn sáng có trong file (rỗng nếu file không có).
+		const std::vector<ImportedLight>& GetLights() const { return mLights; }
+		void SetLights(std::vector<ImportedLight> lights) { mLights = std::move(lights); }
+
+		void Render(CoreEngine::IRenderer* renderer, CoreEngine::IShader* shader);
 
 	private:
 		struct SubMesh {
@@ -20,12 +25,13 @@ namespace Model {
 	
 		};
 
-		void UploadToGPU(CoreEngine::Renderer::IResourceManager* resourceManager);
+		void UploadToGPU(CoreEngine::IResourceManager* resourceManager);
 
 	private:
 		std::vector<Mesh> mMeshes;
 		std::vector<SubMesh> mSubMeshes;
-		CoreEngine::Renderer::IVertexBuffer* mVertexBuffer = nullptr;
-		CoreEngine::Renderer::IIndexBuffer* mIndexBuffer = nullptr;
+		std::vector<ImportedLight> mLights;
+		CoreEngine::IVertexBuffer* mVertexBuffer = nullptr;
+		CoreEngine::IIndexBuffer* mIndexBuffer = nullptr;
 	};
 }

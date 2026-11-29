@@ -1,208 +1,213 @@
-#include <iostream>
-#include <cmath>
+// Viewer mô hình 3D chạy trên ECS (Core/ECS + Domain/Scene).
+//
+//   ViewerController  API của viewer (mở model, lưu/nạp trạng thái xem, cây node, bật tắt) — GUI dùng lớp này
+//   SceneLoader     đọc file (glTF/GLB/OBJ/FBX qua Assimp) thành entity: mỗi node 1 entity, đèn, đèn mặc định
+//   CameraSystem    camera orbit nhìn bao trọn model, điều khiển bằng chuột/bàn phím
+//   LightingSystem  gom đèn cho shader
+//   RenderSystem    vẽ model theo tuỳ chọn hiển thị (wireframe / texture / lighting)
+//
+// Cách dùng: DomainDemo [model] [--view FILE] [--frames N]
+//   --view FILE: file trạng thái xem (JSON). Có sẵn thì mở theo nó; F5 lưu vào đây, F9 nạp lại.
+//                Mặc định: <tên model>.view.json trong thư mục hiện tại.
+//   --frames N:  tự đóng sau N frame (dùng cho smoke test).
+//   Menu File → Open (Ctrl+O) trên cửa sổ: hộp thoại hệ thống chọn model mới bất kỳ lúc nào.
+
 #include <Application/Application.hpp>
-#include <Model/Importers/AssimpModelImporter/AssimpModelImporter.hpp>
-#include <Model/Importers/AssimpModelImporter/AssimpBoundingBox.h>
-#include <Model/RenderModel.hpp>
-#include <Camera/OrbitCamera/OrbitCamera.hpp>
-#include <Camera/OrbitCamera/OrbitCameraController.hpp>
+#include <ECS/ECS.hpp>
+#include <Scene/Systems/CameraSystem.hpp>
+#include <Scene/Systems/ViewerSystems.hpp>
+#include <Scene/ViewerController.hpp>
+#include <Scene/Utf8Path.hpp>
 
+#include <filesystem>
+#include <iostream>
+#include <memory>
+#include <stdexcept>
+#include <string>
+#include <string_view>
 
-#include <glm/gtc/matrix_transform.hpp>
-#include <glm/gtc/type_ptr.hpp>
+#ifndef INPUTPROCESSOR_SAMPLE_MODEL
+#define INPUTPROCESSOR_SAMPLE_MODEL "tests/assets/textured.gltf"
+#endif
 
-const char* vertexSrc = "#version 330 core\n"
-"layout (location = 0) in vec3 aPos;\n"
-"layout (location = 1) in vec3 aNormal;\n"
-"layout (location = 2) in vec2 aTexCoords;\n"
-"layout (location = 3) in vec3 aColor;\n"
-"uniform mat4 uModel;\n"
-"uniform mat4 uViewProjection;\n"
-"out vec2 vTexCoords;\n"
-"void main() {\n"
-"   gl_Position = uViewProjection * uModel * vec4(aPos, 1.0f);\n"
-"   vTexCoords = aTexCoords;\n"
-"}\n";
+namespace {
+        namespace ECS = CoreEngine::ECS;
+        using CoreEngine::KeyboardKey;
+        using namespace Domain::Scene;
 
-const char* fragmentSource = "#version 330 core\n"
-"in vec2 vTexCoords;\n"
-"out vec4 color;\n"
-"\n"
-"struct Material {\n"
-"   sampler2D diffuse[1];\n"      // phải có [1] để khớp với [0]
-"};\n"
-"uniform Material material;\n"
-"\n"
-"void main() {\n"
-"   color = texture(material.diffuse[0], vTexCoords);\n"
-"}\n";
+        class ModelViewer : public CoreEngine::Application {
+        public:
+                ModelViewer(CoreEngine::ApplicationConfiguration& config, std::string path, std::string viewFile, int frameLimit)
+                        : Application(config), mPath(std::move(path)), mViewFile(std::move(viewFile)), mFrameLimit(frameLimit) {}
 
-//class DemoApp : public CoreEngine::Application {
-//public:
-//    DemoApp(CoreEngine::ApplicationConfiguration& config) : Application(config) {}
-//
-//protected:
-//    void OnInitClient() override {
-//        CoreEngine::Renderer::IRenderer* renderer = GetRenderer();
-//        CoreEngine::Renderer::RendererConfiguration config = renderer->GetConfig();
-//        config.ClearBufferColor.Red = 0.1f;
-//        config.DepthOptions.Enabled = true; // model 3D cần depth test, khác demo tam giác 2D ban đầu
-//        config.DepthOptions.Operation = CoreEngine::Renderer::DepthOperation::ReadAndWrite;
-//        renderer->Config(config);
-//
-//        shader = renderer->GetResourceManager()->CreateShaderFromSources(vertexSrc, fragmentSource);
-//        if (!shader) {
-//            IP_ENGINE_ERROR("DemoApp::OnInitClient: Failed to create shader");
-//            return;
-//        }
-//
-//        const std::string modelPath = "./assets/models/Ak_47/Ak-47.obj";
-//
-//
-//        Model::AssimpBoundingBox box = Model::AssimpBoundingBox::FromFile(modelPath);
-//
-//        if (box.isValid()) {
-//            cameraSetup = Model::FitCameraToBox(box, 45.0f, 1000.0f / 1000.0f, 30.0f, 20.0f, 1.1f);
-//        }
-//
-//
-//        // wiring: AssimpModelImporter cần IResourceManager, lấy qua renderer đã có sẵn
-//        Model::AssimpModelImporter importer(renderer->GetResourceManager());
-//        model = importer.Import(modelPath.c_str()); // đường dẫn model test đơn giản trước
-//
-//        if (!model) {
-//            IP_ENGINE_ERROR("DemoApp::OnInitClient: Failed to import model");
-//        }
-//    }
-//
-//    void OnLoopClient() override {
-//        GetRenderer()->GetRendererCommand()->ClearBuffers(
-//            CoreEngine::Renderer::ClearBufferMasks::Color | CoreEngine::Renderer::ClearBufferMasks::Depth
-//        );
-//
-//        if (model && shader) {
-//            shader->Use();
-//
-//            glm::mat4 modelMatrix = glm::mat4(1.0f); // model matrix identity
-//
-//            glm::mat4 viewProjection = cameraSetup.ViewProjection();
-//
-//            shader->SetUniformMatrix4fv("uModel", glm::value_ptr(modelMatrix));
-//            shader->SetUniformMatrix4fv("uViewProjection", glm::value_ptr(viewProjection));
-//
-//            model->Render(GetRenderer(), shader);
-//        }
-//    }
-//
-//    void OnShutdownClient() override {
-//        std::cout << "CLIENT SHUTDOWN" << std::endl;
-//    }
-//
-//private:
-//    CoreEngine::Renderer::IShader* shader = nullptr;
-//    std::unique_ptr<Model::RenderModel> model = nullptr;
-//    Model::CameraSetup cameraSetup;
-//};
+                void OnInitClient() override {
+                        auto* renderer = GetRenderer();
+                        auto config = renderer->GetConfig();
+                        config.DepthOptions.Enabled = true;
+                        config.DepthOptions.Operation = CoreEngine::DepthOperation::ReadAndWrite;
+                        config.ClearBufferColor = { 0.08f, 0.09f, 0.12f, 1.0f };
+                        renderer->Config(config);
 
-class DemoApp : public CoreEngine::Application {
-public:
-    DemoApp(CoreEngine::ApplicationConfiguration& config) : Application(config) {}
+                        AddViewerSystems(&GetInput(), renderer);
+                        auto* cameras = ECS::SystemManager::GetInstance().GetSystem<CameraSystem>();
+                        cameras->SetViewportSize(config.ViewPortOptions.Width, config.ViewPortOptions.Height);
+                        GetEventDispatcher()->AddEventListener<CoreEngine::WindowResizeEventContext>([cameras](const auto& event) {
+                                cameras->SetViewportSize(event.GetWidth(), event.GetHeight());
+                                return false;
+                        });
+                        GetEventDispatcher()->AddEventListener<CoreEngine::FileSelectedEventContext>([this](const CoreEngine::FileSelectedEventContext& event) {
+                                OnFileSelected(event.GetPath());
+                                return false;
+                        });
+                        mViewer = std::make_unique<ViewerController>(renderer->GetResourceManager(), cameras);
 
-protected:
-    void OnInitClient() override {
-        CoreEngine::Renderer::IRenderer* renderer = GetRenderer();
-        CoreEngine::Renderer::RendererConfiguration config = renderer->GetConfig();
-        config.ClearBufferColor.Red = 0.1f;
-        config.DepthOptions.Enabled = true;
-        config.DepthOptions.Operation = CoreEngine::Renderer::DepthOperation::ReadAndWrite;
-        renderer->Config(config);
+                        // Có file trạng thái xem thì mở theo nó (model + camera + tuỳ chọn), không thì mở model.
+                        std::error_code code;
+                        if (!mViewFile.empty() && std::filesystem::exists(PathFromUtf8(mViewFile), code)) {
+                                if (!LoadView()) throw std::runtime_error("Failed to open view: " + mViewFile);
+                        } else if (!OpenModel(mPath)) {
+                                throw std::runtime_error("Failed to read model: " + mPath);
+                        }
+                        if (mViewFile.empty()) mViewFile = PathToUtf8(PathFromUtf8(mPath).stem()) + ".view.json";
+                        PrintControls();
+                }
 
-        shader = renderer->GetResourceManager()->CreateShaderFromSources(vertexSrc, fragmentSource);
-        if (!shader) {
-            IP_ENGINE_ERROR("DemoApp::OnInitClient: Failed to create shader");
-            return;
+                void OnLoopClient() override {
+                        if (auto* keyboard = GetInput().KeyboardInput) {
+                                // JustPressed: một cú bấm Esc nhanh (nhấn + nhả trong cùng frame) cũng đóng được.
+                                if (keyboard->CheckIsSinglePressed(KeyboardKey::Escape) || keyboard->CheckIsPressed(KeyboardKey::Escape)) RequestClose();
+                                if (keyboard->CheckIsSinglePressed(KeyboardKey::R)) mViewer->FitCamera();
+
+                                auto& settings = mViewer->GetRenderSettings();
+                                if (keyboard->CheckIsSinglePressed(KeyboardKey::One)) Toggle("Wireframe", settings.Wireframe);
+                                if (keyboard->CheckIsSinglePressed(KeyboardKey::Two)) Toggle("Textures", settings.Textures);
+                                if (keyboard->CheckIsSinglePressed(KeyboardKey::Three)) Toggle("Lighting", settings.Lighting);
+                                if (keyboard->CheckIsSinglePressed(KeyboardKey::F5)) SaveView();
+                                if (keyboard->CheckIsSinglePressed(KeyboardKey::F9)) LoadView();
+                        }
+
+                        ECS::Update(GetTime()->GetDeltaTime());
+
+                        if (mFrameLimit > 0 && ++mFrames >= mFrameLimit) RequestClose();
+                }
+
+                void OnShutdownClient() override {
+                        // Buffer GPU của model và shader cần OpenGL context: huỷ scene + ECS trước khi đóng cửa sổ.
+                        mViewer.reset();
+                        ECS::Shutdown();
+                }
+
+        private:
+                // Mở model thay cho model hiện tại; lỗi thì giữ nguyên cảnh cũ.
+                bool OpenModel(const std::string& path) {
+                        std::string error;
+                        if (!mViewer->OpenModel(path, error)) {
+                                std::cerr << error << '\n';
+                                return false;
+                        }
+                        PrintStats();
+                        return true;
+                }
+
+                // File → Open trên menu: đổi model giữa chừng. Lỗi thì giữ nguyên cảnh cũ,
+                // và file trạng thái xem (F5) chuyển theo model mới.
+                void OnFileSelected(const std::filesystem::path& path) {
+                        const std::string utf8Path = PathToUtf8(path);
+                        if (OpenModel(utf8Path)) {
+                                mPath = utf8Path;
+                                mViewFile = PathToUtf8(PathFromUtf8(mPath).stem()) + ".view.json";
+                        }
+                }
+
+                // Lưu trạng thái xem (không đụng tới file model).
+                void SaveView() {
+                        std::string error;
+                        if (mViewer->SaveView(mViewFile, error)) std::cout << "Saved view to " << mViewFile << '\n';
+                        else std::cerr << "Save view failed: " << error << '\n';
+                }
+
+                // Nạp trạng thái xem: mở model ghi trong file rồi áp camera/tuỳ chọn. Lỗi thì giữ nguyên cảnh hiện tại.
+                bool LoadView() {
+                        std::string error;
+                        if (!mViewer->LoadView(mViewFile, error)) {
+                                std::cerr << "Load view failed: " << error << '\n';
+                                return false;
+                        }
+                        mPath = mViewer->GetModelPath();
+                        std::cout << "Loaded view from " << mViewFile << '\n';
+                        PrintStats();
+                        return true;
+                }
+
+                void PrintStats() const {
+                        const ModelStats stats = mViewer->GetModelStats();
+                        std::cout << "Opened " << stats.Path << ": " << stats.NodeCount << " nodes, " << stats.MeshCount << " meshes, "
+                                << stats.VertexCount << " vertices, " << stats.TriangleCount << " triangles, " << stats.LightCount << " lights\n";
+                        if (!stats.HasBounds) std::cerr << "Warning: the model has no vertices, nothing to show\n";
+                }
+
+                static void Toggle(const char* name, bool& value) {
+                        value = !value;
+                        std::cout << name << ": " << (value ? "on" : "off") << '\n';
+                }
+
+                static void PrintControls() {
+                        std::cout << "Controls\n"
+                                << "  File > Open / Ctrl+O    pick a different model file\n"
+                                << "  Left drag / arrows      orbit\n"
+                                << "  Right drag / W A S D    pan\n"
+                                << "  Middle drag / PgUp PgDn dolly\n"
+                                << "  Mouse wheel             zoom\n"
+                                << "  R                       fit camera to the model\n"
+                                << "  1 / 2 / 3               toggle wireframe / textures / lighting\n"
+                                << "  F5 / F9                 save / load the view (camera, options) as JSON\n"
+                                << "  Esc                     quit\n";
+                }
+
+        private:
+                std::string mPath;
+                std::string mViewFile;
+                int mFrameLimit = 0;
+                int mFrames = 0;
+                std::unique_ptr<ViewerController> mViewer;
+        };
+
+        int ParseFrameCount(std::string_view text) {
+                std::string count(text);
+                size_t end = 0;
+                int frames = std::stoi(count, &end);
+                if (end != count.size() || frames <= 0) throw std::invalid_argument("Frame count must be a positive integer");
+                return frames;
         }
+}
 
-        const std::string modelPath = "./assets/models/Ak_47/Ak-47.obj";
+int main(int argc, char** argv) {
+        try {
+                std::string path = INPUTPROCESSOR_SAMPLE_MODEL;
+                std::string viewFile;
+                int frameLimit = 0;
+                bool hasPath = false;
+                for (int i = 1; i < argc; ++i) {
+                        std::string_view argument = argv[i];
+                        if (argument == "--frames" && i + 1 < argc) {
+                                frameLimit = ParseFrameCount(argv[++i]);
+                        } else if (argument == "--view" && i + 1 < argc) {
+                                viewFile = argv[++i];
+                        } else if (!hasPath && !argument.starts_with("--")) {
+                                path = argv[i];
+                                hasPath = true;
+                        } else {
+                                std::cerr << "Usage: DomainDemo [model.gltf|.glb|.obj|.fbx] [--view FILE.json] [--frames N]\n";
+                                return 1;
+                        }
+                }
 
-        // 1. Bounding box
-        Model::AssimpBoundingBox box = Model::AssimpBoundingBox::FromFile(modelPath);
-
-        // 2. Tạo OrbitCamera (giá trị tạm, sẽ bị fit đè)
-        camera = std::make_unique<Domain::Camera::OrbitCamera::OrbitCamera>(
-            glm::vec3(0.0f), 5.0f);
-
-        // 3. Viewport phải set trước khi fit (để aspect đúng)
-        camera->SetViewportSize(1000, 1000);   // hoặc lấy từ config
-
-        // 4. Fit camera vào box
-        if (box.isValid()) {
-            Model::FitOrbitCameraToBox(*camera, box, 45.0f, 30.0f, 20.0f, 1.1f);
-            camera->CaptureAsInitial();
+                CoreEngine::ApplicationConfiguration config{ 1000, 700, "InputProcessor - Model Viewer" };
+                ModelViewer viewer(config, path, viewFile, frameLimit);
+                viewer.Run();
+        } catch (const std::exception& error) {
+                std::cerr << error.what() << '\n';
+                return 1;
         }
-
-        // 5. Controller (để orbit/pan/zoom)
-        cameraController = std::make_unique<Domain::Camera::OrbitCamera::OrbitCameraController>(
-            *camera, GetInput());
-
-        // 6. Load model
-        Model::AssimpModelImporter importer(renderer->GetResourceManager());
-        model = importer.Import(modelPath.c_str());
-        if (!model) {
-            IP_ENGINE_ERROR("DemoApp::OnInitClient: Failed to import model");
-        }
-    }
-
-    void OnLoopClient() override {
-        // Cập nhật controller mỗi frame
-        if (cameraController) {
-            cameraController->Update(GetTime()->GetDeltaTime());
-        }
-
-        GetRenderer()->GetRendererCommand()->ClearBuffers(
-            CoreEngine::Renderer::ClearBufferMasks::Color |
-            CoreEngine::Renderer::ClearBufferMasks::Depth
-        );
-
-        if (model && shader && camera) {
-            shader->Use();
-
-            glm::mat4 modelMatrix = glm::mat4(1.0f);
-            glm::mat4 viewProjection =
-                camera->GetProjectionMatrix() * camera->GetViewMatrix();
-
-            shader->SetUniformMatrix4fv("uModel", glm::value_ptr(modelMatrix));
-            shader->SetUniformMatrix4fv("uViewProjection", glm::value_ptr(viewProjection));
-
-            model->Render(GetRenderer(), shader);
-        }
-    }
-
-    void OnShutdownClient() override {
-        cameraController.reset();
-        model.reset();
-        camera.reset();
-        shader = nullptr;
-        std::cout << "CLIENT SHUTDOWN" << std::endl;
-    }
-
-private:
-    CoreEngine::Renderer::IShader* shader = nullptr;
-    std::unique_ptr<Model::RenderModel> model = nullptr;
-
-    std::unique_ptr<Domain::Camera::OrbitCamera::OrbitCamera> camera;
-    std::unique_ptr<Domain::Camera::OrbitCamera::OrbitCameraController> cameraController;
-};
-
-int main() {
-    CoreEngine::ApplicationConfiguration config;
-    config.Width = 1000;
-    config.Height = 1000;
-    config.Title = "Hello World!";
-    config.WindowPlatformSpec = CoreEngine::WindowPlatformSpec::Wx;
-    config.RenderAPI = CoreEngine::RenderAPI::Opengl;
-
-    CoreEngine::Application* application = new DemoApp(config);
-    application->Run();
-    delete application;
+        return 0;
 }
