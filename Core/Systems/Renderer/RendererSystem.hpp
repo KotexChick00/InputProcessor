@@ -55,7 +55,8 @@ namespace CoreEngine
             bool BoundHasNormalMatrix = false; // The bound shader declares uNormalMatrix
         };
 
-        // A transparent mesh waiting for the second group, with its squared distance to the camera.
+        // A transparent mesh waiting for the second group (sorted by Config->RenderOrder, then distance), with its
+        // squared distance to the camera.
         struct TransparentDraw
         {
             MeshComponent* Mesh;
