@@ -4,6 +4,7 @@
 #include <Scene/Node.hpp>
 #include <Editor/Assets/TextureLibrary.hpp>
 #include <Editor/Gizmo/LightGizmo.hpp>
+#include <Editor/Gizmo/SelectionBoundsGizmo.hpp>
 #include <Editor/Gizmo/TransformGizmo.hpp>
 #include <Editor/Scene/NodePresets.hpp>
 #include <glm/glm.hpp>
@@ -71,6 +72,7 @@ namespace Editor
         EditorCameraScript* mCameraScript = nullptr; // Owned by mCameraActor's ScriptComponent
         TransformGizmo mGizmo;
         LightGizmo mLightGizmo;
+        SelectionBoundsGizmo mBoundsGizmo;
         TextureLibrary mTextures;
 
         // Left click selection: a press and release without dragging

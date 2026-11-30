@@ -45,6 +45,9 @@
     <ClCompile Include="$(IPRoot)Editor\Gizmo\LightGizmo.cpp">
       <Filter>Editor\Gizmo</Filter>
     </ClCompile>
+    <ClCompile Include="$(IPRoot)Editor\Gizmo\SelectionBoundsGizmo.cpp">
+      <Filter>Editor\Gizmo</Filter>
+    </ClCompile>
     <ClCompile Include="$(IPRoot)Editor\Gizmo\TransformGizmo.cpp">
       <Filter>Editor\Gizmo</Filter>
     </ClCompile>
@@ -120,6 +123,9 @@
       <Filter>Editor\Gizmo</Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Editor\Gizmo\LightGizmo.hpp">
+      <Filter>Editor\Gizmo</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Editor\Gizmo\SelectionBoundsGizmo.hpp">
       <Filter>Editor\Gizmo</Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Editor\Gizmo\TransformGizmo.hpp">
