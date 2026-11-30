@@ -30,6 +30,7 @@ namespace Editor
             ID_Delete,
             ID_Focus,
             ID_ResetCamera,
+            ID_ShowGrid,
             ID_ToolFirst, // Move, Rotate, Scale (GizmoMode order)
             ID_ToolLast = ID_ToolFirst + 2,
             ID_CreateFirst, // One ID per NodePreset from here
@@ -189,6 +190,8 @@ namespace Editor
         auto* view = new wxMenu();
         view->Append(ID_Focus, "&Focus Selected (F)");
         view->Append(ID_ResetCamera, "&Reset Camera");
+        view->AppendSeparator();
+        view->AppendCheckItem(ID_ShowGrid, "Show &Grid")->Check(true);
 
         auto* menuBar = new wxMenuBar();
         menuBar->Append(file, "&File");
@@ -276,6 +279,10 @@ namespace Editor
         else if (id == ID_ResetCamera)
         {
             mEditor->ResetCamera();
+        }
+        else if (id == ID_ShowGrid)
+        {
+            mEditor->SetGridVisible(event.IsChecked());
         }
         else if (id >= ID_ToolFirst && id <= ID_ToolLast)
         {
