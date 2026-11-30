@@ -128,6 +128,9 @@
     <ClInclude Include="$(IPRoot)Editor\Gizmo\GridGizmo.hpp">
       <Filter>Editor\Gizmo</Filter>
     </ClInclude>
+    <ClInclude Include="$(IPRoot)Editor\Gizmo\GridShader.hpp">
+      <Filter>Editor\Gizmo</Filter>
+    </ClInclude>
     <ClInclude Include="$(IPRoot)Editor\Gizmo\LightGizmo.hpp">
       <Filter>Editor\Gizmo</Filter>
     </ClInclude>
