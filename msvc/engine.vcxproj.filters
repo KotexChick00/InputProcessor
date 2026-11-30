@@ -162,9 +162,6 @@
     <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Components\CameraComponent.cpp">
       <Filter>Core\Systems\Renderer\Components</Filter>
     </ClCompile>
-    <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Components\LightComponent.cpp">
-      <Filter>Core\Systems\Renderer\Components</Filter>
-    </ClCompile>
     <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Components\MeshComponent.cpp">
       <Filter>Core\Systems\Renderer\Components</Filter>
     </ClCompile>
@@ -368,7 +365,7 @@
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Components\CameraComponent.hpp">
       <Filter>Core\Systems\Renderer\Components</Filter>
     </ClInclude>
-    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Components\LightComponent.hpp">
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Components\DirectionalLightComponent.hpp">
       <Filter>Core\Systems\Renderer\Components</Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Components\MeshComponent.hpp">
@@ -381,6 +378,12 @@
       <Filter>Core\Systems\Renderer\Components</Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Components\MeshMaterialComponent.hpp">
+      <Filter>Core\Systems\Renderer\Components</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Components\PointLightComponent.hpp">
+      <Filter>Core\Systems\Renderer\Components</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Components\SpotLightComponent.hpp">
       <Filter>Core\Systems\Renderer\Components</Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\IRendererPlatform.hpp">

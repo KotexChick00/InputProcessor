@@ -1,42 +1,29 @@
-#include <Editor/Inspectors/LightInspector.hpp>
+#include <Editor/Inspectors/SpotLightInspector.hpp>
 #include <algorithm>
 
 namespace Editor
 {
-    using CoreEngine::LightComponent;
-    using CoreEngine::LightType;
+    using CoreEngine::SpotLightComponent;
 
-    void LightInspector::Add(CoreEngine::Node& node)
+    void SpotLightInspector::Add(CoreEngine::Node& node)
     {
-        node.AddComponent<LightComponent>(LightComponent::MakePoint(CoreEngine::ColorRGBA(1.0f, 1.0f, 1.0f), 3.0f, 8.0f));
+        node.AddComponent<SpotLightComponent>(glm::radians(15.0f), glm::radians(25.0f), CoreEngine::ColorRGBA(1.0f, 1.0f, 1.0f), 10.0f, 12.0f);
     }
 
-    void LightInspector::Populate(PropertyBuilder& builder, const CoreEngine::Node& node)
+    void SpotLightInspector::Populate(PropertyBuilder& builder, const CoreEngine::Node& node)
     {
-        const LightComponent* light = node.GetComponent<LightComponent>();
-        builder.AddEnum("Type", {"Directional", "Point", "Spot"}, static_cast<int>(light->Type));
+        const SpotLightComponent* light = node.GetComponent<SpotLightComponent>();
         builder.AddColour("Color", light->Color);
         builder.AddFloat("Intensity", light->Intensity, 0.1, 0.0, 1000.0);
-        if (light->Type != LightType::Directional)
-        {
-            builder.AddFloat("Range", light->Range, 0.5, 0.01, 10000.0);
-        }
-        if (light->Type == LightType::Spot)
-        {
-            builder.AddFloat("Inner Angle", glm::degrees(light->InnerConeAngle), 1.0, 0.0, 89.0);
-            builder.AddFloat("Outer Angle", glm::degrees(light->OuterConeAngle), 1.0, 0.0, 89.0);
-        }
+        builder.AddFloat("Range", light->Range, 0.5, 0.01, 10000.0);
+        builder.AddFloat("Inner Angle", glm::degrees(light->InnerConeAngle), 1.0, 0.0, 89.0);
+        builder.AddFloat("Outer Angle", glm::degrees(light->OuterConeAngle), 1.0, 0.0, 89.0);
     }
 
-    bool LightInspector::Apply(CoreEngine::Node& node, const PropertyChange& change)
+    bool SpotLightInspector::Apply(CoreEngine::Node& node, const PropertyChange& change)
     {
-        LightComponent* light = node.GetComponent<LightComponent>();
+        SpotLightComponent* light = node.GetComponent<SpotLightComponent>();
         const wxPGProperty& property = *change.FieldProperty;
-        if (change.Field == "Type")
-        {
-            light->Type = static_cast<LightType>(PropertyReader::ReadEnum(property));
-            return true; // Range / angles appear or disappear
-        }
         if (change.Field == "Color")
         {
             light->Color = PropertyReader::ReadColour(property);

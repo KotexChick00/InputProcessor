@@ -11,12 +11,12 @@ namespace CoreEngine
 namespace Editor
 {
     // Shows where the selected light shines: yellow rays along its forward (-Z of its TransformComponent), drawn over
-    // the scene, for a Directional or Spot LightComponent. An editor actor outside the scene tree.
+    // the scene, for a DirectionalLightComponent or SpotLightComponent. An editor actor outside the scene tree.
     class LightGizmo
     {
     public:
         void Create(const CoreEngine::RendererConfiguration& rendererConfiguration);
-        // Every frame: follows node's light, hidden when it has none (or a Point light).
+        // Every frame: follows node's light, hidden when it has neither (a Point light has no direction).
         void Update(CoreEngine::Node* node, const CoreEngine::CameraComponent& camera);
 
     private:

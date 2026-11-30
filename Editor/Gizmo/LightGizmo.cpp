@@ -2,14 +2,14 @@
 #include <Editor/Gizmo/GizmoMeshes.hpp>
 #include <Editor/Gizmo/TransformGizmo.hpp>
 #include <Systems/Renderer/Components/CameraComponent.hpp>
-#include <Systems/Renderer/Components/LightComponent.hpp>
+#include <Systems/Renderer/Components/DirectionalLightComponent.hpp>
+#include <Systems/Renderer/Components/SpotLightComponent.hpp>
 #include <Systems/Renderer/Components/MeshComponent.hpp>
 #include <Systems/Renderer/Components/MeshConfigComponent.hpp>
 #include <Systems/Transform/TransformComponent.hpp>
 
 namespace Editor
 {
-    using CoreEngine::LightComponent;
     using CoreEngine::MeshComponent;
     using CoreEngine::TransformComponent;
 
@@ -39,9 +39,11 @@ namespace Editor
             return;
         }
 
-        const LightComponent* light = node != nullptr ? node->GetComponent<LightComponent>() : nullptr;
+        // Only the lights that have a direction: Directional and Spot.
+        const CoreEngine::ECS::IComponent* directional = node != nullptr ? node->GetComponent<CoreEngine::DirectionalLightComponent>() : nullptr;
+        const CoreEngine::ECS::IComponent* spot = node != nullptr ? node->GetComponent<CoreEngine::SpotLightComponent>() : nullptr;
         const TransformComponent* transform = node != nullptr ? node->GetComponent<TransformComponent>() : nullptr;
-        const bool visible = light != nullptr && light->IsEnabled() && light->Type != CoreEngine::LightType::Point;
+        const bool visible = (directional != nullptr && directional->IsEnabled()) || (spot != nullptr && spot->IsEnabled());
         mesh->SetEnabled(visible);
         if (!visible)
         {

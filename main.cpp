@@ -7,7 +7,7 @@
 //   MeshConfigComponent    - render states for one mesh: the glass cubes blend, so they are drawn after the
 //                            opaque meshes, from the farthest to the nearest
 //   CameraComponent        - orbit camera, the CameraManager's main camera, placed by its TransformComponent
-//   LightComponent         - a directional sun, three orbiting point lights and a sweeping spot light
+//   *LightComponent        - a directional sun, three orbiting point lights and a sweeping spot light
 //   Node                   - a robot built as a tree of nodes: the arms are children of the spinning robot,
 //                            so they follow it while swinging around their own shoulders
 //
@@ -29,7 +29,9 @@
 #include <Systems/Renderer/CameraManager.hpp>
 #include <Systems/Renderer/LightManager.hpp>
 #include <Systems/Renderer/Components/CameraComponent.hpp>
-#include <Systems/Renderer/Components/LightComponent.hpp>
+#include <Systems/Renderer/Components/DirectionalLightComponent.hpp>
+#include <Systems/Renderer/Components/PointLightComponent.hpp>
+#include <Systems/Renderer/Components/SpotLightComponent.hpp>
 #include <Systems/Renderer/Components/MeshComponent.hpp>
 #include <Systems/Renderer/Components/MeshConfigComponent.hpp>
 #include <Systems/Renderer/Components/MeshData.hpp>
@@ -50,7 +52,9 @@ namespace ECS = CoreEngine::ECS;
 using CoreEngine::CameraComponent;
 using CoreEngine::ColorRGBA;
 using CoreEngine::KeyboardKey;
-using CoreEngine::LightComponent;
+using CoreEngine::DirectionalLightComponent;
+using CoreEngine::PointLightComponent;
+using CoreEngine::SpotLightComponent;
 using CoreEngine::MeshComponent;
 using CoreEngine::MeshData;
 using CoreEngine::MeshMaterialComponent;
@@ -293,7 +297,7 @@ namespace
     };
 
     // Keyboard controls, only through the actors' components:
-    //   1 / 2 / 3  toggle the LightComponents of the sun / the point lights / the spot light
+    //   1 / 2 / 3  toggle the light components of the sun / the point lights / the spot light
     //   M          toggle the MeshMaterialComponents (disabled = drawn with the vertex color shader)
     //   Space      toggle the ScriptComponents of the animated actors (disabled = their scripts pause)
     class DemoControlsScript : public Script
@@ -316,15 +320,15 @@ namespace
 
             if (keyboard->CheckIsJustPressed(KeyboardKey::One))
             {
-                ToggleLights("Sun", {mActors.Sun});
+                ToggleLights<DirectionalLightComponent>("Sun", {mActors.Sun});
             }
             if (keyboard->CheckIsJustPressed(KeyboardKey::Two))
             {
-                ToggleLights("Point lights", mActors.PointLights);
+                ToggleLights<PointLightComponent>("Point lights", mActors.PointLights);
             }
             if (keyboard->CheckIsJustPressed(KeyboardKey::Three))
             {
-                ToggleLights("Spot light", {mActors.Spot});
+                ToggleLights<SpotLightComponent>("Spot light", {mActors.Spot});
             }
             if (keyboard->CheckIsJustPressed(KeyboardKey::M))
             {
@@ -341,13 +345,14 @@ namespace
         }
 
     private:
-        // The markers of the point lights stay visible: only their LightComponent changes.
+        // The markers of the point lights stay visible: only their light component changes.
+        template <typename T>
         static void ToggleLights(const char* name, const std::vector<ECS::Actor>& actors)
         {
             bool enabled = false;
             for (const ECS::Actor& actor : actors)
             {
-                if (LightComponent* light = actor.GetComponent<LightComponent>())
+                if (T* light = actor.GetComponent<T>())
                 {
                     light->SetEnabled(!light->IsEnabled());
                     enabled = light->IsEnabled();
@@ -511,7 +516,7 @@ namespace
             // Sun
             mActors.Sun = ECS::CreateActor();
             mActors.Sun.AddComponent<TransformComponent>()->SetForward(glm::vec3(-0.4f, -1.0f, -0.3f));
-            mActors.Sun.AddComponent<LightComponent>(LightComponent::MakeDirectional(ColorRGBA(1.0f, 0.95f, 0.85f), 0.35f));
+            mActors.Sun.AddComponent<DirectionalLightComponent>(ColorRGBA(1.0f, 0.95f, 0.85f), 0.35f);
 
             // Point lights, each with a small unlit marker cube (a MeshComponent without a material,
             // so the vertex color shader draws it in the light's color), moved by an OrbitScript.
@@ -522,14 +527,14 @@ namespace
                 light.AddComponent<TransformComponent>(glm::vec3(0.0f), IdentityRotation, glm::vec3(0.15f));
                 light.AddComponent<MeshComponent>(MakeCube(colors[index]));
                 Animate<OrbitScript>(light, 3.8f, 1.4f + 0.4f * index, 0.7f + 0.25f * index, index * 2.0f * Pi / 3.0f);
-                light.AddComponent<LightComponent>(LightComponent::MakePoint(colors[index], 6.0f, 7.0f));
+                light.AddComponent<PointLightComponent>(colors[index], 6.0f, 7.0f);
                 mActors.PointLights.push_back(light);
             }
 
             // Spot light from above, turned by a SpotSweepScript
             mActors.Spot = ECS::CreateActor();
             mActors.Spot.AddComponent<TransformComponent>(glm::vec3(0.0f, 5.0f, 0.0f))->SetForward(glm::vec3(0.0f, -1.0f, 0.0f));
-            mActors.Spot.AddComponent<LightComponent>(LightComponent::MakeSpot(glm::radians(12.0f), glm::radians(20.0f), ColorRGBA(1.0f, 0.95f, 0.8f), 30.0f, 12.0f));
+            mActors.Spot.AddComponent<SpotLightComponent>(glm::radians(12.0f), glm::radians(20.0f), ColorRGBA(1.0f, 0.95f, 0.8f), 30.0f, 12.0f);
             Animate<SpotSweepScript>(mActors.Spot);
         }
 

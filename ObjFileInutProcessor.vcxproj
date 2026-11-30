@@ -210,7 +210,6 @@
     <ClCompile Include="Core\Systems\Script\ScriptComponent.cpp" />
     <ClCompile Include="Core\Systems\Script\ScriptSystem.cpp" />
     <ClCompile Include="Core\Scene\Node.cpp" />
-    <ClCompile Include="Core\Systems\Renderer\Components\LightComponent.cpp" />
     <ClCompile Include="Core\UI\Imgui\ImguiUIRenderer.cpp" />
     <ClCompile Include="Core\UI\Imgui\ImguiUIWindowVisitor.cpp" />
     <ClCompile Include="Core\Window\WindowPlatformFactory.cpp" />
@@ -312,7 +311,9 @@
     <ClInclude Include="Core\Scene\Node.hpp" />
     <ClInclude Include="Core\Scene\NodeComponent.hpp" />
     <ClInclude Include="Core\Systems\Renderer\LightData.hpp" />
-    <ClInclude Include="Core\Systems\Renderer\Components\LightComponent.hpp" />
+    <ClInclude Include="Core\Systems\Renderer\Components\DirectionalLightComponent.hpp" />
+    <ClInclude Include="Core\Systems\Renderer\Components\PointLightComponent.hpp" />
+    <ClInclude Include="Core\Systems\Renderer\Components\SpotLightComponent.hpp" />
     <ClInclude Include="Core\Systems\Renderer\ShaderUniforms.hpp" />
     <ClInclude Include="Core\Time\Time.hpp" />
     <ClInclude Include="Core\UI\Elements\IUIElement.hpp" />

@@ -51,7 +51,7 @@
     <ClCompile Include="$(IPRoot)Editor\Inspectors\CameraInspector.cpp">
       <Filter>Editor\Inspectors</Filter>
     </ClCompile>
-    <ClCompile Include="$(IPRoot)Editor\Inspectors\LightInspector.cpp">
+    <ClCompile Include="$(IPRoot)Editor\Inspectors\DirectionalLightInspector.cpp">
       <Filter>Editor\Inspectors</Filter>
     </ClCompile>
     <ClCompile Include="$(IPRoot)Editor\Inspectors\MaterialInspector.cpp">
@@ -63,7 +63,13 @@
     <ClCompile Include="$(IPRoot)Editor\Inspectors\MeshInspector.cpp">
       <Filter>Editor\Inspectors</Filter>
     </ClCompile>
+    <ClCompile Include="$(IPRoot)Editor\Inspectors\PointLightInspector.cpp">
+      <Filter>Editor\Inspectors</Filter>
+    </ClCompile>
     <ClCompile Include="$(IPRoot)Editor\Inspectors\PropertyHelpers.cpp">
+      <Filter>Editor\Inspectors</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Editor\Inspectors\SpotLightInspector.cpp">
       <Filter>Editor\Inspectors</Filter>
     </ClCompile>
     <ClCompile Include="$(IPRoot)Editor\Inspectors\TransformInspector.cpp">
@@ -122,10 +128,10 @@
     <ClInclude Include="$(IPRoot)Editor\Inspectors\CameraInspector.hpp">
       <Filter>Editor\Inspectors</Filter>
     </ClInclude>
-    <ClInclude Include="$(IPRoot)Editor\Inspectors\IComponentInspector.hpp">
+    <ClInclude Include="$(IPRoot)Editor\Inspectors\DirectionalLightInspector.hpp">
       <Filter>Editor\Inspectors</Filter>
     </ClInclude>
-    <ClInclude Include="$(IPRoot)Editor\Inspectors\LightInspector.hpp">
+    <ClInclude Include="$(IPRoot)Editor\Inspectors\IComponentInspector.hpp">
       <Filter>Editor\Inspectors</Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Editor\Inspectors\MaterialInspector.hpp">
@@ -137,7 +143,13 @@
     <ClInclude Include="$(IPRoot)Editor\Inspectors\MeshInspector.hpp">
       <Filter>Editor\Inspectors</Filter>
     </ClInclude>
+    <ClInclude Include="$(IPRoot)Editor\Inspectors\PointLightInspector.hpp">
+      <Filter>Editor\Inspectors</Filter>
+    </ClInclude>
     <ClInclude Include="$(IPRoot)Editor\Inspectors\PropertyHelpers.hpp">
+      <Filter>Editor\Inspectors</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Editor\Inspectors\SpotLightInspector.hpp">
       <Filter>Editor\Inspectors</Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Editor\Inspectors\TransformInspector.hpp">

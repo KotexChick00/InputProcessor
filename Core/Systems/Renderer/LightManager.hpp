@@ -3,13 +3,15 @@
 #include <ECS/ComponentManager.hpp>
 #include <Systems/Renderer/RendererPrimitives.hpp>
 #include <Systems/Renderer/LightData.hpp>
-#include <Systems/Renderer/Components/LightComponent.hpp>
+#include <Systems/Renderer/Components/DirectionalLightComponent.hpp>
+#include <Systems/Renderer/Components/PointLightComponent.hpp>
+#include <Systems/Renderer/Components/SpotLightComponent.hpp>
 
 namespace CoreEngine
 {
-    // Gathers the enabled LightComponents into the LightBlock the RendererSystem uploads every frame, and holds
-    // the scene settings that aren't a light of their own (the ambient). The lights themselves live in the
-    // ComponentManager.
+    // Gathers the enabled DirectionalLightComponents, PointLightComponents and SpotLightComponents into the LightBlock
+    // the RendererSystem uploads every frame, and holds the scene settings that aren't a light of their own (the
+    // ambient). The lights themselves live in the ComponentManager.
     class CORE_API LightManager
     {
     public:
@@ -25,14 +27,16 @@ namespace CoreEngine
         // True (default): a scene without any enabled light is lit by GetDefaultLight(), so it isn't black.
         CORE_FORCE_INLINE void SetUseDefaultLight(bool useDefaultLight) { mUseDefaultLight = useDefaultLight; }
         CORE_FORCE_INLINE bool IsUsingDefaultLight() const { return mUseDefaultLight; }
-        // The default light has no entity, so its position and direction are given here.
-        void SetDefaultLight(const LightComponent& light, const glm::vec3& direction, const glm::vec3& position = glm::vec3(0.f));
-        CORE_FORCE_INLINE const LightComponent& GetDefaultLight() const { return mDefaultLight; }
+        // The default light has no entity, so its direction is given here.
+        void SetDefaultLight(const DirectionalLightComponent& light, const glm::vec3& direction);
+        CORE_FORCE_INLINE const DirectionalLightComponent& GetDefaultLight() const { return mDefaultLight; }
 
-        // Every enabled light.
-        ECS::ComponentView<LightComponent> GetLights() const;
+        // Every enabled light of each type.
+        ECS::ComponentView<DirectionalLightComponent> GetDirectionalLights() const;
+        ECS::ComponentView<PointLightComponent> GetPointLights() const;
+        ECS::ComponentView<SpotLightComponent> GetSpotLights() const;
 
-        // Fills the LightBlock from the enabled lights, by type, placed by their entity's TransformComponent.
+        // Fills the LightBlock from the enabled lights, placed by their entity's TransformComponent.
         // The lights beyond MAX_*_LIGHTS are dropped (logged once per type).
         void BuildLightBlock(LightBlockData& lightBlock);
 
@@ -44,14 +48,19 @@ namespace CoreEngine
         ~LightManager() = default;
 
         // direction: where the light travels (normalized when it is uploaded).
-        void AddLight(LightBlockData& lightBlock, const LightComponent& light, const glm::vec3& position, const glm::vec3& direction);
+        void AddDirectionalLight(LightBlockData& lightBlock, const DirectionalLightComponent& light, const glm::vec3& direction);
+        void AddPointLight(LightBlockData& lightBlock, const PointLightComponent& light, const glm::vec3& position);
+        void AddSpotLight(LightBlockData& lightBlock, const SpotLightComponent& light, const glm::vec3& position, const glm::vec3& direction);
+        // False when count already reached maxCount (logged once through overflowLogged).
+        static bool HasRoom(int count, int maxCount, bool& overflowLogged, const char* typeName);
 
     private:
         ColorRGBA mAmbient;
         bool mUseDefaultLight = true;
-        LightComponent mDefaultLight;
-        glm::vec3 mDefaultLightPosition = glm::vec3(0.f);
+        DirectionalLightComponent mDefaultLight;
         glm::vec3 mDefaultLightDirection = glm::vec3(0.f, -1.f, 0.f);
-        bool mOverflowLogged[3] = {false, false, false}; // Per LightType
+        bool mDirectionalOverflowLogged = false;
+        bool mPointOverflowLogged = false;
+        bool mSpotOverflowLogged = false;
     };
 }

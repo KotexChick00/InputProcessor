@@ -1,0 +1,38 @@
+#include <Editor/Inspectors/PointLightInspector.hpp>
+
+namespace Editor
+{
+    using CoreEngine::PointLightComponent;
+
+    void PointLightInspector::Add(CoreEngine::Node& node)
+    {
+        node.AddComponent<PointLightComponent>(CoreEngine::ColorRGBA(1.0f, 1.0f, 1.0f), 3.0f, 8.0f);
+    }
+
+    void PointLightInspector::Populate(PropertyBuilder& builder, const CoreEngine::Node& node)
+    {
+        const PointLightComponent* light = node.GetComponent<PointLightComponent>();
+        builder.AddColour("Color", light->Color);
+        builder.AddFloat("Intensity", light->Intensity, 0.1, 0.0, 1000.0);
+        builder.AddFloat("Range", light->Range, 0.5, 0.01, 10000.0);
+    }
+
+    bool PointLightInspector::Apply(CoreEngine::Node& node, const PropertyChange& change)
+    {
+        PointLightComponent* light = node.GetComponent<PointLightComponent>();
+        const wxPGProperty& property = *change.FieldProperty;
+        if (change.Field == "Color")
+        {
+            light->Color = PropertyReader::ReadColour(property);
+        }
+        else if (change.Field == "Intensity")
+        {
+            light->Intensity = PropertyReader::ReadFloat(property);
+        }
+        else if (change.Field == "Range")
+        {
+            light->Range = PropertyReader::ReadFloat(property);
+        }
+        return false;
+    }
+}

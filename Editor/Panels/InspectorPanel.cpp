@@ -1,10 +1,12 @@
 #include <Editor/Panels/InspectorPanel.hpp>
 #include <Editor/EditorApplication.hpp>
 #include <Editor/Inspectors/CameraInspector.hpp>
-#include <Editor/Inspectors/LightInspector.hpp>
+#include <Editor/Inspectors/DirectionalLightInspector.hpp>
 #include <Editor/Inspectors/MaterialInspector.hpp>
 #include <Editor/Inspectors/MeshConfigInspector.hpp>
 #include <Editor/Inspectors/MeshInspector.hpp>
+#include <Editor/Inspectors/PointLightInspector.hpp>
+#include <Editor/Inspectors/SpotLightInspector.hpp>
 #include <Editor/Inspectors/TransformInspector.hpp>
 #include <wx/button.h>
 #include <wx/menu.h>
@@ -69,7 +71,9 @@ namespace Editor
             mInspectors.push_back(std::make_unique<MeshInspector>());
             mInspectors.push_back(std::make_unique<MaterialInspector>(editor->GetTextureLibrary()));
             mInspectors.push_back(std::make_unique<MeshConfigInspector>(editor->GetConfiguration().RendererConfig));
-            mInspectors.push_back(std::make_unique<LightInspector>());
+            mInspectors.push_back(std::make_unique<DirectionalLightInspector>());
+            mInspectors.push_back(std::make_unique<PointLightInspector>());
+            mInspectors.push_back(std::make_unique<SpotLightInspector>());
             mInspectors.push_back(std::make_unique<CameraInspector>());
         }
         Rebuild();
