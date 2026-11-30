@@ -1,7 +1,7 @@
 #pragma once
 #include "ModelFormatHandler.hpp"
 #include <Model/Importers/AssimpModelImporter/AssimpModelImporter.hpp>
-#include <Renderer/Resource/IResourceManager.hpp>
+#include <Systems/Renderer/Resource/BaseResourceManager.hpp>
 #include <filesystem>
 #include <algorithm>
 #include <cctype>
@@ -10,7 +10,7 @@ namespace Model {
 
 	class GltfModelFormatHandler : public ModelFormatHandler {
 	public:
-		explicit GltfModelFormatHandler(CoreEngine::IResourceManager* resourceManager)
+		explicit GltfModelFormatHandler(CoreEngine::BaseResourceManager* resourceManager)
 			: mImporter(resourceManager)
 		{}
 

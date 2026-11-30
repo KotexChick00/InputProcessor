@@ -1,7 +1,5 @@
 #pragma once
 #include <Input/InputState.hpp>
-#include <filesystem>
-#include <optional>
 #include <pch.h>
 
 namespace CoreEngine
@@ -210,12 +208,6 @@ namespace CoreEngine
         unsigned int Height;
     };
 
-    // Đường dẫn file người dùng vừa chọn (menu File → Open, hộp thoại hệ thống).
-    struct WindowFileSelectedEventContext
-    {
-        std::filesystem::path Path;
-    };
-
     class CORE_API IWindowVisitor;
 
     class CORE_API IWindow
@@ -233,13 +225,6 @@ namespace CoreEngine
         virtual void OnKeyboardEventCallback(std::function<void(const WindowKeyboardKeyEventContext&)> callback) = 0;
         virtual void OnMouseSrollEventCallback(std::function<void(const WindowMouseScrollEventContext&)> callback) = 0;
         virtual void OnWindowReiszeEventCallback(std::function<void(const WindowSizeEventContext&)> callback) = 0;
-
-        // Hiện hộp thoại hệ thống chọn file mở. Trả về std::nullopt khi người dùng bấm Cancel.
-        // wildcard theo định dạng wxWidgets: "Mô tả|*.a;*.b|Mô tả khác|*.c".
-        virtual std::optional<std::filesystem::path> ShowOpenFileDialog(const std::string& caption, const std::string& wildcard) = 0;
-
-        // Callback bắn ra khi người dùng đã chọn xong một file (ví dụ qua menu File → Open).
-        virtual void OnFileSelectedEventCallback(std::function<void(const WindowFileSelectedEventContext&)> callback) = 0;
 
         virtual InputState GetInput() const = 0;
 

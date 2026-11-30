@@ -1,0 +1,108 @@
+#pragma once
+#include <pch.h>
+#include <Systems/Renderer/RendererPrimitives.hpp>
+#include <Systems/Renderer/IRendererPlatform.hpp>
+#include <Systems/Renderer/LightData.hpp>
+#include <ECS/ISystem.hpp>
+
+namespace CoreEngine
+{
+    class MeshComponent;
+    class CameraComponent;
+    struct MeshConfigComponent;
+
+    // Renderer facade, also an ECS system, independent of the graphics API: the API-specific work goes
+    // through its IRendererPlatform (borrowed: the Application owns it). The Application adds it to the
+    // SystemManager with ESystemPriority::Last, so SystemManager::Update runs it after the gameplay systems.
+    // OnUpdate first clears the color and depth buffers (ClearBufferColor), so anything drawn by hand in
+    // OnLoopClient is erased; then it draws in two groups: the opaque meshes first, in component order, then the transparent ones
+    // (MeshConfigComponent with BlendOptions.Enabled), sorted from the farthest to the nearest to the camera
+    // and without depth writes, so they blend over everything behind them.
+    // Each mesh is uploaded when dirty and drawn with its vertex colors when the
+    // entity has no MeshMaterialComponent, otherwise with the component's shader (the built-in Phong shader
+    // when it has none, uniforms in Material/PhongShaderUniforms.hpp) and its MaterialData applied.
+    // Model/NormalMatrix (ShaderUniforms.hpp) come from the entity's TransformComponent, View/Projection/view
+    // position from the CameraManager's main camera, and the LightBlock from the LightManager (one uniform
+    // buffer, uploaded once per frame).
+    class CORE_API RendererSystem : public ECS::ISystem
+    {
+    public:
+        explicit RendererSystem(IRendererPlatform* platform);
+        ~RendererSystem() override = default;
+
+        RendererSystem(const RendererSystem&) = delete;
+        RendererSystem& operator=(const RendererSystem&) = delete;
+
+        // ECS::ISystem
+        void OnUpdate(float deltaTime) override;
+
+        void Config(RendererConfiguration configuration);
+        CORE_FORCE_INLINE RendererConfiguration GetConfig() const { return mConfiguration; }
+
+        CORE_FORCE_INLINE IRendererPlatform* GetPlatform() const { return mPlatform; }
+        CORE_FORCE_INLINE BaseRendererCommand* GetRendererCommand() const { return mPlatform->GetRendererCommand(); }
+        CORE_FORCE_INLINE BaseResourceManager* GetResourceManager() const { return mPlatform->GetResourceManager(); }
+        CORE_FORCE_INLINE BaseFrameBufferManager* GetFrameBufferManager() const { return mPlatform->GetFrameBufferManager(); }
+
+    private:
+        // What the draws of one frame share.
+        struct DrawState
+        {
+            bool HasMaterials = false;         // False skips the MeshMaterialComponent lookup
+            IShader* BoundShader = nullptr;    // Program in use, switched only when it changes
+            CameraComponent* Camera = nullptr; // CameraManager's main camera, null = identity View/Projection
+            bool BoundHasModel = false;        // The bound shader declares uModel
+            bool BoundHasNormalMatrix = false; // The bound shader declares uNormalMatrix
+        };
+
+        // A transparent mesh waiting for the second group, with its squared distance to the camera.
+        struct TransparentDraw
+        {
+            MeshComponent* Mesh;
+            const MeshConfigComponent* Config;
+            float DistanceSquared;
+        };
+
+        // Uploads the mesh when dirty, then draws it with the shader of its MeshMaterialComponent (the shared
+        // Phong shader when it has none) and its MaterialData applied, or the vertex color shader without one.
+        // config (the mesh's enabled MeshConfigComponent, or null) is applied for this draw only: the renderer's
+        // states are restored right after it. A blending config never writes depth.
+        void DrawMesh(MeshComponent& mesh, const MeshConfigComponent* config, DrawState& state);
+
+        // Room for count transparent draws: per-frame memory of the GlobalMemoryManager, or mTransparentFallback
+        // when it isn't available. Null when count is 0.
+        TransparentDraw* AllocateTransparentDraws(size_t count);
+        // Squared distance from the camera (or the default view position) to the mesh's bounds center in world space.
+        static float GetDistanceSquared(const MeshComponent& mesh, const glm::vec3& viewPosition);
+
+        // Uses the shader when it isn't bound yet; the first time this frame, also sets the camera uniforms
+        // and binds the LightBlock on it.
+        void BindShader(IShader* shader, DrawState& state);
+        // Sets the camera uniforms (ShaderUniforms.hpp) the shader declares.
+        static void ApplyCamera(IShader* shader, const CameraComponent* camera);
+        // Sets uModel/uNormalMatrix on the bound shader from the entity's TransformComponent (identity without one).
+        static void ApplyTransform(const MeshComponent& mesh, const DrawState& state);
+        // Binds the shader's LightBlock (when it declares one) to the light buffer's binding point.
+        void ApplyLightBlock(IShader* shader);
+        // Fills the LightBlock from the LightManager and uploads it.
+        void UploadLights();
+
+        void ApplyDefaultRenderStates();
+
+        // Compiles the built-in shaders and creates the light buffer once, on the first draw (the context is
+        // current by then). False when one of the shaders didn't compile.
+        bool CreateDefaultResources();
+        IShader* CreateDefaultShader(DefaultShaderType type);
+
+    private:
+        IRendererPlatform* mPlatform; // Borrowed, outlives the system
+        RendererConfiguration mConfiguration;
+        IShader* mVertexColorShader = nullptr;  // Meshes without a MeshMaterialComponent. Owned by the resource manager
+        IShader* mPhongShader = nullptr;        // Shared by the MeshMaterialComponents without a shader. Owned by the resource manager
+        IUniformBuffer* mLightBuffer = nullptr; // LightBlock, owned by the resource manager (null without one)
+        LightBlockData mLightBlock = {};        // CPU copy, rebuilt every frame
+        bool mDefaultResourcesCreated = false;
+        std::vector<IShader*> mFrameUniformShaders;        // Shaders that got the camera/LightBlock this frame (reused, no allocation)
+        std::vector<TransparentDraw> mTransparentFallback; // Without per-frame memory (no Application, or it ran out)
+    };
+}

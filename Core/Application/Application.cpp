@@ -1,7 +1,13 @@
 #include <Window/WindowPlatformFactory.hpp>
 #include <Logger/LoggerFactory.hpp>
-#include <Renderer/RendererFactory.hpp>
+#include <Systems/Renderer/RendererPlatformFactory.hpp>
 #include <Application/Application.hpp>
+#include <ECS/ECS.hpp>
+#include <ECS/SystemManager.hpp>
+#include <Systems/Renderer/RendererSystem.hpp>
+#include <Systems/Renderer/CameraManager.hpp>
+#include <Systems/Renderer/LightManager.hpp>
+#include <Systems/Script/ScriptSystem.hpp>
 #include <chrono>
 #include <thread>
 #include <stdexcept>
@@ -18,17 +24,35 @@ namespace CoreEngine
         if (!mConfig.Width || !mConfig.Height || !mConfig.MaxFPS || !mConfig.Title)
             throw std::invalid_argument("Invalid application configuration");
         SetupLogger();
-        SetupWindow();
-        if (!mWindow || mWindow->CheckShouldClose()) return false;
-        SetupRenderer();
+        SetupMemory();
+        if (!SetupWindow())
+        {
+            IP_ENGINE_ERROR("Application: the window couldn't be opened");
+            return false;
+        }
+        if (!SetupRenderer())
+        {
+            IP_ENGINE_ERROR("Application: the renderer platform is unavailable");
+            return false;
+        }
+        if (!SetupSystems())
+        {
+            IP_ENGINE_ERROR("Application: the engine systems couldn't be initialized");
+            return false;
+        }
         SetupEvents();
         GetTime()->SetTimeNow(mWindow->GetCurrentSeconds());
-        return mRenderer != nullptr;
+        IP_ENGINE_TRACE("Application initialized");
+        return true;
     }
 
     void Application::Run()
     {
-        if (!Init()) throw std::runtime_error("Failed to initialize application");
+        if (!Init())
+        {
+            Shutdown(); // Releases what the failed Init set up
+            throw std::runtime_error("Failed to initialize application");
+        }
         try
         {
             OnInitClient();
@@ -37,6 +61,8 @@ namespace CoreEngine
                 BeginLoop();
                 if (mCloseRequested || mWindow->CheckShouldClose()) break;
                 OnLoopClient();
+                // The engine's systems: the client scripts (ScriptSystem), then the RendererSystem (ESystemPriority::Last) draws.
+                ECS::SystemManager::GetInstance().Update(GetTime()->GetDeltaTime());
                 EndLoop();
             }
         }
@@ -75,6 +101,7 @@ namespace CoreEngine
         time->SetDeltaTime(currentTime - prevFrameTime);
         time->SetTimeNow(currentTime);
 
+        GetGlobalMemoryManager()->Update(); // Releases last frame's per-frame allocations.
         mWindow->PollEvents();
     }
 
@@ -86,13 +113,22 @@ namespace CoreEngine
 
     void Application::Shutdown()
     {
-        mRenderer.reset(); // Release GPU resources while the window's context is current.
+        // Systems first (scripts get OnDestroy while every component exists, the RendererSystem goes too), then
+        // the components: MeshComponent buffers are released while the platform is alive.
+        ECS::SystemManager::GetInstance().Shutdown();
+        mRenderer = nullptr;
+        ECS::ComponentManager::GetInstance().Clear();
+        ECS::EntityManager::GetInstance().Clear();
+        CameraManager::GetInstance().Clear();
+        LightManager::GetInstance().Clear();
+        mRendererPlatform.reset(); // Release GPU resources while the window's context is current.
         if (mWindow) mWindow->Close();
         mWindow.reset();
         mInputState = {};
+        GetGlobalMemoryManager()->Shutdown(); // Reports stack leaks while the logger is still alive.
     }
 
-    void Application::SetupWindow()
+    bool Application::SetupWindow()
     {
         if (mConfig.WindowPlatformSpec == WindowPlatformSpec::Injection)
         {
@@ -108,11 +144,14 @@ namespace CoreEngine
         windowConfig.Height = mConfig.Height;
         windowConfig.Title = mConfig.Title;
 
-        if (mWindow)
+        if (!mWindow)
         {
-            mWindow->Init(windowConfig);
-            mInputState = mWindow->GetInput();
+            return false;
         }
+
+        mWindow->Init(windowConfig);
+        mInputState = mWindow->GetInput();
+        return !mWindow->CheckShouldClose();
     }
 
     void Application::SetupLogger()
@@ -121,11 +160,16 @@ namespace CoreEngine
         Logger::SetEngineImplementation(LoggerFactory::Create(LoggerSpec::SpdLog, "CORE_ENGINE"));
     }
 
-    void Application::SetupRenderer()
+    void Application::SetupMemory()
+    {
+        GetGlobalMemoryManager()->Init(mConfig.GlobalMemoryConfig);
+    }
+
+    bool Application::SetupRenderer()
     {
         if (mConfig.RenderAPI == RenderAPI::Injection)
         {
-            mRenderer.reset(mConfig.InjectedRenderer);
+            mRendererPlatform.reset(mConfig.InjectedRendererPlatform);
         }
         else
         {
@@ -147,16 +191,32 @@ namespace CoreEngine
                 break;
             }
 
-            mRenderer.reset(RendererFactory::Create(spec));
+            mRendererPlatform.reset(RendererPlatformFactory::Create(spec));
         }
 
-        if (!mRenderer) throw std::runtime_error("Renderer is unavailable");
-        auto config = mRenderer->GetConfig();
+        return mRendererPlatform != nullptr;
+    }
+
+    bool Application::SetupSystems()
+    {
+        ECS::SystemManager& systems = ECS::SystemManager::GetInstance();
+        // Systems left from an earlier Application would borrow another platform.
+        systems.Shutdown();
+
+        ScriptSystem* scripts = systems.AddSystem<ScriptSystem>();              // Client scripts (ESystemPriority::Medium)
+        mRenderer = systems.AddSystem<RendererSystem>(mRendererPlatform.get()); // Draws last (ESystemPriority::Last)
+        if (scripts == nullptr || mRenderer == nullptr || !systems.Init())
+        {
+            return false;
+        }
+
+        RendererConfiguration config = mConfig.RendererConfig;
         config.ViewPortOptions.X = 0;
         config.ViewPortOptions.Y = 0;
         config.ViewPortOptions.Width = mConfig.Width;
         config.ViewPortOptions.Height = mConfig.Height;
         mRenderer->Config(config);
+        return true;
     }
 
     void Application::SetupEvents()
@@ -185,11 +245,6 @@ namespace CoreEngine
 
         mWindow->OnMouseSrollEventCallback([this](CoreEngine::WindowMouseScrollEventContext ec) {
             MouseScrollEventContext evc(ec.OffsetX, ec.OffsetY);
-            this->mEventDispatcher.Notify(evc);
-        });
-
-        mWindow->OnFileSelectedEventCallback([this](CoreEngine::WindowFileSelectedEventContext ec) {
-            FileSelectedEventContext evc(ec.Path);
             this->mEventDispatcher.Notify(evc);
         });
     }

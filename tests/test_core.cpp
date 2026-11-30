@@ -1,7 +1,7 @@
 // Headless test program for the CoreEngine module (Core/).
 //
 // Covers: EventDispatcher, Logger, Time, Memory allocators, Wx input state machines
-// and the Application loop (driven by an injected fake window + fake renderer, so no
+// and the Application loop (driven by an injected fake window + fake renderer platform, so no
 // display or OpenGL context is needed).
 //
 // Usage:
@@ -23,6 +23,15 @@
 #include <Memory/MemoryManager.hpp>
 #include <Memory/MemoryChunkManager.hpp>
 #include <Time/Time.hpp>
+#include <Scene/Node.hpp>
+#include <Systems/Transform/TransformComponent.hpp>
+#include <Systems/Script/ScriptComponent.hpp>
+#include <Systems/Script/ScriptSystem.hpp>
+#include <ECS/ECS.hpp>
+#include <ECS/SystemManager.hpp>
+#include <Systems/Renderer/RendererSystem.hpp>
+#include <functional>
+#include <glm/gtc/constants.hpp>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -475,13 +484,13 @@ static void TestWxKeyboardInput()
 
     keyboard.NotifyKeyDown('A');
     CHECK(keyboard.CheckIsPressed(KeyboardKey::A));
-    CHECK(keyboard.CheckIsSinglePressed(KeyboardKey::A));
+    CHECK(keyboard.CheckIsJustPressed(KeyboardKey::A));
     CHECK(keyboard.GetKeyState(KeyboardKey::A) == KeyState::Pressed);
     CHECK(!keyboard.CheckIsPressed(KeyboardKey::B));
 
     keyboard.Update(); // next frame: still held, no longer "just" pressed
     CHECK(keyboard.CheckIsPressed(KeyboardKey::A));
-    CHECK(!keyboard.CheckIsSinglePressed(KeyboardKey::A));
+    CHECK(!keyboard.CheckIsJustPressed(KeyboardKey::A));
 
     keyboard.NotifyKeyUp('A');
     CHECK(!keyboard.CheckIsPressed(KeyboardKey::A));
@@ -508,12 +517,12 @@ static void TestWxMouseInput()
     mouse.SetDelta(3.0f, -4.0f);
     mouse.SetScroll(0.0f, 1.0f);
     CHECK(mouse.CheckIsPressed(MouseButton::ButtonRight));
-    CHECK(mouse.CheckIsSinglePressed(MouseButton::ButtonRight));
+    CHECK(mouse.CheckIsJustPressed(MouseButton::ButtonRight));
     CHECK(mouse.GetMouseButtonState(MouseButton::ButtonRight) == MouseButtonState::Pressed);
     CHECK(!mouse.CheckIsPressed(MouseButton::ButtonLeft));
 
     mouse.Update(); // deltas and scroll are per-frame, position persists
-    CHECK(!mouse.CheckIsSinglePressed(MouseButton::ButtonRight));
+    CHECK(!mouse.CheckIsJustPressed(MouseButton::ButtonRight));
     CHECK(mouse.CheckIsPressed(MouseButton::ButtonRight));
     CHECK(NearlyEqual(mouse.GetDeltaX(), 0.0f) && NearlyEqual(mouse.GetDeltaY(), 0.0f));
     CHECK(NearlyEqual(mouse.GetScrollY(), 0.0f));
@@ -544,41 +553,39 @@ struct ApplicationProbe
     RendererConfiguration LastRendererConfig{};
 };
 
-class FakeRendererCommand : public IRendererCommand
+class FakeRendererCommand : public BaseRendererCommand
 {
 public:
     void ClearBuffers(ClearBufferMasks) override { }
     void Draw(RenderMode, unsigned int, unsigned int) override { }
     void DrawIndex(RenderMode, unsigned int, unsigned int) override { }
-    void SetPolygonMode(PolygonMode) override { }
 };
 
-class FakeRenderer : public IRenderer
+class FakeRendererPlatform : public IRendererPlatform
 {
 public:
-    explicit FakeRenderer(ApplicationProbe* probe)
+    explicit FakeRendererPlatform(ApplicationProbe* probe)
         : mProbe(probe)
     {
     }
 
-    ~FakeRenderer() override { mProbe->Lifecycle.push_back("renderer-destroyed"); }
+    ~FakeRendererPlatform() override { mProbe->Lifecycle.push_back("renderer-destroyed"); }
 
-    void Config(RendererConfiguration configuration) override
+    BaseRendererCommand* GetRendererCommand() override { return &mCommand; }
+    BaseResourceManager* GetResourceManager() override { return nullptr; }
+    BaseFrameBufferManager* GetFrameBufferManager() override { return nullptr; }
+
+    void ApplyConfiguration(const RendererConfiguration& configuration) override
     {
-        mConfig = configuration;
         mProbe->LastRendererConfig = configuration;
         ++mProbe->ConfigCalls;
     }
 
-    IRendererCommand* GetRendererCommand() override { return &mCommand; }
-    IResourceManager* GetResourceManager() override { return nullptr; }
-    IFrameBufferManager* GetFrameBufferManager() override { return nullptr; }
-    void Free() override { }
-    RendererConfiguration GetConfig() override { return mConfig; }
+    void ApplyRenderStates(const DepthOptions&, const StencilOptions&, const BlendOptions&, const CullFaceOptions&) override { }
+    ShaderSources GetDefaultShaderSources(DefaultShaderType) const override { return {}; }
 
 private:
     ApplicationProbe* mProbe;
-    RendererConfiguration mConfig{};
     FakeRendererCommand mCommand;
 };
 
@@ -609,7 +616,6 @@ public:
             if (mMouseButton) mMouseButton({WindowMouseButton::Button2, WindowMouseButtonState::Released});
             if (mScroll) mScroll({1.5, -2.0});
             if (mMouseMove) mMouseMove({10.0, 20.0});
-            if (mFileSelected) mFileSelected({std::filesystem::path("assets/teapot.gltf")});
         }
         else if (mFrame == 2)
         {
@@ -631,15 +637,6 @@ public:
     void OnKeyboardEventCallback(std::function<void(const WindowKeyboardKeyEventContext&)> callback) override { mKeyboard = callback; }
     void OnMouseSrollEventCallback(std::function<void(const WindowMouseScrollEventContext&)> callback) override { mScroll = callback; }
     void OnWindowReiszeEventCallback(std::function<void(const WindowSizeEventContext&)> callback) override { mResize = callback; }
-
-    std::optional<std::filesystem::path> ShowOpenFileDialog(const std::string& caption, const std::string& wildcard) override
-    {
-        (void)caption;
-        (void)wildcard;
-        return std::nullopt;
-    }
-
-    void OnFileSelectedEventCallback(std::function<void(const WindowFileSelectedEventContext&)> callback) override { mFileSelected = callback; }
 
     InputState GetInput() const override
     {
@@ -675,7 +672,6 @@ private:
     std::function<void(const WindowKeyboardKeyEventContext&)> mKeyboard;
     std::function<void(const WindowMouseScrollEventContext&)> mScroll;
     std::function<void(const WindowSizeEventContext&)> mResize;
-    std::function<void(const WindowFileSelectedEventContext&)> mFileSelected;
 };
 
 class TestApplication : public Application
@@ -699,7 +695,9 @@ public:
     void OnInitClient() override
     {
         ++InitCalls;
-        RendererAvailable = GetRenderer() != nullptr && GetRenderer()->GetRendererCommand() != nullptr;
+        // Engine test: the client API doesn't expose the RendererSystem, look it up in the SystemManager.
+        RendererSystem* renderer = ECS::SystemManager::GetInstance().GetSystem<RendererSystem>();
+        RendererAvailable = renderer != nullptr && renderer->GetRendererCommand() != nullptr;
 
         auto* dispatcher = GetEventDispatcher();
         dispatcher->AddEventListener<WindowResizeEventContext>([this](const WindowResizeEventContext& e)
@@ -724,11 +722,6 @@ public:
             Events.push_back("scroll " + std::to_string(e.GetDeltaX()) + " " + std::to_string(e.GetDeltaY()));
             return false;
         });
-        dispatcher->AddEventListener<FileSelectedEventContext>([this](const FileSelectedEventContext& e)
-        {
-            Events.push_back("file selected " + e.GetPath().generic_string());
-            return false;
-        });
     }
 
     void OnLoopClient() override
@@ -740,7 +733,7 @@ public:
         if (input.KeyboardInput && input.KeyboardInput->CheckIsPressed(KeyboardKey::W))
         {
             SawPolledKey = true;
-            if (LoopFrames == 2) SawJustPressed = input.KeyboardInput->CheckIsSinglePressed(KeyboardKey::W);
+            if (LoopFrames == 2) SawJustPressed = input.KeyboardInput->CheckIsJustPressed(KeyboardKey::W);
         }
 
         if (LoopFrames == 3) RequestClose();
@@ -763,7 +756,7 @@ static ApplicationConfiguration MakeInjectedConfiguration(ApplicationProbe* prob
     config.WindowPlatformSpec = WindowPlatformSpec::Injection;
     config.InjectedWindow = new FakeWindow(probe);
     config.RenderAPI = RenderAPI::Injection;
-    config.InjectedRenderer = new FakeRenderer(probe);
+    config.InjectedRendererPlatform = new FakeRendererPlatform(probe);
     return config;
 }
 
@@ -791,8 +784,7 @@ static void TestApplicationLoop()
 
     // Raw window events are translated into engine events, in emission order.
     std::vector<std::string> expected = {"resize 800x600", "key A pressed", "mouse right released",
-                                         "scroll " + std::to_string(1.5) + " " + std::to_string(-2.0),
-                                         "file selected assets/teapot.gltf"};
+                                         "scroll " + std::to_string(1.5) + " " + std::to_string(-2.0)};
     CHECK(app.Events == expected);
 
     // Polled input flows through GetInput(), and EndFrame advances the state machine.
@@ -838,6 +830,139 @@ static void TestApplicationRejectsInvalidConfiguration()
 }
 
 // -----------------------------------------------------------------------------
+// Scene nodes
+// -----------------------------------------------------------------------------
+
+static bool Vec3Near(const glm::vec3& a, const glm::vec3& b, float epsilon = 1e-4f)
+{
+    return glm::length(a - b) <= epsilon;
+}
+
+static void TestNodeHierarchy()
+{
+    ECS::EntityManager& entities = ECS::EntityManager::GetInstance();
+    {
+        Unique<Node> root = Node::Create("Root");
+        Node* body = root->CreateChild("Body");
+        Node* armLeft = body->CreateChild("ArmLeft");
+        Node* armRight = body->CreateChild("ArmRight");
+        Node* hand = armLeft->CreateChild("Hand");
+
+        CHECK(root->IsRoot() && !body->IsRoot());
+        CHECK(body->GetParent() == root.get() && armLeft->GetParent() == body);
+        CHECK(hand->GetRoot() == root.get());
+        CHECK(body->GetChildCount() == 2 && body->GetChild(0) == armLeft && body->GetChild(1) == armRight);
+        CHECK(body->GetChild(2) == nullptr);
+        CHECK(root->FindChild("Hand") == nullptr);
+        CHECK(root->FindChild("Hand", true) == hand);
+        CHECK(root->IsAncestorOf(hand) && body->IsAncestorOf(hand) && !hand->IsAncestorOf(body) && !body->IsAncestorOf(body));
+        CHECK(Node::FromEntity(armRight->GetEntityID()) == armRight);
+        CHECK(entities.GetAliveCount() == 5);
+
+        // Pre-order traversal in child order.
+        std::vector<std::string> order;
+        root->Traverse([&order](Node& node) { order.push_back(node.GetName()); });
+        CHECK((order == std::vector<std::string>{"Root", "Body", "ArmLeft", "Hand", "ArmRight"}));
+
+        // Cycles, null parent and moving a root are refused.
+        CHECK(!body->SetParent(hand));
+        CHECK(!body->SetParent(body));
+        CHECK(!body->SetParent(nullptr));
+        CHECK(!root->SetParent(body));
+        CHECK(hand->GetParent() == armLeft && body->GetParent() == root.get());
+
+        // Re-parenting moves the whole subtree.
+        CHECK(armLeft->SetParent(armRight));
+        CHECK(body->GetChildCount() == 1 && armRight->GetChild(0) == armLeft && hand->GetRoot() == root.get());
+
+        // Detach / AddChild hand the ownership back and forth.
+        Unique<Node> detached = armRight->Detach();
+        CHECK(detached.get() == armRight && armRight->IsRoot() && body->GetChildCount() == 0);
+        CHECK(root->Detach() == nullptr);
+        CHECK(root->AddChild(std::move(detached)) == armRight && armRight->GetParent() == root.get());
+
+        // Destroying a node destroys its subtree.
+        const ECS::EntityID armLeftID = armLeft->GetEntityID();
+        const ECS::EntityID handID = hand->GetEntityID();
+        root->DestroyChild(armRight);
+        CHECK(!entities.IsAlive(armLeftID) && !entities.IsAlive(handID));
+        CHECK(root->GetChildCount() == 1 && entities.GetAliveCount() == 2);
+    }
+    // The root released its whole tree.
+    CHECK(entities.GetAliveCount() == 0);
+    ECS::Shutdown();
+}
+
+static void TestNodeTransform()
+{
+    const float halfPi = glm::half_pi<float>();
+    {
+        Unique<Node> root = Node::Create("Root");
+        Node* body = root->CreateChild("Body");
+        Node* arm = body->CreateChild("Arm");
+        TransformComponent* bodyTransform = body->AddComponent<TransformComponent>(glm::vec3(5.f, 0.f, 0.f));
+        TransformComponent* armTransform = arm->AddComponent<TransformComponent>(glm::vec3(1.f, 0.f, 0.f));
+
+        // The child follows the parent's position, rotation and scale.
+        CHECK(Vec3Near(armTransform->GetPosition(), {1.f, 0.f, 0.f}));
+        CHECK(Vec3Near(armTransform->GetWorldPosition(), {6.f, 0.f, 0.f}));
+
+        bodyTransform->SetRotationEuler({0.f, halfPi, 0.f});
+        CHECK(Vec3Near(armTransform->GetWorldPosition(), {5.f, 0.f, -1.f}));
+        CHECK(Vec3Near(armTransform->GetForward(), {-1.f, 0.f, 0.f}));
+
+        bodyTransform->SetRotation(glm::quat(1.f, 0.f, 0.f, 0.f));
+        bodyTransform->SetScale(2.f);
+        CHECK(Vec3Near(armTransform->GetWorldPosition(), {7.f, 0.f, 0.f}));
+        bodyTransform->SetScale(1.f);
+
+        // World setters write the local values that give the world ones.
+        armTransform->SetWorldPosition({0.f, 3.f, 0.f});
+        CHECK(Vec3Near(armTransform->GetPosition(), {-5.f, 3.f, 0.f}));
+        armTransform->SetPosition({1.f, 0.f, 0.f});
+
+        // A node without a TransformComponent in between acts as identity.
+        Node* group = root->CreateChild("Group");
+        CHECK(arm->SetParent(group, false));
+        CHECK(Vec3Near(armTransform->GetWorldPosition(), {1.f, 0.f, 0.f}));
+        Node* inner = group->CreateChild("Inner");
+        CHECK(arm->SetParent(inner, false));
+        group->AddComponent<TransformComponent>(glm::vec3(0.f, 10.f, 0.f));
+        CHECK(Vec3Near(armTransform->GetWorldPosition(), {1.f, 10.f, 0.f}));
+
+        // keepWorldTransform keeps the world position, otherwise the local one is kept.
+        bodyTransform->SetRotationEuler({0.f, halfPi, 0.f});
+        CHECK(arm->SetParent(body, true));
+        CHECK(Vec3Near(armTransform->GetWorldPosition(), {1.f, 10.f, 0.f}));
+        CHECK(Vec3Near(armTransform->GetForward(), {0.f, 0.f, -1.f}));
+        CHECK(arm->SetParent(group, false));
+        CHECK(Vec3Near(armTransform->GetWorldPosition(), armTransform->GetPosition() + glm::vec3(0.f, 10.f, 0.f)));
+
+        // A disabled parent transform is skipped, and the cache notices it.
+        group->GetComponent<TransformComponent>()->Disable();
+        CHECK(Vec3Near(armTransform->GetWorldPosition(), armTransform->GetPosition()));
+
+        // The world matrix holds the scale and the normal matrix follows it.
+        bodyTransform->SetRotation(glm::quat(1.f, 0.f, 0.f, 0.f));
+        bodyTransform->SetScale({2.f, 1.f, 1.f});
+        CHECK(arm->SetParent(body, false));
+        armTransform->SetPosition({1.f, 0.f, 0.f});
+        armTransform->SetRotation(glm::quat(1.f, 0.f, 0.f, 0.f)); // Turned by the keepWorldTransform above
+        const glm::mat4& model = armTransform->GetModelMatrix();
+        CHECK(Vec3Near(glm::vec3(model[3]), {7.f, 0.f, 0.f}));
+        CHECK(NearlyEqual(glm::length(glm::vec3(model[0])), 2.f));
+
+        // SetWorldMatrix decomposes back to the same world matrix.
+        const glm::mat4 world = armTransform->GetModelMatrix();
+        Unique<Node> detached = arm->Detach(true);
+        CHECK(Vec3Near(armTransform->GetPosition(), {7.f, 0.f, 0.f}));
+        CHECK(Vec3Near(armTransform->GetScale(), {2.f, 1.f, 1.f}));
+        CHECK(Vec3Near(glm::vec3(armTransform->GetModelMatrix()[0]), glm::vec3(world[0])));
+    }
+    ECS::Shutdown();
+}
+
+// -----------------------------------------------------------------------------
 // Entry point
 // -----------------------------------------------------------------------------
 
@@ -846,6 +971,154 @@ struct TestCase
     const char* Name;
     void (*Run)();
 };
+
+// Records the callbacks of a script in a shared log.
+class RecordingScript : public Script
+{
+public:
+    RecordingScript(std::string name, std::vector<std::string>* log)
+        : mName(std::move(name))
+        , mLog(log)
+    {
+    }
+
+    int Updates = 0;
+    std::function<void(RecordingScript&)> OnUpdateAction;
+
+protected:
+    void OnCreate() override { mLog->push_back(mName + " create"); }
+    void OnUpdate(float) override
+    {
+        ++Updates;
+        mLog->push_back(mName + " update");
+        if (OnUpdateAction)
+        {
+            OnUpdateAction(*this);
+        }
+    }
+    void OnDestroy() override { mLog->push_back(mName + " destroy"); }
+
+private:
+    std::string mName;
+    std::vector<std::string>* mLog;
+};
+
+class OtherScript : public Script
+{
+};
+
+static void TestScripts()
+{
+    std::vector<std::string> log;
+    ScriptSystem system;
+
+    ECS::Actor actor = ECS::CreateActor();
+    RecordingScript* first = ScriptComponent::AddTo<RecordingScript>(actor, "A", &log);
+    RecordingScript* second = ScriptComponent::AddTo<RecordingScript>(actor, "B", &log);
+    ScriptComponent* scripts = actor.GetComponent<ScriptComponent>();
+    CHECK(scripts != nullptr && scripts->GetScriptCount() == 2);
+    CHECK(first->GetActor() == actor && scripts->GetScript<RecordingScript>() == first);
+    CHECK(scripts->GetScript<OtherScript>() == nullptr);
+    CHECK(log.empty()); // OnCreate waits for the first update
+
+    system.OnUpdate(0.1f);
+    CHECK((log == std::vector<std::string>{"A create", "A update", "B create", "B update"}));
+
+    // A disabled script is skipped; a disabled ScriptComponent pauses all of its scripts.
+    log.clear();
+    second->SetEnabled(false);
+    system.OnUpdate(0.1f);
+    CHECK((log == std::vector<std::string>{"A update"}));
+    second->SetEnabled(true);
+    scripts->SetEnabled(false);
+    system.OnUpdate(0.1f);
+    CHECK(first->Updates == 2 && second->Updates == 1);
+    scripts->SetEnabled(true);
+
+    // Removing a script while updating: it stops at once and is deleted after the update.
+    // A script added while updating starts on the next frame.
+    log.clear();
+    first->OnUpdateAction = [scripts, &log](RecordingScript& self)
+    {
+        self.OnUpdateAction = nullptr;
+        scripts->RemoveScript(&self);
+        scripts->AddScript<RecordingScript>("C", &log);
+    };
+    system.OnUpdate(0.1f);
+    CHECK((log == std::vector<std::string>{"A update", "A destroy", "B update"}));
+    CHECK(scripts->GetScriptCount() == 2);
+    log.clear();
+    system.OnUpdate(0.1f);
+    CHECK((log == std::vector<std::string>{"B update", "C create", "C update"}));
+
+    // A script that never ran gets no OnDestroy.
+    ECS::Actor idle = ECS::CreateActor();
+    ScriptComponent::AddTo<RecordingScript>(idle, "Idle", &log);
+    log.clear();
+    ECS::DestroyActor(idle);
+    CHECK(log.empty());
+
+    // Destroying the actor destroys its scripts.
+    ECS::DestroyActor(actor);
+    CHECK((log == std::vector<std::string>{"B destroy", "C destroy"}));
+
+    // The system's OnDestroy (ECS::Shutdown) runs OnDestroy once, while the components still exist.
+    ECS::Actor last = ECS::CreateActor();
+    ScriptComponent::AddTo<RecordingScript>(last, "D", &log);
+    system.OnUpdate(0.1f);
+    log.clear();
+    system.OnDestroy();
+    CHECK((log == std::vector<std::string>{"D destroy"}));
+    ECS::Shutdown();
+    CHECK((log == std::vector<std::string>{"D destroy"}));
+}
+
+// Two systems recording their updates and destruction in a shared log.
+template <int TId>
+class RecordingSystem : public ECS::ISystem
+{
+public:
+    explicit RecordingSystem(std::vector<std::string>* log)
+        : mLog(log)
+    {
+    }
+
+    void OnUpdate(float) override { mLog->push_back("update " + std::to_string(TId)); }
+    void OnDestroy() override { mLog->push_back("destroy " + std::to_string(TId)); }
+
+private:
+    std::vector<std::string>* mLog;
+};
+
+static void TestSystemManagerLifecycle()
+{
+    ECS::SystemManager& systems = ECS::SystemManager::GetInstance();
+    std::vector<std::string> log;
+
+    // Init builds the order: 1 depends on 0, so 0 runs first; Shutdown destroys the dependents first.
+    systems.AddSystem<RecordingSystem<1>>(&log);
+    systems.AddSystem<RecordingSystem<0>>(&log);
+    systems.AddDependency<RecordingSystem<1>, RecordingSystem<0>>();
+    CHECK(systems.Init() && !systems.HasDependencyCycle());
+    systems.Update(0.1f);
+    CHECK((log == std::vector<std::string>{"update 0", "update 1"}));
+    log.clear();
+    systems.Shutdown();
+    CHECK((log == std::vector<std::string>{"destroy 1", "destroy 0"}));
+    CHECK(systems.GetSystemCount() == 0);
+
+    // A dependency cycle makes Init fail; Shutdown still destroys the systems stuck in it.
+    log.clear();
+    systems.AddSystem<RecordingSystem<0>>(&log);
+    systems.AddSystem<RecordingSystem<1>>(&log);
+    systems.AddDependency<RecordingSystem<0>, RecordingSystem<1>>();
+    systems.AddDependency<RecordingSystem<1>, RecordingSystem<0>>();
+    CHECK(!systems.Init() && systems.HasDependencyCycle());
+    systems.Update(0.1f);
+    CHECK(log.empty());
+    systems.Shutdown();
+    CHECK(log.size() == 2 && systems.GetSystemCount() == 0);
+}
 
 int main(int argc, char** argv)
 {
@@ -862,6 +1135,10 @@ int main(int argc, char** argv)
         {"WxMouseInput", TestWxMouseInput},
         {"ApplicationLoop", TestApplicationLoop},
         {"ApplicationRejectsInvalidConfiguration", TestApplicationRejectsInvalidConfiguration},
+        {"NodeHierarchy", TestNodeHierarchy},
+        {"NodeTransform", TestNodeTransform},
+        {"Scripts", TestScripts},
+        {"SystemManagerLifecycle", TestSystemManagerLifecycle},
     };
 
     std::string_view filter = argc > 1 ? argv[1] : "";

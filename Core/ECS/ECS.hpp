@@ -4,7 +4,6 @@
 #include <ECS/Actor.hpp>
 #include <ECS/ComponentManager.hpp>
 #include <ECS/EntityManager.hpp>
-#include <ECS/SystemManager.hpp>
 
 // Entry point of the Entity Component System: include this header and use ECS::CreateActor().
 namespace CoreEngine
@@ -17,9 +16,7 @@ namespace CoreEngine
         // Actor handle for an existing entity; invalid if the entity isn't alive.
         CORE_API Actor GetActor(EntityID entityID);
 
-        // Runs every system in dependency order.
-        CORE_API void Update(float deltaTime);
-
+        // For tests and tools without an Application (the Application shuts the managers down itself).
         // Destroys every system, component and entity. Call it before the logger shuts down:
         // the singletons are otherwise destroyed in an unspecified order at program exit.
         CORE_API void Shutdown();

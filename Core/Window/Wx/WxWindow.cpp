@@ -5,22 +5,9 @@
 
 // wxWidgets — must be included before any std headers that conflict
 #include <wx/wx.h>
-#include <wx/filedlg.h>
 #include <wx/glcanvas.h>
 #include <wx/evtloop.h>
 #include <stdexcept>
-
-namespace
-{
-    // File -> Open menu: caption + filter covering every format the Assimp-based viewer opens.
-    constexpr const char* kOpenModelCaption = "Open model";
-    constexpr const char* kModelFileDialogFilter =
-        "All supported models (*.gltf;*.glb;*.obj;*.fbx)|*.gltf;*.glb;*.obj;*.fbx"
-        "|glTF (*.gltf;*.glb)|*.gltf;*.glb"
-        "|Wavefront OBJ (*.obj)|*.obj"
-        "|FBX (*.fbx)|*.fbx"
-        "|All files (*.*)|*.*";
-}
 
 namespace CoreEngine
 {
@@ -43,7 +30,6 @@ namespace CoreEngine
         {
             (void)size; // size applied via SetClientSize below; passed for API symmetry.
             Bind(wxEVT_CLOSE_WINDOW, &WxEngineFrame::OnClose, this);
-            CreateFileMenu();
         }
 
     private:
@@ -53,33 +39,6 @@ namespace CoreEngine
             if (mOwner) mOwner->Close();
             // Preserve the GL context until application shutdown releases GPU resources.
             if (evt.CanVeto()) evt.Veto();
-        }
-
-        void OnOpen(wxCommandEvent& evt)
-        {
-            // Dialog + file-selected callback live on the owner; the frame only forwards the request.
-            if (mOwner) mOwner->OpenModelFileDialog();
-        }
-
-        void OnExit(wxCommandEvent& evt)
-        {
-            // Same shutdown path as the window close button.
-            if (mOwner) mOwner->Close();
-        }
-
-        void CreateFileMenu()
-        {
-            wxMenu* fileMenu = new wxMenu();
-            fileMenu->Append(wxID_OPEN, "&Open...\tCtrl-O", "Open a model file");
-            fileMenu->AppendSeparator();
-            fileMenu->Append(wxID_EXIT);
-
-            wxMenuBar* menuBar = new wxMenuBar();
-            menuBar->Append(fileMenu, "&File");
-            SetMenuBar(menuBar);
-
-            Bind(wxEVT_MENU, &WxEngineFrame::OnOpen, this, wxID_OPEN);
-            Bind(wxEVT_MENU, &WxEngineFrame::OnExit, this, wxID_EXIT);
         }
 
         WxWindow* mOwner = nullptr;
@@ -264,21 +223,6 @@ namespace CoreEngine
 
             int kc = evt.GetKeyCode();
 
-            // wxGTK can deliver the same key press twice (same key code and timestamp), sometimes after the
-            // matching key-up or after presses of other keys. Counting it again doubles a tap or leaves the key
-            // stuck as held, so remember the last press timestamp per key.
-            const long timestamp = evt.GetTimestamp();
-            if (timestamp != 0)
-            {
-                long& lastTimestamp = mLastKeyDownTimestamps[kc];
-                if (lastTimestamp == timestamp)
-                {
-                    evt.Skip();
-                    return;
-                }
-                lastTimestamp = timestamp;
-            }
-
             auto kbInput = mOwner->GetInput().KeyboardInput;
             if (kbInput)
             {
@@ -387,7 +331,6 @@ namespace CoreEngine
         }
 
         WxWindow* mOwner = nullptr;
-        std::unordered_map<int, long> mLastKeyDownTimestamps; // wx key code -> timestamp of its last key-down
     };
 
     // =========================================================================
@@ -550,45 +493,6 @@ namespace CoreEngine
             auto scale = mGLCanvas->GetContentScaleFactor();
             callback({static_cast<unsigned int>(size.x * scale), static_cast<unsigned int>(size.y * scale)});
         }
-    }
-
-    // -------------------------------------------------------------------------
-
-    std::optional<std::filesystem::path> WxWindow::ShowOpenFileDialog(
-        const std::string& caption, const std::string& wildcard)
-    {
-        if (!mFrame) return std::nullopt;
-
-        wxFileDialog dialog(mFrame,
-                            wxString::FromUTF8(caption.c_str()),
-                            wxString::FromUTF8(mLastFileDialogDirectory.c_str()),
-                            wxEmptyString, // no default file name
-                            wxString::FromUTF8(wildcard.c_str()),
-                            wxFD_OPEN | wxFD_FILE_MUST_EXIST);
-        if (dialog.ShowModal() != wxID_OK) return std::nullopt;
-
-        const wxScopedCharBuffer utf8Directory = dialog.GetDirectory().ToUTF8();
-        mLastFileDialogDirectory.assign(utf8Directory.data(), utf8Directory.length());
-
-        // Decode the UTF-8 bytes into a path like Domain's Utf8Path helpers do, so
-        // Vietnamese/Unicode file names survive Windows ANSI code pages untouched.
-        const wxScopedCharBuffer utf8Path = dialog.GetPath().ToUTF8();
-        const std::u8string u8Path(utf8Path.data(), utf8Path.data() + utf8Path.length());
-        return std::filesystem::path(u8Path);
-    }
-
-    void WxWindow::OnFileSelectedEventCallback(
-        std::function<void(const WindowFileSelectedEventContext&)> callback)
-    {
-        mFileSelectedCallback = callback;
-    }
-
-    void WxWindow::OpenModelFileDialog()
-    {
-        // Virtual call on purpose: a subclass (tests) can stub the dialog while the
-        // real WxWindow shows the native wxFileDialog.
-        auto path = ShowOpenFileDialog(kOpenModelCaption, kModelFileDialogFilter);
-        if (path && mFileSelectedCallback) mFileSelectedCallback({std::move(*path)});
     }
 
     // -------------------------------------------------------------------------

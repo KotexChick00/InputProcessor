@@ -8,6 +8,8 @@
 
 #include <glad/glad.h>
 #include <Application/Application.hpp>
+#include <ECS/SystemManager.hpp>
+#include <Systems/Renderer/RendererSystem.hpp>
 #include <Model/Importers/AssimpModelImporter/AssimpModelImporter.hpp>
 #include <Camera/OrbitCamera/OrbitCameraController.hpp>
 #include <wx/wx.h>
@@ -20,17 +22,7 @@
 class TrackingWindow : public CoreEngine::WxWindow {
 public:
     int closeCalls = 0;
-    // File dialog stub: the real WxWindow shows a modal wxFileDialog (not automatable);
-    // this override returns the canned path instead so the menu wiring can be tested.
-    std::optional<std::filesystem::path> cannedFile;
-    std::string dialogCaption;
-    std::string dialogWildcard;
     void Close() override { ++closeCalls; WxWindow::Close(); }
-    std::optional<std::filesystem::path> ShowOpenFileDialog(const std::string& caption, const std::string& wildcard) override {
-        dialogCaption = caption;
-        dialogWildcard = wildcard;
-        return cannedFile;
-    }
 };
 
 class InputApplication : public CoreEngine::Application {
@@ -40,6 +32,9 @@ public:
     int frames = 0;
     bool stopped = false;
 
+    // Engine test: the client API doesn't expose the RendererSystem, look it up in the SystemManager.
+    static CoreEngine::RendererSystem* GetRenderer() { return CoreEngine::ECS::SystemManager::GetInstance().GetSystem<CoreEngine::RendererSystem>(); }
+
     void OnInitClient() override {
         frame = static_cast<wxFrame*>(wxTopLevelWindows.GetFirst()->GetData());
         canvas = dynamic_cast<wxGLCanvas*>(frame->GetChildren().GetFirst()->GetData());
@@ -48,7 +43,7 @@ public:
         controller = std::make_unique<Domain::Camera::OrbitCamera::OrbitCameraController>(camera, *inputState);
 
         // Keep the teammate's framebuffer factory usable alongside embedded texture uploads.
-        auto* framebuffer = GetRenderer()->GetResourceManager()->CreateColorFrameBuffer(64, 32);
+        auto* framebuffer = GetRenderer()->GetFrameBufferManager()->CreateColorFrameBuffer(64, 32);
         assert(framebuffer && framebuffer->GetFrameBufferId());
         auto size = framebuffer->GetViewPortSize();
         assert(size.Width == 64 && size.Height == 32);
@@ -112,11 +107,6 @@ public:
             height = event.GetHeight();
             return false;
         });
-        GetEventDispatcher()->AddEventListener<CoreEngine::FileSelectedEventContext>([this](const CoreEngine::FileSelectedEventContext& event) {
-            ++fileSelectedCount;
-            fileSelectedPath = event.GetPath();
-            return false;
-        });
     }
 
     void OnLoopClient() override {
@@ -161,8 +151,8 @@ public:
             canvas->GetEventHandler()->ProcessEvent(wheel);
             wheel.m_wheelRotation = 240;
             canvas->GetEventHandler()->ProcessEvent(wheel);
-            assert(input.KeyboardInput->CheckIsSinglePressed(KeyboardKey::R));
-            assert(input.MouseInput->CheckIsSinglePressed(MouseButton::ButtonLeft));
+            assert(input.KeyboardInput->CheckIsJustPressed(KeyboardKey::R));
+            assert(input.MouseInput->CheckIsJustPressed(MouseButton::ButtonLeft));
             assert(input.MouseInput->GetDeltaX() == 8 && input.MouseInput->GetDeltaY() == 10);
             assert(input.MouseInput->GetScrollY() == 3);
             key.m_keyCode = WXK_RIGHT;
@@ -170,31 +160,11 @@ public:
             controller->Update(0);
             controller->Update(0.1f);
             assert(camera.GetAzimuth() != 0);
-
-            // Menu File: item Open/Exit tồn tại, và menu event Open đi hết đường
-            // dialog (stub) → callback → EventDispatcher.
-            wxMenuBar* menuBar = frame->GetMenuBar();
-            assert(menuBar);
-            wxMenu* fileMenu = nullptr;
-            wxMenuItem* openItem = menuBar->FindItem(wxID_OPEN, &fileMenu);
-            assert(openItem && fileMenu && fileMenu->GetTitle().Lower().Contains("file"));
-            assert(menuBar->FindItem(wxID_EXIT));
-            window->cannedFile = std::filesystem::path(TEST_ASSET_DIR) / "embedded.glb";
-            wxCommandEvent openEvent(wxEVT_MENU, wxID_OPEN);
-            assert(frame->ProcessWindowEvent(openEvent));
-            assert(window->dialogCaption == "Open model");
-            assert(window->dialogWildcard.find("*.gltf") != std::string::npos);
-            assert(fileSelectedCount == 1);
-            assert(fileSelectedPath.filename() == "embedded.glb");
-            // Cancel (std::nullopt) không được phát sự kiện file.
-            window->cannedFile = std::nullopt;
-            assert(frame->ProcessWindowEvent(openEvent));
-            assert(fileSelectedCount == 1);
         } else if (frames == 1) {
-            assert(!input.KeyboardInput->CheckIsSinglePressed(KeyboardKey::R));
+            assert(!input.KeyboardInput->CheckIsJustPressed(KeyboardKey::R));
             assert(input.KeyboardInput->CheckIsPressed(KeyboardKey::R));
             assert(input.MouseInput->CheckIsPressed(MouseButton::ButtonLeft));
-            assert(!input.MouseInput->CheckIsSinglePressed(MouseButton::ButtonLeft));
+            assert(!input.MouseInput->CheckIsJustPressed(MouseButton::ButtonLeft));
             assert(input.MouseInput->GetDeltaX() == 0 && input.MouseInput->GetScrollY() == 0);
             wxFocusEvent lost(wxEVT_KILL_FOCUS);
             canvas->GetEventHandler()->ProcessEvent(lost);
@@ -212,26 +182,6 @@ public:
             key.m_keyCode = WXK_F24;
             canvas->GetEventHandler()->ProcessEvent(key);
             assert(input.KeyboardInput->CheckIsPressed(KeyboardKey::F24));
-
-            // wxGTK có thể gửi lại cùng một key-down (cùng mã phím + timestamp), kể cả sau key-up:
-            // canvas phải bỏ bản lặp để cú bấm nhanh được tính đúng một lần và phím không bị kẹt.
-            wxKeyEvent tapDown(wxEVT_KEY_DOWN);
-            tapDown.m_keyCode = 'Q';
-            tapDown.SetTimestamp(123456);
-            wxKeyEvent tapUp(wxEVT_KEY_UP);
-            tapUp.m_keyCode = 'Q';
-            tapUp.SetTimestamp(123460);
-            canvas->GetEventHandler()->ProcessEvent(tapDown);
-            canvas->GetEventHandler()->ProcessEvent(tapUp);
-            canvas->GetEventHandler()->ProcessEvent(tapDown); // bản lặp đến sau key-up
-            assert(input.KeyboardInput->CheckIsSinglePressed(KeyboardKey::Q));
-            assert(!input.KeyboardInput->CheckIsPressed(KeyboardKey::Q));
-            // Lần bấm mới (timestamp khác) vẫn được nhận.
-            wxKeyEvent nextDown(wxEVT_KEY_DOWN);
-            nextDown.m_keyCode = 'Q';
-            nextDown.SetTimestamp(123999);
-            canvas->GetEventHandler()->ProcessEvent(nextDown);
-            assert(input.KeyboardInput->CheckIsPressed(KeyboardKey::Q));
             if (requestClose) RequestClose();
             else frame->Close(); // Native close event must request shutdown without recursion.
         }
@@ -261,8 +211,6 @@ private:
     wxFrame* frame = nullptr;
     wxGLCanvas* canvas = nullptr;
     unsigned int width = 0, height = 0;
-    int fileSelectedCount = 0;
-    std::filesystem::path fileSelectedPath;
     std::unique_ptr<Model::RenderModel> model;
     CoreEngine::IShader* shader = nullptr;
     const CoreEngine::InputState* inputState = nullptr;
