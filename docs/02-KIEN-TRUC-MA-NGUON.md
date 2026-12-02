@@ -1,0 +1,689 @@
+# 02 — Kiến trúc và luồng mã nguồn
+
+Tài liệu này mô tả **cái gì nằm ở đâu** và **chạy theo thứ tự nào**. Lý thuyết đằng sau (vì sao thiết kế như vậy) nằm ở [01-LY-THUYET-NEN-TANG.md](01-LY-THUYET-NEN-TANG.md). Các sơ đồ viết bằng [Mermaid](https://mermaid.js.org/); GitHub, VS Code (có extension Markdown Mermaid) và nhiều trình xem khác hiển thị trực tiếp.
+
+## Mục lục
+
+1. [Bức tranh tổng thể](#1-bức-tranh-tổng-thể)
+2. [Bản đồ thư mục](#2-bản-đồ-thư-mục)
+3. [Vòng đời ứng dụng](#3-vòng-đời-ứng-dụng)
+4. [Một frame](#4-một-frame)
+5. [ECS](#5-ecs)
+6. [Cây cảnh và Script](#6-cây-cảnh-và-script)
+7. [Renderer](#7-renderer)
+8. [Cửa sổ, nhập liệu và sự kiện](#8-cửa-sổ-nhập-liệu-và-sự-kiện)
+9. [Bộ nhớ](#9-bộ-nhớ)
+10. [Domain: nhập model](#10-domain-nhập-model)
+11. [Editor](#11-editor)
+12. [Test](#12-test)
+13. [Công thức mở rộng](#13-công-thức-mở-rộng)
+14. [Quy ước và điểm cần lưu ý](#14-quy-ước-và-điểm-cần-lưu-ý)
+
+---
+
+## 1. Bức tranh tổng thể
+
+Repo gồm một thư viện tĩnh `engine` và hai chương trình chạy trên nó, cộng bốn bộ test.
+
+```mermaid
+flowchart TB
+    subgraph Apps["Chương trình"]
+        Editor["Editor<br/>trình xem/sửa cảnh"]
+        Demo["DomainDemo<br/>cảnh mẫu main.cpp"]
+    end
+    subgraph Tests["Test"]
+        T1["test_core"]
+        T2["test_engine_logic"]
+        T3["test_editor"]
+        T4["test_wx_integration"]
+    end
+    subgraph Domain["Domain/ (đọc model, camera cũ)"]
+        Model["Model: ImportedScene,<br/>AssimpSceneImporter,<br/>ModelNodeBuilder"]
+        Cam["Camera: OrbitCamera,<br/>InputMap"]
+    end
+    subgraph Core["Core/ (thư viện engine, namespace CoreEngine)"]
+        App["Application"]
+        ECS["ECS + SystemManager"]
+        Scene["Scene: Node"]
+        Sys["Systems: Script, Transform, Renderer"]
+        Plat["Window, Input, Event"]
+        Misc["Memory, Logger, Time"]
+    end
+    Editor --> Domain
+    Editor --> Core
+    Demo --> Core
+    Domain --> Core
+    Tests --> Core
+    Tests --> Domain
+    Tests --> Editor
+```
+
+**Quy tắc phân tầng** (chi tiết trong CLAUDE.md): `Core/` ← `Domain/` ← `Editor/`. `Core/` không biết `Domain/` hay `Editor/`; `Domain/` không biết `Editor/`; Editor chỉ dùng `Domain/` để nhập model, qua `Editor/Scene/ModelImport`.
+
+Ba nguyên tắc dựng nên toàn bộ thiết kế:
+
+1. **Nội dung cảnh là `Node` có component**, logic là `Script`, vẽ qua `RendererSystem`.
+2. **Client không bao giờ thấy các system**: `Application` không có accessor tới chúng; `Application::SetupSystems` đăng ký, `Application::Run` điều khiển vòng đời.
+3. **Mọi thứ phụ thuộc API (OpenGL, wx) nằm sau interface** (`IRendererPlatform`, `IWindow`) và được tạo qua factory.
+
+## 2. Bản đồ thư mục
+
+| Thư mục | Nội dung | Namespace |
+|---|---|---|
+| `Core/Application/` | `Application`, `ApplicationConfiguration`, `GlobalMemoryManager` | `CoreEngine` |
+| `Core/ECS/` | `Actor`, `EntityManager`, `ComponentManager`, `ComponentContainer`, `SystemManager`, `IComponent`, `ISystem`, `ECS.hpp` | `CoreEngine::ECS` |
+| `Core/Scene/` | `Node` (cây cảnh), `NodeComponent` | `CoreEngine` |
+| `Core/Systems/Transform/` | `TransformComponent` | `CoreEngine` |
+| `Core/Systems/Script/` | `Script`, `ScriptComponent`, `ScriptSystem` | `CoreEngine` |
+| `Core/Systems/Renderer/` | `RendererSystem`, `IRendererPlatform`, `CameraManager`, `LightManager`, `LightData` | `CoreEngine` |
+| `.../Renderer/Components/` | `MeshComponent`, `MeshData`, `MeshMaterialComponent`, `MeshConfigComponent`, `CameraComponent`, 3 loại đèn | `CoreEngine` |
+| `.../Renderer/Material/` | `IMaterialData`, `PhongMaterialData`, tên uniform | `CoreEngine` |
+| `.../Renderer/Resource/` | interface tài nguyên: `IShader`, `ITexture`, `IVertexBuffer`, `IIndexBuffer`, `IUniformBuffer`, `ICubeMap`, `IFrameBuffer`, `BaseResourceManager`, `BaseFrameBufferManager` | `CoreEngine` |
+| `.../Renderer/Opengl/` | cài đặt OpenGL: `OpenglRendererPlatform`, `OpenglResourceManager`, `OpenglShader`, `OpenglTexture`, ..., `OpenglDefaultShaders.hpp` | `CoreEngine` |
+| `Core/Window/` | `IWindow`, `IWindowVisitor`, `WindowPlatformFactory`; `Wx/WxWindow` | `CoreEngine` |
+| `Core/Input/` | `KeyboardInput`, `MouseInput`, `InputState`, `InputCodes`; `Wx/` | `CoreEngine` |
+| `Core/Event/` | `EventDispatcher`, `EventContext`, `EventAction` | `CoreEngine` |
+| `Core/Memory/` | `LinearAllocator`, `StackAllocator`, `PoolAllocator`, `MemoryManager`, `MemoryChunkManager` | `CoreEngine` |
+| `Core/Logger/`, `Core/Time/`, `Core/UI/` | log (spdlog), thời gian, ImGui | `CoreEngine` |
+| `Domain/Model/` | `ImportedScene`, `ModelNodeBuilder`, importer; `RenderModel`, `AdsMaterial` (đường cũ) | `Model` |
+| `Domain/Camera/` | `OrbitCamera` + máy trạng thái, `FreeCamera` (thư viện cũ) | `Domain::Camera` |
+| `Editor/` | `EditorApplication`, `main.cpp` | `Editor` |
+| `Editor/Window/` | `WxEditorWindow`, `WxEditorViewportCanvas`, input của editor | `Editor` |
+| `Editor/Panels/`, `Editor/Inspectors/` | `HierarchyPanel`, `InspectorPanel`, các `*Inspector` | `Editor` |
+| `Editor/Gizmo/`, `Editor/Viewport/` | tay cầm di chuyển/xoay/tỉ lệ, khung chọn, lưới, đèn; chọn bằng tia | `Editor` |
+| `Editor/Scene/`, `Editor/Assets/`, `Editor/Camera/` | primitive, preset, nhập model, thư viện texture, camera editor | `Editor` |
+| `main.cpp` | `DomainDemo`: cảnh mẫu bằng component | |
+| `tests/` | 4 bộ test + `assets/` | |
+| `msvc/` | project Visual Studio sinh bởi `msvc/generate.py` | |
+| `Library/Glad/` | loader OpenGL | |
+| `src/`, `examples/` | mã cũ ngoài build (`examples/gltf_viewer.cpp` không còn được build) | |
+
+Mọi thứ trong `Core/` nằm trong **một namespace `CoreEngine`**; cài đặt cụ thể phân biệt bằng **tiền tố tên lớp** (`Opengl*`, `Wx*`, `SpdLog*`).
+
+## 3. Vòng đời ứng dụng
+
+Client kế thừa `Application`, ghi đè `OnInitClient`/`OnLoopClient`/`OnShutdownClient`, rồi gọi `Run()`.
+
+```mermaid
+sequenceDiagram
+    participant M as main
+    participant A as Application
+    participant W as IWindow
+    participant R as IRendererPlatform
+    participant S as SystemManager
+    participant C as Client
+
+    M->>A: Run()
+    A->>A: Init(): kiểm tra cấu hình, SetupLogger, SetupMemory
+    A->>W: SetupWindow() (tạo qua factory hoặc InjectedWindow)
+    A->>R: SetupRenderer() (tạo qua RendererPlatformFactory)
+    A->>S: SetupSystems(): AddSystem ScriptSystem, RendererSystem rồi Init()
+    A->>A: SetupEvents() nối callback cửa sổ
+    A->>C: OnInitClient() dựng cảnh
+    loop mỗi frame cho tới khi đóng cửa sổ
+        A->>A: BeginLoop()
+        A->>C: OnLoopClient()
+        A->>S: Update(dt)
+        A->>A: EndLoop()
+    end
+    A->>C: OnShutdownClient()
+    A->>A: Shutdown()
+```
+
+Nếu `Init` thất bại (không mở được cửa sổ, renderer không có, đồ thị system có chu trình), `Run` gọi `Shutdown` để dọn những gì đã dựng rồi **ném** `std::runtime_error`. Nếu có ngoại lệ giữa vòng lặp, `OnShutdownClient` và `Shutdown` vẫn được gọi trước khi ném tiếp.
+
+### Thứ tự tắt máy (quan trọng)
+
+Tài nguyên GPU phải được giải phóng khi context OpenGL còn sống.
+
+```mermaid
+flowchart TD
+    A["OnShutdownClient: client thả Node,<br/>script, texture"] --> B["SystemManager::Shutdown<br/>(hủy system theo thứ tự ngược:<br/>ScriptSystem gọi OnDestroy của script,<br/>RendererSystem bị hủy)"]
+    B --> C["ComponentManager::Clear<br/>(MeshComponent giải phóng buffer GPU)"]
+    C --> D["EntityManager::Clear,<br/>CameraManager::Clear, LightManager::Clear"]
+    D --> E["Reset IRendererPlatform<br/>(tài nguyên còn lại)"]
+    E --> F["Đóng và hủy cửa sổ"]
+    F --> G["GlobalMemoryManager::Shutdown<br/>(báo rò rỉ stack khi logger còn sống)"]
+```
+
+`ECS::Shutdown()` làm phần dọn ECS tương đương cho test không có `Application`.
+
+## 4. Một frame
+
+```mermaid
+flowchart TD
+    BL["BeginLoop<br/>chờ tới hạn FPS, cập nhật Time,<br/>xóa bộ nhớ per-frame, PollEvents"]
+    OL["OnLoopClient<br/>(client)"]
+    SU["SystemManager::Update(dt)"]
+    SC["ScriptSystem (Medium)<br/>OnCreate lần đầu, rồi OnUpdate"]
+    RS["RendererSystem (Last)<br/>xóa màn hình rồi vẽ"]
+    EL["EndLoop<br/>EndFrame: xóa trạng thái input theo frame<br/>SwapBuffers"]
+    BL --> OL --> SU --> SC --> RS --> EL
+    EL -->|"lặp"| BL
+```
+
+`PollEvents` là lúc các sự kiện cửa sổ đến: callback được gọi, trạng thái input cập nhật, và (với Editor) các panel wx chạy. Vì vậy mọi thay đổi cảnh từ panel diễn ra **giữa hai frame**, không bao giờ trong lúc đang vẽ.
+
+## 5. ECS
+
+```mermaid
+classDiagram
+    class Actor {
+        -EntityID mEntityID
+        +AddComponent~T~()
+        +GetComponent~T~()
+        +HasComponent~T~()
+        +RemoveComponent~T~()
+        +Destroy()
+    }
+    class EntityManager {
+        +Create() EntityID
+        +Destroy(id)
+        +IsAlive(id)
+        -queue mRecycledIDs
+    }
+    class ComponentManager {
+        +AddComponent~T~(id)
+        +GetComponentByEntityID~T~(id)
+        +GetEnabledComponents~T~() ComponentView
+        -map mContainers
+    }
+    class IComponentContainer {
+        <<interface>>
+        +Has(id)
+        +Remove(id)
+        +Clear()
+    }
+    class ComponentContainer~T~ {
+        -MemoryChunkManager mMemory
+        -vector mComponents
+        -map mEntityToIndex
+        +Add(id)
+        +Get(id)
+        +GetView(enabledOnly)
+    }
+    class IComponent {
+        <<interface>>
+        +GetOwner() EntityID
+        +IsEnabled()
+        +SetEnabled(bool)
+    }
+    class ISystem {
+        <<interface>>
+        +OnCreate()
+        +OnUpdate(dt)*
+        +OnDestroy()
+    }
+    class SystemManager {
+        +AddSystem~T~()
+        +AddDependency()
+        +Init() bool
+        +Update(dt)
+        +Shutdown()
+        -BuildExecutionOrder()
+    }
+    Actor --> EntityManager : tạo/hủy id
+    Actor --> ComponentManager : chuyển lời gọi
+    ComponentManager o-- IComponentContainer
+    IComponentContainer <|-- ComponentContainer~T~
+    ComponentContainer~T~ o-- IComponent : chứa
+    SystemManager o-- ISystem
+```
+
+Điểm cần nhớ:
+
+- **`Actor` chỉ là một `EntityID`**, copy thoải mái; mọi bản sao trỏ cùng một entity. `IsValid()` kiểm tra entity còn sống.
+- Mỗi kiểu component có **một `ComponentContainer<T>`**, tạo lười ở lần `AddComponent` đầu tiên.
+- Thêm một component đã có vào cùng entity **không** tạo bản thứ hai: nó cảnh báo và trả về bản hiện có.
+- `GetEnabledComponents<T>()` bỏ qua component đã `Disable()`. Disable một component **không** hủy nó. Đang duyệt `ComponentView<T>` thì bật/tắt được, nhưng **không** được thêm/xóa component loại `T`.
+- Giới hạn: mỗi loại component tối đa `COMPONENT_COUNT_PER_CHUNK × MAX_COMPONENT_CHUNK_COUNT` = 64 × 64 = **4096**. Editor tính trước giới hạn này khi nhập model (`EntityCapacity`), nên model quá lớn được gộp thành một node.
+
+### Thứ tự chạy của system
+
+```mermaid
+flowchart LR
+    subgraph Khai_bao["Đăng ký trong Application::SetupSystems"]
+        SS["ScriptSystem<br/>priority Medium = 200"]
+        RS["RendererSystem<br/>priority Last = 1000"]
+    end
+    SS --> RS
+    nt["Không có AddDependency nào:<br/>thứ tự đến từ priority"]
+```
+
+Muốn một system mới chạy trước/sau, hoặc dùng `ESystemPriority`, hoặc `AddDependency`. Hệ thống mới phải được **đăng ký trong `Application::SetupSystems`** (không thêm accessor vào `Application`).
+
+## 6. Cây cảnh và Script
+
+### Node
+
+```mermaid
+flowchart TD
+    Root["Node 'Scene'<br/>(mSceneRoot của Editor)"]
+    Root --> Ground["Node 'Ground'<br/>Transform + Mesh + Material"]
+    Root --> Model["Node 'wolf' (gốc model nhập)<br/>Transform"]
+    Model --> Body["Node 'Body'<br/>Transform + Mesh + Material"]
+    Model --> Fur["Node 'Fur'<br/>Transform + Mesh + Material<br/>+ MeshConfig nếu Blend"]
+    Model --> Sun["Node 'Sun'<br/>Transform + DirectionalLight"]
+```
+
+- Mỗi `Node` **sở hữu** một `Actor` và các node con (`vector<Unique<Node>>`); con giữ con trỏ thô tới cha (mượn).
+- Mỗi Node tự thêm `NodeComponent` vào actor để `Node::FromEntity(id)` tìm ngược được node từ entity; `TransformComponent` dùng nó để lên tới transform của cha.
+- Hủy node **hủy cả cây con**. Không hủy actor của node bằng tay: hủy node.
+- Node gốc từ `Node::Create(...)` thuộc về người gọi. Phải thả node **trước** khi ECS bị tắt (trong `OnShutdownClient`).
+
+### Script
+
+```mermaid
+stateDiagram-v2
+    [*] --> Added : AddTo / AddScript
+    Added --> Created : lần cập nhật đầu tiên được bật → OnCreate
+    Created --> Created : mỗi frame → OnUpdate
+    Created --> Destroyed : RemoveScript / hủy actor → OnDestroy
+    Added --> Destroyed : bị gỡ trước khi tạo (không gọi OnDestroy)
+    Destroyed --> [*]
+```
+
+- Script gắn qua `ScriptComponent::AddTo<T>(actor, args...)`. Một actor có **một** `ScriptComponent` chứa nhiều script, chạy theo thứ tự thêm.
+- `OnCreate` chạy ở lần cập nhật đầu tiên script được bật, lúc đó các component khác của actor đã có. Script thêm trong lúc cập nhật thì bắt đầu ở frame sau.
+- Vô hiệu `ScriptComponent` tạm dừng mọi script của nó.
+- **Script không được hủy actor/Node của chính nó** từ callback (component đang chạy sẽ bị giải phóng giữa chừng).
+- Mẫu quen: script **chỉ sửa dữ liệu** (vd `TransformComponent`), system đọc dữ liệu đó. `EditorCameraScript` điều khiển camera như vậy.
+
+## 7. Renderer
+
+### Cấu trúc lớp
+
+```mermaid
+classDiagram
+    class RendererSystem {
+        +OnUpdate(dt)
+        +Config(RendererConfiguration)
+        -DrawMesh()
+        -UploadLights()
+        -mPlatform IRendererPlatform*
+    }
+    class IRendererPlatform {
+        <<interface>>
+        +GetRendererCommand()
+        +GetResourceManager()
+        +GetFrameBufferManager()
+        +ApplyConfiguration()
+        +ApplyRenderStates()
+        +GetDefaultShaderSources()
+    }
+    class OpenglRendererPlatform
+    class BaseRendererCommand {
+        <<abstract>>
+        +ClearBuffers()
+        +DrawIndex()
+    }
+    class BaseResourceManager {
+        <<abstract>>
+        +CreateShader()
+        +CreateTexture(file)
+        +CreateVertexBuffer()
+        +CreateUniformBuffer()
+    }
+    class CameraManager {
+        +GetMainCamera()
+        +SetMainCamera(id)
+    }
+    class LightManager {
+        +BuildLightBlock()
+        +SetAmbient()
+    }
+    class MeshComponent
+    class MeshMaterialComponent
+    class MeshConfigComponent
+    class CameraComponent
+    class IMaterialData {
+        <<interface>>
+        +ApplyMaterial(shader)
+    }
+    class PhongMaterialData
+    RendererSystem --> IRendererPlatform : mượn
+    IRendererPlatform <|.. OpenglRendererPlatform
+    IRendererPlatform --> BaseRendererCommand
+    IRendererPlatform --> BaseResourceManager
+    RendererSystem ..> CameraManager
+    RendererSystem ..> LightManager
+    RendererSystem ..> MeshComponent : vẽ
+    MeshMaterialComponent o-- IMaterialData
+    IMaterialData <|.. PhongMaterialData
+    CameraManager ..> CameraComponent
+```
+
+Vai trò:
+
+| Lớp | Việc |
+|---|---|
+| `RendererSystem` | mặt tiền độc lập API: duyệt `MeshComponent`, kết hợp transform/material/config/camera/đèn, vẽ |
+| `IRendererPlatform` | mọi thứ phụ thuộc API: trạng thái render, clear/viewport, mã nguồn shader dựng sẵn, các manager |
+| `BaseResourceManager` | tạo và **sở hữu** buffer/shader/texture/cubemap; tra theo id; chia sẻ texture theo đường dẫn |
+| `CameraManager` | camera chính (đặt tường minh, hoặc camera bật đầu tiên) |
+| `LightManager` | gom đèn thành `LightBlockData`; đèn mặc định nếu cảnh không có đèn |
+| `MeshComponent` | `MeshData` phía CPU + vertex/index buffer phía GPU; cờ bẩn để nạp lại |
+| `MeshMaterialComponent` | shader (null = Phong mặc định) + `IMaterialData` |
+| `MeshConfigComponent` | trạng thái render **riêng của mesh này** (depth, stencil, blend, cull) + `RenderOrder` |
+
+Quy ước thuộc tính đỉnh (`MeshData.hpp`): vị trí = location 0, pháp tuyến 1, UV 2, màu 3. Tất cả shader dùng chung quy ước này.
+
+Các đối tượng OpenGL (`OpenglVertexBuffer`, `OpenglShader`, ...) được cấp từ `MemoryChunkManager` của `OpenglResourceManager` thông qua `operator new/delete` riêng của lớp, nên `delete` thường vẫn giải phóng đúng.
+
+### Một lần vẽ
+
+```mermaid
+flowchart TD
+    Start["RendererSystem::OnUpdate"] --> Clear["Clear màu + độ sâu"]
+    Clear --> Any{"Có MeshComponent<br/>được bật?"}
+    Any -- không --> End["xong frame"]
+    Any -- có --> Res["CreateDefaultResources<br/>(UBO đèn, shader VertexColor và Phong)"]
+    Res --> Cam["Lấy camera chính,<br/>đặt aspect theo viewport"]
+    Cam --> UL["UploadLights: LightBlock lên UBO"]
+    UL --> Loop["Duyệt từng MeshComponent"]
+    Loop --> Cfg{"Có MeshConfig<br/>bật blending?"}
+    Cfg -- không --> Draw["DrawMesh ngay"]
+    Cfg -- có --> Hold["Để sang bên kèm khoảng cách²"]
+    Draw --> Loop
+    Hold --> Loop
+    Loop -->|"hết mesh"| Sort["Sắp xếp phần để sang bên:<br/>RenderOrder tăng, rồi xa → gần"]
+    Sort --> Draw2["DrawMesh từng cái"]
+    Draw2 --> End
+```
+
+`DrawMesh` làm theo thứ tự:
+
+1. Nạp lại GPU nếu `mesh.IsDirty()`.
+2. Chọn shader: không có material → shader màu đỉnh; có material → shader của nó hoặc Phong mặc định.
+3. `BindShader`: đổi shader chỉ khi cần; camera và khối đèn nạp **một lần mỗi frame mỗi shader**.
+4. `IMaterialData::ApplyMaterial(shader)` (mỗi mesh có material riêng dù chung shader).
+5. `uModel`/`uNormalMatrix` từ `TransformComponent` (đơn vị nếu không có).
+6. Nếu có `MeshConfigComponent`: áp trạng thái riêng (blending thì độ sâu **chỉ đọc**), vẽ, rồi **khôi phục** trạng thái của renderer.
+7. Bind buffer, `DrawIndex(Triangles, indexCount)`.
+
+Một component bị tắt (`Disable`) được coi như không có: mesh không material vẽ bằng màu đỉnh; transform bị tắt thì dùng ma trận đơn vị.
+
+## 8. Cửa sổ, nhập liệu và sự kiện
+
+```mermaid
+flowchart LR
+    OS["Hệ điều hành / wxWidgets"] --> WIN["IWindow<br/>(WxWindow hoặc WxEditorWindow)"]
+    WIN -->|"callback sự kiện thô<br/>WindowKeyboardKey, ..."| APP["Application::SetupEvents<br/>dịch kiểu"]
+    APP -->|"KeyBoardKeyEventContext, ..."| DISP["EventDispatcher::Notify"]
+    DISP --> L["Listener của client<br/>(callback trả true = dừng lan truyền)"]
+    WIN -->|"GetInput()"| IN["InputState<br/>KeyboardInput*, MouseInput*"]
+    IN -->|"polling"| SCR["Script: CheckIsHeld,<br/>CheckIsSinglePressed"]
+    APP -->|"resize"| RND["RendererSystem::Config<br/>(viewport theo cửa sổ)"]
+```
+
+- **Hai đường** đều xuất phát từ cửa sổ. Polling dùng cho điều khiển liên tục; sự kiện cho hành động rời rạc.
+- `IWindow` báo **sự kiện thô** bằng kiểu riêng của nó. `Application` **dịch** sang `KeyboardKey`/`MouseButton` (trong `Input/InputCodes.hpp`) rồi mới phát. Muốn thêm một phím/nút: cập nhật **cả ba** enum — `WindowKeyboardKey` (`IWindow.hpp`), `KeyboardKey` (`InputCodes.hpp`) — và các hàm ánh xạ trong `Application.cpp` cùng từng backend (kể cả `WxEditorViewportCanvas.cpp` của Editor).
+- `IWindowVisitor` cho lớp UI/ImGui chạm tới cửa sổ cụ thể mà không ép kiểu.
+- `WindowPlatformFactory` tạo cửa sổ theo `WindowPlatformSpec` (`Wx` mặc định, `Injection` để truyền cửa sổ có sẵn qua `InjectedWindow`). Cùng ý tưởng với `RenderAPI::Injection`.
+- **Editor có cửa sổ riêng** (`WxEditorWindow`, viết từ đầu: `wxFrame` + `wxAUI` + `WxEditorViewportCanvas`) và input riêng (`WxEditorKeyboardInput`, `WxEditorMouseInput`); nó **không** dùng `WxWindow` hay `Core/Input/Wx`. Trong `PollEvents` của nó, `wxTheApp->ProcessPendingEvents()` chạy các sự kiện wx, nên panel chạy giữa hai frame.
+
+## 9. Bộ nhớ
+
+```mermaid
+classDiagram
+    class MemoryAllocator {
+        <<abstract>>
+        +Contains(address) bool
+    }
+    class LinearAllocator {
+        +Allocate()
+        +Clear()
+    }
+    class StackAllocator {
+        +Allocate()
+        +Free() LIFO
+    }
+    class PoolAllocator {
+        +Allocate()
+        +Free() thứ tự bất kỳ
+    }
+    class MemoryManager {
+        -LinearAllocator perFrame
+        -StackAllocator stack
+        +AllocateOnPerframe()
+        +Update()
+        +DetectMemoryLeak()
+    }
+    class MemoryChunkManager {
+        -vector chunks
+        +Allocate()
+        +Free()
+    }
+    class GlobalMemoryManager {
+        <<singleton>>
+        +Init()
+        +Update()
+        +Shutdown()
+    }
+    MemoryAllocator <|-- LinearAllocator
+    MemoryAllocator <|-- StackAllocator
+    MemoryAllocator <|-- PoolAllocator
+    MemoryManager o-- LinearAllocator
+    MemoryManager o-- StackAllocator
+    MemoryChunkManager o-- PoolAllocator : mỗi chunk bọc một pool
+    GlobalMemoryManager o-- MemoryManager
+```
+
+Ai dùng gì: `ComponentContainer<T>` và `OpenglResourceManager` dùng `MemoryChunkManager`; `RendererSystem` lấy bộ nhớ per-frame từ `GlobalMemoryManager`. Mọi bộ cấp phát **không sao chép được**.
+
+## 10. Domain: nhập model
+
+```mermaid
+flowchart LR
+    F["file .gltf .glb .fbx .obj"] --> AS["Assimp<br/>aiScene"]
+    AS --> SI["AssimpSceneImporter<br/>ImportScene(file, maxEntities)"]
+    SI --> IS["ImportedScene<br/>ImportedNode: TRS cục bộ,<br/>ImportedMesh, ImportedLight"]
+    IS --> NB["ModelNodeBuilder::Build<br/>(scene, parent, tên)"]
+    NB --> TREE["Cây Node dưới parent"]
+    TEX["BaseResourceManager<br/>CreateTexture"] -. "texture mượn" .-> SI
+```
+
+`AssimpSceneImporter` (mới) khác `AssimpModelImporter` (cũ): giữ **cây node** với transform cục bộ, trong khi bản cũ nướng transform vào đỉnh và trả `RenderModel`.
+
+### Từ vật liệu của file đến trạng thái vẽ
+
+```mermaid
+flowchart TD
+    M["aiMaterial"] --> Q{"Có khóa<br/>glTF alphaMode?"}
+    Q -- "BLEND" --> B["AlphaMode::Blend"]
+    Q -- "MASK" --> K["AlphaMode::Mask<br/>+ AlphaCutoff"]
+    Q -- "OPAQUE" --> O["AlphaMode::Opaque"]
+    Q -- "không có khóa" --> Op{"độ mờ < 0,999?"}
+    Op -- có --> B
+    Op -- không --> O
+    B --> CB["MeshConfigComponent bật blending,<br/>độ sâu chỉ đọc, sắp xếp xa → gần"]
+    K --> CK["PhongMaterialData.AlphaCutoff > 0<br/>shader discard pixel alpha thấp"]
+    O --> CO["Vẽ đặc, bỏ qua alpha"]
+```
+
+**Alpha nằm trong texture không tự bật blending.** Chỉ `alphaMode` (hoặc độ mờ của vật liệu với định dạng không có khóa này) quyết định.
+
+Ngoài ra `ModelNodeBuilder`:
+
+- Node có **đúng một mesh**: mesh nằm ngay trên node; nhiều mesh: mỗi mesh là node con.
+- Node có đúng một đèn đã thẳng hàng −Z và đặt tại gốc node: đèn nằm trên node; ngược lại mỗi đèn là một node con có vị trí/hướng riêng.
+- Màu đèn của file có thể > 1 (đã nhân cường độ): phần vượt 1 tách ra thành `Intensity`, `Color` giữ trong [0, 1].
+- Đèn điểm/spot không có tầm trong file dùng `DefaultLightRange = 100`.
+
+### Đường cũ còn lại
+
+`AssimpModelImporter` → `RenderModel`/`AdsMaterial` (vẽ riêng) vẫn còn trong `Domain/Model`. **Chỉ còn test (`test_engine_logic`, `test_wx_integration`) và `examples/gltf_viewer.cpp` (không build) dùng nó**; `main.cpp` (`DomainDemo`) và Editor không dùng. Code mới đi qua `AssimpSceneImporter` → `ModelNodeBuilder`; đường cũ là để di chuyển rồi gỡ, không mở rộng.
+
+## 11. Editor
+
+Editor là một `Application` vẽ vào cửa sổ **được truyền vào** (`InjectedWindow`).
+
+```mermaid
+flowchart TB
+    subgraph WIN["WxEditorWindow (implements IWindow)"]
+        direction TB
+        FR["wxFrame + wxAUI"]
+        CV["WxEditorViewportCanvas<br/>wxGLCanvas: nhận chuột/phím,<br/>cấp GL context"]
+        HP["HierarchyPanel<br/>wxTreeCtrl"]
+        IP["InspectorPanel<br/>wxPropertyGrid + IComponentInspector"]
+        MN["Menu: File Edit Create Tools View"]
+    end
+    EA["EditorApplication<br/>(sở hữu cảnh, vùng chọn, camera editor)"]
+    subgraph SCENE["Cảnh sửa được"]
+        SR["mSceneRoot: Node 'Scene'"]
+    end
+    subgraph TOOLS["Actor của editor (ngoài cây cảnh)"]
+        CAM["Actor camera + EditorCameraScript"]
+        GZ["TransformGizmo"]
+        LG["LightGizmo"]
+        BG["SelectionBoundsGizmo"]
+        GR["GridGizmo"]
+    end
+    TL["TextureLibrary<br/>(chỗ duy nhất cùng GridGizmo<br/>với tới RendererSystem)"]
+    HP -- "lệnh giữa hai frame" --> EA
+    IP -- "lệnh giữa hai frame" --> EA
+    MN --> EA
+    CV -- "input" --> EA
+    EA --> SR
+    EA --> TOOLS
+    EA --> TL
+    EA -- "RefreshScene, SetStatusText" --> WIN
+```
+
+### Điều cần nhớ
+
+- **Hai nhóm entity**: *cảnh* (cây `Node` dưới `mSceneRoot`, thứ người dùng chỉnh sửa) và *actor của editor* (camera, gizmo, lưới) nằm ngoài cây, không bao giờ được chọn, lưu hay liệt kê.
+- **Lệnh giữa hai frame**: panel và menu chạy trong `PollEvents`, gọi các lệnh của `EditorApplication` (`CreateNode`, `DeleteNode`, `RenameNode`, `ReparentNode`, `ImportModel`, `Select`, `FocusSelected`, ...). Sau mỗi lệnh, editor báo cửa sổ làm tươi những gì nó hiển thị.
+- **Editor là công cụ**, nên là nơi duy nhất (cùng `GridGizmo`) được tới `SystemManager::GetSystem<RendererSystem>()`: `Assets/TextureLibrary` lấy `GetResourceManager()` từ đó; phần còn lại của Editor (kể cả nhập model) hỏi `TextureLibrary`.
+- Gizmo là mesh màu đỉnh kèm `MeshConfigComponent`: tay cầm di chuyển/xoay/tỉ lệ và tia đèn vẽ chồng lên cảnh (blending bật, kiểm tra độ sâu tắt); hộp bao vùng chọn đặc và **có** kiểm tra độ sâu; lưới dùng `RenderOrder = −1` để nằm dưới các gizmo blending khác.
+
+### Mở một model (Ctrl+O)
+
+```mermaid
+sequenceDiagram
+    actor U as Người dùng
+    participant W as WxEditorWindow
+    participant E as EditorApplication
+    participant MI as ModelImport
+    participant SI as AssimpSceneImporter
+    participant B as ModelNodeBuilder
+    participant TL as TextureLibrary
+    U->>W: Ctrl+O, chọn file
+    W->>E: ImportModel(path)
+    E->>E: kiểm tra còn chỗ trong ECS (EntityCapacity)
+    E->>TL: GetResourceManager()
+    E->>MI: Load(path, mSceneRoot, tên duy nhất, resources, maxEntities)
+    MI->>SI: ImportScene(path, maxEntities)
+    SI-->>MI: ImportedScene (hoặc null)
+    MI->>B: Build(scene, parent, tên)
+    B-->>MI: Node gốc của model
+    MI-->>E: ModelImportResult (node, mesh, đỉnh, tam giác)
+    E->>E: Select(gốc), RefreshScene, FocusSelected
+    E->>W: SetStatusText("Opened ...")
+```
+
+Model mới được thêm **dưới gốc cảnh** (`mSceneRoot`), với tên không trùng. Thất bại thì node cha không đổi và thanh trạng thái báo lỗi.
+
+### Điều khiển trong viewport
+
+| Thao tác | Tác dụng |
+|---|---|
+| Chuột phải (giữ) + di chuột | nhìn quanh (bay) |
+| W A S D, Q E (khi giữ chuột phải) | di chuyển, xuống/lên; Shift ×3 tốc độ |
+| Con lăn khi giữ chuột phải | đổi tốc độ bay |
+| Chuột giữa kéo | xoay quanh điểm trục |
+| Shift + chuột giữa | dịch ngang |
+| Con lăn | thu phóng về điểm trục |
+| Nhấp chuột trái | chọn node dưới con trỏ |
+| W / E / R (không bay) | gizmo di chuyển / xoay / tỉ lệ |
+| F | căn camera vào node chọn |
+| Delete / Esc | xóa node / bỏ chọn |
+| Ctrl khi kéo gizmo | làm tròn bước |
+
+Phím chỉ tới được `EditorApplication` khi viewport đang có tiêu điểm.
+
+### Inspector
+
+`InspectorPanel::SetEditor` đăng ký một `IComponentInspector` cho mỗi loại component: `Transform`, `Mesh`, `Material`, `MeshConfig`, `DirectionalLight`, `PointLight`, `SpotLight`, `Camera`. Panel tạo cho mỗi component của node đang chọn một hạng mục (kèm hộp Enabled) và gọi `Populate` để điền thuộc tính; mỗi thay đổi gửi về `Apply`. Menu "thêm component" liệt kê các inspector mà node chưa có (`Has`).
+
+### Preset
+
+`NodePreset`: `Empty`, `Cube`, `Plane`, `Sphere`, `Cylinder`, `DirectionalLight`, `PointLight`, `SpotLight`, `Camera`. Mọi preset có `TransformComponent`; hình khối có thêm `MeshComponent` + `PrimitiveShapeComponent` + `MeshMaterialComponent` Phong. `NewScene(true)` thêm cảnh mẫu (mặt đất, khối lập phương, hình cầu, mặt trời).
+
+## 12. Test
+
+Test **không dùng framework**: mỗi file có `main()` gọi các hàm `TestXxx()` bằng `assert` (`NDEBUG` bị tắt cưỡng bức). Có bộ lọc theo tên: `test_engine_logic.exe <Tên>`.
+
+| Bộ test | Cần cửa sổ/GL? | Bao phủ |
+|---|---|---|
+| `test_core` | không | `EventDispatcher`, Logger, Time, các bộ cấp phát (`Linear/Stack/Pool/MemoryManager/MemoryChunkManager`), input wx (máy trạng thái phím/chuột), vòng lặp `Application` (có renderer/cửa sổ giả), `Node`, `TransformComponent`, `Script`, `SystemManager` |
+| `test_engine_logic` | không | camera cũ (`OrbitCamera` và điều khiển), máy trạng thái input wx, nhập model: UV, texture fallback, `alphaMode`, blending, cây node, glTF thật |
+| `test_editor` | không | `MeshPrimitives`, `NodePresets`, `NodeBounds`, `ModelImport`, `ViewportPicker`, các gizmo, `TextureLibrary`, công cụ trên model nhập |
+| `test_wx_integration` | **có** (màn hình + OpenGL 3.3) | wx + GL thật |
+
+Test nhập model dùng fixture trong `tests/assets` (đường dẫn qua `TEST_ASSET_DIR`), gồm `alpha_modes.gltf`/`.bin` (ba quad: hướng UV, nền đặc, đĩa alpha `BLEND`).
+
+Chạy nhanh trên Windows (PowerShell, tại thư mục gốc repo):
+
+```powershell
+foreach ($t in 'test_core','test_engine_logic','test_editor','test_wx_integration') { & ".\x64\Debug\$t.exe" *> $null; "{0}: {1}" -f $t, $LASTEXITCODE }
+```
+
+Mã thoát 0 là đạt. Quy trình sửa code đã có test: viết test `_temporary` tương đương trước, thay test thật sau khi người dùng xác nhận, không commit test `_temporary` (xem CLAUDE.md).
+
+## 13. Công thức mở rộng
+
+### Thêm một component
+
+1. Tạo lớp kế thừa `ECS::IComponent` (nơi hợp lý: `Core/Systems/<Tên>/`). Để dữ liệu là chính, logic đặt ở system hoặc script.
+2. Gắn bằng `node.AddComponent<T>(...)` hoặc `actor.AddComponent<T>(...)`.
+3. Nếu renderer phải biết tới nó: thêm xử lý trong `RendererSystem`, giữ kết quả độc lập API.
+4. Nếu Editor phải sửa được nó: viết một `IComponentInspector` và đăng ký trong `InspectorPanel::SetEditor`.
+
+### Thêm một system
+
+1. Kế thừa `ISystem`, đặt `ESystemPriority` trong constructor.
+2. **Đăng ký trong `Application::SetupSystems`** (`systems.AddSystem<T>(...)`); dùng `AddDependency` nếu cần thứ tự cụ thể.
+3. **Không** thêm accessor vào `Application` và không để client đụng tới system. Đây là thay đổi thiết kế: phải nói trước và cập nhật CLAUDE.md cùng code.
+
+### Thêm logic cho client
+
+Kế thừa `Script`, ghi đè `OnCreate`/`OnUpdate`/`OnDestroy`, gắn bằng `ScriptComponent::AddTo<T>(actor, ...)`. Script không được hủy actor/Node của chính nó.
+
+### Thêm một phím hay nút chuột
+
+Cập nhật **cả**: `WindowKeyboardKey` (`Core/Window/IWindow.hpp`), `KeyboardKey` (`Core/Input/InputCodes.hpp`), các hàm ánh xạ trong `Application.cpp`, và mỗi backend cửa sổ/input (kể cả `Editor/Window/WxEditorViewportCanvas.cpp`).
+
+### Thêm một backend
+
+- *Renderer*: cài `IRendererPlatform` (cùng `BaseRendererCommand`, `BaseResourceManager`, `BaseFrameBufferManager` và các interface tài nguyên) trong thư mục con đặt theo backend (`Systems/Renderer/<Backend>/`), thêm giá trị `RenderAPI`, thêm nhánh trong `RendererPlatformFactory`.
+- *Cửa sổ*: cài `IWindow` (+ input) trong thư mục con (`Window/<Backend>/`), thêm giá trị `WindowPlatformSpec`, thêm nhánh trong `WindowPlatformFactory`.
+- Đặt tên `<Backend><Khái niệm>`; **không** tạo namespace con.
+
+### Thêm cách tìm texture hoặc đổi cờ importer
+
+Sửa trong `ResolveTexturePath` / danh sách cờ của `AssimpSceneImporter`, **không** ở nơi gọi. Phải giữ `SceneImportTextureCoordinates` và `SceneImportTextureFallback` đạt, và kiểm tra trên một model glTF và một model FBX. Đừng bật `aiProcess_FlipUVs`.
+
+### Thêm file nguồn
+
+- `CMakeLists.txt` dùng `file(GLOB ...)`: thêm `.cpp` mới chỉ cần **chạy lại configure**. Chỉ nguồn của backend Wx/OpenGL/SpdLog được biên dịch.
+- Project Visual Studio trong `msvc/` được sinh ra: sau khi thêm/xóa file (hay đổi các danh sách trong `CMakeLists.txt`, rồi cùng danh sách trong `msvc/generate.py`), chạy `python msvc/generate.py`.
+
+## 14. Quy ước và điểm cần lưu ý
+
+### Quy ước mã (tóm tắt, bản đầy đủ trong CLAUDE.md)
+
+- Tên: `PascalCase` cho lớp, hàm (kể cả private), enum và giá trị enum, trường public của struct; `mPascalCase` cho biến thành viên; `sPascalCase` cho static; `camelCase` cho biến cục bộ và tham số; macro `UPPER_SNAKE` có tiền tố (`CORE_*`, `IP_*`). Interface bắt đầu bằng `I`.
+- `Core/` và `Editor/`: 4 dấu cách, ngoặc **Allman**; sau khi sửa file trong `Core/` chạy `clang-format -i --style=file <file>` (nó không định dạng thân lambda truyền làm đối số: viết tay theo Allman). `Domain/` có kiểu riêng (tab, ngoặc K&R) và namespace riêng (`Model`, `Domain::Camera`).
+- Một lớp chính mỗi file, `.hpp` + `#pragma once`, tên file = tên lớp.
+- Sở hữu: `Unique<T>`/`Shared<T>`; **con trỏ thô nghĩa là mượn**, trừ khi API nói rõ nhận quyền sở hữu (như `InjectedWindow`).
+- Log qua macro `IP_ENGINE_*` / `IP_CLIENT_*`, không gọi `Logger` trực tiếp. TRACE/DEBUG biến mất ở bản Release.
+- Giữ header wxWidgets/GL/Assimp ra khỏi header dùng chung; khai báo trước (forward declare).
+
+### Điểm cần lưu ý
+
+- **Giới hạn 4096 component mỗi loại** (xem [mục 5](#5-ecs)): model rất lớn bị gộp thành một node (`Flattened`).
+- **Hủy theo đúng thứ tự**: buffer GPU phải được giải phóng khi context GL còn sống ([mục 3](#3-vòng-đời-ứng-dụng)).
+- **Đường importer cũ** (`AssimpModelImporter`, `RenderModel`): chỉ test và example không build còn dùng; không mở rộng.
+- **Tài liệu cũ**: `docs/sua-loi-input-wx.md` là báo cáo lỗi có ngày, giữ nguyên làm lịch sử.
+- **Chưa có** animation/xương, emissive, opacity texture, normal map, PBR, build Release và CI (xem [mục 15 của tài liệu 01](01-LY-THUYET-NEN-TANG.md#15-giới-hạn-đã-biết)).

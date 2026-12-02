@@ -369,7 +369,5 @@ assets/tests/test_engine_logic
 /build/
 /CMakeUserPresets.json
 
-# Local-only: editor settings and personal docs (except shared write-ups listed below)
+# Local-only: editor settings
 .vscode/
-docs/*
-!docs/sua-loi-input-wx.md
