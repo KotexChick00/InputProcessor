@@ -2,6 +2,8 @@
 
 Tài liệu này giải thích **vì sao** code được viết như vậy: các khái niệm toán và thuật toán mà engine dựa vào, kèm chỗ chúng xuất hiện trong mã nguồn. Cấu trúc thư mục, luồng chạy và sơ đồ nằm ở [02-KIEN-TRUC-MA-NGUON.md](02-KIEN-TRUC-MA-NGUON.md).
 
+Chứng minh, công thức chi tiết và ví dụ số nằm ở [03-TOAN-HOC-VA-VAT-LY-NEN-TANG.md](03-TOAN-HOC-VA-VAT-LY-NEN-TANG.md).
+
 Quy ước: đường dẫn như `Core/ECS/...` tính từ thư mục gốc repo. Công thức dùng cột-vector (`v' = M · v`) như GLM và OpenGL.
 
 ## Mục lục

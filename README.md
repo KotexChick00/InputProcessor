@@ -2,7 +2,7 @@
 
 ## Tổng quan
 
-Tài liệu chi tiết nằm trong [`docs/`](docs/README.md): [lý thuyết nền tảng](docs/01-LY-THUYET-NEN-TANG.md) và [kiến trúc, luồng mã nguồn kèm sơ đồ](docs/02-KIEN-TRUC-MA-NGUON.md).
+Tài liệu chi tiết nằm trong [`docs/`](docs/README.md): [lý thuyết nền tảng](docs/01-LY-THUYET-NEN-TANG.md), [kiến trúc, luồng mã nguồn kèm sơ đồ](docs/02-KIEN-TRUC-MA-NGUON.md) và [toán học, vật lý nền tảng](docs/03-TOAN-HOC-VA-VAT-LY-NEN-TANG.md).
 
 Có hai chương trình chạy trên ECS của engine: `Editor` (target `Editor`, thư mục `Editor/`) là nơi mở và xem model, đọc glTF/GLB/FBX/OBJ... qua Assimp; `DomainDemo` (`main.cpp`) là cảnh mẫu dựng bằng các component (khối, đèn, robot bằng cây `Node`), không mở model. Chọn target `Editor` để mở mô hình của bạn.
 
