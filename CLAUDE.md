@@ -15,7 +15,7 @@ build/vcpkg-debug/test_core Memory             # one group: name filter (substri
 ctest --preset vcpkg-debug -R engine_logic     # run one test executable
 build/vcpkg-debug/test_engine_logic Geometry   # one group: name filter (substring), like test_core / test_editor
 ctest --preset vcpkg-debug -R editor           # Editor logic (primitives, presets, picking, gizmo math), headless
-ctest --preset vcpkg-debug -R wx_integration   # needs a display + OpenGL 3.3
+ctest --preset vcpkg-debug -R wx_integration   # needs a display + OpenGL 4.1
 ```
 
 - **Changing code that has tests**: when a code change affects existing test cases, don't edit those tests first. For each affected test case write an equivalent temporary test for the new behaviour, in the same file, with the suffix `_temporary` (function `TestXxx_temporary`, table name `Xxx_temporary`); the original stays as it is. After the code change has been built and confirmed, update the original test case to the new behaviour and delete its `_temporary` copy. A `_temporary` test is never committed. A change that doesn't touch an existing test case (new code with its new test, a doc, a build file) needs no temporary test.

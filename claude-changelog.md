@@ -16,6 +16,7 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 
 | Luật (xếp theo lần thay đổi gần nhất, mới nhất trên cùng) | Thêm ở | Đổi ở |
 |---|---|---|
+| Ghi chú điều kiện chạy `wx_integration`: cần display và OpenGL 4.1 (mục "Build & test") | `ffcf4ad` | commit này (hash chờ điền) (mô tả: OpenGL 3.3 thành 4.1) |
 | Ghi chú về target build: không có target `InputProcessor`, các target có thật và test (mục "Build & test") | `ffcf4ad` | commit này (`b0eff0d`) (mô tả: bỏ nói README nhắc target, thêm `Editor` và bốn test) |
 | Ngoại lệ "đường import cũ" cho luật không thêm đường song song | `013afc2` | commit này (`ec89b12`) (bỏ phần nói về code chết), commit này (`b0eff0d`) (mô tả: `DomainDemo` không còn dùng đường cũ) |
 | Alpha của material: importer đọc `alphaMode`, blending chỉ cho `Blend`, `Mask` dùng `AlphaCutoff` trong shader (mục "Design principle") | commit này (`bcf8795`) | chưa có |
@@ -32,6 +33,20 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 | Chỉ Editor (tool) được dùng `SystemManager::GetSystem<T>()` | `ba81bb0` | `013afc2` (giới hạn vào đúng hai chỗ) |
 | Phân tầng `Core/` ← `Domain/` ← `Editor/` | `ba81bb0` (khi đó chỉ có `Core/`, `Domain/`, Editor là tool trên `Core/`) | `013afc2` |
 | Quy ước đặt tên/định dạng/namespace ("Coding rules") | `ffcf4ad` (AnTruong204) | `013afc2` (làm rõ phạm vi theo thư mục) |
+
+---
+
+## `hash chờ điền`: ghi chú yêu cầu OpenGL của test wx
+
+Loại: **mô tả** (không đổi luật nào; 1 ghi chú cho đúng với code hiện tại).
+
+Commit code đi kèm: `0f22ff9` (nâng OpenGL tối thiểu lên 4.1: GLAD, context của `WxWindow` và Editor, `test_wx_integration`). Ghi chú sai từ khi commit code đó đổi mức tối thiểu từ 3.3 lên 4.1.
+
+| | Trước (bản gần nhất của ghi chú) | Sau (commit này (hash chờ điền)) |
+|---|---|---|
+| Ghi chú điều kiện chạy `wx_integration`, mục "Build & test" | (`ffcf4ad`) `# needs a display + OpenGL 3.3` | `# needs a display + OpenGL 4.1` |
+
+Đối chiếu với luật khác: không mâu thuẫn. Không có luật nào đổi nên không ảnh hưởng luật "chạm hệ thống", "phân tầng" hay "commit code trước, commit luật sau".
 
 ---
 
