@@ -72,8 +72,10 @@ namespace CoreEngine
     private:
         friend class ScriptSystem;
 
-        // Creates the scripts that haven't been yet, then updates the enabled ones.
+        // Creates the scripts that haven't been yet, then calls OnFixedUpdate / OnUpdate on the enabled ones.
+        void FixedUpdateScripts(float fixedDeltaTime);
         void UpdateScripts(float deltaTime);
+        void RunScripts(void (Script::*callback)(float), float deltaTime);
         // Calls OnDestroy on every created script that is still alive (the scripts are kept until destruction).
         void DestroyScripts();
         void EraseDestroyedScripts();

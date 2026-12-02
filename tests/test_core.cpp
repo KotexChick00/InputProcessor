@@ -229,6 +229,37 @@ static void TestTime()
     CHECK(NearlyEqual(time->GetTimeScale(), 0.5f));
 
     time->SetTimeScale(1.0f);
+
+    // Fixed steps: FixedUpdate runs until the fixed time catches up, Update gets the remainder.
+    std::vector<float> steps;
+    auto record = [&steps](float fixedDeltaTime) { steps.push_back(fixedDeltaTime); };
+    time->SetFixedDeltaTime(0.02f);
+    time->SetFixedTime(0.f);
+
+    time->SetTimeNow(0.05f);
+    CHECK(time->StepFixed(0.3333f, record) == 2);
+    CHECK(steps.size() == 2 && NearlyEqual(steps[0], 0.02f) && NearlyEqual(steps[1], 0.02f));
+    CHECK(NearlyEqual(time->GetFixedTime(), 0.04f, 1e-5f));
+    CHECK(NearlyEqual(time->GetDeltaTime(), 0.01f, 1e-5f));
+
+    // The remainder carries over to the next frame.
+    time->SetTimeNow(0.065f);
+    CHECK(time->StepFixed(0.3333f, record) == 1);
+    CHECK(NearlyEqual(time->GetDeltaTime(), 0.005f, 1e-5f));
+
+    // A frame shorter than the step: no FixedUpdate, Update gets the whole pending time.
+    time->SetTimeNow(0.07f);
+    CHECK(time->StepFixed(0.3333f, record) == 0);
+    CHECK(NearlyEqual(time->GetDeltaTime(), 0.01f, 1e-5f));
+
+    // A long stall catches up at most maxFrameDeltaTime (16 steps), not the whole second (50 steps).
+    time->SetTimeNow(1.07f);
+    CHECK(time->StepFixed(0.3333f, record) == 16);
+    CHECK(time->GetDeltaTime() >= 0.f && time->GetDeltaTime() < 0.02f);
+
+    time->SetTimeNow(0.f);
+    time->SetFixedTime(0.f);
+    time->SetDeltaTime(0.f);
 }
 
 // -----------------------------------------------------------------------------
@@ -779,8 +810,9 @@ static void TestApplicationLoop()
     CHECK(probe.SwapCount == 3);
     CHECK(app.RendererAvailable);
 
-    // Delta time comes from the window clock (one 50 ms tick per BeginLoop; 50 ms > 1/60 s, so no wait).
-    CHECK(NearlyEqual(app.FirstDeltaTime, 0.05f, 1e-3f));
+    // Delta time comes from the window clock (one 50 ms tick per BeginLoop; 50 ms > 1/60 s, so no wait): the
+    // 0.02 s fixed steps take 40 ms of it, Update gets the 10 ms left.
+    CHECK(NearlyEqual(app.FirstDeltaTime, 0.01f, 1e-3f));
 
     // Raw window events are translated into engine events, in emission order.
     std::vector<std::string> expected = {"resize 800x600", "key A pressed", "mouse right released",
@@ -824,8 +856,15 @@ static void TestApplicationRejectsInvalidConfiguration()
     TestApplication zeroFpsApp(zeroFps, &probe);
     CHECK_THROWS(std::invalid_argument, zeroFpsApp.Run());
 
+    ApplicationConfiguration zeroFixedStep{320, 240, "Invalid"};
+    zeroFixedStep.FixedDeltaTime = 0.f;
+    zeroFixedStep.WindowPlatformSpec = WindowPlatformSpec::Injection;
+    zeroFixedStep.RenderAPI = RenderAPI::Injection;
+    TestApplication zeroFixedStepApp(zeroFixedStep, &probe);
+    CHECK_THROWS(std::invalid_argument, zeroFixedStepApp.Run());
+
     // Validation happens before any client hook or window work.
-    CHECK(zeroSizeApp.InitCalls == 0 && noTitleApp.InitCalls == 0 && zeroFpsApp.InitCalls == 0);
+    CHECK(zeroSizeApp.InitCalls == 0 && noTitleApp.InitCalls == 0 && zeroFpsApp.InitCalls == 0 && zeroFixedStepApp.InitCalls == 0);
     CHECK(probe.Lifecycle.empty());
 }
 
@@ -987,6 +1026,7 @@ public:
 
 protected:
     void OnCreate() override { mLog->push_back(mName + " create"); }
+    void OnFixedUpdate(float) override { mLog->push_back(mName + " fixed"); }
     void OnUpdate(float) override
     {
         ++Updates;
@@ -1062,6 +1102,16 @@ static void TestScripts()
     ECS::DestroyActor(actor);
     CHECK((log == std::vector<std::string>{"B destroy", "C destroy"}));
 
+    // FixedUpdate runs before Update; OnCreate runs once, on whichever comes first.
+    ECS::Actor fixed = ECS::CreateActor();
+    ScriptComponent::AddTo<RecordingScript>(fixed, "E", &log);
+    log.clear();
+    system.OnFixedUpdate(0.02f);
+    system.OnFixedUpdate(0.02f);
+    system.OnUpdate(0.01f);
+    CHECK((log == std::vector<std::string>{"E create", "E fixed", "E fixed", "E update"}));
+    ECS::DestroyActor(fixed);
+
     // The system's OnDestroy (ECS::Shutdown) runs OnDestroy once, while the components still exist.
     ECS::Actor last = ECS::CreateActor();
     ScriptComponent::AddTo<RecordingScript>(last, "D", &log);
@@ -1083,6 +1133,7 @@ public:
     {
     }
 
+    void OnFixedUpdate(float) override { mLog->push_back("fixed " + std::to_string(TId)); }
     void OnUpdate(float) override { mLog->push_back("update " + std::to_string(TId)); }
     void OnDestroy() override { mLog->push_back("destroy " + std::to_string(TId)); }
 
@@ -1100,8 +1151,16 @@ static void TestSystemManagerLifecycle()
     systems.AddSystem<RecordingSystem<0>>(&log);
     systems.AddDependency<RecordingSystem<1>, RecordingSystem<0>>();
     CHECK(systems.Init() && !systems.HasDependencyCycle());
+    systems.FixedUpdate(0.02f);
     systems.Update(0.1f);
-    CHECK((log == std::vector<std::string>{"update 0", "update 1"}));
+    CHECK((log == std::vector<std::string>{"fixed 0", "fixed 1", "update 0", "update 1"}));
+
+    // A disabled system gets neither.
+    log.clear();
+    systems.GetSystem<RecordingSystem<0>>()->SetEnabled(false);
+    systems.FixedUpdate(0.02f);
+    systems.Update(0.1f);
+    CHECK((log == std::vector<std::string>{"fixed 1", "update 1"}));
     log.clear();
     systems.Shutdown();
     CHECK((log == std::vector<std::string>{"destroy 1", "destroy 0"}));
@@ -1114,6 +1173,7 @@ static void TestSystemManagerLifecycle()
     systems.AddDependency<RecordingSystem<0>, RecordingSystem<1>>();
     systems.AddDependency<RecordingSystem<1>, RecordingSystem<0>>();
     CHECK(!systems.Init() && systems.HasDependencyCycle());
+    systems.FixedUpdate(0.02f);
     systems.Update(0.1f);
     CHECK(log.empty());
     systems.Shutdown();

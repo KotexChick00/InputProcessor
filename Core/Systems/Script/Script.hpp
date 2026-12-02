@@ -9,8 +9,10 @@ namespace CoreEngine
     // Client gameplay logic attached to an actor: derive from it, override the callbacks you need and add it with
     // ScriptComponent::AddTo<T>(actor, ...). The engine's ScriptSystem runs it every frame during SystemManager::Update,
     // before the RendererSystem draws, so clients never write or register systems themselves.
-    //   OnCreate   once, on the first update the script is enabled (the actor's other components exist by then)
-    //   OnUpdate   every frame while the script and its ScriptComponent are enabled
+    //   OnCreate        once, on the first (fixed) update the script is enabled (the actor's other components exist by then)
+    //   OnFixedUpdate   zero or more times per frame with the fixed step (ApplicationConfiguration::FixedDeltaTime),
+    //                   before OnUpdate, while the script and its ScriptComponent are enabled
+    //   OnUpdate        every frame while enabled, with the time left after the fixed steps
     //   OnDestroy  once, when the script is removed or its actor destroyed, only if OnCreate ran
     // Don't destroy the script's own actor (or its Node) from its callbacks: the ScriptComponent running it
     // would be freed while it is still updating.
@@ -37,6 +39,7 @@ namespace CoreEngine
         Script() = default;
 
         virtual void OnCreate() { }
+        virtual void OnFixedUpdate(float fixedDeltaTime) { }
         virtual void OnUpdate(float deltaTime) { }
         virtual void OnDestroy() { }
 

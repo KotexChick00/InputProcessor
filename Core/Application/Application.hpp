@@ -26,6 +26,12 @@ namespace CoreEngine
         const char* Title;
 
         unsigned int MaxFPS = 60;
+        // Step of FixedUpdate in seconds (Unity's default fixedDeltaTime). Each frame runs FixedUpdate until it
+        // catches up with the real time, then Update with the remainder.
+        float FixedDeltaTime = 0.02f;
+        // At most this much time is caught up by the fixed steps in one frame (Unity's "Maximum Allowed Timestep"):
+        // after a long stall (breakpoint, window drag) the rest is dropped instead of running hundreds of steps.
+        float MaxFrameDeltaTime = 0.3333f;
 
         CoreEngine::WindowPlatformSpec WindowPlatformSpec = WindowPlatformSpec::Wx;
         IWindow* InjectedWindow = nullptr; // If WindowPlatformSpec is Injection
@@ -69,6 +75,9 @@ namespace CoreEngine
         // False (logged) when a step fails; Run then shuts down what was set up and throws.
         bool Init();
         void BeginLoop();
+        // Runs SystemManager::FixedUpdate until the fixed time catches up with the frame, and sets the delta time
+        // to the remainder.
+        void RunFixedUpdates();
         void EndLoop();
         // Also safe after a failed Init: every step checks what exists.
         void Shutdown();

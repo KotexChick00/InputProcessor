@@ -34,6 +34,7 @@ namespace CoreEngine
         RendererSystem& operator=(const RendererSystem&) = delete;
 
         // ECS::ISystem
+        void OnFixedUpdate(float) override { } // Draws once per frame, in OnUpdate
         void OnUpdate(float deltaTime) override;
 
         void Config(RendererConfiguration configuration);

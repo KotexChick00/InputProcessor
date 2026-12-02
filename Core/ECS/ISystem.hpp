@@ -20,6 +20,10 @@ namespace CoreEngine
             virtual ~ISystem() = default;
 
             virtual void OnCreate() { }
+            // Every frame the Application runs OnFixedUpdate zero or more times with the fixed step
+            // (ApplicationConfiguration::FixedDeltaTime) until it catches up with the real time, then OnUpdate
+            // once with the remaining time.
+            virtual void OnFixedUpdate(float fixedDeltaTime) = 0;
             virtual void OnUpdate(float deltaTime) = 0;
             virtual void OnDestroy() { }
 
