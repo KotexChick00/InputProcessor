@@ -9,19 +9,21 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 - Trước khi thêm một luật, đối chiếu nó với các luật khác. Luật nào mâu thuẫn thì sửa ngay trong cùng thay đổi và ghi vào mục đó.
 - Thay đổi luật là một commit riêng gồm `CLAUDE.md` và `claude-changelog.md` cùng nhau, tách khỏi commit code của tính năng. Commit code làm trước, sau khi đã build và test; commit luật làm sau.
 - Thay đổi chỉ là mô tả (không đổi luật) vẫn ghi, nhưng đánh dấu là "mô tả".
-- Mục mới nhất nằm trên cùng, trong các mục chi tiết lẫn bảng tra nhanh (bảng xếp theo lần thay đổi gần nhất). Hash của commit chứa mục đó ghi là "commit này" cho tới khi commit xong, sau đó thay bằng hash thật ở lần sửa luật kế tiếp (một commit không tự biết hash của nó).
+- Mục mới nhất nằm trên cùng, trong các mục chi tiết lẫn bảng tra nhanh (bảng xếp theo lần thay đổi gần nhất).
+- Mỗi lần viết "commit này" (trong mục, bảng hay câu; không tính khi chỉ nhắc tới chính cụm từ đó trong dấu ngoặc kép), phải kèm hash ngay sau, dạng `commit này (`abc1234`)`. Một commit không chứa được hash của chính nó, nên lúc viết thì ghi `commit này (hash chờ điền)`; ngay sau khi commit xong, làm một commit nhỏ chỉ thay `hash chờ điền` bằng hash thật. Commit điền hash không đổi luật, không cần mục riêng và không được viết "commit này".
 
 ## Bảng tra nhanh: luật nào được thêm ở đâu, đổi ở đâu
 
 | Luật (xếp theo lần thay đổi gần nhất, mới nhất trên cùng) | Thêm ở | Đổi ở |
 |---|---|---|
-| Sửa code ảnh hưởng test thì viết test tạm `_temporary`, xác nhận rồi mới sửa test gốc | commit này | chưa có |
-| Cách chạy từng nhóm test (`test_engine_logic` có bộ lọc tên) | có sẵn (comment tạm lời gọi trong `main()`) | commit này |
-| Commit luật tách riêng khỏi commit code | `013afc2` | commit này (thêm: không commit test `_temporary`) |
-| Không mang lại lớp viewer của `master` (`Domain/Scene/*`) | `ba81bb0` | commit này (lớp đó đã bị gỡ khỏi repo) |
-| Ngoại lệ "đường import cũ" cho luật không thêm đường song song | `013afc2` | commit này (bỏ phần nói về code chết) |
-| Tôn trọng thiết kế gốc của nhánh AnTruong-Claude (mục "Design principle") | `ba81bb0` | `013afc2`, commit này |
-| Đổi luật phải ghi vào `claude-changelog.md` | `013afc2` | commit này (thêm thứ tự) |
+| Mỗi "commit này" trong changelog phải kèm hash; hash điền bằng commit nhỏ riêng | commit này (hash chờ điền) | chưa có |
+| Đổi luật phải ghi vào `claude-changelog.md` | `013afc2` | `ec89b12` (thêm thứ tự), commit này (hash chờ điền) (thêm hash) |
+| Sửa code ảnh hưởng test thì viết test tạm `_temporary`, xác nhận rồi mới sửa test gốc | commit này (`ec89b12`) | chưa có |
+| Cách chạy từng nhóm test (`test_engine_logic` có bộ lọc tên) | có sẵn (comment tạm lời gọi trong `main()`) | commit này (`ec89b12`) |
+| Commit luật tách riêng khỏi commit code | `013afc2` | commit này (`ec89b12`) (thêm: không commit test `_temporary`) |
+| Không mang lại lớp viewer của `master` (`Domain/Scene/*`) | `ba81bb0` | commit này (`ec89b12`) (lớp đó đã bị gỡ khỏi repo) |
+| Ngoại lệ "đường import cũ" cho luật không thêm đường song song | `013afc2` | commit này (`ec89b12`) (bỏ phần nói về code chết) |
+| Tôn trọng thiết kế gốc của nhánh AnTruong-Claude (mục "Design principle") | `ba81bb0` | `013afc2`, commit này (`ec89b12`) |
 | `test_editor` là nơi đặt logic Editor | `b17b4b4` | `013afc2` (mô tả: thêm `ModelImport`, `NodeBounds`) |
 | Editor chỉ chạm hệ thống ở `TextureLibrary` (sau đó thêm `GridGizmo`) | `58d28d1` (AnTruong204) | `013afc2` (ghi rõ `ImportModel` đi qua `TextureLibrary`) |
 | Chỉ Editor (tool) được dùng `SystemManager::GetSystem<T>()` | `ba81bb0` | `013afc2` (giới hạn vào đúng hai chỗ) |
@@ -30,7 +32,28 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 
 ---
 
-## Commit này (chưa có hash): gỡ code chết của lớp viewer master
+## (hash chờ điền): luật ghi hash cạnh "commit này"
+
+Loại: **đổi luật** (2 luật: mục 1 và 2).
+
+### 1. Hash đi kèm "commit này"
+
+| | Trước (`ec89b12`) | Sau (commit này (hash chờ điền)) |
+|---|---|---|
+| Mục "Cách ghi" | "Hash của commit chứa mục đó ghi là "commit này" cho tới khi commit xong, sau đó thay bằng hash thật ở lần sửa luật kế tiếp." | Mỗi "commit này" phải kèm hash ngay sau (trừ khi chỉ nhắc tới chính cụm từ đó trong dấu ngoặc kép). Lúc viết ghi `hash chờ điền`; ngay sau khi commit, một commit nhỏ chỉ thay chỗ đó bằng hash thật. Commit điền hash không viết "commit này" và không cần mục riêng. |
+| Mục "Design principle" của `CLAUDE.md` | Luật ghi changelog không nhắc tới hash. | Thêm câu tương ứng (xem mục 2). |
+
+Áp dụng ngược: mọi chỗ cũ ghi "commit này" đã được kèm hash thật (`ec89b12` cho mục `ec89b12` và bảng tra nhanh, `013afc2` cho mục `013afc2`); câu "Được hoàn thiện ở commit này" trong mục `98fb241` đổi thành "ở `013afc2`"; tiêu đề "Commit này (chưa có hash)" đổi thành `ec89b12`.
+
+### 2. Commit điền hash là ngoại lệ của quy tắc commit
+
+| | Trước (`ec89b12`) | Sau (commit này (hash chờ điền)) |
+|---|---|---|
+| Mục "Commits" | "a rules change is its own commit (`CLAUDE.md` + `claude-changelog.md` together) ..." | Thêm: commit nhỏ chỉ điền hash vào changelog là ngoại lệ, chỉ sửa `claude-changelog.md`, vì nó không đổi luật. |
+
+---
+
+## `ec89b12`: gỡ code chết của lớp viewer master
 
 Loại: **đổi luật** (5 luật: mục 1, 2, 3, 5, 6), **thêm luật** (1: mục 4).
 
@@ -38,13 +61,13 @@ Commit code đi kèm (commit riêng, làm trước): `69857f1`. Xoá `Domain/Sce
 
 ### 1. Lớp viewer của `master`
 
-| | Trước (`013afc2`) | Sau (commit này) |
+| | Trước (`013afc2`) | Sau (commit này (`ec89b12`)) |
 |---|---|---|
 | Mục "Design principle" | "Don't bring in the `master` viewer layer (`Domain/Scene/*` ...)": lớp đó vẫn nằm trong repo (không được biên dịch). | "Don't bring back the `master` viewer layer. It was removed (...) and is only in the git history." Ý tưởng từ lớp đó vẫn được phép tái hiện trên thiết kế ECS/Node. |
 
 ### 2. Ngoại lệ "đường import cũ"
 
-| | Trước (`013afc2`) | Sau (commit này) |
+| | Trước (`013afc2`) | Sau (commit này (`ec89b12`)) |
 |---|---|---|
 | Mục "Known exception" | Ngoài đường `RenderModel`, câu cuối nói `Domain/Scene/*`, `tests/test_scene*.cpp` và `main_viewer_old.cpp` "không được biên dịch và không được dùng lại". | Bỏ câu cuối: các file đó đã bị xoá (hoặc không nằm trong git), không còn gì để cảnh báo. Ngoại lệ chỉ còn đường `RenderModel`/`AdsMaterial`. |
 
@@ -52,27 +75,27 @@ Ghi chú: `main_viewer_old.cpp` chưa bao giờ nằm trong git; nó vẫn là f
 
 ### 3. Cách chạy từng nhóm test của `test_engine_logic`
 
-| | Trước (`013afc2`) | Sau (commit này) |
+| | Trước (`013afc2`) | Sau (commit này (`ec89b12`)) |
 |---|---|---|
 | Mục "Build & test" | "Each of `tests/test_engine_logic.cpp` and `tests/test_wx_integration.cpp` is its own `main()` ... To run a single group, temporarily comment out the other calls in `main()`." | `test_engine_logic` liệt kê test trong một bảng ở `main()` và nhận bộ lọc theo tên (`test_engine_logic Geometry`; bộ lọc không khớp test nào thì fail). Test mới phải thêm vào bảng đó. Chỉ `test_wx_integration` còn phải comment tạm các lời gọi khác. Thêm một dòng ví dụ vào khối lệnh. |
 
 ### 4. Luật mới: test tạm khi sửa code
 
-| | Trước (`013afc2`) | Sau (commit này) |
+| | Trước (`013afc2`) | Sau (commit này (`ec89b12`)) |
 |---|---|---|
 | Sửa code có test | Không có luật; test được sửa cùng lúc với code. | Khi sửa code ảnh hưởng test hiện có, không sửa test gốc trước. Viết test tạm tương đương cho hành vi mới, cùng file, hậu tố `_temporary` (hàm `TestXxx_temporary`, tên trong bảng `Xxx_temporary`); test gốc giữ nguyên. Sau khi code đã build và được xác nhận, mới cập nhật test gốc theo hành vi mới và xoá bản `_temporary`. Test `_temporary` không bao giờ được commit. Thay đổi không đụng test hiện có (code mới kèm test mới, doc, file build) thì không cần test tạm. |
 
-Luật chỉ áp dụng từ commit này trở đi; việc xoá `Domain/Scene` và test của nó (làm trước khi có luật) không phải theo luật này, và test bù `TestSceneImportKeepsGeometry` là test mới nên không cần bản tạm.
+Luật chỉ áp dụng từ commit này (`ec89b12`) trở đi; việc xoá `Domain/Scene` và test của nó (làm trước khi có luật) không phải theo luật này, và test bù `TestSceneImportKeepsGeometry` là test mới nên không cần bản tạm.
 
 ### 5. Bổ sung vào quy tắc commit
 
-| | Trước (`013afc2`) | Sau (commit này) |
+| | Trước (`013afc2`) | Sau (commit này (`ec89b12`)) |
 |---|---|---|
 | Mục "Commits" | "... the rules commit comes after the code has been built and tested." | Thêm: "A code commit never contains a `_temporary` test." (khớp với luật test tạm ở trên). |
 
 ### 6. Thứ tự trong changelog
 
-| | Trước (`013afc2`) | Sau (commit này) |
+| | Trước (`013afc2`) | Sau (commit này (`ec89b12`)) |
 |---|---|---|
 | Luật "record it in `claude-changelog.md`" | Không nói thứ tự; bảng tra nhanh xếp luật cũ trước, các mục chi tiết xếp mới trước (không thống nhất). | Thêm: "Newest entries go on top, in the entries and in the lookup table." Bảng tra nhanh xếp theo lần thay đổi gần nhất, mới nhất trên cùng. |
 
@@ -86,7 +109,7 @@ Loại: **đổi luật** (4 luật), **thêm luật** (3), **sửa mô tả** (
 
 Luật gốc thêm ở `58d28d1`; bị nới ở bản nháp chưa commit (đã hoàn lại, không bao giờ vào lịch sử git); `ba81bb0` thêm câu "Only the Editor ... may use `SystemManager`".
 
-| | Trước (`b17b4b4`) | Sau (commit này) |
+| | Trước (`b17b4b4`) | Sau (commit này (`013afc2`)) |
 |---|---|---|
 | Mục "Editor" | `TextureLibrary` và `GridGizmo` là "the only places the Editor, as a tool, reaches a system". | Vẫn là "the only two places". Thêm: phần còn lại của Editor cần resource manager thì hỏi `TextureLibrary::GetResourceManager()` (ví dụ `EditorApplication::ImportModel`), không tự gọi `SystemManager`. |
 | Mục "Design principle" | "Only the Editor, as a tool, may use `SystemManager::GetSystem<T>()`." (rộng hơn mục Editor: cho phép mọi chỗ trong Editor) | Giới hạn vào đúng hai chỗ mà mục Editor liệt kê; chỗ mới cần đi qua bước "nói trước, cập nhật file này". |
@@ -97,7 +120,7 @@ Thay đổi code đi kèm (commit riêng `905902a`): thêm `TextureLibrary::GetR
 
 ### 2. Phân tầng thư mục
 
-| | Trước (`ba81bb0`) | Sau (commit này) |
+| | Trước (`ba81bb0`) | Sau (commit này (`013afc2`)) |
 |---|---|---|
 | Quan hệ phụ thuộc | "`Core/` knows nothing about `Domain/` or `Editor/`; `Domain/` may use `Core/`; the Editor is a tool on top of `Core/`." | Chuỗi `Core/` ← `Domain/` ← `Editor/`. `Domain/` không dùng `Editor/`. Editor được dùng `Domain/` **chỉ** để import model, qua `Editor/Scene/ModelImport`. |
 
@@ -105,7 +128,7 @@ Mâu thuẫn đã sửa: luật cũ không cho phép Editor dùng `Domain/`, nh�
 
 ### 3. Quy ước đặt tên, định dạng và namespace theo thư mục
 
-| | Trước (`ba81bb0`) | Sau (commit này) |
+| | Trước (`ba81bb0`) | Sau (commit này (`013afc2`)) |
 |---|---|---|
 | Mục "Design principle" | "Follow the existing conventions (single namespace `CoreEngine`, ...)" áp dụng cho mọi tính năng. | Theo quy ước của **thư mục đang sửa**: `Core/` dùng `CoreEngine`, `Domain/` dùng namespace và style riêng, `Editor/` dùng `namespace Editor`. Các quy ước chung (`Unique`/`Shared`, factory, `IP_*`, tên hàm input) vẫn áp dụng mọi nơi. |
 | Mục "Coding rules" | "`Core/` follows these rules" và "Everything in `namespace CoreEngine`." | Nói rõ phạm vi: luật này là của `Core/`; `Editor/` theo cùng luật nhưng dùng `namespace Editor`; `Domain/` giữ style hiện có (tab, K&R, `Model` / `Domain::Camera::...`), file mới trong `Domain/` theo style file bên cạnh, không reformat file cũ. |
@@ -114,7 +137,7 @@ Mâu thuẫn đã sửa: luật "single namespace `CoreEngine`" mâu thuẫn v�
 
 ### 4. Ngoại lệ cho "không thêm đường song song"
 
-| | Trước (`ba81bb0`) | Sau (commit này) |
+| | Trước (`ba81bb0`) | Sau (commit này (`013afc2`)) |
 |---|---|---|
 | Luật "Don't add a parallel path" | Không có ngoại lệ, dù đường import cũ (`AssimpModelImporter` → `RenderModel`/`AdsMaterial`, có draw path riêng) vẫn tồn tại. | Thêm mục "Known exception": đường cũ còn dùng bởi `DomainDemo` và test cũ; code mới đi qua `AssimpSceneImporter` → `ModelNodeBuilder`; đường cũ sẽ được chuyển và gỡ, không mở rộng. `Domain/Scene/*`, `tests/test_scene*.cpp`, `main_viewer_old.cpp` không được biên dịch và không được dùng lại. |
 
@@ -130,7 +153,7 @@ Mâu thuẫn đã sửa: luật cấm đường song song nhưng repo đang có 
 
 - Câu "**Only Wx/OpenGL/SpdLog sources are compiled**;" bị cụt sau lần merge `98fb241` (nguyên bản có liệt kê `Core/Input/GLFW`, `Core/Window/GLFW`, `Core/UI/Imgui`). Hoàn thiện câu: không có backend GLFW hay ImGui trong cây thư mục (đã kiểm tra `Core/Input`, `Core/Window`, `Core/UI`).
 - Danh sách project Visual Studio thêm `Editor` và `test_editor` cho khớp `msvc/generate.py`.
-- Mục `test_editor` nhắc `ModelImport`, `NodeBounds` và File > Open Model (`Ctrl+O`): phần này thêm trong lúc làm tính năng, gộp vào commit này.
+- Mục `test_editor` nhắc `ModelImport`, `NodeBounds` và File > Open Model (`Ctrl+O`): phần này thêm trong lúc làm tính năng, gộp vào commit này (`013afc2`).
 
 ---
 
@@ -158,4 +181,4 @@ Loại: **mô tả** (ngoài ý muốn).
 
 | | Trước | Sau (`98fb241`) |
 |---|---|---|
-| Câu về các nguồn được biên dịch | "**Only Wx/OpenGL/SpdLog sources are compiled**; `Core/Input/GLFW`, `Core/Window/GLFW` and `Core/UI/Imgui` are not in the build." | Câu bị cụt ở dấu `;`. Được hoàn thiện ở commit này. |
+| Câu về các nguồn được biên dịch | "**Only Wx/OpenGL/SpdLog sources are compiled**; `Core/Input/GLFW`, `Core/Window/GLFW` and `Core/UI/Imgui` are not in the build." | Câu bị cụt ở dấu `;`. Được hoàn thiện ở `013afc2`. |
