@@ -143,6 +143,20 @@ tests = ['test_core', 'test_engine_logic', 'test_wx_integration']
 for t in tests:
     write(os.path.join(OUT, f'{t}.vcxproj'), project(t, 'Application', [f'tests\\{t}.cpp'], refs=['engine'], extra=test_extra))
 
+# test_editor: Editor logic without a window or GL, built from these Editor sources (same list as CMakeLists.txt).
+editor_test_src = ['tests\\test_editor.cpp'] + [
+    'Editor\\Assets\\TextureLibrary.cpp', 'Editor\\Gizmo\\GizmoMeshes.cpp', 'Editor\\Gizmo\\LightGizmo.cpp',
+    'Editor\\Gizmo\\SelectionBoundsGizmo.cpp', 'Editor\\Gizmo\\TransformGizmo.cpp', 'Editor\\Scene\\MeshPrimitives.cpp',
+    'Editor\\Scene\\NodePresets.cpp', 'Editor\\Viewport\\ViewportPicker.cpp']
+test_editor_extra = test_extra + '''  <ItemDefinitionGroup>
+    <ClCompile>
+      <!-- Editor headers are included as <Editor/...>. -->
+      <AdditionalIncludeDirectories>$(IPRoot);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ClCompile>
+  </ItemDefinitionGroup>
+'''
+write(os.path.join(OUT, 'test_editor.vcxproj'), project('test_editor', 'Application', editor_test_src, refs=['engine'], extra=test_editor_extra))
+
 # Editor: its own project in InputProcessor.slnx.
 editor_src = g('Editor/**/*.cpp')
 editor_hdr = g('Editor/**/*.hpp')
@@ -161,7 +175,7 @@ sln += f'  <Project Path="msvc/DomainDemo.vcxproj" Id="{guid("DomainDemo")[1:-1]
 sln += f'  <Project Path="msvc/Editor.vcxproj" Id="{guid("Editor")[1:-1].lower()}" />\n'
 sln += f'  <Project Path="msvc/engine.vcxproj" Id="{guid("engine")[1:-1].lower()}" />\n'
 sln += '  <Folder Name="/tests/">\n'
-for t in tests:
+for t in tests + ['test_editor']:
     sln += f'    <Project Path="msvc/{t}.vcxproj" Id="{guid(t)[1:-1].lower()}" />\n'
 sln += '  </Folder>\n</Solution>\n'
 write(os.path.join(ROOT, 'InputProcessor.slnx'), sln)

@@ -13,10 +13,12 @@ ctest --preset vcpkg-debug            # run all tests
 ctest --preset vcpkg-debug -R core             # Core/ only, headless (no display/GL)
 build/vcpkg-debug/test_core Memory             # one group: name filter (substring)
 ctest --preset vcpkg-debug -R engine_logic     # run one test executable
+ctest --preset vcpkg-debug -R editor           # Editor logic (primitives, presets, picking, gizmo math), headless
 ctest --preset vcpkg-debug -R wx_integration   # needs a display + OpenGL 3.3
 ```
 
 - On a Linux CI without a display: `GDK_BACKEND=x11 xvfb-run -a ctest --preset debug`.
+- `tests/test_editor.cpp` is headless like `test_core` (same `CHECK` harness and name filter: `test_editor Gizmo`). It compiles the Editor sources that need no wx window or GL (`Editor/Gizmo`, `Editor/Scene`, `Editor/Viewport`, `Editor/Assets/TextureLibrary.cpp`; the list is in `CMakeLists.txt` and `msvc/generate.py`). Put the logic of a new Editor feature there; add its `.cpp` to that list when it needs no wx. Panels, inspectors and the window are checked by running the Editor.
 - Tests have no framework. Each of `tests/test_engine_logic.cpp` and `tests/test_wx_integration.cpp` is its own `main()` that calls `TestXxx()` functions using `assert` (NDEBUG is force-disabled). To run a single group, temporarily comment out the other calls in `main()`. Fixtures live in `tests/assets` (`TEST_ASSET_DIR`).
 - `CMakeLists.txt` uses `file(GLOB ...)` → adding a new `.cpp` only requires re-running configure. **Only Wx/OpenGL/SpdLog sources are compiled**;
 - Visual Studio: `InputProcessor.slnx` opens the projects in `msvc/` (`engine`, `DomainDemo`, `test_core`, `test_engine_logic`, `test_wx_integration`), which mirror the CMake targets; shared settings (defines, wx `setup.h` folder, vcpkg manifest) are in `msvc/InputProcessor.props`. They are generated: after adding/removing a file (or changing the lists in `CMakeLists.txt`, then the same lists in `msvc/generate.py`), run `python msvc/generate.py`. Output goes to `x64/<Config>/`.
