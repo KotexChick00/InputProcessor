@@ -89,6 +89,8 @@
     <ClCompile Include="$(IPRoot)Domain\Camera\OrbitCamera\States\PanningState.cpp" />
     <ClCompile Include="$(IPRoot)Domain\Model\AdsMaterial.cpp" />
     <ClCompile Include="$(IPRoot)Domain\Model\Importers\AssimpModelImporter\AssimpModelImporter.cpp" />
+    <ClCompile Include="$(IPRoot)Domain\Model\Importers\AssimpModelImporter\AssimpSceneImporter.cpp" />
+    <ClCompile Include="$(IPRoot)Domain\Model\ModelNodeBuilder.cpp" />
     <ClCompile Include="$(IPRoot)Domain\Model\RenderModel.cpp" />
     <ClCompile Include="$(IPRoot)Library\Glad\src\glad.c" />
   </ItemGroup>
@@ -194,16 +196,32 @@
     <ClInclude Include="$(IPRoot)Domain\Model\IBoundingBox.hpp" />
     <ClInclude Include="$(IPRoot)Domain\Model\IMaterial.hpp" />
     <ClInclude Include="$(IPRoot)Domain\Model\IRenderResourceFactory.hpp" />
+    <ClInclude Include="$(IPRoot)Domain\Model\ImportedLight.hpp" />
+    <ClInclude Include="$(IPRoot)Domain\Model\ImportedScene.hpp" />
     <ClInclude Include="$(IPRoot)Domain\Model\Importers\AssimpModelImporter\AssimpBoundingBox.h" />
     <ClInclude Include="$(IPRoot)Domain\Model\Importers\AssimpModelImporter\AssimpModelImporter.hpp" />
+    <ClInclude Include="$(IPRoot)Domain\Model\Importers\AssimpModelImporter\AssimpSceneImporter.hpp" />
     <ClInclude Include="$(IPRoot)Domain\Model\Importers\IModelImporter.hpp" />
     <ClInclude Include="$(IPRoot)Domain\Model\Importers\ModelImporter\GltfModelFormatHandler.hpp" />
     <ClInclude Include="$(IPRoot)Domain\Model\Importers\ModelImporter\ModelFormatHandler.hpp" />
     <ClInclude Include="$(IPRoot)Domain\Model\Importers\ModelImporter\ModelImporter.hpp" />
     <ClInclude Include="$(IPRoot)Domain\Model\Importers\ModelImporter\ObjModelFormatHandler.hpp" />
     <ClInclude Include="$(IPRoot)Domain\Model\Mesh.hpp" />
+    <ClInclude Include="$(IPRoot)Domain\Model\ModelNodeBuilder.hpp" />
     <ClInclude Include="$(IPRoot)Domain\Model\RenderModel.hpp" />
     <ClInclude Include="$(IPRoot)Domain\Model\RenderResourceFactory.hpp" />
+    <ClInclude Include="$(IPRoot)Domain\Scene\Components.hpp" />
+    <ClInclude Include="$(IPRoot)Domain\Scene\Scene.hpp" />
+    <ClInclude Include="$(IPRoot)Domain\Scene\SceneLoader.hpp" />
+    <ClInclude Include="$(IPRoot)Domain\Scene\Systems\CameraSystem.hpp" />
+    <ClInclude Include="$(IPRoot)Domain\Scene\Systems\LightingSystem.hpp" />
+    <ClInclude Include="$(IPRoot)Domain\Scene\Systems\RenderSystem.hpp" />
+    <ClInclude Include="$(IPRoot)Domain\Scene\Systems\TransformSystem.hpp" />
+    <ClInclude Include="$(IPRoot)Domain\Scene\Systems\ViewerShader.hpp" />
+    <ClInclude Include="$(IPRoot)Domain\Scene\Systems\ViewerSystems.hpp" />
+    <ClInclude Include="$(IPRoot)Domain\Scene\Utf8Path.hpp" />
+    <ClInclude Include="$(IPRoot)Domain\Scene\ViewState.hpp" />
+    <ClInclude Include="$(IPRoot)Domain\Scene\ViewerController.hpp" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>

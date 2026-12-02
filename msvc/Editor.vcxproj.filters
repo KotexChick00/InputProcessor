@@ -1,204 +1,180 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup>
-    <Filter Include="Editor">
-      <UniqueIdentifier>{0224C5D9-62E9-5A01-9200-1DC139A0452D}</UniqueIdentifier>
-    </Filter>
-    <Filter Include="Editor\Assets">
-      <UniqueIdentifier>{D4231F39-2B31-5053-A447-557095C1D009}</UniqueIdentifier>
-    </Filter>
-    <Filter Include="Editor\Camera">
-      <UniqueIdentifier>{AC12179D-7948-5FD3-96EB-440736E913A7}</UniqueIdentifier>
-    </Filter>
-    <Filter Include="Editor\Gizmo">
-      <UniqueIdentifier>{05129DAD-BBAC-565F-AB55-449FA436DA62}</UniqueIdentifier>
-    </Filter>
-    <Filter Include="Editor\Inspectors">
-      <UniqueIdentifier>{6F747D83-2A34-5CB2-B733-599D88BA1896}</UniqueIdentifier>
-    </Filter>
-    <Filter Include="Editor\Panels">
-      <UniqueIdentifier>{31016C55-BC79-53F6-A281-C3F5DFE98B83}</UniqueIdentifier>
-    </Filter>
-    <Filter Include="Editor\Scene">
-      <UniqueIdentifier>{E524AF87-5A7D-5238-B200-1E4A69247B0E}</UniqueIdentifier>
-    </Filter>
-    <Filter Include="Editor\Viewport">
-      <UniqueIdentifier>{41E0DE85-D54F-525D-84C6-EA070B5A1834}</UniqueIdentifier>
-    </Filter>
-    <Filter Include="Editor\Window">
-      <UniqueIdentifier>{7C81C3F7-18B1-5943-AE4F-203CA6DA19FC}</UniqueIdentifier>
+    <Filter Include="">
+      <UniqueIdentifier>{C7E52CD2-A517-52AD-8859-F990CCFC1016}</UniqueIdentifier>
     </Filter>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="$(IPRoot)Editor\Assets\TextureLibrary.cpp">
-      <Filter>Editor\Assets</Filter>
+      <Filter></Filter>
     </ClCompile>
     <ClCompile Include="$(IPRoot)Editor\Camera\EditorCameraScript.cpp">
-      <Filter>Editor\Camera</Filter>
+      <Filter></Filter>
     </ClCompile>
     <ClCompile Include="$(IPRoot)Editor\EditorApplication.cpp">
-      <Filter>Editor</Filter>
+      <Filter></Filter>
     </ClCompile>
     <ClCompile Include="$(IPRoot)Editor\Gizmo\GizmoMeshes.cpp">
-      <Filter>Editor\Gizmo</Filter>
+      <Filter></Filter>
     </ClCompile>
     <ClCompile Include="$(IPRoot)Editor\Gizmo\GridGizmo.cpp">
-      <Filter>Editor\Gizmo</Filter>
+      <Filter></Filter>
     </ClCompile>
     <ClCompile Include="$(IPRoot)Editor\Gizmo\LightGizmo.cpp">
-      <Filter>Editor\Gizmo</Filter>
+      <Filter></Filter>
     </ClCompile>
     <ClCompile Include="$(IPRoot)Editor\Gizmo\SelectionBoundsGizmo.cpp">
-      <Filter>Editor\Gizmo</Filter>
+      <Filter></Filter>
     </ClCompile>
     <ClCompile Include="$(IPRoot)Editor\Gizmo\TransformGizmo.cpp">
-      <Filter>Editor\Gizmo</Filter>
+      <Filter></Filter>
     </ClCompile>
     <ClCompile Include="$(IPRoot)Editor\Inspectors\CameraInspector.cpp">
-      <Filter>Editor\Inspectors</Filter>
+      <Filter></Filter>
     </ClCompile>
     <ClCompile Include="$(IPRoot)Editor\Inspectors\DirectionalLightInspector.cpp">
-      <Filter>Editor\Inspectors</Filter>
+      <Filter></Filter>
     </ClCompile>
     <ClCompile Include="$(IPRoot)Editor\Inspectors\MaterialInspector.cpp">
-      <Filter>Editor\Inspectors</Filter>
+      <Filter></Filter>
     </ClCompile>
     <ClCompile Include="$(IPRoot)Editor\Inspectors\MeshConfigInspector.cpp">
-      <Filter>Editor\Inspectors</Filter>
+      <Filter></Filter>
     </ClCompile>
     <ClCompile Include="$(IPRoot)Editor\Inspectors\MeshInspector.cpp">
-      <Filter>Editor\Inspectors</Filter>
+      <Filter></Filter>
     </ClCompile>
     <ClCompile Include="$(IPRoot)Editor\Inspectors\PointLightInspector.cpp">
-      <Filter>Editor\Inspectors</Filter>
+      <Filter></Filter>
     </ClCompile>
     <ClCompile Include="$(IPRoot)Editor\Inspectors\PropertyHelpers.cpp">
-      <Filter>Editor\Inspectors</Filter>
+      <Filter></Filter>
     </ClCompile>
     <ClCompile Include="$(IPRoot)Editor\Inspectors\SpotLightInspector.cpp">
-      <Filter>Editor\Inspectors</Filter>
+      <Filter></Filter>
     </ClCompile>
     <ClCompile Include="$(IPRoot)Editor\Inspectors\TransformInspector.cpp">
-      <Filter>Editor\Inspectors</Filter>
+      <Filter></Filter>
     </ClCompile>
     <ClCompile Include="$(IPRoot)Editor\Panels\HierarchyPanel.cpp">
-      <Filter>Editor\Panels</Filter>
+      <Filter></Filter>
     </ClCompile>
     <ClCompile Include="$(IPRoot)Editor\Panels\InspectorPanel.cpp">
-      <Filter>Editor\Panels</Filter>
+      <Filter></Filter>
     </ClCompile>
     <ClCompile Include="$(IPRoot)Editor\Scene\MeshPrimitives.cpp">
-      <Filter>Editor\Scene</Filter>
+      <Filter></Filter>
     </ClCompile>
     <ClCompile Include="$(IPRoot)Editor\Scene\NodePresets.cpp">
-      <Filter>Editor\Scene</Filter>
+      <Filter></Filter>
     </ClCompile>
     <ClCompile Include="$(IPRoot)Editor\Viewport\ViewportPicker.cpp">
-      <Filter>Editor\Viewport</Filter>
+      <Filter></Filter>
     </ClCompile>
     <ClCompile Include="$(IPRoot)Editor\Window\WxEditorKeyboardInput.cpp">
-      <Filter>Editor\Window</Filter>
+      <Filter></Filter>
     </ClCompile>
     <ClCompile Include="$(IPRoot)Editor\Window\WxEditorMouseInput.cpp">
-      <Filter>Editor\Window</Filter>
+      <Filter></Filter>
     </ClCompile>
     <ClCompile Include="$(IPRoot)Editor\Window\WxEditorViewportCanvas.cpp">
-      <Filter>Editor\Window</Filter>
+      <Filter></Filter>
     </ClCompile>
     <ClCompile Include="$(IPRoot)Editor\Window\WxEditorWindow.cpp">
-      <Filter>Editor\Window</Filter>
+      <Filter></Filter>
     </ClCompile>
     <ClCompile Include="$(IPRoot)Editor\main.cpp">
-      <Filter>Editor</Filter>
+      <Filter></Filter>
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="$(IPRoot)Editor\Assets\TextureLibrary.hpp">
-      <Filter>Editor\Assets</Filter>
+      <Filter></Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Editor\Camera\EditorCameraScript.hpp">
-      <Filter>Editor\Camera</Filter>
+      <Filter></Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Editor\EditorApplication.hpp">
-      <Filter>Editor</Filter>
+      <Filter></Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Editor\Gizmo\GizmoMeshes.hpp">
-      <Filter>Editor\Gizmo</Filter>
+      <Filter></Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Editor\Gizmo\GridGizmo.hpp">
-      <Filter>Editor\Gizmo</Filter>
+      <Filter></Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Editor\Gizmo\GridShader.hpp">
-      <Filter>Editor\Gizmo</Filter>
+      <Filter></Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Editor\Gizmo\LightGizmo.hpp">
-      <Filter>Editor\Gizmo</Filter>
+      <Filter></Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Editor\Gizmo\SelectionBoundsGizmo.hpp">
-      <Filter>Editor\Gizmo</Filter>
+      <Filter></Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Editor\Gizmo\TransformGizmo.hpp">
-      <Filter>Editor\Gizmo</Filter>
+      <Filter></Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Editor\Inspectors\CameraInspector.hpp">
-      <Filter>Editor\Inspectors</Filter>
+      <Filter></Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Editor\Inspectors\DirectionalLightInspector.hpp">
-      <Filter>Editor\Inspectors</Filter>
+      <Filter></Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Editor\Inspectors\IComponentInspector.hpp">
-      <Filter>Editor\Inspectors</Filter>
+      <Filter></Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Editor\Inspectors\MaterialInspector.hpp">
-      <Filter>Editor\Inspectors</Filter>
+      <Filter></Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Editor\Inspectors\MeshConfigInspector.hpp">
-      <Filter>Editor\Inspectors</Filter>
+      <Filter></Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Editor\Inspectors\MeshInspector.hpp">
-      <Filter>Editor\Inspectors</Filter>
+      <Filter></Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Editor\Inspectors\PointLightInspector.hpp">
-      <Filter>Editor\Inspectors</Filter>
+      <Filter></Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Editor\Inspectors\PropertyHelpers.hpp">
-      <Filter>Editor\Inspectors</Filter>
+      <Filter></Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Editor\Inspectors\SpotLightInspector.hpp">
-      <Filter>Editor\Inspectors</Filter>
+      <Filter></Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Editor\Inspectors\TransformInspector.hpp">
-      <Filter>Editor\Inspectors</Filter>
+      <Filter></Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Editor\Panels\HierarchyPanel.hpp">
-      <Filter>Editor\Panels</Filter>
+      <Filter></Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Editor\Panels\InspectorPanel.hpp">
-      <Filter>Editor\Panels</Filter>
+      <Filter></Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Editor\Scene\MeshPrimitives.hpp">
-      <Filter>Editor\Scene</Filter>
+      <Filter></Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Editor\Scene\NodePresets.hpp">
-      <Filter>Editor\Scene</Filter>
+      <Filter></Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Editor\Scene\PrimitiveShapeComponent.hpp">
-      <Filter>Editor\Scene</Filter>
+      <Filter></Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Editor\Viewport\ViewportPicker.hpp">
-      <Filter>Editor\Viewport</Filter>
+      <Filter></Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Editor\Window\WxEditorKeyboardInput.hpp">
-      <Filter>Editor\Window</Filter>
+      <Filter></Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Editor\Window\WxEditorMouseInput.hpp">
-      <Filter>Editor\Window</Filter>
+      <Filter></Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Editor\Window\WxEditorViewportCanvas.hpp">
-      <Filter>Editor\Window</Filter>
+      <Filter></Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Editor\Window\WxEditorWindow.hpp">
-      <Filter>Editor\Window</Filter>
+      <Filter></Filter>
     </ClInclude>
   </ItemGroup>
 </Project>

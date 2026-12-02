@@ -16,6 +16,17 @@
 #include <wx/defs.h>
 #include <Model/Importers/AssimpModelImporter/AssimpModelImporter.hpp>
 #include <Model/Importers/AssimpModelImporter/AssimpBoundingBox.h>
+#include <Model/Importers/AssimpModelImporter/AssimpSceneImporter.hpp>
+#include <Model/ModelNodeBuilder.hpp>
+#include <ECS/ECS.hpp>
+#include <ECS/EntityManager.hpp>
+#include <Scene/Node.hpp>
+#include <Systems/Renderer/Components/DirectionalLightComponent.hpp>
+#include <Systems/Renderer/Components/MeshComponent.hpp>
+#include <Systems/Renderer/Components/MeshMaterialComponent.hpp>
+#include <Systems/Renderer/Components/PointLightComponent.hpp>
+#include <Systems/Renderer/Components/SpotLightComponent.hpp>
+#include <Systems/Transform/TransformComponent.hpp>
 
 // Math & Core
 #include <glm/glm.hpp>
@@ -383,6 +394,107 @@ void TestRealGltfImports() {
     std::cout << "  -> Real GLTF/GLB imports PASS!\n";
 }
 
+void TestSceneImportBuildsNodeTree() {
+    std::cout << "[RUN] Importing a model into a Node tree...\n";
+    TestResources resources;
+    Model::AssimpSceneImporter importer(&resources);
+    auto path = [](const char* name) { return (std::filesystem::path(TEST_ASSET_DIR) / name).string(); };
+    ECS::EntityManager& entities = ECS::EntityManager::GetInstance();
+
+    // lights.gltf: gốc + Triangle, Sun, Bulb, Rig, Spot; đèn nằm ngay trên node của nó.
+    {
+        auto scene = importer.ImportScene(path("lights.gltf").c_str(), 1000);
+        assert(scene && !scene->Flattened && scene->Nodes.size() == 6 && scene->CountMeshes() == 1);
+        assert(scene->Nodes[0].Parent == -1 && scene->Nodes[1].Parent == 0);
+
+        const size_t before = entities.GetAliveCount();
+        {
+            Unique<Node> root = Node::Create("Scene");
+            Node* model = Model::ModelNodeBuilder::Build(*scene, *root, "lights");
+            assert(model && model->GetName() == "lights" && model->GetParent() == root.get());
+            assert(entities.GetAliveCount() == before + 7); // "Scene" + 6 node, không có node con phụ
+
+            Node* triangle = root->FindChild("Triangle", true);
+            assert(triangle && triangle->HasComponent<MeshComponent>() && triangle->HasComponent<MeshMaterialComponent>());
+            assert(triangle->GetComponent<MeshComponent>()->GetVertexCount() == 3);
+
+            // Sun: node xoay -90° quanh X, ánh sáng chiếu thẳng xuống; màu = color * intensity.
+            Node* sun = root->FindChild("Sun", true);
+            assert(sun && sun->HasComponent<DirectionalLightComponent>());
+            assert(Vec3Equal(sun->GetComponent<DirectionalLightComponent>()->GetRadiance(), { 3, 3, 2.7f }));
+            assert(Vec3Equal(sun->GetComponent<TransformComponent>()->GetForward(), { 0, -1, 0 }));
+
+            Node* bulb = root->FindChild("Bulb", true);
+            assert(bulb && bulb->HasComponent<PointLightComponent>());
+            assert(Vec3Equal(bulb->GetComponent<TransformComponent>()->GetWorldPosition(), { 1, 2, 3 }));
+            assert(Vec3Equal(bulb->GetComponent<PointLightComponent>()->GetRadiance(), { 2, 1, 0.5f }));
+
+            // Spot: node con (0,0,5) của Rig (0,10,0) -> thế giới (0,10,5), chiếu theo -Z.
+            Node* spot = root->FindChild("Spot", true);
+            assert(spot && spot->GetParent() == root->FindChild("Rig", true) && spot->HasComponent<SpotLightComponent>());
+            assert(Vec3Equal(spot->GetComponent<TransformComponent>()->GetWorldPosition(), { 0, 10, 5 }));
+            assert(Vec3Equal(spot->GetComponent<TransformComponent>()->GetForward(), { 0, 0, -1 }));
+            const SpotLightComponent* spotLight = spot->GetComponent<SpotLightComponent>();
+            assert(FloatEqual(spotLight->InnerConeAngle, 0.2f) && FloatEqual(spotLight->OuterConeAngle, 0.5f));
+        }
+        assert(entities.GetAliveCount() == before); // Node huỷ cả cây
+    }
+
+    // Quá giới hạn entity: gộp thành 1 node, đỉnh và đèn theo toạ độ thế giới.
+    {
+        auto scene = importer.ImportScene(path("lights.gltf").c_str(), 2);
+        assert(scene && scene->Flattened && scene->Nodes.size() == 1 && scene->CountMeshes() == 1);
+        assert(scene->Nodes[0].Lights.size() == 3);
+
+        Unique<Node> root = Node::Create("Scene");
+        Node* model = Model::ModelNodeBuilder::Build(*scene, *root, "flat");
+        assert(model && model->GetChildCount() == 3); // 3 đèn -> 3 node con
+        Node* spot = model->FindChild("Spot");
+        assert(spot && spot->HasComponent<SpotLightComponent>());
+        assert(Vec3Equal(spot->GetComponent<TransformComponent>()->GetWorldPosition(), { 0, 10, 5 }));
+        assert(Vec3Equal(spot->GetComponent<TransformComponent>()->GetForward(), { 0, 0, -1 }));
+        Node* sun = model->FindChild("Sun");
+        assert(sun && Vec3Equal(sun->GetComponent<TransformComponent>()->GetForward(), { 0, -1, 0 }));
+    }
+
+    // shear.gltf: node gốc có shear (bị bỏ khi đổi sang TRS), node con thì không.
+    {
+        auto scene = importer.ImportScene(path("shear.gltf").c_str(), 1000);
+        assert(scene && scene->Nodes.size() == 2);
+        assert(scene->Nodes[0].HasShear && !scene->Nodes[1].HasShear);
+    }
+
+    // Texture của vật liệu đi qua resource manager.
+    {
+        resources.externalCount = 0;
+        auto scene = importer.ImportScene(path("textured.gltf").c_str(), 1000);
+        assert(scene && scene->CountMeshes() == 1 && resources.externalCount == 1);
+        Unique<Node> root = Node::Create("Scene");
+        assert(Model::ModelNodeBuilder::Build(*scene, *root));
+        bool found = false;
+        root->Traverse([&](Node& node) {
+            if (!node.HasComponent<MeshMaterialComponent>()) return;
+            const PhongMaterialData* material = node.GetComponent<MeshMaterialComponent>()->GetMaterialDataAs<PhongMaterialData>();
+            assert(material && material->DiffuseTexture == &resources.texture);
+            found = true;
+        });
+        assert(found);
+    }
+
+    // Không đọc được file, hoặc scene rỗng.
+    assert(!importer.ImportScene(path("missing.glb").c_str(), 1000));
+    assert(!importer.ImportScene(path("invalid.gltf").c_str(), 1000));
+    assert(!importer.ImportScene(nullptr, 1000));
+    assert(!importer.ImportScene("", 1000));
+    {
+        Unique<Node> root = Node::Create("Scene");
+        assert(!Model::ModelNodeBuilder::Build(Model::ImportedScene(), *root));
+    }
+
+    ECS::Shutdown();
+    std::cout << "  -> Scene import to Node tree PASS!\n";
+}
+
 void TestCameraBoundariesAndKeyboard() {
     OrbitCamera camera(glm::vec3(0), 5);
     auto projection = camera.GetProjectionMatrix();
@@ -511,6 +623,7 @@ int main() {
     TestWxInputStateMachine();
     TestWxInputTapWithinOneFrame();
     TestRealGltfImports();
+    TestSceneImportBuildsNodeTree();
     TestCameraBoundariesAndKeyboard();
     TestCameraBindingsAndGestures();
 

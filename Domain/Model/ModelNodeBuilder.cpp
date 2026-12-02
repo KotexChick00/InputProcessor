@@ -1,0 +1,129 @@
+#include <Model/ModelNodeBuilder.hpp>
+#include <glm/gtc/quaternion.hpp>
+#include <Systems/Renderer/Components/DirectionalLightComponent.hpp>
+#include <Systems/Renderer/Components/MeshComponent.hpp>
+#include <Systems/Renderer/Components/MeshConfigComponent.hpp>
+#include <Systems/Renderer/Components/MeshMaterialComponent.hpp>
+#include <Systems/Renderer/Components/PointLightComponent.hpp>
+#include <Systems/Renderer/Components/SpotLightComponent.hpp>
+#include <Systems/Renderer/Material/PhongMaterialData.hpp>
+#include <Systems/Transform/TransformComponent.hpp>
+
+#include <algorithm>
+#include <cmath>
+#include <format>
+
+namespace Model {
+	using CoreEngine::ColorRGBA;
+	using CoreEngine::Node;
+	using CoreEngine::TransformComponent;
+
+	namespace {
+		// Tầm của đèn điểm/spot khi file không cho (đơn vị scene).
+		constexpr float DefaultLightRange = 100.0f;
+
+		void AddMesh(Node& node, const ImportedMesh& mesh) {
+			node.AddComponent<CoreEngine::MeshComponent>(mesh.Data);
+
+			auto material = std::make_unique<CoreEngine::PhongMaterialData>();
+			material->Diffuse = ColorRGBA(mesh.Material.BaseColor.r, mesh.Material.BaseColor.g, mesh.Material.BaseColor.b, mesh.Material.BaseColor.a);
+			material->Specular = ColorRGBA(mesh.Material.Specular.r, mesh.Material.Specular.g, mesh.Material.Specular.b);
+			material->Shininess = mesh.Material.Shininess;
+			material->UseVertexColor = mesh.HasVertexColors;
+			material->DiffuseTexture = mesh.Material.DiffuseTexture;
+			material->SpecularTexture = mesh.Material.SpecularTexture;
+			Unique<CoreEngine::IMaterialData> materialData = std::move(material);
+			node.AddComponent<CoreEngine::MeshMaterialComponent>(std::move(materialData));
+
+			if (mesh.Material.BaseColor.a < 0.999f) {
+				CoreEngine::MeshConfigComponent* config = node.AddComponent<CoreEngine::MeshConfigComponent>(CoreEngine::RendererConfiguration());
+				config->DepthOptions.Enabled = true;
+				config->BlendOptions.Enabled = true;
+				config->BlendOptions.SourceFactorRGBFunc = CoreEngine::BlendRGBFactorFunc::SourceAlpha;
+				config->BlendOptions.DestinationFactorRGBFunc = CoreEngine::BlendRGBFactorFunc::OneMinusSourceAlpha;
+				config->BlendOptions.SourceAlphaFactorFunc = CoreEngine::BlendAlphaFactorFunc::One;
+				config->BlendOptions.DestinationAlphaFactorFunc = CoreEngine::BlendAlphaFactorFunc::OneMinusSourceAlpha;
+			}
+		}
+
+		void AddLightComponent(Node& node, const ImportedLight& light) {
+			// File cho màu đã nhân cường độ: tách phần > 1 ra Intensity để Color vẫn nằm trong [0, 1].
+			const float peak = std::max({ light.Color.r, light.Color.g, light.Color.b });
+			const float intensity = peak > 1.0f ? peak : 1.0f;
+			const ColorRGBA color(light.Color.r / intensity, light.Color.g / intensity, light.Color.b / intensity);
+
+			switch (light.Type) {
+			case LightType::Directional:
+				node.AddComponent<CoreEngine::DirectionalLightComponent>(color, intensity);
+				break;
+			case LightType::Point:
+				node.AddComponent<CoreEngine::PointLightComponent>(color, intensity, DefaultLightRange);
+				break;
+			case LightType::Spot:
+				node.AddComponent<CoreEngine::SpotLightComponent>(light.InnerConeAngle, light.OuterConeAngle, color, intensity, DefaultLightRange);
+				break;
+			}
+		}
+
+		// Đèn thẳng hàng với node: ở gốc node và (trừ đèn điểm) nhìn theo -Z, như quy ước của TransformComponent.
+		bool IsAlignedWithNode(const ImportedLight& light) {
+			if (glm::dot(light.Position, light.Position) > 1e-8f) return false;
+			if (light.Type == LightType::Point) return true;
+			const glm::vec3 direction = glm::normalize(light.Direction);
+			return glm::dot(direction, glm::vec3(0.0f, 0.0f, -1.0f)) > 1.0f - 1e-4f;
+		}
+
+		void AddLights(Node& node, const ImportedNode& imported) {
+			const bool attachToNode = imported.Lights.size() == 1 && IsAlignedWithNode(imported.Lights[0]);
+			if (attachToNode) {
+				AddLightComponent(node, imported.Lights[0]);
+				return;
+			}
+			for (const ImportedLight& light : imported.Lights) {
+				Node* child = node.CreateChild(light.Name.empty() ? "Light" : light.Name);
+				TransformComponent* transform = child->AddComponent<TransformComponent>();
+				transform->SetPosition(light.Position);
+				if (light.Type != LightType::Point && glm::dot(light.Direction, light.Direction) > 1e-8f) {
+					const glm::vec3 direction = glm::normalize(light.Direction);
+					const glm::vec3 up = std::fabs(direction.y) > 0.99f ? glm::vec3(0.0f, 0.0f, 1.0f) : glm::vec3(0.0f, 1.0f, 0.0f);
+					transform->SetRotation(glm::quatLookAt(direction, up));
+				}
+				AddLightComponent(*child, light);
+			}
+		}
+	}
+
+	Node* ModelNodeBuilder::Build(const ImportedScene& scene, Node& parent, const std::string& rootName) {
+		if (scene.Nodes.empty()) return nullptr;
+
+		std::vector<Node*> nodes(scene.Nodes.size(), nullptr);
+		for (size_t i = 0; i < scene.Nodes.size(); i++) {
+			const ImportedNode& imported = scene.Nodes[i];
+			const std::string name = i == 0 && !rootName.empty() ? rootName : (imported.Name.empty() ? "Node" : imported.Name);
+
+			// Node cha luôn đứng trước node con trong ImportedScene::Nodes.
+			Node* owner = imported.Parent >= 0 ? nodes[static_cast<size_t>(imported.Parent)] : &parent;
+			Node* node = owner->CreateChild(name);
+			nodes[i] = node;
+
+			if (scene.Flattened) {
+				node->AddComponent<TransformComponent>(); // Đỉnh và đèn đã ở toạ độ thế giới
+			} else {
+				node->AddComponent<TransformComponent>(imported.Position, imported.Rotation, imported.Scale);
+			}
+
+			if (imported.Meshes.size() == 1) {
+				AddMesh(*node, imported.Meshes[0]);
+			} else {
+				for (size_t m = 0; m < imported.Meshes.size(); m++) {
+					const ImportedMesh& mesh = imported.Meshes[m];
+					Node* child = node->CreateChild(mesh.Name.empty() ? std::format("{}_mesh{}", name, m) : mesh.Name);
+					child->AddComponent<TransformComponent>();
+					AddMesh(*child, mesh);
+				}
+			}
+			AddLights(*node, imported);
+		}
+		return nodes[0];
+	}
+}

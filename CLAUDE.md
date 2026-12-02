@@ -40,6 +40,17 @@ All of the engine lives in **a single namespace, `CoreEngine`** (no sub-namespac
 - **Memory** (`Memory/`): `LinearAllocator` (bump, `Clear()` only), `StackAllocator` (LIFO `Free`), `PoolAllocator` (fixed-size blocks, O(1) `Free` in any order), all derived from `MemoryAllocator` (non-copyable; virtual `Contains(address)` checks the managed range, `PoolAllocator` overrides it to cover only its blocks). `MemoryManager` (`MemoryConfiguration`) owns a per-frame `LinearAllocator` cleared by `Update()` and a `StackAllocator`: an out-of-order `FreeOnStack` is logged and deferred until everything above it is freed, and `DetectMemoryLeak()` (also run by the destructor) warns about unfreed stack allocations. `MemoryChunkManager` (`MemoryChunkManagerConfiguration`: stack size, `BlockSize`, blocks per chunk, alignment) hands out fixed-size blocks from `MemoryChunk`s (each wraps a `PoolAllocator`), creating a new chunk on its `StackAllocator` when all are full; `Free` finds the owner via `Contains`. `Core/Memory/*.cpp` is compiled into `engine`.
 - `pch.h`: common STL includes, the aliases `Unique<T>` (= `std::unique_ptr`) and `Shared<T>`, and the macros `CORE_API` (export/import), `CORE_FORCE_INLINE`, `CORE_ASSERT`, `CORE_FREE`.
 
+## Design principle: respect the AnTruong-Claude design
+
+The base design of this codebase is the one of the `2252013/AnTruong-Claude` branch (ECS + `Node` tree + `RendererSystem` + Editor, described in "Core architecture" above). When adding a feature:
+
+- Build it on that design: scene content is `Node`s with components, logic is a `Script`, drawing goes through the `RendererSystem` (`MeshComponent`, `MeshMaterialComponent`, `MeshConfigComponent`, the light components). Don't add a parallel path (a second scene graph, its own draw loop, systems outside the `SystemManager`).
+- Don't bring in the `master` viewer layer (`Domain/Scene/*`: `Scene`, `SceneLoader`, `RenderSystem`, `ViewerController`, `ViewState`, nlohmann-json). Ideas from it (e.g. keeping the node tree of an imported file) are welcome, but re-implement them on the ECS/Node design.
+- Keep the layering: `Core/` knows nothing about `Domain/` or `Editor/`; `Domain/` (importers, camera) may use `Core/`; the Editor is a tool on top of `Core/`. Keep Assimp and wx/GL headers out of shared headers.
+- The client never reaches the systems (see "The client never sees the systems"): register a new system in `Application::SetupSystems` and don't add accessors to `Application` for it. Only the Editor, as a tool, may use `SystemManager::GetSystem<T>()`.
+- Follow the existing conventions (single namespace `CoreEngine`, `Unique<T>`/`Shared<T>` ownership, factories keyed by a `*Spec`, `IP_ENGINE_*`/`IP_CLIENT_*` logging, input API names such as `CheckIsSinglePressed`/`CheckIsHeld`) rather than inventing new ones.
+- When a feature needs to change this design (a new system, a new component kind, a changed lifecycle), say so first and update this file together with the code.
+
 ## Coding rules (C# style)
 
 `Core/` follows these rules; the formatting part is encoded in `Core/.clang-format`. After editing a file in `Core/`, run clang-format on it (Visual Studio ships it at `VC/Tools/Llvm/x64/bin/clang-format.exe`):

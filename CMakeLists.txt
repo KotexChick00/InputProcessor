@@ -45,7 +45,7 @@ file(GLOB ENGINE_SOURCES CONFIGURE_DEPENDS
     Domain/Camera/OrbitCamera/*.cpp Domain/Camera/OrbitCamera/States/*.cpp
     Domain/Model/Importers/AssimpModelImporter/*.cpp)
 add_library(engine STATIC ${ENGINE_SOURCES} Core/Window/WindowPlatformFactory.cpp
-    Core/Systems/Renderer/RendererPlatformFactory.cpp Core/Systems/Renderer/RendererSystem.cpp Core/Systems/Renderer/CameraManager.cpp Core/Systems/Renderer/LightManager.cpp Domain/Model/RenderModel.cpp Domain/Model/AdsMaterial.cpp Library/Glad/src/glad.c)
+    Core/Systems/Renderer/RendererPlatformFactory.cpp Core/Systems/Renderer/RendererSystem.cpp Core/Systems/Renderer/CameraManager.cpp Core/Systems/Renderer/LightManager.cpp Domain/Model/RenderModel.cpp Domain/Model/AdsMaterial.cpp Domain/Model/ModelNodeBuilder.cpp Library/Glad/src/glad.c)
 target_include_directories(engine PUBLIC Core Domain Library/Glad ${GLM_INCLUDE_DIR} PRIVATE ${STB_INCLUDE_DIR})
 target_link_libraries(engine PUBLIC ${WX_LIBRARIES} OpenGL::GL assimp::assimp spdlog::spdlog ${CMAKE_DL_LIBS})
 add_executable(DomainDemo main.cpp)

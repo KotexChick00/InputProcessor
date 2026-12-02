@@ -1,0 +1,250 @@
+#include "AssimpSceneImporter.hpp"
+#include <Logger/Logger.hpp>
+#include <algorithm>
+#include <cmath>
+#include <filesystem>
+
+namespace Model {
+	namespace {
+		// Trên Windows, path(std::string) dùng bảng mã ANSI: dùng UTF-8 để tên có tiếng Việt không bị sai.
+		std::filesystem::path PathFromUtf8(const std::string& text) {
+			return std::filesystem::path(std::u8string(text.begin(), text.end()));
+		}
+
+		std::string PathToUtf8(const std::filesystem::path& path) {
+			const std::u8string text = path.generic_u8string();
+			return std::string(text.begin(), text.end());
+		}
+
+		size_t CountNodes(const aiNode* node) {
+			size_t count = 1;
+			for (unsigned int i = 0; i < node->mNumChildren; i++) count += CountNodes(node->mChildren[i]);
+			return count;
+		}
+
+		// Đổi aiLight sang ImportedLight, áp `transform` lên vị trí/hướng. false nếu loại đèn không hỗ trợ.
+		bool ConvertLight(const aiLight* light, const aiMatrix4x4& transform, ImportedLight& result) {
+			result.Name = light->mName.C_Str();
+			switch (light->mType) {
+			case aiLightSource_DIRECTIONAL: result.Type = LightType::Directional; break;
+			case aiLightSource_POINT:       result.Type = LightType::Point; break;
+			case aiLightSource_SPOT:        result.Type = LightType::Spot; break;
+			default:
+				IP_ENGINE_WARN("AssimpSceneImporter: Unsupported light type {} for '{}', skip", static_cast<int>(light->mType), result.Name);
+				return false;
+			}
+
+			const aiVector3D position = transform * light->mPosition;
+			aiVector3D direction = aiMatrix3x3(transform) * light->mDirection;
+			if (direction.SquareLength() > 0.0f) direction.Normalize();
+			else direction = aiVector3D(0.0f, 0.0f, -1.0f);
+
+			result.Position = glm::vec3(position.x, position.y, position.z);
+			result.Direction = glm::vec3(direction.x, direction.y, direction.z);
+			result.Color = glm::vec3(light->mColorDiffuse.r, light->mColorDiffuse.g, light->mColorDiffuse.b);
+			result.InnerConeAngle = light->mAngleInnerCone;
+			result.OuterConeAngle = light->mAngleOuterCone;
+			return true;
+		}
+
+		// Ma trận toạ độ thế giới của node (cộng dồn từ gốc xuống).
+		aiMatrix4x4 WorldMatrix(const aiNode* node) {
+			aiMatrix4x4 world;
+			for (; node; node = node->mParent) world = node->mTransformation * world;
+			return world;
+		}
+	}
+
+	AssimpSceneImporter::AssimpSceneImporter(CoreEngine::BaseResourceManager* resourceManager)
+		: mResourceManager(resourceManager) {}
+
+	std::unique_ptr<ImportedScene> AssimpSceneImporter::ImportScene(const char* file, size_t maxEntities) {
+		mEmbeddedTextures.clear(); // Con trỏ texture của Assimp thuộc scene của lần đọc này.
+		if (!file || !*file) return nullptr;
+
+		Assimp::Importer importer;
+		const aiScene* scene = importer.ReadFile(
+			file,
+			aiProcess_Triangulate
+			| aiProcess_FlipUVs
+			| aiProcess_CalcTangentSpace
+			| aiProcess_GenNormals
+		);
+		if (!scene || (scene->mFlags & AI_SCENE_FLAGS_INCOMPLETE) || !scene->mRootNode) {
+			IP_ENGINE_ERROR("AssimpSceneImporter::ImportScene: Failed to load model '{}': {}", file, importer.GetErrorString());
+			return nullptr;
+		}
+
+		const std::string directory = PathToUtf8(PathFromUtf8(file).parent_path());
+		auto result = std::make_unique<ImportedScene>();
+
+		// Mỗi node 1 entity, mỗi mesh/đèn có thể cần thêm 1 node con (xem ModelNodeBuilder).
+		const size_t entityCount = CountNodes(scene->mRootNode) + scene->mNumMeshes + scene->mNumLights;
+		if (entityCount > maxEntities) {
+			IP_ENGINE_WARN("AssimpSceneImporter::ImportScene: '{}' needs up to {} entities (limit {}), flattening into one node", file, entityCount, maxEntities);
+			Flatten(scene, directory, *result);
+			return result;
+		}
+
+		ProcessNode(scene->mRootNode, -1, scene, directory, *result);
+		IP_ENGINE_DEBUG("AssimpSceneImporter::ImportScene: Read {} nodes, {} meshes from '{}'", result->Nodes.size(), result->CountMeshes(), file);
+		return result;
+	}
+
+	void AssimpSceneImporter::ProcessNode(const aiNode* node, int parent, const aiScene* scene, const std::string& directory, ImportedScene& result) {
+		ImportedNode imported;
+		imported.Name = node->mName.C_Str();
+		imported.Parent = parent;
+
+		// Tách TRS; nếu ghép lại không khớp ma trận gốc thì có shear (bị bỏ).
+		aiVector3D scaling, position;
+		aiQuaternion rotation;
+		node->mTransformation.Decompose(scaling, rotation, position);
+		imported.Position = glm::vec3(position.x, position.y, position.z);
+		imported.Rotation = glm::quat(rotation.w, rotation.x, rotation.y, rotation.z);
+		imported.Scale = glm::vec3(scaling.x, scaling.y, scaling.z);
+		const aiMatrix4x4 recomposed(scaling, rotation, position);
+		for (unsigned int row = 0; row < 4 && !imported.HasShear; row++) {
+			for (unsigned int column = 0; column < 4; column++) {
+				const float expected = node->mTransformation[row][column];
+				if (std::fabs(recomposed[row][column] - expected) > 1e-4f * std::max(1.0f, std::fabs(expected))) {
+					imported.HasShear = true;
+					break;
+				}
+			}
+		}
+		if (imported.HasShear) {
+			IP_ENGINE_WARN("AssimpSceneImporter: Node '{}' has a shear that a TRS transform can't hold, shear dropped", imported.Name);
+		}
+
+		for (unsigned int i = 0; i < node->mNumMeshes; i++) {
+			imported.Meshes.push_back(ProcessMesh(scene->mMeshes[node->mMeshes[i]], aiMatrix4x4(), scene, directory));
+		}
+
+		// Đèn thuộc node đầu tiên trùng tên (cách Assimp tra cứu).
+		for (unsigned int i = 0; i < scene->mNumLights; i++) {
+			const aiLight* light = scene->mLights[i];
+			if (scene->mRootNode->FindNode(light->mName) != node) continue;
+			ImportedLight converted;
+			if (ConvertLight(light, aiMatrix4x4(), converted)) imported.Lights.push_back(std::move(converted));
+		}
+
+		const int index = static_cast<int>(result.Nodes.size());
+		result.Nodes.push_back(std::move(imported));
+		for (unsigned int i = 0; i < node->mNumChildren; i++) {
+			ProcessNode(node->mChildren[i], index, scene, directory, result);
+		}
+	}
+
+	void AssimpSceneImporter::Flatten(const aiScene* scene, const std::string& directory, ImportedScene& result) {
+		ImportedNode flat;
+		flat.Name = scene->mRootNode->mName.C_Str();
+
+		// Mọi mesh của cây, đỉnh theo toạ độ thế giới.
+		std::vector<const aiNode*> stack{ scene->mRootNode };
+		while (!stack.empty()) {
+			const aiNode* node = stack.back();
+			stack.pop_back();
+			const aiMatrix4x4 world = WorldMatrix(node);
+			for (unsigned int i = 0; i < node->mNumMeshes; i++) {
+				flat.Meshes.push_back(ProcessMesh(scene->mMeshes[node->mMeshes[i]], world, scene, directory));
+			}
+			for (unsigned int i = node->mNumChildren; i > 0; i--) stack.push_back(node->mChildren[i - 1]);
+		}
+
+		for (unsigned int i = 0; i < scene->mNumLights; i++) {
+			const aiLight* light = scene->mLights[i];
+			ImportedLight converted;
+			if (ConvertLight(light, WorldMatrix(scene->mRootNode->FindNode(light->mName)), converted)) flat.Lights.push_back(std::move(converted));
+		}
+
+		result.Nodes.push_back(std::move(flat));
+		result.Flattened = true;
+	}
+
+	ImportedMesh AssimpSceneImporter::ProcessMesh(const aiMesh* mesh, const aiMatrix4x4& transform, const aiScene* scene, const std::string& directory) {
+		ImportedMesh result;
+		result.Name = mesh->mName.C_Str();
+
+		aiMatrix3x3 normalMatrix = aiMatrix3x3(transform);
+		normalMatrix.Inverse().Transpose();
+
+		CoreEngine::MeshData& data = result.Data;
+		const bool hasUvs = mesh->mTextureCoords[0] != nullptr;
+		result.HasVertexColors = mesh->HasVertexColors(0);
+		data.Positions.reserve(mesh->mNumVertices);
+		for (unsigned int i = 0; i < mesh->mNumVertices; i++) {
+			const aiVector3D position = transform * mesh->mVertices[i];
+			data.Positions.emplace_back(position.x, position.y, position.z);
+
+			if (mesh->HasNormals()) {
+				aiVector3D normal = normalMatrix * mesh->mNormals[i];
+				normal.Normalize();
+				data.Normals.emplace_back(normal.x, normal.y, normal.z);
+			}
+			if (hasUvs) {
+				data.TextureCoordinates.emplace_back(mesh->mTextureCoords[0][i].x, mesh->mTextureCoords[0][i].y);
+			}
+			if (result.HasVertexColors) {
+				const aiColor4D& color = mesh->mColors[0][i];
+				data.Colors.emplace_back(color.r, color.g, color.b, color.a);
+			}
+		}
+
+		for (unsigned int i = 0; i < mesh->mNumFaces; i++) {
+			const aiFace& face = mesh->mFaces[i];
+			for (unsigned int j = 0; j < face.mNumIndices; j++) data.Indices.push_back(face.mIndices[j]);
+		}
+
+		result.Material = ProcessMaterial(scene->mMaterials[mesh->mMaterialIndex], scene, directory);
+		return result;
+	}
+
+	ImportedMaterial AssimpSceneImporter::ProcessMaterial(const aiMaterial* material, const aiScene* scene, const std::string& directory) {
+		ImportedMaterial result;
+
+		aiColor4D color(1.0f, 1.0f, 1.0f, 1.0f);
+		if (material->Get(AI_MATKEY_BASE_COLOR, color) != AI_SUCCESS) {
+			material->Get(AI_MATKEY_COLOR_DIFFUSE, color);
+			float opacity = 1.0f;
+			if (material->Get(AI_MATKEY_OPACITY, opacity) == AI_SUCCESS) color.a = opacity;
+		}
+		result.BaseColor = glm::vec4(color.r, color.g, color.b, color.a);
+
+		result.DiffuseTexture = LoadTexture(material, aiTextureType_BASE_COLOR, scene, directory);
+		if (!result.DiffuseTexture) result.DiffuseTexture = LoadTexture(material, aiTextureType_DIFFUSE, scene, directory);
+		result.SpecularTexture = LoadTexture(material, aiTextureType_SPECULAR, scene, directory);
+		return result;
+	}
+
+	CoreEngine::ITexture* AssimpSceneImporter::LoadTexture(const aiMaterial* material, aiTextureType type, const aiScene* scene, const std::string& directory) {
+		if (material->GetTextureCount(type) == 0) return nullptr;
+
+		aiString name;
+		if (material->GetTexture(type, 0, &name) != AI_SUCCESS) return nullptr;
+		if (!mResourceManager) {
+			IP_ENGINE_WARN("AssimpSceneImporter::LoadTexture: No resource manager, texture '{}' skipped", name.C_Str());
+			return nullptr;
+		}
+
+		CoreEngine::ITexture* texture = nullptr;
+		std::string texturePath;
+		if (const aiTexture* embedded = scene->GetEmbeddedTexture(name.C_Str())) {
+			if (embedded->mHeight != 0) {
+				IP_ENGINE_WARN("AssimpSceneImporter::LoadTexture: Uncompressed embedded texture '{}' is not supported", name.C_Str());
+				return nullptr;
+			}
+			auto [entry, inserted] = mEmbeddedTextures.try_emplace(embedded, nullptr);
+			if (inserted) entry->second = mResourceManager->CreateTextureFromMemory(reinterpret_cast<const unsigned char*>(embedded->pcData), embedded->mWidth);
+			texture = entry->second;
+			texturePath = name.C_Str();
+		} else {
+			texturePath = PathToUtf8(PathFromUtf8(directory) / PathFromUtf8(name.C_Str()));
+			texture = mResourceManager->CreateTexture(texturePath);
+		}
+		if (!texture) {
+			IP_ENGINE_WARN("AssimpSceneImporter::LoadTexture: Failed to load texture '{}'", texturePath);
+		}
+		return texture;
+	}
+}
