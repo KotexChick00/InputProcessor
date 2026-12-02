@@ -16,8 +16,8 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 
 | Luật (xếp theo lần thay đổi gần nhất, mới nhất trên cùng) | Thêm ở | Đổi ở |
 |---|---|---|
-| Mỗi "commit này" trong changelog phải kèm hash; hash điền bằng commit nhỏ riêng | commit này (hash chờ điền) | chưa có |
-| Đổi luật phải ghi vào `claude-changelog.md` | `013afc2` | `ec89b12` (thêm thứ tự), commit này (hash chờ điền) (thêm hash) |
+| Mỗi "commit này" trong changelog phải kèm hash; hash điền bằng commit nhỏ riêng | commit này (`753852b`) | chưa có |
+| Đổi luật phải ghi vào `claude-changelog.md` | `013afc2` | `ec89b12` (thêm thứ tự), commit này (`753852b`) (thêm hash) |
 | Sửa code ảnh hưởng test thì viết test tạm `_temporary`, xác nhận rồi mới sửa test gốc | commit này (`ec89b12`) | chưa có |
 | Cách chạy từng nhóm test (`test_engine_logic` có bộ lọc tên) | có sẵn (comment tạm lời gọi trong `main()`) | commit này (`ec89b12`) |
 | Commit luật tách riêng khỏi commit code | `013afc2` | commit này (`ec89b12`) (thêm: không commit test `_temporary`) |
@@ -32,13 +32,13 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 
 ---
 
-## (hash chờ điền): luật ghi hash cạnh "commit này"
+## `753852b`: luật ghi hash cạnh "commit này"
 
 Loại: **đổi luật** (2 luật: mục 1 và 2).
 
 ### 1. Hash đi kèm "commit này"
 
-| | Trước (`ec89b12`) | Sau (commit này (hash chờ điền)) |
+| | Trước (`ec89b12`) | Sau (commit này (`753852b`)) |
 |---|---|---|
 | Mục "Cách ghi" | "Hash của commit chứa mục đó ghi là "commit này" cho tới khi commit xong, sau đó thay bằng hash thật ở lần sửa luật kế tiếp." | Mỗi "commit này" phải kèm hash ngay sau (trừ khi chỉ nhắc tới chính cụm từ đó trong dấu ngoặc kép). Lúc viết ghi `hash chờ điền`; ngay sau khi commit, một commit nhỏ chỉ thay chỗ đó bằng hash thật. Commit điền hash không viết "commit này" và không cần mục riêng. |
 | Mục "Design principle" của `CLAUDE.md` | Luật ghi changelog không nhắc tới hash. | Thêm câu tương ứng (xem mục 2). |
@@ -47,7 +47,7 @@ Loại: **đổi luật** (2 luật: mục 1 và 2).
 
 ### 2. Commit điền hash là ngoại lệ của quy tắc commit
 
-| | Trước (`ec89b12`) | Sau (commit này (hash chờ điền)) |
+| | Trước (`ec89b12`) | Sau (commit này (`753852b`)) |
 |---|---|---|
 | Mục "Commits" | "a rules change is its own commit (`CLAUDE.md` + `claude-changelog.md` together) ..." | Thêm: commit nhỏ chỉ điền hash vào changelog là ngoại lệ, chỉ sửa `claude-changelog.md`, vì nó không đổi luật. |
 
