@@ -79,17 +79,20 @@ uniform Material uMaterial;
 uniform vec3 uViewPosition = vec3(0.0, 0.0, 1.0);
 
 // Lights (LightData.hpp, std140): colors are premultiplied by the intensity.
-// The array sizes must match MAX_DIRECTIONAL_LIGHTS, MAX_POINT_LIGHTS and MAX_SPOT_LIGHTS.
+// The array sizes must match MAX_DIRECTIONAL_LIGHTS, MAX_POINT_LIGHTS, MAX_SPOT_LIGHTS and MAX_SHADOW_MAPS.
+// Shadow: x: slot of the light's shadow map (< 0: none), y: depth bias.
 struct DirectionalLight
 {
     vec4 Direction;
     vec4 Color;
+    vec4 Shadow;
 };
 
 struct PointLight
 {
     vec4 PositionRange;
     vec4 Color;
+    vec4 Shadow;
 };
 
 struct SpotLight
@@ -97,6 +100,7 @@ struct SpotLight
     vec4 PositionRange;
     vec4 DirectionCosOuter;
     vec4 ColorCosInner;
+    vec4 Shadow;
 };
 
 layout(std140) uniform LightBlock
@@ -106,7 +110,16 @@ layout(std140) uniform LightBlock
     DirectionalLight uDirectionalLights[4];
     PointLight uPointLights[16];
     SpotLight uSpotLights[8];
+    mat4 uShadowMatrices[4];
+    vec4 uShadowTiles[4];
 };
+
+// Shadows (Shadow/ShadowRenderer): the directional/spot maps share the tiles of one atlas, each point light has a
+// cubemap storing its distance divided by its range.
+uniform sampler2D uShadowAtlas;
+uniform vec2 uShadowTexelSize = vec2(1.0 / 4096.0);
+uniform samplerCube uPointShadowMap0;
+uniform samplerCube uPointShadowMap1;
 
 in vec3 vFragPosition;
 in vec3 vNormal;
@@ -114,6 +127,56 @@ in vec2 vTextureCoordinate;
 in vec4 vColor;
 
 out vec4 FragColor;
+
+// Depth stored at uv (0..1 in the light's map) of the atlas tile (xy offset, zw scale), clamped half a texel inside
+// the tile so the filtering never reads a neighbor tile.
+float ShadowDepthAt(vec2 uv, vec4 tile)
+{
+    vec2 halfTexel = 0.5 * uShadowTexelSize / tile.zw;
+    return texture(uShadowAtlas, tile.xy + clamp(uv, halfTexel, 1.0 - halfTexel) * tile.zw).r;
+}
+
+// SampleShadow / SamplePointShadow, given by the ISoftShadowStrategy
+// @SAMPLE_SHADOW
+// @SAMPLE_POINT_SHADOW
+
+// Bias raised on the surfaces seen at a grazing angle by the light (lightDirection: from the fragment to the light).
+float SlopeBias(float bias, vec3 normal, vec3 lightDirection)
+{
+    return max(bias * 10.0 * (1.0 - dot(normal, lightDirection)), bias);
+}
+
+// 0 lit .. 1 in shadow, for a directional/spot light with a shadow map (shadow: its LightData Shadow).
+float ShadowFactor(vec4 shadow, vec3 normal, vec3 lightDirection)
+{
+    int slot = int(shadow.x);
+    vec4 lightSpace = uShadowMatrices[slot] * vec4(vFragPosition, 1.0);
+    vec3 projected = lightSpace.xyz / lightSpace.w * 0.5 + 0.5;
+    // Outside the light's map (or beyond its far plane): lit
+    if (projected.z > 1.0 || any(lessThan(projected.xy, vec2(0.0))) || any(greaterThan(projected.xy, vec2(1.0))))
+    {
+        return 0.0;
+    }
+    return SampleShadow(projected.xy, projected.z, SlopeBias(shadow.y, normal, lightDirection), uShadowTiles[slot]);
+}
+
+// 0 lit .. 1 in shadow, for a point light with a cubemap.
+float PointShadowFactor(vec4 shadow, vec3 lightPosition, float range, vec3 normal, vec3 lightDirection)
+{
+    vec3 fragToLight = vFragPosition - lightPosition;
+    float currentDepth = length(fragToLight) / max(range, 1e-4);
+    if (currentDepth > 1.0)
+    {
+        return 0.0;
+    }
+    float bias = SlopeBias(shadow.y, normal, lightDirection);
+    // A sampler array can only be indexed by a constant in GLSL 330
+    if (int(shadow.x) == 0)
+    {
+        return SamplePointShadow(uPointShadowMap0, fragToLight, currentDepth, bias);
+    }
+    return SamplePointShadow(uPointShadowMap1, fragToLight, currentDepth, bias);
+}
 
 // Diffuse + specular of one light: lightDirection points from the fragment to the light.
 vec3 Shade(vec3 lightDirection, vec3 radiance, vec3 normal, vec3 viewDirection, vec3 baseColor, vec3 specularColor)
@@ -167,7 +230,9 @@ void main()
 
     for (int i = 0; i < min(uLightCounts.x, 4); ++i)
     {
-        color += Shade(normalize(-uDirectionalLights[i].Direction.xyz), uDirectionalLights[i].Color.rgb, normal, viewDirection, baseColor.rgb, specularColor);
+        vec3 lightDirection = normalize(-uDirectionalLights[i].Direction.xyz);
+        float lit = uDirectionalLights[i].Shadow.x >= 0.0 ? 1.0 - ShadowFactor(uDirectionalLights[i].Shadow, normal, lightDirection) : 1.0;
+        color += lit * Shade(lightDirection, uDirectionalLights[i].Color.rgb, normal, viewDirection, baseColor.rgb, specularColor);
     }
 
     for (int i = 0; i < min(uLightCounts.y, 16); ++i)
@@ -177,7 +242,12 @@ void main()
         float attenuation = Attenuation(lightDistance, uPointLights[i].PositionRange.w);
         if (attenuation > 0.0)
         {
-            color += attenuation * Shade(toLight / max(lightDistance, 1e-4), uPointLights[i].Color.rgb, normal, viewDirection, baseColor.rgb, specularColor);
+            vec3 lightDirection = toLight / max(lightDistance, 1e-4);
+            if (uPointLights[i].Shadow.x >= 0.0)
+            {
+                attenuation *= 1.0 - PointShadowFactor(uPointLights[i].Shadow, uPointLights[i].PositionRange.xyz, uPointLights[i].PositionRange.w, normal, lightDirection);
+            }
+            color += attenuation * Shade(lightDirection, uPointLights[i].Color.rgb, normal, viewDirection, baseColor.rgb, specularColor);
         }
     }
 
@@ -189,6 +259,10 @@ void main()
         float theta = dot(-lightDirection, uSpotLights[i].DirectionCosOuter.xyz);
         float cone = smoothstep(uSpotLights[i].DirectionCosOuter.w, uSpotLights[i].ColorCosInner.w, theta);
         float attenuation = cone * Attenuation(lightDistance, uSpotLights[i].PositionRange.w);
+        if (attenuation > 0.0 && uSpotLights[i].Shadow.x >= 0.0)
+        {
+            attenuation *= 1.0 - ShadowFactor(uSpotLights[i].Shadow, normal, lightDirection);
+        }
         if (attenuation > 0.0)
         {
             color += attenuation * Shade(lightDirection, uSpotLights[i].ColorCosInner.rgb, normal, viewDirection, baseColor.rgb, specularColor);
@@ -196,6 +270,48 @@ void main()
     }
 
     FragColor = vec4(color, baseColor.a);
+}
+)";
+
+    // Depth pass of a directional/spot shadow map (Shadow/ShadowRenderer): only the depth seen by the light.
+    inline constexpr const char* DEFAULT_SHADOW_DEPTH_VERTEX_SHADER = R"(#version 330 core
+layout(location = 0) in vec3 aPosition;
+uniform mat4 uModel = mat4(1.0);
+uniform mat4 uLightSpace = mat4(1.0);
+void main()
+{
+    gl_Position = uLightSpace * uModel * vec4(aPosition, 1.0);
+}
+)";
+
+    inline constexpr const char* DEFAULT_SHADOW_DEPTH_FRAGMENT_SHADER = R"(#version 330 core
+void main()
+{
+}
+)";
+
+    // Depth pass of one face of a point light's shadow cubemap: stores the distance to the light divided by its range
+    // (uFarPlane), which the lit shader compares the same way in every direction.
+    inline constexpr const char* DEFAULT_POINT_SHADOW_DEPTH_VERTEX_SHADER = R"(#version 330 core
+layout(location = 0) in vec3 aPosition;
+uniform mat4 uModel = mat4(1.0);
+uniform mat4 uLightSpace = mat4(1.0);
+out vec3 vWorldPosition;
+void main()
+{
+    vec4 worldPosition = uModel * vec4(aPosition, 1.0);
+    vWorldPosition = worldPosition.xyz;
+    gl_Position = uLightSpace * worldPosition;
+}
+)";
+
+    inline constexpr const char* DEFAULT_POINT_SHADOW_DEPTH_FRAGMENT_SHADER = R"(#version 330 core
+in vec3 vWorldPosition;
+uniform vec3 uLightPosition;
+uniform float uFarPlane = 1.0;
+void main()
+{
+    gl_FragDepth = length(vWorldPosition - uLightPosition) / uFarPlane;
 }
 )";
 

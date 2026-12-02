@@ -21,8 +21,10 @@ namespace CoreEngine
         // Color times Intensity.
         CORE_FORCE_INLINE glm::vec3 GetRadiance() const { return glm::vec3(Color.Red, Color.Green, Color.Blue) * Intensity; }
 
-        ColorRGBA Color; // Only RGB is used
-        float Intensity; // Scales Color
-        float Range;     // No light beyond it
+        ColorRGBA Color;          // Only RGB is used
+        float Intensity;          // Scales Color
+        float Range;              // No light beyond it
+        bool CastShadows = false; // Gets a shadow cubemap, nearest point lights first (LightManager::BuildLightBlock)
+        float ShadowBias = 0.05f; // Offset of the distance to the light divided by Range, against shadow acne
     };
 }

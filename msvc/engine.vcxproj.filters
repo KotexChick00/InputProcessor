@@ -52,6 +52,12 @@
     <Filter Include="Core\Systems\Renderer\Resource\CubeMapLayout">
       <UniqueIdentifier>{E762F172-81C8-590F-B472-0B03DF796E6D}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Core\Systems\Renderer\Shadow">
+      <UniqueIdentifier>{58F1738B-0438-56E2-8C6F-58FCA18ED195}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Core\Systems\Renderer\Shadow\Opengl">
+      <UniqueIdentifier>{72894E0E-6FA2-583C-9BBA-64B85D2B8D39}</UniqueIdentifier>
+    </Filter>
     <Filter Include="Core\Systems\Script">
       <UniqueIdentifier>{8A7D39FF-0013-5F32-870B-7840F703FE95}</UniqueIdentifier>
     </Filter>
@@ -192,6 +198,9 @@
     <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglFrameDepthBuffer.cpp">
       <Filter>Core\Systems\Renderer\Opengl</Filter>
     </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglFrameDepthCubeBuffer.cpp">
+      <Filter>Core\Systems\Renderer\Opengl</Filter>
+    </ClCompile>
     <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglFrameTextureAttachment.cpp">
       <Filter>Core\Systems\Renderer\Opengl</Filter>
     </ClCompile>
@@ -239,6 +248,15 @@
     </ClCompile>
     <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Resource\CubeMapLayout\VerticalCrossLayoutHandler.cpp">
       <Filter>Core\Systems\Renderer\Resource\CubeMapLayout</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Shadow\Opengl\OpenglHardShadowStrategy.cpp">
+      <Filter>Core\Systems\Renderer\Shadow\Opengl</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Shadow\Opengl\OpenglPcfShadowStrategy.cpp">
+      <Filter>Core\Systems\Renderer\Shadow\Opengl</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Shadow\ShadowRenderer.cpp">
+      <Filter>Core\Systems\Renderer\Shadow</Filter>
     </ClCompile>
     <ClCompile Include="$(IPRoot)Core\Systems\Script\ScriptComponent.cpp">
       <Filter>Core\Systems\Script</Filter>
@@ -452,6 +470,9 @@
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglFrameDepthBuffer.hpp">
       <Filter>Core\Systems\Renderer\Opengl</Filter>
     </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglFrameDepthCubeBuffer.hpp">
+      <Filter>Core\Systems\Renderer\Opengl</Filter>
+    </ClInclude>
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglFrameTextureAttachment.hpp">
       <Filter>Core\Systems\Renderer\Opengl</Filter>
     </ClInclude>
@@ -524,6 +545,9 @@
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Resource\IFrameDepthBuffer.hpp">
       <Filter>Core\Systems\Renderer\Resource</Filter>
     </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Resource\IFrameDepthCubeBuffer.hpp">
+      <Filter>Core\Systems\Renderer\Resource</Filter>
+    </ClInclude>
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Resource\IFrameTextureAttachment.hpp">
       <Filter>Core\Systems\Renderer\Resource</Filter>
     </ClInclude>
@@ -544,6 +568,24 @@
     </ClInclude>
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\ShaderUniforms.hpp">
       <Filter>Core\Systems\Renderer</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Shadow\ISoftShadowStrategy.hpp">
+      <Filter>Core\Systems\Renderer\Shadow</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Shadow\Opengl\OpenglHardShadowStrategy.hpp">
+      <Filter>Core\Systems\Renderer\Shadow\Opengl</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Shadow\Opengl\OpenglPcfShadowStrategy.hpp">
+      <Filter>Core\Systems\Renderer\Shadow\Opengl</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Shadow\ShadowCaster.hpp">
+      <Filter>Core\Systems\Renderer\Shadow</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Shadow\ShadowRenderer.hpp">
+      <Filter>Core\Systems\Renderer\Shadow</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Shadow\ShadowSettings.hpp">
+      <Filter>Core\Systems\Renderer\Shadow</Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Core\Systems\Script\Script.hpp">
       <Filter>Core\Systems\Script</Filter>

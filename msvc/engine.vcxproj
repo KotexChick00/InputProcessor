@@ -68,6 +68,7 @@
     <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglFrameBufferManager.cpp" />
     <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglFrameColorBuffer.cpp" />
     <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglFrameDepthBuffer.cpp" />
+    <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglFrameDepthCubeBuffer.cpp" />
     <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglFrameTextureAttachment.cpp" />
     <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglIndexBuffer.cpp" />
     <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglRendererCommand.cpp" />
@@ -84,6 +85,9 @@
     <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Resource\CubeMapLayout\HorizontalCrossLayoutHandler.cpp" />
     <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Resource\CubeMapLayout\ICubeMapLayoutHandler.cpp" />
     <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Resource\CubeMapLayout\VerticalCrossLayoutHandler.cpp" />
+    <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Shadow\Opengl\OpenglHardShadowStrategy.cpp" />
+    <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Shadow\Opengl\OpenglPcfShadowStrategy.cpp" />
+    <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Shadow\ShadowRenderer.cpp" />
     <ClCompile Include="$(IPRoot)Core\Systems\Script\ScriptComponent.cpp" />
     <ClCompile Include="$(IPRoot)Core\Systems\Script\ScriptSystem.cpp" />
     <ClCompile Include="$(IPRoot)Core\Systems\Transform\TransformComponent.cpp" />
@@ -156,6 +160,7 @@
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglFrameBufferManager.hpp" />
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglFrameColorBuffer.hpp" />
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglFrameDepthBuffer.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglFrameDepthCubeBuffer.hpp" />
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglFrameTextureAttachment.hpp" />
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglIndexBuffer.hpp" />
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglRendererCommand.hpp" />
@@ -180,6 +185,7 @@
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Resource\IFrameBuffer.hpp" />
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Resource\IFrameColorBuffer.hpp" />
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Resource\IFrameDepthBuffer.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Resource\IFrameDepthCubeBuffer.hpp" />
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Resource\IFrameTextureAttachment.hpp" />
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Resource\IIndexBuffer.hpp" />
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Resource\IShader.hpp" />
@@ -187,6 +193,12 @@
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Resource\IUniformBuffer.hpp" />
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Resource\IVertexBuffer.hpp" />
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\ShaderUniforms.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Shadow\ISoftShadowStrategy.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Shadow\Opengl\OpenglHardShadowStrategy.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Shadow\Opengl\OpenglPcfShadowStrategy.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Shadow\ShadowCaster.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Shadow\ShadowRenderer.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Shadow\ShadowSettings.hpp" />
     <ClInclude Include="$(IPRoot)Core\Systems\Script\Script.hpp" />
     <ClInclude Include="$(IPRoot)Core\Systems\Script\ScriptComponent.hpp" />
     <ClInclude Include="$(IPRoot)Core\Systems\Script\ScriptSystem.hpp" />

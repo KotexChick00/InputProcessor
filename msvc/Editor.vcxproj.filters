@@ -90,6 +90,9 @@
     <ClCompile Include="$(IPRoot)Editor\Panels\InspectorPanel.cpp">
       <Filter>Editor\Panels</Filter>
     </ClCompile>
+    <ClCompile Include="$(IPRoot)Editor\Panels\LightingPanel.cpp">
+      <Filter>Editor\Panels</Filter>
+    </ClCompile>
     <ClCompile Include="$(IPRoot)Editor\Scene\MeshPrimitives.cpp">
       <Filter>Editor\Scene</Filter>
     </ClCompile>
@@ -180,6 +183,9 @@
       <Filter>Editor\Panels</Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Editor\Panels\InspectorPanel.hpp">
+      <Filter>Editor\Panels</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Editor\Panels\LightingPanel.hpp">
       <Filter>Editor\Panels</Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Editor\Scene\MeshPrimitives.hpp">

@@ -20,4 +20,23 @@ namespace CoreEngine
     // samplerCube of the skybox shader, bound to SKYBOX_TEXTURE_UNIT.
     inline constexpr const char* SHADER_UNIFORM_SKYBOX = "uSkybox";
     inline constexpr unsigned int SKYBOX_TEXTURE_UNIT = 0;
+
+    // Shadows (Shadow/ShadowRenderer). Depth pass shaders: uModel, the light's uLightSpace (mat4, world to its clip
+    // space), and for a point light uLightPosition (vec3) and uFarPlane (float, its range).
+    inline constexpr const char* SHADER_UNIFORM_LIGHT_SPACE = "uLightSpace";
+    inline constexpr const char* SHADER_UNIFORM_LIGHT_POSITION = "uLightPosition";
+    inline constexpr const char* SHADER_UNIFORM_FAR_PLANE = "uFarPlane";
+    // Lit shaders: the directional/spot shadow atlas (sampler2D) and one of its texels in uv (vec2), the point light
+    // cubemaps (samplerCube, slot 0 and 1). The samplers always point at their own texture unit, so they never share
+    // one with a sampler of another type; material textures stay below the first shadow unit.
+    inline constexpr const char* SHADER_UNIFORM_SHADOW_ATLAS = "uShadowAtlas";
+    inline constexpr const char* SHADER_UNIFORM_SHADOW_TEXEL_SIZE = "uShadowTexelSize";
+    inline constexpr const char* SHADER_UNIFORM_POINT_SHADOW_MAPS[] = {"uPointShadowMap0", "uPointShadowMap1"};
+    inline constexpr unsigned int POINT_SHADOW_TEXTURE_UNIT_FIRST = 13; // Slot i uses unit 13 + i
+    inline constexpr unsigned int SHADOW_ATLAS_TEXTURE_UNIT = 15;
+    inline constexpr unsigned int FIRST_SHADOW_TEXTURE_UNIT = POINT_SHADOW_TEXTURE_UNIT_FIRST;
+
+    // Lines of the built-in lit shader replaced by the ISoftShadowStrategy's functions when it is compiled.
+    inline constexpr const char* SHADER_SAMPLE_SHADOW_MARKER = "// @SAMPLE_SHADOW";
+    inline constexpr const char* SHADER_SAMPLE_POINT_SHADOW_MARKER = "// @SAMPLE_POINT_SHADOW";
 }

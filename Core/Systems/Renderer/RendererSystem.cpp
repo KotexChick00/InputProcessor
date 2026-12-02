@@ -36,6 +36,8 @@ namespace CoreEngine
         CORE_ASSERT(mPlatform != nullptr && "The RendererSystem needs a platform!");
     }
 
+    RendererSystem::~RendererSystem() = default;
+
     void RendererSystem::Config(RendererConfiguration configuration)
     {
         mConfiguration = configuration;
@@ -68,7 +70,8 @@ namespace CoreEngine
         {
             state.Camera->SetViewportSize(mConfiguration.ViewPortOptions.Width, mConfiguration.ViewPortOptions.Height);
         }
-        UploadLights();
+        UpdateSoftShadowStrategy(LightManager::GetInstance().GetShadowSettings());
+        UploadLights(meshes, state.Camera);
         mFrameUniformShaders.clear();
 
         // The sky first, behind everything drawn after it
@@ -202,6 +205,7 @@ namespace CoreEngine
         {
             ApplyCamera(shader, state.Camera);
             ApplyLightBlock(shader);
+            ApplyShadows(shader);
             mFrameUniformShaders.push_back(shader);
         }
     }
@@ -295,16 +299,131 @@ namespace CoreEngine
         }
     }
 
-    void RendererSystem::UploadLights()
+    void RendererSystem::UploadLights(ECS::ComponentView<MeshComponent>& meshes, const CameraComponent* camera)
     {
         if (mLightBuffer == nullptr)
         {
             return;
         }
 
-        LightManager::GetInstance().BuildLightBlock(mLightBlock);
+        LightManager& lightManager = LightManager::GetInstance();
+        const glm::vec3 viewPosition = camera != nullptr ? camera->GetPosition() : DEFAULT_VIEW_POSITION;
+        lightManager.BuildLightBlock(mLightBlock, mShadowCasters, viewPosition);
+        if (mShadowRenderer != nullptr)
+        {
+            mShadowRenderer->Render(mShadowCasters, mLightBlock, meshes, camera, lightManager.GetShadowSettings(), mConfiguration.ViewPortOptions);
+            ApplyDefaultRenderStates();
+        }
+        else
+        {
+            // No shadow pass: every light is lit without a shadow
+            for (int index = 0; index < mLightBlock.Counts.x; ++index)
+            {
+                mLightBlock.Directional[index].Shadow.x = NO_SHADOW_SLOT;
+            }
+            for (int index = 0; index < mLightBlock.Counts.y; ++index)
+            {
+                mLightBlock.Point[index].Shadow.x = NO_SHADOW_SLOT;
+            }
+            for (int index = 0; index < mLightBlock.Counts.z; ++index)
+            {
+                mLightBlock.Spot[index].Shadow.x = NO_SHADOW_SLOT;
+            }
+            mLightBlock.Counts.w = 0;
+        }
         mLightBuffer->SetData(&mLightBlock, sizeof(LightBlockData), UniformBufferRenderMode::Dynamic);
         mLightBuffer->BindLocation(LIGHT_BLOCK_BINDING_POINT);
+    }
+
+    void RendererSystem::ApplyShadows(IShader* shader)
+    {
+        if (mShadowRenderer != nullptr)
+        {
+            mShadowRenderer->BindForShader(shader);
+        }
+        if (mSoftShadowStrategy != nullptr && shader == mPhongShader)
+        {
+            mSoftShadowStrategy->ApplyUniforms(shader);
+        }
+    }
+
+    void RendererSystem::SetSoftShadowStrategy(Unique<ISoftShadowStrategy> strategy)
+    {
+        mCustomShadowStrategy = std::move(strategy);
+        mUsingCustomShadowStrategy = mCustomShadowStrategy != nullptr;
+        if (!mUsingCustomShadowStrategy)
+        {
+            mSoftShadowStrategy.reset(); // Back to the settings' strategy on the next frame
+        }
+    }
+
+    void RendererSystem::UpdateSoftShadowStrategy(const ShadowSettings& settings)
+    {
+        if (mCustomShadowStrategy != nullptr)
+        {
+            // A strategy of SetSoftShadowStrategy: compiled once, then kept until another one is given
+            if (IShader* shader = CreatePhongShader(*mCustomShadowStrategy))
+            {
+                mPhongShader = shader;
+                mSoftShadowStrategy = std::move(mCustomShadowStrategy);
+            }
+            else
+            {
+                IP_ENGINE_ERROR("RendererSystem: the Phong shader doesn't compile with the given shadow strategy, it is ignored");
+                mCustomShadowStrategy.reset();
+                mUsingCustomShadowStrategy = false;
+                mSoftShadowStrategy.reset();
+            }
+        }
+
+        if (!mUsingCustomShadowStrategy && (mSoftShadowStrategy == nullptr || settings.SoftShadow != mSoftShadowSpec))
+        {
+            // Not retried every frame when it fails: the current shader stays until the setting changes again
+            mSoftShadowSpec = settings.SoftShadow;
+            Unique<ISoftShadowStrategy> strategy = mPlatform->CreateSoftShadowStrategy(settings.SoftShadow);
+            const size_t specIndex = static_cast<size_t>(settings.SoftShadow);
+            if (strategy != nullptr && specIndex < std::size(mPhongShaders))
+            {
+                if (mPhongShaders[specIndex] == nullptr)
+                {
+                    mPhongShaders[specIndex] = CreatePhongShader(*strategy);
+                }
+                if (mPhongShaders[specIndex] != nullptr)
+                {
+                    mPhongShader = mPhongShaders[specIndex];
+                    mSoftShadowStrategy = std::move(strategy);
+                }
+            }
+        }
+
+        if (mSoftShadowStrategy != nullptr)
+        {
+            mSoftShadowStrategy->Configure(settings);
+        }
+    }
+
+    IShader* RendererSystem::CreatePhongShader(const ISoftShadowStrategy& strategy)
+    {
+        ShaderSources sources = mPlatform->GetDefaultShaderSources(DefaultShaderType::Phong);
+        BaseResourceManager* resourceManager = GetResourceManager();
+        if (sources.Vertex == nullptr || sources.Fragment == nullptr || resourceManager == nullptr)
+        {
+            return nullptr;
+        }
+
+        std::string fragment = sources.Fragment;
+        const std::pair<const char*, const char*> replacements[] = {
+            {SHADER_SAMPLE_SHADOW_MARKER, strategy.GetSampleShadowSource()},
+            {SHADER_SAMPLE_POINT_SHADOW_MARKER, strategy.GetSamplePointShadowSource()}};
+        for (const auto& [marker, source] : replacements)
+        {
+            const size_t position = fragment.find(marker);
+            if (position != std::string::npos && source != nullptr)
+            {
+                fragment.replace(position, std::strlen(marker), source);
+            }
+        }
+        return resourceManager->CreateShaderFromSources(sources.Vertex, fragment);
     }
 
     void RendererSystem::ApplyDefaultRenderStates()
@@ -334,7 +453,14 @@ namespace CoreEngine
         }
 
         mVertexColorShader = CreateDefaultShader(DefaultShaderType::VertexColor);
-        mPhongShader = CreateDefaultShader(DefaultShaderType::Phong);
+        // The Phong shader is compiled with a shadow strategy's functions
+        UpdateSoftShadowStrategy(LightManager::GetInstance().GetShadowSettings());
+
+        mShadowRenderer = std::make_unique<ShadowRenderer>(mPlatform);
+        if (!mShadowRenderer->Init())
+        {
+            mShadowRenderer.reset(); // No shadows, the scene is still drawn
+        }
         mSkyboxShader = CreateDefaultShader(DefaultShaderType::Skybox);
         if (mSkyboxShader != nullptr)
         {

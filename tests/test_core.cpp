@@ -31,6 +31,7 @@
 #include <ECS/SystemManager.hpp>
 #include <Systems/Renderer/RendererSystem.hpp>
 #include <Systems/Renderer/Components/SkyboxComponent.hpp>
+#include <Systems/Renderer/LightManager.hpp>
 #include <Systems/Renderer/Resource/CubeMapLayout/CubeMapLayoutChain.hpp>
 #include <Systems/Renderer/Resource/CubeMapLayout/EquirectangularLayoutHandler.hpp>
 #include <Systems/Renderer/Resource/CubeMapLayout/HorizontalCrossLayoutHandler.hpp>
@@ -595,6 +596,7 @@ public:
     void ClearBuffers(ClearBufferMasks) override { }
     void Draw(RenderMode, unsigned int, unsigned int) override { }
     void DrawIndex(RenderMode, unsigned int, unsigned int) override { }
+    void SetViewport(unsigned int, unsigned int, unsigned int, unsigned int) override { }
 };
 
 class FakeRendererPlatform : public IRendererPlatform
@@ -619,6 +621,7 @@ public:
 
     void ApplyRenderStates(const DepthOptions&, const StencilOptions&, const BlendOptions&, const CullFaceOptions&) override { }
     ShaderSources GetDefaultShaderSources(DefaultShaderType) const override { return {}; }
+    Unique<ISoftShadowStrategy> CreateSoftShadowStrategy(SoftShadowSpec) const override { return nullptr; }
 
 private:
     ApplicationProbe* mProbe;
@@ -1384,6 +1387,86 @@ static void TestSceneSkybox()
     ECS::Shutdown();
 }
 
+// A light actor at position (TransformComponent).
+template <typename TLight, typename... Args>
+static TLight* AddLightAt(const glm::vec3& position, Args&&... args)
+{
+    ECS::Actor actor = ECS::CreateActor();
+    actor.AddComponent<TransformComponent>()->SetPosition(position);
+    TLight* light = actor.AddComponent<TLight>(std::forward<Args>(args)...);
+    light->CastShadows = true;
+    return light;
+}
+
+// Shadow slots of LightManager::BuildLightBlock: directional first, then the nearest spot lights share the
+// MAX_SHADOW_MAPS atlas tiles; the nearest point lights get the MAX_POINT_SHADOW_MAPS cubemaps.
+static void TestLightBlockShadowSlots()
+{
+    LightManager& lightManager = LightManager::GetInstance();
+    lightManager.Clear();
+    const glm::vec3 viewPosition(0.f);
+
+    AddLightAt<DirectionalLightComponent>(glm::vec3(0.f, 50.f, 0.f));
+    // Spot lights at 4, 1, 3, 2 from the camera: the 3 nearest get the tiles left
+    const float spotDistances[] = {4.f, 1.f, 3.f, 2.f};
+    for (float distance : spotDistances)
+    {
+        AddLightAt<SpotLightComponent>(glm::vec3(distance, 0.f, 0.f));
+    }
+    // Point lights at 5, 1, 3: the 2 nearest get a cubemap
+    const float pointDistances[] = {5.f, 1.f, 3.f};
+    for (float distance : pointDistances)
+    {
+        AddLightAt<PointLightComponent>(glm::vec3(0.f, 0.f, distance));
+    }
+    // Lights without CastShadows never get a slot
+    AddLightAt<PointLightComponent>(glm::vec3(0.f, 0.f, .5f))->CastShadows = false;
+
+    LightBlockData lightBlock = {};
+    ShadowCasterList casters;
+    lightManager.BuildLightBlock(lightBlock, casters, viewPosition);
+
+    CHECK(lightBlock.Counts.x == 1 && lightBlock.Counts.y == 4 && lightBlock.Counts.z == 4);
+    CHECK(casters.MapCount == MAX_SHADOW_MAPS && casters.PointMapCount == MAX_POINT_SHADOW_MAPS);
+    CHECK(lightBlock.Directional[0].Shadow.x == 0.f);
+    CHECK(casters.Maps[0].Type == ShadowCasterType::Directional);
+    // Spot order in the block follows the components: distances 4, 1, 3, 2
+    CHECK(lightBlock.Spot[0].Shadow.x == NO_SHADOW_SLOT); // The farthest
+    CHECK(lightBlock.Spot[1].Shadow.x == 1.f);
+    CHECK(lightBlock.Spot[3].Shadow.x == 2.f);
+    CHECK(lightBlock.Spot[2].Shadow.x == 3.f);
+    CHECK(casters.Maps[1].Type == ShadowCasterType::Spot && NearlyEqual(casters.Maps[1].Position.x, 1.f));
+    // Points: distances 5, 1, 3, then 0.5 without CastShadows
+    CHECK(lightBlock.Point[0].Shadow.x == NO_SHADOW_SLOT);
+    CHECK(lightBlock.Point[1].Shadow.x == 0.f);
+    CHECK(lightBlock.Point[2].Shadow.x == 1.f);
+    CHECK(lightBlock.Point[3].Shadow.x == NO_SHADOW_SLOT);
+    CHECK(casters.PointMaps[0].Type == ShadowCasterType::Point && NearlyEqual(casters.PointMaps[0].Position.z, 1.f));
+    CHECK(NearlyEqual(lightBlock.Point[1].Shadow.y, PointLightComponent().ShadowBias));
+
+    // Shadows off: every light is lit without a shadow
+    ShadowSettings settings = lightManager.GetShadowSettings();
+    settings.Enabled = false;
+    lightManager.SetShadowSettings(settings);
+    lightManager.BuildLightBlock(lightBlock, casters, viewPosition);
+    CHECK(casters.Empty());
+    CHECK(lightBlock.Directional[0].Shadow.x == NO_SHADOW_SLOT && lightBlock.Spot[1].Shadow.x == NO_SHADOW_SLOT && lightBlock.Point[1].Shadow.x == NO_SHADOW_SLOT);
+
+    // The settings are clamped to the supported values
+    settings.AtlasSize = 3000;
+    settings.PointMapSize = 100000;
+    settings.PcfKernelRadius = 9;
+    settings.DirectionalDistance = 0.f;
+    lightManager.SetShadowSettings(settings);
+    CHECK(lightManager.GetShadowSettings().AtlasSize == 2048);
+    CHECK(lightManager.GetShadowSettings().PointMapSize == 2048);
+    CHECK(lightManager.GetShadowSettings().PcfKernelRadius == 3);
+    CHECK(lightManager.GetShadowSettings().DirectionalDistance >= 1.f);
+
+    lightManager.Clear();
+    ECS::Shutdown();
+}
+
 int main(int argc, char** argv)
 {
     const TestCase tests[] = {
@@ -1405,6 +1488,7 @@ int main(int argc, char** argv)
         {"SystemManagerLifecycle", TestSystemManagerLifecycle},
         {"CubeMapLayoutChain", TestCubeMapLayoutChain},
         {"SceneSkybox", TestSceneSkybox},
+        {"LightBlockShadowSlots", TestLightBlockShadowSlots},
     };
 
     std::string_view filter = argc > 1 ? argv[1] : "";

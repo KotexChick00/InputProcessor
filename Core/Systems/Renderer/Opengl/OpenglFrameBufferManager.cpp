@@ -1,6 +1,7 @@
 #include <Systems/Renderer/Opengl/OpenglFrameBufferManager.hpp>
 #include <Systems/Renderer/Opengl/OpenglFrameColorBuffer.hpp>
 #include <Systems/Renderer/Opengl/OpenglFrameDepthBuffer.hpp>
+#include <Systems/Renderer/Opengl/OpenglFrameDepthCubeBuffer.hpp>
 #include <Systems/Renderer/Opengl/OpenglFrameTextureAttachment.hpp>
 #include <Logger/Logger.hpp>
 #include <new>
@@ -10,6 +11,7 @@ namespace CoreEngine
     OpenglFrameBufferManager::OpenglFrameBufferManager()
         : mFrameColorBufferMemory(CreateFrameBufferMemoryConfig<OpenglFrameColorBuffer>())
         , mFrameDepthBufferMemory(CreateFrameBufferMemoryConfig<OpenglFrameDepthBuffer>())
+        , mFrameDepthCubeBufferMemory(CreateFrameBufferMemoryConfig<OpenglFrameDepthCubeBuffer>())
         , mAttachmentMemory(CreateFrameBufferMemoryConfig<OpenglFrameTextureAttachment>())
     {
     }
@@ -62,6 +64,16 @@ namespace CoreEngine
         FreeTo(&OpenglFrameBufferManager::mFrameDepthBufferMemory, memory, "OpenglFrameDepthBuffer");
     }
 
+    void* OpenglFrameBufferManager::AllocateFrameDepthCubeBufferMemory(size_t size)
+    {
+        return AllocateFrom(GetInstance()->mFrameDepthCubeBufferMemory, size, sizeof(OpenglFrameDepthCubeBuffer), "OpenglFrameDepthCubeBuffer");
+    }
+
+    void OpenglFrameBufferManager::FreeFrameDepthCubeBufferMemory(void* memory)
+    {
+        FreeTo(&OpenglFrameBufferManager::mFrameDepthCubeBufferMemory, memory, "OpenglFrameDepthCubeBuffer");
+    }
+
     void* OpenglFrameBufferManager::AllocateAttachmentMemory(size_t size)
     {
         return AllocateFrom(GetInstance()->mAttachmentMemory, size, sizeof(OpenglFrameTextureAttachment), "OpenglFrameTextureAttachment");
@@ -88,6 +100,13 @@ namespace CoreEngine
     IFrameDepthBuffer* OpenglFrameBufferManager::CreateDepthFrameBuffer(unsigned int width, unsigned int height)
     {
         OpenglFrameDepthBuffer* frameBuffer = new OpenglFrameDepthBuffer(width, height);
+        InsertFrameBuffer(frameBuffer);
+        return frameBuffer;
+    }
+
+    IFrameDepthCubeBuffer* OpenglFrameBufferManager::CreateDepthCubeFrameBuffer(unsigned int size)
+    {
+        OpenglFrameDepthCubeBuffer* frameBuffer = new OpenglFrameDepthCubeBuffer(size);
         InsertFrameBuffer(frameBuffer);
         return frameBuffer;
     }

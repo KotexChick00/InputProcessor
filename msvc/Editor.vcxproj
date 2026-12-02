@@ -68,6 +68,7 @@
     <ClCompile Include="$(IPRoot)Editor\Inspectors\TransformInspector.cpp" />
     <ClCompile Include="$(IPRoot)Editor\Panels\HierarchyPanel.cpp" />
     <ClCompile Include="$(IPRoot)Editor\Panels\InspectorPanel.cpp" />
+    <ClCompile Include="$(IPRoot)Editor\Panels\LightingPanel.cpp" />
     <ClCompile Include="$(IPRoot)Editor\Scene\MeshPrimitives.cpp" />
     <ClCompile Include="$(IPRoot)Editor\Scene\NodePresets.cpp" />
     <ClCompile Include="$(IPRoot)Editor\Viewport\ViewportPicker.cpp" />
@@ -100,6 +101,7 @@
     <ClInclude Include="$(IPRoot)Editor\Inspectors\TransformInspector.hpp" />
     <ClInclude Include="$(IPRoot)Editor\Panels\HierarchyPanel.hpp" />
     <ClInclude Include="$(IPRoot)Editor\Panels\InspectorPanel.hpp" />
+    <ClInclude Include="$(IPRoot)Editor\Panels\LightingPanel.hpp" />
     <ClInclude Include="$(IPRoot)Editor\Scene\MeshPrimitives.hpp" />
     <ClInclude Include="$(IPRoot)Editor\Scene\NodePresets.hpp" />
     <ClInclude Include="$(IPRoot)Editor\Scene\PrimitiveShapeComponent.hpp" />

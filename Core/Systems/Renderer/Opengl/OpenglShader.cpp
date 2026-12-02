@@ -2,6 +2,7 @@
 #include <Systems/Renderer/Opengl/OpenglTexture.hpp>
 #include <Systems/Renderer/Opengl/OpenglResourceManager.hpp>
 #include <Systems/Renderer/Resource/ITexture.hpp>
+#include <Systems/Renderer/ShaderUniforms.hpp>
 #include <Logger/Logger.hpp>
 #include <fstream>
 #include <sstream>
@@ -248,6 +249,9 @@ namespace CoreEngine
         GLint maxUnits = 0;
         glGetIntegerv(GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS, &maxUnits);
         if (maxUnits <= 0) maxUnits = 1;
+
+        // The units from FIRST_SHADOW_TEXTURE_UNIT on belong to the shadow maps (ShaderUniforms.hpp)
+        maxUnits = std::min(maxUnits, static_cast<GLint>(FIRST_SHADOW_TEXTURE_UNIT));
 
         GLuint unit = mTextureUnitCounter % static_cast<GLuint>(maxUnits);
         // Only support OpenglTexture here; skip if texture is another implementation

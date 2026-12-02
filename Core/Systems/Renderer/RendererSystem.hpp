@@ -3,6 +3,9 @@
 #include <Systems/Renderer/RendererPrimitives.hpp>
 #include <Systems/Renderer/IRendererPlatform.hpp>
 #include <Systems/Renderer/LightData.hpp>
+#include <Systems/Renderer/Shadow/ISoftShadowStrategy.hpp>
+#include <Systems/Renderer/Shadow/ShadowCaster.hpp>
+#include <Systems/Renderer/Shadow/ShadowRenderer.hpp>
 #include <ECS/ISystem.hpp>
 
 namespace CoreEngine
@@ -26,11 +29,14 @@ namespace CoreEngine
     // Model/NormalMatrix (ShaderUniforms.hpp) come from the entity's TransformComponent, View/Projection/view
     // position from the CameraManager's main camera, and the LightBlock from the LightManager (one uniform
     // buffer, uploaded once per frame).
+    // Shadows: before the draws, the ShadowRenderer draws the shadow maps of the lights with CastShadows (by the
+    // LightManager's ShadowSettings, read every frame). The Phong shader filters them with the ISoftShadowStrategy
+    // of ShadowSettings::SoftShadow (or the one given to SetSoftShadowStrategy), whose functions are compiled into it.
     class CORE_API RendererSystem : public ECS::ISystem
     {
     public:
         explicit RendererSystem(IRendererPlatform* platform);
-        ~RendererSystem() override = default;
+        ~RendererSystem() override;
 
         RendererSystem(const RendererSystem&) = delete;
         RendererSystem& operator=(const RendererSystem&) = delete;
@@ -46,6 +52,12 @@ namespace CoreEngine
         CORE_FORCE_INLINE BaseRendererCommand* GetRendererCommand() const { return mPlatform->GetRendererCommand(); }
         CORE_FORCE_INLINE BaseResourceManager* GetResourceManager() const { return mPlatform->GetResourceManager(); }
         CORE_FORCE_INLINE BaseFrameBufferManager* GetFrameBufferManager() const { return mPlatform->GetFrameBufferManager(); }
+
+        // A shadow filtering of your own instead of the one of ShadowSettings::SoftShadow (null: back to it). The
+        // Phong shader is compiled with it on the next frame (every strategy given compiles one more shader).
+        void SetSoftShadowStrategy(Unique<ISoftShadowStrategy> strategy);
+        // The filtering in use, null before the first frame.
+        CORE_FORCE_INLINE const ISoftShadowStrategy* GetSoftShadowStrategy() const { return mSoftShadowStrategy.get(); }
 
     private:
         // What the draws of one frame share.
@@ -91,8 +103,15 @@ namespace CoreEngine
         static void ApplyTransform(const MeshComponent& mesh, const DrawState& state);
         // Binds the shader's LightBlock (when it declares one) to the light buffer's binding point.
         void ApplyLightBlock(IShader* shader);
-        // Fills the LightBlock from the LightManager and uploads it.
-        void UploadLights();
+        // Fills the LightBlock from the LightManager, draws the shadow maps (ShadowRenderer) and uploads it.
+        void UploadLights(ECS::ComponentView<MeshComponent>& meshes, const CameraComponent* camera);
+        // Binds the shadow maps and the strategy's uniforms on the shader (BindShader, once per frame).
+        void ApplyShadows(IShader* shader);
+        // Follows ShadowSettings::SoftShadow (or the strategy of SetSoftShadowStrategy): creates the strategy and
+        // switches to the Phong shader compiled with it, then configures it with the settings.
+        void UpdateSoftShadowStrategy(const ShadowSettings& settings);
+        // The Phong shader with the strategy's functions in place of the markers. Null when it doesn't compile.
+        IShader* CreatePhongShader(const ISoftShadowStrategy& strategy);
 
         void ApplyDefaultRenderStates();
 
@@ -106,8 +125,15 @@ namespace CoreEngine
     private:
         IRendererPlatform* mPlatform; // Borrowed, outlives the system
         RendererConfiguration mConfiguration;
-        IShader* mVertexColorShader = nullptr;     // Meshes without a MeshMaterialComponent. Owned by the resource manager
-        IShader* mPhongShader = nullptr;           // Shared by the MeshMaterialComponents without a shader. Owned by the resource manager
+        IShader* mVertexColorShader = nullptr;           // Meshes without a MeshMaterialComponent. Owned by the resource manager
+        IShader* mPhongShader = nullptr;                 // Shared by the MeshMaterialComponents without a shader, with the current shadow strategy. Owned by the resource manager
+        IShader* mPhongShaders[2] = {};                  // Compiled per SoftShadowSpec (Hard, PCF) on first use. Owned by the resource manager
+        Unique<ISoftShadowStrategy> mSoftShadowStrategy; // Filtering of mPhongShader
+        SoftShadowSpec mSoftShadowSpec = SoftShadowSpec::PCF;
+        Unique<ISoftShadowStrategy> mCustomShadowStrategy; // SetSoftShadowStrategy, waiting for the next frame
+        bool mUsingCustomShadowStrategy = false;
+        Unique<ShadowRenderer> mShadowRenderer;    // Null when its shaders don't compile (no shadows)
+        ShadowCasterList mShadowCasters;           // Rebuilt every frame
         IShader* mSkyboxShader = nullptr;          // The scene's skybox, null when the platform has none. Owned by the resource manager
         Unique<IVertexBuffer> mSkyboxVertexBuffer; // Cube of the skybox, released with the system (the context is still current)
         Unique<IIndexBuffer> mSkyboxIndexBuffer;

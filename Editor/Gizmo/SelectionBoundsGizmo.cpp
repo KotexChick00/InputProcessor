@@ -96,6 +96,7 @@ namespace Editor
         config->DepthOptions.Enabled = true;
         config->CullFaceOptions.Enabled = false;
         config->BlendOptions.Enabled = false;
+        config->CastShadows = false; // An editor overlay, not part of the scene
     }
 
     void SelectionBoundsGizmo::Update(const CoreEngine::Node* node, const CoreEngine::CameraComponent& camera, const glm::vec2& viewportSize)

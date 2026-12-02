@@ -4,6 +4,8 @@
 #include <Systems/Renderer/Opengl/OpenglFrameBufferManager.hpp>
 #include <Systems/Renderer/Opengl/OpenglConstantFactory.hpp>
 #include <Systems/Renderer/Opengl/OpenglDefaultShaders.hpp>
+#include <Systems/Renderer/Shadow/Opengl/OpenglHardShadowStrategy.hpp>
+#include <Systems/Renderer/Shadow/Opengl/OpenglPcfShadowStrategy.hpp>
 #include <glad/glad.h>
 
 namespace CoreEngine
@@ -111,10 +113,22 @@ namespace CoreEngine
     {
         switch (type)
         {
-        case DefaultShaderType::VertexColor: return {DEFAULT_VERTEX_COLOR_VERTEX_SHADER, DEFAULT_VERTEX_COLOR_FRAGMENT_SHADER};
-        case DefaultShaderType::Phong:       return {DEFAULT_PHONG_VERTEX_SHADER, DEFAULT_PHONG_FRAGMENT_SHADER};
-        case DefaultShaderType::Skybox:      return {DEFAULT_SKYBOX_VERTEX_SHADER, DEFAULT_SKYBOX_FRAGMENT_SHADER};
-        default:                             return {};
+        case DefaultShaderType::VertexColor:      return {DEFAULT_VERTEX_COLOR_VERTEX_SHADER, DEFAULT_VERTEX_COLOR_FRAGMENT_SHADER};
+        case DefaultShaderType::Phong:            return {DEFAULT_PHONG_VERTEX_SHADER, DEFAULT_PHONG_FRAGMENT_SHADER};
+        case DefaultShaderType::Skybox:           return {DEFAULT_SKYBOX_VERTEX_SHADER, DEFAULT_SKYBOX_FRAGMENT_SHADER};
+        case DefaultShaderType::ShadowDepth:      return {DEFAULT_SHADOW_DEPTH_VERTEX_SHADER, DEFAULT_SHADOW_DEPTH_FRAGMENT_SHADER};
+        case DefaultShaderType::PointShadowDepth: return {DEFAULT_POINT_SHADOW_DEPTH_VERTEX_SHADER, DEFAULT_POINT_SHADOW_DEPTH_FRAGMENT_SHADER};
+        default:                                  return {};
+        }
+    }
+
+    Unique<ISoftShadowStrategy> OpenglRendererPlatform::CreateSoftShadowStrategy(SoftShadowSpec spec) const
+    {
+        switch (spec)
+        {
+        case SoftShadowSpec::Hard: return std::make_unique<OpenglHardShadowStrategy>();
+        case SoftShadowSpec::PCF:  return std::make_unique<OpenglPcfShadowStrategy>();
+        default:                   return nullptr;
         }
     }
 }

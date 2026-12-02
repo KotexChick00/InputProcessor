@@ -16,6 +16,7 @@ namespace Editor
         builder.AddBool("Depth Test", config->DepthOptions.Enabled);
         builder.AddBool("Depth Write", config->DepthOptions.Operation == CoreEngine::DepthOperation::ReadAndWrite);
         builder.AddBool("Cull Back Faces", config->CullFaceOptions.Enabled);
+        builder.AddBool("Cast Shadows", config->CastShadows);
     }
 
     bool MeshConfigInspector::Apply(CoreEngine::Node& node, const PropertyChange& change)
@@ -44,6 +45,10 @@ namespace Editor
             config->CullFaceOptions.Enabled = value;
             config->CullFaceOptions.CullFaceMode = CoreEngine::CullFaceMode::Back;
             config->CullFaceOptions.CullFaceDirection = CoreEngine::CullFaceDirection::CounterClockWise;
+        }
+        else if (change.Field == "Cast Shadows")
+        {
+            config->CastShadows = value;
         }
         return false;
     }

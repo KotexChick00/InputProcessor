@@ -3,6 +3,7 @@
 #include <Editor/EditorApplication.hpp>
 #include <Editor/Panels/HierarchyPanel.hpp>
 #include <Editor/Panels/InspectorPanel.hpp>
+#include <Editor/Panels/LightingPanel.hpp>
 #include <Editor/Scene/NodePresets.hpp>
 #include <Window/IWindowVisitor.hpp>
 #include <Logger/Logger.hpp>
@@ -31,6 +32,7 @@ namespace Editor
             ID_Focus,
             ID_ResetCamera,
             ID_ShowGrid,
+            ID_ShowLighting,
             ID_ToolFirst, // Move, Rotate, Scale (GizmoMode order)
             ID_ToolLast = ID_ToolFirst + 2,
             ID_CreateFirst, // One ID per NodePreset from here
@@ -66,6 +68,7 @@ namespace Editor
             mCanvas = nullptr;
             mHierarchy = nullptr;
             mInspector = nullptr;
+            mLighting = nullptr;
         }
         mEventLoopActivator.reset();
         mEventLoop.reset();
@@ -123,10 +126,13 @@ namespace Editor
         mCanvas = new WxEditorViewportCanvas(*this, mFrame, display);
         mHierarchy = new HierarchyPanel(mFrame);
         mInspector = new InspectorPanel(mFrame);
+        mLighting = new LightingPanel(mFrame);
         mAui->AddPane(CreateToolBar(), wxAuiPaneInfo().Name("Tools").Top().CaptionVisible(false).PaneBorder(false).Floatable(false).Movable(false).Gripper(false).Resizable(false).CloseButton(false));
         mAui->AddPane(mCanvas, wxAuiPaneInfo().Name("Viewport").CenterPane());
         mAui->AddPane(mHierarchy, wxAuiPaneInfo().Name("Hierarchy").Caption("Hierarchy").Left().BestSize(260, -1).MinSize(180, 120).CloseButton(false));
-        mAui->AddPane(mInspector, wxAuiPaneInfo().Name("Inspector").Caption("Inspector").Right().BestSize(360, -1).MinSize(260, 120).CloseButton(false));
+        mAui->AddPane(mInspector, wxAuiPaneInfo().Name("Inspector").Caption("Inspector").Right().Position(0).BestSize(360, -1).MinSize(260, 120).CloseButton(false));
+        // Under the Inspector, shown / hidden by View > Lighting
+        mAui->AddPane(mLighting, wxAuiPaneInfo().Name("Lighting").Caption("Lighting").Right().Position(1).BestSize(360, 260).MinSize(260, 120).CloseButton(false));
         CreateMenuBar();
         mFrame->CreateStatusBar();
         mFrame->SetStatusText(ControlsHelp);
@@ -192,6 +198,7 @@ namespace Editor
         view->Append(ID_ResetCamera, "&Reset Camera");
         view->AppendSeparator();
         view->AppendCheckItem(ID_ShowGrid, "Show &Grid")->Check(true);
+        view->AppendCheckItem(ID_ShowLighting, "&Lighting")->Check(true);
 
         auto* menuBar = new wxMenuBar();
         menuBar->Append(file, "&File");
@@ -250,6 +257,12 @@ namespace Editor
         if (id == wxID_EXIT)
         {
             Close();
+            return;
+        }
+        if (id == ID_ShowLighting)
+        {
+            mAui->GetPane("Lighting").Show(event.IsChecked());
+            mAui->Update();
             return;
         }
         if (mEditor == nullptr)
@@ -373,6 +386,7 @@ namespace Editor
         mEditor = editor;
         mHierarchy->SetEditor(editor);
         mInspector->SetEditor(editor);
+        mLighting->SetEditor(editor);
         RefreshScene();
     }
 
@@ -386,6 +400,10 @@ namespace Editor
         if (mInspector)
         {
             mInspector->SetEditor(nullptr);
+        }
+        if (mLighting)
+        {
+            mLighting->SetEditor(nullptr);
         }
     }
 

@@ -4,6 +4,7 @@
 #include <Systems/Renderer/Resource/IFrameBuffer.hpp>
 #include <Systems/Renderer/Resource/IFrameColorBuffer.hpp>
 #include <Systems/Renderer/Resource/IFrameDepthBuffer.hpp>
+#include <Systems/Renderer/Resource/IFrameDepthCubeBuffer.hpp>
 
 namespace CoreEngine
 {
@@ -20,5 +21,7 @@ namespace CoreEngine
         virtual IFrameColorBuffer* CreateColorFrameBuffer(unsigned int width, unsigned int height) = 0;
         // Depth: depth texture + stencil renderbuffer, no color output (shadow map, depth pre-pass).
         virtual IFrameDepthBuffer* CreateDepthFrameBuffer(unsigned int width, unsigned int height) = 0;
+        // Depth cubemap: 6 square depth faces of size x size, rendered one at a time (point light shadows).
+        virtual IFrameDepthCubeBuffer* CreateDepthCubeFrameBuffer(unsigned int size) = 0;
     };
 }
