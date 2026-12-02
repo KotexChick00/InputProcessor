@@ -237,27 +237,27 @@ namespace
 
             if (CoreEngine::KeyboardInput* keyboard = mInput.KeyboardInput)
             {
-                if (keyboard->CheckIsPressed(KeyboardKey::Left) || keyboard->CheckIsPressed(KeyboardKey::A))
+                if (keyboard->CheckIsHeld(KeyboardKey::Left) || keyboard->CheckIsHeld(KeyboardKey::A))
                 {
                     rotateX -= 1.5f * deltaTime;
                 }
-                if (keyboard->CheckIsPressed(KeyboardKey::Right) || keyboard->CheckIsPressed(KeyboardKey::D))
+                if (keyboard->CheckIsHeld(KeyboardKey::Right) || keyboard->CheckIsHeld(KeyboardKey::D))
                 {
                     rotateX += 1.5f * deltaTime;
                 }
-                if (keyboard->CheckIsPressed(KeyboardKey::Up) || keyboard->CheckIsPressed(KeyboardKey::W))
+                if (keyboard->CheckIsHeld(KeyboardKey::Up) || keyboard->CheckIsHeld(KeyboardKey::W))
                 {
                     rotateY += 1.0f * deltaTime;
                 }
-                if (keyboard->CheckIsPressed(KeyboardKey::Down) || keyboard->CheckIsPressed(KeyboardKey::S))
+                if (keyboard->CheckIsHeld(KeyboardKey::Down) || keyboard->CheckIsHeld(KeyboardKey::S))
                 {
                     rotateY -= 1.0f * deltaTime;
                 }
-                if (keyboard->CheckIsPressed(KeyboardKey::Q))
+                if (keyboard->CheckIsHeld(KeyboardKey::Q))
                 {
                     zoom += 4.0f * deltaTime;
                 }
-                if (keyboard->CheckIsPressed(KeyboardKey::E))
+                if (keyboard->CheckIsHeld(KeyboardKey::E))
                 {
                     zoom -= 4.0f * deltaTime;
                 }
@@ -265,7 +265,7 @@ namespace
 
             if (CoreEngine::MouseInput* mouse = mInput.MouseInput)
             {
-                if (mouse->CheckIsPressed(CoreEngine::MouseButton::Button1))
+                if (mouse->CheckIsHeld(CoreEngine::MouseButton::Button1))
                 {
                     rotateX += mouse->GetDeltaX() * 0.008f;
                     rotateY += mouse->GetDeltaY() * 0.008f;
@@ -318,25 +318,25 @@ namespace
                 return;
             }
 
-            if (keyboard->CheckIsJustPressed(KeyboardKey::One))
+            if (keyboard->CheckIsSinglePressed(KeyboardKey::One))
             {
                 ToggleLights<DirectionalLightComponent>("Sun", {mActors.Sun});
             }
-            if (keyboard->CheckIsJustPressed(KeyboardKey::Two))
+            if (keyboard->CheckIsSinglePressed(KeyboardKey::Two))
             {
                 ToggleLights<PointLightComponent>("Point lights", mActors.PointLights);
             }
-            if (keyboard->CheckIsJustPressed(KeyboardKey::Three))
+            if (keyboard->CheckIsSinglePressed(KeyboardKey::Three))
             {
                 ToggleLights<SpotLightComponent>("Spot light", {mActors.Spot});
             }
-            if (keyboard->CheckIsJustPressed(KeyboardKey::M))
+            if (keyboard->CheckIsSinglePressed(KeyboardKey::M))
             {
                 mMaterialsEnabled = !mMaterialsEnabled;
                 SetEnabled<MeshMaterialComponent>(mActors.Materials, mMaterialsEnabled);
                 IP_CLIENT_DEBUG("Materials {}", mMaterialsEnabled ? "on" : "off");
             }
-            if (keyboard->CheckIsJustPressed(KeyboardKey::Space))
+            if (keyboard->CheckIsSinglePressed(KeyboardKey::Space))
             {
                 mPaused = !mPaused;
                 SetEnabled<ScriptComponent>(mActors.Animated, !mPaused);
@@ -410,7 +410,7 @@ namespace
         void OnLoopClient() override
         {
             CoreEngine::KeyboardInput* keyboard = GetInput().KeyboardInput;
-            if (keyboard != nullptr && keyboard->CheckIsPressed(KeyboardKey::Escape))
+            if (keyboard != nullptr && keyboard->CheckIsHeld(KeyboardKey::Escape))
             {
                 RequestClose();
             }

@@ -151,8 +151,8 @@ public:
             canvas->GetEventHandler()->ProcessEvent(wheel);
             wheel.m_wheelRotation = 240;
             canvas->GetEventHandler()->ProcessEvent(wheel);
-            assert(input.KeyboardInput->CheckIsJustPressed(KeyboardKey::R));
-            assert(input.MouseInput->CheckIsJustPressed(MouseButton::ButtonLeft));
+            assert(input.KeyboardInput->CheckIsSinglePressed(KeyboardKey::R));
+            assert(input.MouseInput->CheckIsSinglePressed(MouseButton::ButtonLeft));
             assert(input.MouseInput->GetDeltaX() == 8 && input.MouseInput->GetDeltaY() == 10);
             assert(input.MouseInput->GetScrollY() == 3);
             key.m_keyCode = WXK_RIGHT;
@@ -161,15 +161,15 @@ public:
             controller->Update(0.1f);
             assert(camera.GetAzimuth() != 0);
         } else if (frames == 1) {
-            assert(!input.KeyboardInput->CheckIsJustPressed(KeyboardKey::R));
-            assert(input.KeyboardInput->CheckIsPressed(KeyboardKey::R));
-            assert(input.MouseInput->CheckIsPressed(MouseButton::ButtonLeft));
-            assert(!input.MouseInput->CheckIsJustPressed(MouseButton::ButtonLeft));
+            assert(!input.KeyboardInput->CheckIsSinglePressed(KeyboardKey::R));
+            assert(input.KeyboardInput->CheckIsHeld(KeyboardKey::R));
+            assert(input.MouseInput->CheckIsHeld(MouseButton::ButtonLeft));
+            assert(!input.MouseInput->CheckIsSinglePressed(MouseButton::ButtonLeft));
             assert(input.MouseInput->GetDeltaX() == 0 && input.MouseInput->GetScrollY() == 0);
             wxFocusEvent lost(wxEVT_KILL_FOCUS);
             canvas->GetEventHandler()->ProcessEvent(lost);
-            assert(!input.KeyboardInput->CheckIsPressed(KeyboardKey::R));
-            assert(!input.MouseInput->CheckIsPressed(MouseButton::ButtonLeft));
+            assert(!input.KeyboardInput->CheckIsHeld(KeyboardKey::R));
+            assert(!input.MouseInput->CheckIsHeld(MouseButton::ButtonLeft));
             auto position = camera.GetPosition();
             controller->Update(0.1f);
             assert(glm::length(camera.GetPosition() - position) < 0.001f);
@@ -181,7 +181,27 @@ public:
             wxKeyEvent key(wxEVT_KEY_DOWN);
             key.m_keyCode = WXK_F24;
             canvas->GetEventHandler()->ProcessEvent(key);
-            assert(input.KeyboardInput->CheckIsPressed(KeyboardKey::F24));
+            assert(input.KeyboardInput->CheckIsHeld(KeyboardKey::F24));
+
+            // wxGTK có thể gửi lại cùng một key-down (cùng mã phím + timestamp), kể cả sau key-up:
+            // canvas phải bỏ bản lặp để cú bấm nhanh được tính đúng một lần và phím không bị kẹt.
+            wxKeyEvent tapDown(wxEVT_KEY_DOWN);
+            tapDown.m_keyCode = 'Q';
+            tapDown.SetTimestamp(123456);
+            wxKeyEvent tapUp(wxEVT_KEY_UP);
+            tapUp.m_keyCode = 'Q';
+            tapUp.SetTimestamp(123460);
+            canvas->GetEventHandler()->ProcessEvent(tapDown);
+            canvas->GetEventHandler()->ProcessEvent(tapUp);
+            canvas->GetEventHandler()->ProcessEvent(tapDown); // bản lặp đến sau key-up
+            assert(input.KeyboardInput->CheckIsSinglePressed(KeyboardKey::Q));
+            assert(!input.KeyboardInput->CheckIsHeld(KeyboardKey::Q));
+            // Lần bấm mới (timestamp khác) vẫn được nhận.
+            wxKeyEvent nextDown(wxEVT_KEY_DOWN);
+            nextDown.m_keyCode = 'Q';
+            nextDown.SetTimestamp(123999);
+            canvas->GetEventHandler()->ProcessEvent(nextDown);
+            assert(input.KeyboardInput->CheckIsHeld(KeyboardKey::Q));
             if (requestClose) RequestClose();
             else frame->Close(); // Native close event must request shutdown without recursion.
         }

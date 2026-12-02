@@ -12,10 +12,10 @@ namespace Editor
     public:
         WxEditorKeyboardInput() = default;
 
-        bool CheckIsPressed(CoreEngine::KeyboardKey key) override;
+        bool CheckIsHeld(CoreEngine::KeyboardKey key) override;
         // Not pressed (same meaning as the engine's backends).
         bool CheckIsReleased(CoreEngine::KeyboardKey key) override;
-        bool CheckIsJustPressed(CoreEngine::KeyboardKey key) override;
+        bool CheckIsSinglePressed(CoreEngine::KeyboardKey key) override;
         // Pressed while down, Released on the frame it went up, None otherwise.
         CoreEngine::KeyState GetKeyState(CoreEngine::KeyboardKey key) override;
 

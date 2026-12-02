@@ -61,7 +61,7 @@ Hệ quả của lỗi 2: chuỗi `KEY_DOWN, KEY_UP, KEY_DOWN(lặp)` làm phím
 
 ## `main.cpp`
 
-Esc trước đây kiểm tra bằng `CheckIsPressed` (đang giữ) → Esc bấm nhanh bị mất (trước đây chạy được nhờ bản lặp gây kẹt phím). Nay đóng khi `CheckIsSinglePressed || CheckIsPressed`.
+Esc trước đây kiểm tra bằng `CheckIsHeld` (đang giữ) → Esc bấm nhanh bị mất (trước đây chạy được nhờ bản lặp gây kẹt phím). Nay đóng khi `CheckIsSinglePressed || CheckIsHeld`.
 
 ---
 
@@ -88,5 +88,5 @@ Esc trước đây kiểm tra bằng `CheckIsPressed` (đang giữ) → Esc bấ
 
 - **Windows (wxMSW):** chưa chạy. Lỗi 2 quan sát trên wxGTK; bộ lọc theo timestamp vô hại nếu wxMSW không gửi lặp. Cần build + chạy `ctest --preset vcpkg-debug` và thử bấm phím trên Windows.
 - **Chuột:** không thấy sự kiện chuột bị lặp; chỉ sửa lỗi 1 cho chuột.
-- **Ngữ nghĩa mới của `CheckIsSinglePressed`:** "đã có một lần chuyển thả → nhấn từ lần `Update()` trước", **không còn hàm ý đang giữ**. Code nào cần "vừa nhấn và còn giữ" thì kiểm tra thêm `CheckIsPressed` (như `OrbitCameraController`).
+- **Ngữ nghĩa mới của `CheckIsSinglePressed`:** "đã có một lần chuyển thả → nhấn từ lần `Update()` trước", **không còn hàm ý đang giữ**. Code nào cần "vừa nhấn và còn giữ" thì kiểm tra thêm `CheckIsHeld` (như `OrbitCameraController`).
 - Backend GLFW (`Core/Input/GLFW`) không nằm trong build CMake nên không sửa. *(Ghi chú sau: toàn bộ backend GLFW — `Core/Input/GLFW`, `Core/Window/GLFW` — đã bị xóa khỏi repo.)*

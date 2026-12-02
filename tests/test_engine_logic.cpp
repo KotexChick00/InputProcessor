@@ -132,7 +132,7 @@ void TestOrbitCameraController() {
     // Case 3: Continuous dragging across frames (Held state test)
     mouse.Update(); // End of Frame 1
     // In Frame 2, button is still held, mouse moves further
-    assert(mouse.CheckIsPressed(MouseButton::ButtonLeft) == true);
+    assert(mouse.CheckIsHeld(MouseButton::ButtonLeft) == true);
     mouse.SetDelta(10.0f, 0.0f);
     controller.Update(0.016f);
     glm::vec3 posRotated2 = camera.GetPosition();
@@ -159,14 +159,14 @@ void TestWxInputStateMachine() {
     WxMouseInput mouse;
 
     // Initially idle
-    assert(mouse.CheckIsPressed(MouseButton::ButtonLeft) == false);
-    assert(mouse.CheckIsJustPressed(MouseButton::ButtonLeft) == false);
+    assert(mouse.CheckIsHeld(MouseButton::ButtonLeft) == false);
+    assert(mouse.CheckIsSinglePressed(MouseButton::ButtonLeft) == false);
     assert(mouse.CheckIsReleased(MouseButton::ButtonLeft) == true);
 
     // Frame 1: Button Pressed down
     mouse.NotifyButtonDown(MouseButton::ButtonLeft);
-    assert(mouse.CheckIsPressed(MouseButton::ButtonLeft) == true);
-    assert(mouse.CheckIsJustPressed(MouseButton::ButtonLeft) == true);
+    assert(mouse.CheckIsHeld(MouseButton::ButtonLeft) == true);
+    assert(mouse.CheckIsSinglePressed(MouseButton::ButtonLeft) == true);
     assert(mouse.GetMouseButtonState(MouseButton::ButtonLeft) == MouseButtonState::Pressed);
 
     // Frame 1 ends: Update() called
@@ -175,39 +175,39 @@ void TestWxInputStateMachine() {
     mouse.Update();
 
     // Frame 2: Still held!
-    assert(mouse.CheckIsPressed(MouseButton::ButtonLeft) == true);      // Must STILL be true!
-    assert(mouse.CheckIsJustPressed(MouseButton::ButtonLeft) == false); // Not "just pressed" anymore!
+    assert(mouse.CheckIsHeld(MouseButton::ButtonLeft) == true);      // Must STILL be true!
+    assert(mouse.CheckIsSinglePressed(MouseButton::ButtonLeft) == false); // Not "just pressed" anymore!
     assert(mouse.GetDeltaX() == 0.0f); // Delta reset
     assert(mouse.GetScrollY() == 0.0f); // Scroll reset
 
     // Frame 2: Button Released
     mouse.NotifyButtonUp(MouseButton::ButtonLeft);
-    assert(mouse.CheckIsPressed(MouseButton::ButtonLeft) == false);
+    assert(mouse.CheckIsHeld(MouseButton::ButtonLeft) == false);
     assert(mouse.CheckIsReleased(MouseButton::ButtonLeft) == true);
     assert(mouse.GetMouseButtonState(MouseButton::ButtonLeft) == MouseButtonState::Released);
 
     // Frame 2 ends: Update() called
     mouse.Update();
-    assert(mouse.CheckIsPressed(MouseButton::ButtonLeft) == false);
+    assert(mouse.CheckIsHeld(MouseButton::ButtonLeft) == false);
     assert(mouse.GetMouseButtonState(MouseButton::ButtonLeft) == MouseButtonState::None);
 
     // --- Keyboard Tests ---
     WxKeyboardInput keyboard;
-    assert(keyboard.CheckIsPressed(KeyboardKey::Space) == false);
+    assert(keyboard.CheckIsHeld(KeyboardKey::Space) == false);
 
     // Key Down
     keyboard.NotifyKeyDown(32); // ' ' ASCII = Space
-    assert(keyboard.CheckIsPressed(KeyboardKey::Space) == true);
-    assert(keyboard.CheckIsJustPressed(KeyboardKey::Space) == true);
+    assert(keyboard.CheckIsHeld(KeyboardKey::Space) == true);
+    assert(keyboard.CheckIsSinglePressed(KeyboardKey::Space) == true);
 
     keyboard.Update();
     // Still held next frame
-    assert(keyboard.CheckIsPressed(KeyboardKey::Space) == true);
-    assert(keyboard.CheckIsJustPressed(KeyboardKey::Space) == false);
+    assert(keyboard.CheckIsHeld(KeyboardKey::Space) == true);
+    assert(keyboard.CheckIsSinglePressed(KeyboardKey::Space) == false);
 
     // Key Up
     keyboard.NotifyKeyUp(32);
-    assert(keyboard.CheckIsPressed(KeyboardKey::Space) == false);
+    assert(keyboard.CheckIsHeld(KeyboardKey::Space) == false);
     assert(keyboard.CheckIsReleased(KeyboardKey::Space) == true);
 
     keyboard.Update();
@@ -218,6 +218,86 @@ void TestWxInputStateMachine() {
 
 // Mock handler removed (chain-of-responsibility folder was deleted).
 // TestRealGltfImports below now exercises AssimpModelImporter directly.
+
+// Nhấn + nhả trong cùng một frame (bấm rất nhanh hoặc FPS thấp) vẫn phải được tính là "vừa nhấn".
+void TestWxInputTapWithinOneFrame() {
+    std::cout << "[RUN] Testing taps/clicks that start and end within one frame...\n";
+
+    WxKeyboardInput keyboard;
+    keyboard.NotifyKeyDown('2');
+    keyboard.NotifyKeyUp('2');
+    assert(keyboard.CheckIsSinglePressed(KeyboardKey::Two));
+    assert(!keyboard.CheckIsHeld(KeyboardKey::Two));
+    assert(keyboard.GetKeyState(KeyboardKey::Two) == KeyState::Released);
+    keyboard.Update();
+    assert(!keyboard.CheckIsSinglePressed(KeyboardKey::Two)); // chỉ một frame
+    assert(keyboard.GetKeyState(KeyboardKey::Two) == KeyState::None);
+
+    // Giữ phím: auto-repeat của hệ điều hành gửi thêm key-down nhưng không phải lần nhấn mới.
+    keyboard.NotifyKeyDown('2');
+    assert(keyboard.CheckIsSinglePressed(KeyboardKey::Two));
+    keyboard.Update();
+    keyboard.NotifyKeyDown('2');
+    assert(!keyboard.CheckIsSinglePressed(KeyboardKey::Two) && keyboard.CheckIsHeld(KeyboardKey::Two));
+    // Nhả rồi nhấn lại trong cùng một frame: là lần nhấn mới.
+    keyboard.NotifyKeyUp('2');
+    keyboard.NotifyKeyDown('2');
+    assert(keyboard.CheckIsSinglePressed(KeyboardKey::Two) && keyboard.CheckIsHeld(KeyboardKey::Two));
+    keyboard.Update();
+    assert(!keyboard.CheckIsSinglePressed(KeyboardKey::Two));
+    // Phím khác không bị ảnh hưởng.
+    assert(!keyboard.CheckIsSinglePressed(KeyboardKey::Three));
+
+    WxMouseInput mouse;
+    mouse.NotifyButtonDown(MouseButton::ButtonLeft);
+    mouse.NotifyButtonUp(MouseButton::ButtonLeft);
+    assert(mouse.CheckIsSinglePressed(MouseButton::ButtonLeft));
+    assert(!mouse.CheckIsHeld(MouseButton::ButtonLeft));
+    assert(mouse.GetMouseButtonState(MouseButton::ButtonLeft) == MouseButtonState::Released);
+    mouse.Update();
+    assert(!mouse.CheckIsSinglePressed(MouseButton::ButtonLeft));
+    mouse.NotifyButtonDown(MouseButton::ButtonLeft);
+    mouse.Update();
+    mouse.NotifyButtonDown(MouseButton::ButtonLeft); // sự kiện lặp khi đang giữ
+    assert(!mouse.CheckIsSinglePressed(MouseButton::ButtonLeft));
+    assert(!mouse.CheckIsSinglePressed(MouseButton::ButtonRight));
+
+    // Ở mức controller camera:
+    OrbitCamera camera(glm::vec3(0.0f), 5.0f);
+    WxKeyboardInput keys;
+    WxMouseInput buttons;
+    InputState state{ &keys, &buttons };
+    OrbitCameraController controller(camera, state);
+
+    // Bấm nhanh R (nhấn + nhả cùng frame) vẫn reset camera — trước đây bị mất.
+    camera.Rotate(0.5f, 0.2f);
+    keys.NotifyKeyDown('R');
+    keys.NotifyKeyUp('R');
+    controller.Update(0.016f);
+    assert(FloatEqual(camera.GetAzimuth(), 0.0f) && FloatEqual(camera.GetElevation(), 0.0f));
+    keys.Update();
+    buttons.Update();
+
+    // Đang kéo chuột trái (orbit) mà click nhanh chuột phải: cú click đã nhả không được
+    // giành quyền gesture đang giữ, orbit vẫn tiếp tục và không pan.
+    buttons.NotifyButtonDown(MouseButton::ButtonLeft);
+    buttons.SetDelta(10.0f, 0.0f);
+    controller.Update(0.016f);
+    controller.Update(0.016f);
+    keys.Update();
+    buttons.Update();
+    const float azimuth = camera.GetAzimuth();
+    const glm::vec3 target = camera.GetTarget();
+    buttons.NotifyButtonDown(MouseButton::ButtonRight);
+    buttons.NotifyButtonUp(MouseButton::ButtonRight);
+    buttons.SetDelta(10.0f, 0.0f);
+    controller.Update(0.016f);
+    controller.Update(0.016f);
+    assert(!FloatEqual(camera.GetAzimuth(), azimuth));
+    assert(Vec3Equal(camera.GetTarget(), target));
+
+    std::cout << "  -> Tap within one frame PASS!\n";
+}
 
 #ifndef TEST_ASSET_DIR
 #define TEST_ASSET_DIR "tests/assets"
@@ -429,6 +509,7 @@ int main() {
     TestOrbitCamera();
     TestOrbitCameraController();
     TestWxInputStateMachine();
+    TestWxInputTapWithinOneFrame();
     TestRealGltfImports();
     TestCameraBoundariesAndKeyboard();
     TestCameraBindingsAndGestures();

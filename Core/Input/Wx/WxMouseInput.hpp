@@ -14,9 +14,9 @@ namespace CoreEngine
         WxMouseInput();
         ~WxMouseInput() = default;
 
-        bool CheckIsPressed(MouseButton mouseButton) override;
+        bool CheckIsHeld(MouseButton mouseButton) override;
         bool CheckIsReleased(MouseButton mouseButton) override;
-        bool CheckIsJustPressed(MouseButton mouseButton) override;
+        bool CheckIsSinglePressed(MouseButton mouseButton) override;
 
         MouseButtonState GetMouseButtonState(MouseButton mouseButton) override;
 
@@ -31,5 +31,8 @@ namespace CoreEngine
         std::unordered_map<MouseButton, bool> mHeld;
         std::unordered_map<MouseButton, bool> mWasPressed;
         std::unordered_map<MouseButton, bool> mJustReleased;
+        // Set on a released -> pressed transition, cleared by Update(). Keeps a click whose button-down and
+        // button-up both arrive within one frame (otherwise "held now && not held last frame" misses it).
+        std::unordered_map<MouseButton, bool> mPressedThisFrame;
     };
 } // namespace CoreEngine

@@ -5,17 +5,17 @@ namespace Editor
     using CoreEngine::KeyboardKey;
     using CoreEngine::KeyState;
 
-    bool WxEditorKeyboardInput::CheckIsPressed(KeyboardKey key)
+    bool WxEditorKeyboardInput::CheckIsHeld(KeyboardKey key)
     {
         return mDown[ToIndex(key)];
     }
 
     bool WxEditorKeyboardInput::CheckIsReleased(KeyboardKey key)
     {
-        return !CheckIsPressed(key);
+        return !CheckIsHeld(key);
     }
 
-    bool WxEditorKeyboardInput::CheckIsJustPressed(KeyboardKey key)
+    bool WxEditorKeyboardInput::CheckIsSinglePressed(KeyboardKey key)
     {
         const size_t index = ToIndex(key);
         return mPressedFrame[index] || (mDown[index] && !mPreviousDown[index]);
@@ -23,7 +23,7 @@ namespace Editor
 
     KeyState WxEditorKeyboardInput::GetKeyState(KeyboardKey key)
     {
-        if (CheckIsPressed(key))
+        if (CheckIsHeld(key))
         {
             return KeyState::Pressed;
         }

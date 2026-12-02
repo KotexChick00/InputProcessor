@@ -79,30 +79,30 @@ namespace Editor
         // Keys reach the input only while the viewport has the focus. W / E / R / F are free while not flying.
         CoreEngine::KeyboardInput& keyboard = *input.KeyboardInput;
         CoreEngine::MouseInput& mouse = *input.MouseInput;
-        const bool flying = mouse.CheckIsPressed(MouseButton::Button2);
+        const bool flying = mouse.CheckIsHeld(MouseButton::Button2);
         if (!flying && !mGizmo.IsDragging())
         {
-            if (keyboard.CheckIsJustPressed(KeyboardKey::W))
+            if (keyboard.CheckIsSinglePressed(KeyboardKey::W))
             {
                 SetGizmoMode(GizmoMode::Translate);
             }
-            if (keyboard.CheckIsJustPressed(KeyboardKey::E))
+            if (keyboard.CheckIsSinglePressed(KeyboardKey::E))
             {
                 SetGizmoMode(GizmoMode::Rotate);
             }
-            if (keyboard.CheckIsJustPressed(KeyboardKey::R))
+            if (keyboard.CheckIsSinglePressed(KeyboardKey::R))
             {
                 SetGizmoMode(GizmoMode::Scale);
             }
-            if (keyboard.CheckIsJustPressed(KeyboardKey::F))
+            if (keyboard.CheckIsSinglePressed(KeyboardKey::F))
             {
                 FocusSelected();
             }
-            if (keyboard.CheckIsJustPressed(KeyboardKey::Delete))
+            if (keyboard.CheckIsSinglePressed(KeyboardKey::Delete))
             {
                 DeleteNode(mSelected);
             }
-            if (keyboard.CheckIsJustPressed(KeyboardKey::Escape))
+            if (keyboard.CheckIsSinglePressed(KeyboardKey::Escape))
             {
                 Select(nullptr);
             }
@@ -118,9 +118,9 @@ namespace Editor
         // A handle takes the left button first; otherwise a click (press and release without dragging) selects.
         if (mGizmo.IsDragging())
         {
-            if (mouse.CheckIsPressed(MouseButton::Button1))
+            if (mouse.CheckIsHeld(MouseButton::Button1))
             {
-                const bool snap = keyboard.CheckIsPressed(KeyboardKey::LeftControl) || keyboard.CheckIsPressed(KeyboardKey::RightControl);
+                const bool snap = keyboard.CheckIsHeld(KeyboardKey::LeftControl) || keyboard.CheckIsHeld(KeyboardKey::RightControl);
                 mGizmo.Drag(position, snap);
             }
             else
@@ -131,7 +131,7 @@ namespace Editor
             return;
         }
 
-        if (mouse.CheckIsJustPressed(MouseButton::Button1) && !flying)
+        if (mouse.CheckIsSinglePressed(MouseButton::Button1) && !flying)
         {
             mClickPending = !mGizmo.BeginDrag(position);
             mClickStart = position;

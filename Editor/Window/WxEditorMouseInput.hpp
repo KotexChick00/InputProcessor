@@ -11,10 +11,10 @@ namespace Editor
     public:
         WxEditorMouseInput() = default;
 
-        bool CheckIsPressed(CoreEngine::MouseButton button) override;
+        bool CheckIsHeld(CoreEngine::MouseButton button) override;
         // Not pressed (same meaning as the engine's backends).
         bool CheckIsReleased(CoreEngine::MouseButton button) override;
-        bool CheckIsJustPressed(CoreEngine::MouseButton button) override;
+        bool CheckIsSinglePressed(CoreEngine::MouseButton button) override;
         // Pressed while down, Released on the frame it went up, None otherwise.
         CoreEngine::MouseButtonState GetMouseButtonState(CoreEngine::MouseButton button) override;
 

@@ -483,17 +483,17 @@ static void TestWxKeyboardInput()
     CHECK(keyboard.CheckIsReleased(KeyboardKey::A));
 
     keyboard.NotifyKeyDown('A');
-    CHECK(keyboard.CheckIsPressed(KeyboardKey::A));
-    CHECK(keyboard.CheckIsJustPressed(KeyboardKey::A));
+    CHECK(keyboard.CheckIsHeld(KeyboardKey::A));
+    CHECK(keyboard.CheckIsSinglePressed(KeyboardKey::A));
     CHECK(keyboard.GetKeyState(KeyboardKey::A) == KeyState::Pressed);
-    CHECK(!keyboard.CheckIsPressed(KeyboardKey::B));
+    CHECK(!keyboard.CheckIsHeld(KeyboardKey::B));
 
     keyboard.Update(); // next frame: still held, no longer "just" pressed
-    CHECK(keyboard.CheckIsPressed(KeyboardKey::A));
-    CHECK(!keyboard.CheckIsJustPressed(KeyboardKey::A));
+    CHECK(keyboard.CheckIsHeld(KeyboardKey::A));
+    CHECK(!keyboard.CheckIsSinglePressed(KeyboardKey::A));
 
     keyboard.NotifyKeyUp('A');
-    CHECK(!keyboard.CheckIsPressed(KeyboardKey::A));
+    CHECK(!keyboard.CheckIsHeld(KeyboardKey::A));
     CHECK(keyboard.GetKeyState(KeyboardKey::A) == KeyState::Released);
 
     keyboard.Update(); // Released lasts a single frame
@@ -501,9 +501,9 @@ static void TestWxKeyboardInput()
 
     // Digits map too, unknown codes are ignored.
     keyboard.NotifyKeyDown('7');
-    CHECK(keyboard.CheckIsPressed(KeyboardKey::Seven));
+    CHECK(keyboard.CheckIsHeld(KeyboardKey::Seven));
     keyboard.NotifyKeyDown(0x7FFFFF);
-    CHECK(!keyboard.CheckIsPressed(KeyboardKey::Unknow));
+    CHECK(!keyboard.CheckIsHeld(KeyboardKey::Unknow));
 }
 
 static void TestWxMouseInput()
@@ -516,14 +516,14 @@ static void TestWxMouseInput()
     mouse.SetPosition(100.0f, 50.0f);
     mouse.SetDelta(3.0f, -4.0f);
     mouse.SetScroll(0.0f, 1.0f);
-    CHECK(mouse.CheckIsPressed(MouseButton::ButtonRight));
-    CHECK(mouse.CheckIsJustPressed(MouseButton::ButtonRight));
+    CHECK(mouse.CheckIsHeld(MouseButton::ButtonRight));
+    CHECK(mouse.CheckIsSinglePressed(MouseButton::ButtonRight));
     CHECK(mouse.GetMouseButtonState(MouseButton::ButtonRight) == MouseButtonState::Pressed);
-    CHECK(!mouse.CheckIsPressed(MouseButton::ButtonLeft));
+    CHECK(!mouse.CheckIsHeld(MouseButton::ButtonLeft));
 
     mouse.Update(); // deltas and scroll are per-frame, position persists
-    CHECK(!mouse.CheckIsJustPressed(MouseButton::ButtonRight));
-    CHECK(mouse.CheckIsPressed(MouseButton::ButtonRight));
+    CHECK(!mouse.CheckIsSinglePressed(MouseButton::ButtonRight));
+    CHECK(mouse.CheckIsHeld(MouseButton::ButtonRight));
     CHECK(NearlyEqual(mouse.GetDeltaX(), 0.0f) && NearlyEqual(mouse.GetDeltaY(), 0.0f));
     CHECK(NearlyEqual(mouse.GetScrollY(), 0.0f));
     CHECK(NearlyEqual(mouse.GetPositionX(), 100.0f) && NearlyEqual(mouse.GetPositionY(), 50.0f));
@@ -535,7 +535,7 @@ static void TestWxMouseInput()
 
     // ButtonLeft/Right/Middle are aliases of Button1/2/3.
     mouse.NotifyButtonDown(MouseButton::Button3);
-    CHECK(mouse.CheckIsPressed(MouseButton::ButtonMiddle));
+    CHECK(mouse.CheckIsHeld(MouseButton::ButtonMiddle));
 }
 
 // -----------------------------------------------------------------------------
@@ -730,10 +730,10 @@ public:
         if (LoopFrames == 1) FirstDeltaTime = GetTime()->GetDeltaTime();
 
         const InputState& input = GetInput();
-        if (input.KeyboardInput && input.KeyboardInput->CheckIsPressed(KeyboardKey::W))
+        if (input.KeyboardInput && input.KeyboardInput->CheckIsHeld(KeyboardKey::W))
         {
             SawPolledKey = true;
-            if (LoopFrames == 2) SawJustPressed = input.KeyboardInput->CheckIsJustPressed(KeyboardKey::W);
+            if (LoopFrames == 2) SawJustPressed = input.KeyboardInput->CheckIsSinglePressed(KeyboardKey::W);
         }
 
         if (LoopFrames == 3) RequestClose();
@@ -758,6 +758,48 @@ static ApplicationConfiguration MakeInjectedConfiguration(ApplicationProbe* prob
     config.RenderAPI = RenderAPI::Injection;
     config.InjectedRendererPlatform = new FakeRendererPlatform(probe);
     return config;
+}
+
+static void TestWxInputTapWithinOneFrame()
+{
+    // A key pressed and released within one frame (fast tap or low FPS) still counts as "just pressed".
+    WxKeyboardInput keyboard;
+    keyboard.NotifyKeyDown('2');
+    keyboard.NotifyKeyUp('2');
+    CHECK(keyboard.CheckIsSinglePressed(KeyboardKey::Two));
+    CHECK(!keyboard.CheckIsHeld(KeyboardKey::Two));
+    CHECK(keyboard.GetKeyState(KeyboardKey::Two) == KeyState::Released);
+    keyboard.Update(); // only for one frame
+    CHECK(!keyboard.CheckIsSinglePressed(KeyboardKey::Two));
+    CHECK(keyboard.GetKeyState(KeyboardKey::Two) == KeyState::None);
+
+    // OS auto-repeat sends more key-downs while held: not a new press.
+    keyboard.NotifyKeyDown('2');
+    CHECK(keyboard.CheckIsSinglePressed(KeyboardKey::Two));
+    keyboard.Update();
+    keyboard.NotifyKeyDown('2');
+    CHECK(!keyboard.CheckIsSinglePressed(KeyboardKey::Two) && keyboard.CheckIsHeld(KeyboardKey::Two));
+    // Released and pressed again within one frame: a new press.
+    keyboard.NotifyKeyUp('2');
+    keyboard.NotifyKeyDown('2');
+    CHECK(keyboard.CheckIsSinglePressed(KeyboardKey::Two) && keyboard.CheckIsHeld(KeyboardKey::Two));
+    keyboard.Update();
+    CHECK(!keyboard.CheckIsSinglePressed(KeyboardKey::Two));
+    CHECK(!keyboard.CheckIsSinglePressed(KeyboardKey::Three));
+
+    WxMouseInput mouse;
+    mouse.NotifyButtonDown(MouseButton::ButtonLeft);
+    mouse.NotifyButtonUp(MouseButton::ButtonLeft);
+    CHECK(mouse.CheckIsSinglePressed(MouseButton::ButtonLeft));
+    CHECK(!mouse.CheckIsHeld(MouseButton::ButtonLeft));
+    CHECK(mouse.GetMouseButtonState(MouseButton::ButtonLeft) == MouseButtonState::Released);
+    mouse.Update();
+    CHECK(!mouse.CheckIsSinglePressed(MouseButton::ButtonLeft));
+    mouse.NotifyButtonDown(MouseButton::ButtonLeft);
+    mouse.Update();
+    mouse.NotifyButtonDown(MouseButton::ButtonLeft); // repeated event while held
+    CHECK(!mouse.CheckIsSinglePressed(MouseButton::ButtonLeft));
+    CHECK(!mouse.CheckIsSinglePressed(MouseButton::ButtonRight));
 }
 
 static void TestApplicationLoop()
@@ -1133,6 +1175,7 @@ int main(int argc, char** argv)
         {"MemoryChunkManager", TestMemoryChunkManager},
         {"WxKeyboardInput", TestWxKeyboardInput},
         {"WxMouseInput", TestWxMouseInput},
+        {"WxInputTapWithinOneFrame", TestWxInputTapWithinOneFrame},
         {"ApplicationLoop", TestApplicationLoop},
         {"ApplicationRejectsInvalidConfiguration", TestApplicationRejectsInvalidConfiguration},
         {"NodeHierarchy", TestNodeHierarchy},

@@ -67,9 +67,9 @@ namespace Editor
         const float deltaX = mouse->GetDeltaX();
         const float deltaY = mouse->GetDeltaY();
         const float scroll = mouse->GetScrollY();
-        const bool shift = keyboard->CheckIsPressed(KeyboardKey::LeftShift) || keyboard->CheckIsPressed(KeyboardKey::RightShift);
+        const bool shift = keyboard->CheckIsHeld(KeyboardKey::LeftShift) || keyboard->CheckIsHeld(KeyboardKey::RightShift);
 
-        if (mouse->CheckIsPressed(MouseButton::Button2))
+        if (mouse->CheckIsHeld(MouseButton::Button2))
         {
             // Fly: turn around the camera's own position, then move it.
             glm::vec3 position = GetPosition();
@@ -79,7 +79,7 @@ namespace Editor
 
             auto axis = [&](KeyboardKey negative, KeyboardKey positive)
             {
-                return static_cast<float>(keyboard->CheckIsPressed(positive)) - static_cast<float>(keyboard->CheckIsPressed(negative));
+                return static_cast<float>(keyboard->CheckIsHeld(positive)) - static_cast<float>(keyboard->CheckIsHeld(negative));
             };
             const glm::vec3 move = forward * axis(KeyboardKey::S, KeyboardKey::W) + right * axis(KeyboardKey::A, KeyboardKey::D) + glm::vec3(0.0f, 1.0f, 0.0f) * axis(KeyboardKey::Q, KeyboardKey::E);
 
@@ -92,7 +92,7 @@ namespace Editor
         }
         else
         {
-            if (mouse->CheckIsPressed(MouseButton::Button3))
+            if (mouse->CheckIsHeld(MouseButton::Button3))
             {
                 if (shift)
                 {

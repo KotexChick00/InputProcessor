@@ -13,10 +13,11 @@ namespace CoreEngine
             mHeld[button] = false;
             mWasPressed[button] = false;
             mJustReleased[button] = false;
+            mPressedThisFrame[button] = false;
         }
     }
 
-    bool WxMouseInput::CheckIsPressed(MouseButton button)
+    bool WxMouseInput::CheckIsHeld(MouseButton button)
     {
         auto it = mHeld.find(button);
         return it != mHeld.end() && it->second;
@@ -24,21 +25,18 @@ namespace CoreEngine
 
     bool WxMouseInput::CheckIsReleased(MouseButton button)
     {
-        return !CheckIsPressed(button);
+        return !CheckIsHeld(button);
     }
 
-    bool WxMouseInput::CheckIsJustPressed(MouseButton button)
+    bool WxMouseInput::CheckIsSinglePressed(MouseButton button)
     {
-        auto itHeld = mHeld.find(button);
-        bool isHeld = itHeld != mHeld.end() && itHeld->second;
-        auto itWas = mWasPressed.find(button);
-        bool wasPressed = itWas != mWasPressed.end() && itWas->second;
-        return isHeld && !wasPressed;
+        auto it = mPressedThisFrame.find(button);
+        return it != mPressedThisFrame.end() && it->second;
     }
 
     MouseButtonState WxMouseInput::GetMouseButtonState(MouseButton button)
     {
-        if (CheckIsPressed(button)) return MouseButtonState::Pressed;
+        if (CheckIsHeld(button)) return MouseButtonState::Pressed;
         auto itRel = mJustReleased.find(button);
         if (itRel != mJustReleased.end() && itRel->second) return MouseButtonState::Released;
         return MouseButtonState::None;
@@ -46,6 +44,7 @@ namespace CoreEngine
 
     void WxMouseInput::NotifyButtonDown(MouseButton button)
     {
+        if (!CheckIsHeld(button)) mPressedThisFrame[button] = true;
         mHeld[button] = true;
         mJustReleased[button] = false;
     }
@@ -60,8 +59,9 @@ namespace CoreEngine
     {
         for (auto button : MouseInput::sMouseButtons)
         {
-            mWasPressed[button] = CheckIsPressed(button);
+            mWasPressed[button] = CheckIsHeld(button);
             mJustReleased[button] = false;
+            mPressedThisFrame[button] = false;
         }
         // Reset per-frame positional deltas and scroll
         SetDelta(0.0f, 0.0f);

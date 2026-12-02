@@ -203,7 +203,7 @@ namespace Editor
     void WxEditorViewportCanvas::OnKeyDown(wxKeyEvent& event)
     {
         const KeyboardKey key = ToKeyboardKey(event.GetKeyCode());
-        const bool repeat = mOwner.GetKeyboard().CheckIsPressed(key);
+        const bool repeat = mOwner.GetKeyboard().CheckIsHeld(key);
         mOwner.GetKeyboard().NotifyKeyDown(key);
         mOwner.DispatchKeyboard({ToWindowKey(key), repeat ? CoreEngine::WindowKeyboardKeyState::Held : CoreEngine::WindowKeyboardKeyState::Pressed});
         // Tab and the arrows must not move the focus out of the viewport.

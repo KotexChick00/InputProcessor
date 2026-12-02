@@ -70,7 +70,7 @@ public:
 
     void OnLoopClient() override {
         auto input = GetInput();
-        if (input.KeyboardInput->CheckIsPressed(CoreEngine::KeyboardKey::Escape)) RequestClose();
+        if (input.KeyboardInput->CheckIsHeld(CoreEngine::KeyboardKey::Escape)) RequestClose();
         if (input.KeyboardInput->CheckIsSinglePressed(CoreEngine::KeyboardKey::R)) FitCamera();
         mController->Update(GetTime()->GetDeltaTime());
         auto* renderer = GetRenderer();

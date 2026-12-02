@@ -9,9 +9,9 @@ namespace CoreEngine
     public:
         virtual ~KeyboardInput() = default;
 
-        virtual bool CheckIsPressed(KeyboardKey key) = 0;
+        virtual bool CheckIsHeld(KeyboardKey key) = 0;
         virtual bool CheckIsReleased(KeyboardKey key) = 0;
-        virtual bool CheckIsJustPressed(KeyboardKey key) = 0;
+        virtual bool CheckIsSinglePressed(KeyboardKey key) = 0;
 
         virtual KeyState GetKeyState(KeyboardKey key) = 0;
 
@@ -151,11 +151,5 @@ namespace CoreEngine
             KeyboardKey::RightAlt,
             KeyboardKey::RightSuper, // Window right key
             KeyboardKey::Menu};
-    };
-
-    class IKeyboardInputCheckIsHeldable
-    {
-    public:
-        virtual bool CheckIsHeld(KeyboardKey key) = 0;
     };
 }

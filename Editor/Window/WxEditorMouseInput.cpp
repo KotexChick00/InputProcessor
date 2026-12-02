@@ -5,17 +5,17 @@ namespace Editor
     using CoreEngine::MouseButton;
     using CoreEngine::MouseButtonState;
 
-    bool WxEditorMouseInput::CheckIsPressed(MouseButton button)
+    bool WxEditorMouseInput::CheckIsHeld(MouseButton button)
     {
         return mDown[ToIndex(button)];
     }
 
     bool WxEditorMouseInput::CheckIsReleased(MouseButton button)
     {
-        return !CheckIsPressed(button);
+        return !CheckIsHeld(button);
     }
 
-    bool WxEditorMouseInput::CheckIsJustPressed(MouseButton button)
+    bool WxEditorMouseInput::CheckIsSinglePressed(MouseButton button)
     {
         const size_t index = ToIndex(button);
         return mPressedFrame[index] || (mDown[index] && !mPreviousDown[index]);
@@ -23,7 +23,7 @@ namespace Editor
 
     MouseButtonState WxEditorMouseInput::GetMouseButtonState(MouseButton button)
     {
-        if (CheckIsPressed(button))
+        if (CheckIsHeld(button))
         {
             return MouseButtonState::Pressed;
         }
