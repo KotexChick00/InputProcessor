@@ -1,11 +1,6 @@
 # InputProcessor — engine 3D (ECS) và Editor cảnh
 
-## Hướng dẫn cho người mới
-
-Nếu đây là lần đầu bạn mở dự án C++, hãy đọc theo thứ tự:
-
-1. [Cài công cụ và chạy chương trình từng bước](docs/01-HUONG-DAN-CAI-DAT-VA-CHAY.md) — tải repo, cài thư viện, dùng VS Code/Visual Studio hoặc Ubuntu, mở model và xử lý lỗi thường gặp.
-2. [Hiểu cấu trúc và luồng mã nguồn](docs/02-GIAI-THICH-MA-NGUON.md) — biết file nào khởi chạy, model đi qua những bước nào, và camera/GPU tham gia ra sao.
+## Tổng quan
 
 Có hai chương trình chạy trên ECS của engine: `Editor` (target `Editor`, thư mục `Editor/`) là nơi mở và xem model, đọc glTF/GLB/FBX/OBJ... qua Assimp; `DomainDemo` (`main.cpp`) là cảnh mẫu dựng bằng các component (khối, đèn, robot bằng cây `Node`), không mở model. Chọn target `Editor` để mở mô hình của bạn.
 
@@ -51,13 +46,13 @@ Nếu đã có vcpkg, đặt `VCPKG_ROOT` bằng đường dẫn thư mục đó
 1. Mở thư mục gốc chứa `CMakeLists.txt`; cài hai extension được đề xuất: **C/C++** và **CMake Tools**.
 2. Chạy **CMake: Select Configure Preset**, chọn `vcpkg-debug` trên Windows hoặc `debug` khi đã có thư viện hệ thống.
 3. Chạy **CMake: Configure**, rồi **CMake: Build**.
-4. Chạy **CMake: Set Launch/Debug Target**, chọn `DomainDemo`; chạy **CMake: Debug** hoặc **CMake: Run Without Debugging**.
+4. Chạy **CMake: Set Launch/Debug Target**, chọn `Editor` (hoặc `DomainDemo` cho cảnh mẫu); chạy **CMake: Debug** hoặc **CMake: Run Without Debugging**.
 
-`.vscode/settings.json` đã cấu hình IntelliSense dùng CMake và debugger mở mô hình mẫu. Đổi `cmake.debugConfig.args` nếu muốn debug với file của bạn. Run Without Debugging cũng mở mô hình mẫu nếu không truyền đối số.
+Thư mục `.vscode/` không còn được theo dõi trong repo, nên IntelliSense và cấu hình debug do mỗi người tự đặt. Cả `Editor` lẫn `DomainDemo` đều không nhận đối số; mở model bằng **Ctrl+O** trong Editor.
 
 ### Visual Studio
 
-Mở **File → Open → Folder** và chọn thư mục dự án, rồi chọn preset `vcpkg-debug`. Sau khi configure xong, chọn target `DomainDemo` làm startup item, build và chạy bằng F5/Ctrl+F5. Khi không truyền đối số, viewer tự mở mô hình mẫu.
+Mở **File → Open → Folder** và chọn thư mục dự án, rồi chọn preset `vcpkg-debug`. Sau khi configure xong, chọn target `Editor` (hoặc `DomainDemo`) làm startup item, build và chạy bằng F5/Ctrl+F5. Editor khởi động với cảnh trống; mở model bằng Ctrl+O.
 
 Đây là đường build dùng chung với VS Code. Project `.slnx` riêng vẫn được giữ cho ai dùng cấu hình project truyền thống; project đó chỉ chạy với Visual Studio đã cài đúng toolset `v145`. Nếu không có toolset này, mở thư mục bằng CMake như trên để dùng compiler hiện có.
 
