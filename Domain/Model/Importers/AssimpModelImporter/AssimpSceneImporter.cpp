@@ -1,5 +1,6 @@
 #include "AssimpSceneImporter.hpp"
 #include <Logger/Logger.hpp>
+#include <assimp/GltfMaterial.h>
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
@@ -228,6 +229,20 @@ namespace Model {
 			if (material->Get(AI_MATKEY_OPACITY, opacity) == AI_SUCCESS) color.a = opacity;
 		}
 		result.BaseColor = glm::vec4(color.r, color.g, color.b, color.a);
+
+		aiString alphaMode;
+		if (material->Get(AI_MATKEY_GLTF_ALPHAMODE, alphaMode) == AI_SUCCESS) {
+			const std::string mode = alphaMode.C_Str();
+			if (mode == "BLEND") {
+				result.Alpha = AlphaMode::Blend;
+			} else if (mode == "MASK") {
+				result.Alpha = AlphaMode::Mask;
+				float cutoff = 0.5f;
+				if (material->Get(AI_MATKEY_GLTF_ALPHACUTOFF, cutoff) == AI_SUCCESS) result.AlphaCutoff = cutoff;
+			}
+		} else if (color.a < 0.999f) {
+			result.Alpha = AlphaMode::Blend;
+		}
 
 		result.DiffuseTexture = LoadTexture(material, aiTextureType_BASE_COLOR, scene, directory);
 		if (!result.DiffuseTexture) result.DiffuseTexture = LoadTexture(material, aiTextureType_DIFFUSE, scene, directory);

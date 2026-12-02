@@ -609,6 +609,54 @@ void TestSceneImportTextureFallback() {
     std::cout << "  -> Texture fallback PASS!\n";
 }
 
+// alphaMode của glTF được đọc vào ImportedMaterial: alpha_modes.gltf có 2 quad OPAQUE (mặc định) và 1 quad BLEND;
+// bản sao đổi BLEND thành MASK với alphaCutoff 0.3. Không cần texture nên importer chạy không có resource manager.
+void TestSceneImportAlphaMode() {
+    std::cout << "[RUN] Importing the glTF alphaMode of materials...\n";
+    namespace fs = std::filesystem;
+    const fs::path assets = TEST_ASSET_DIR;
+
+    auto alphaOf = [](const Model::ImportedScene& scene, const std::string& meshName) {
+        for (const auto& node : scene.Nodes)
+        {
+            for (const auto& mesh : node.Meshes)
+            {
+                if (mesh.Name == meshName) return mesh.Material;
+            }
+        }
+        assert(false && "mesh not found");
+        return Model::ImportedMaterial();
+    };
+
+    Model::AssimpSceneImporter importer(nullptr);
+    const std::string blendFile = (assets / "alpha_modes.gltf").string();
+    auto blend = importer.ImportScene(blendFile.c_str(), 1000);
+    assert(blend && blend->CountMeshes() == 3);
+    assert(alphaOf(*blend, "orientation_quad").Alpha == Model::AlphaMode::Opaque);
+    assert(alphaOf(*blend, "backdrop_quad").Alpha == Model::AlphaMode::Opaque);
+    assert(alphaOf(*blend, "alpha_disc_quad").Alpha == Model::AlphaMode::Blend);
+
+    const fs::path root = fs::temp_directory_path() / "ip_alpha_mask";
+    fs::remove_all(root);
+    fs::create_directories(root);
+    fs::copy_file(assets / "alpha_modes.bin", root / "alpha_modes.bin");
+    std::ifstream in(assets / "alpha_modes.gltf");
+    std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    const std::string blendMode = "\"alphaMode\": \"BLEND\"";
+    const size_t at = text.find(blendMode);
+    assert(at != std::string::npos);
+    text.replace(at, blendMode.size(), "\"alphaMode\": \"MASK\", \"alphaCutoff\": 0.3");
+    std::ofstream(root / "alpha_modes.gltf") << text;
+    const std::string maskFile = (root / "alpha_modes.gltf").string();
+    auto mask = importer.ImportScene(maskFile.c_str(), 1000);
+    assert(mask && mask->CountMeshes() == 3);
+    const Model::ImportedMaterial masked = alphaOf(*mask, "alpha_disc_quad");
+    assert(masked.Alpha == Model::AlphaMode::Mask);
+    assert(FloatEqual(masked.AlphaCutoff, 0.3f));
+    fs::remove_all(root);
+    std::cout << "  -> Alpha mode PASS!\n";
+}
+
 void TestCameraBoundariesAndKeyboard() {
     OrbitCamera camera(glm::vec3(0), 5);
     auto projection = camera.GetProjectionMatrix();
@@ -743,6 +791,7 @@ int main(int argc, char** argv) {
         { "SceneImportKeepsGeometry", TestSceneImportKeepsGeometry },
         { "SceneImportTextureCoordinates", TestSceneImportTextureCoordinates },
         { "SceneImportTextureFallback", TestSceneImportTextureFallback },
+        { "SceneImportAlphaMode", TestSceneImportAlphaMode },
         { "SceneImportBuildsNodeTree", TestSceneImportBuildsNodeTree },
         { "CameraBoundariesAndKeyboard", TestCameraBoundariesAndKeyboard },
         { "CameraBindingsAndGestures", TestCameraBindingsAndGestures },

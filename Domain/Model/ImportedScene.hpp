@@ -11,9 +11,19 @@
 #include <vector>
 
 namespace Model {
+	// Cách alpha của vật liệu được dùng (theo alphaMode của glTF).
+	enum class AlphaMode {
+		Opaque, // bỏ qua alpha, vẽ đặc
+		Mask,   // pixel có alpha < AlphaCutoff bị bỏ, không blending
+		Blend   // blending theo alpha
+	};
+
 	// Vật liệu của một mesh trong file model (tương ứng PhongMaterialData của ECS).
 	struct ImportedMaterial {
-		glm::vec4 BaseColor{ 1.0f }; // alpha < 1: mesh được vẽ có blending
+		glm::vec4 BaseColor{ 1.0f };
+		// glTF: lấy từ alphaMode. Định dạng khác (FBX, OBJ...) không có khoá này: Blend nếu opacity < 1, ngược lại Opaque.
+		AlphaMode Alpha = AlphaMode::Opaque;
+		float AlphaCutoff = 0.5f; // chỉ dùng khi Alpha == Mask
 		glm::vec3 Specular{ 0.3f };
 		float Shininess = 32.0f;
 		// Texture thuộc resource manager của renderer (mượn, không sở hữu). nullptr nếu không có.
