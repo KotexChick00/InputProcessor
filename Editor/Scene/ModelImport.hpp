@@ -14,6 +14,8 @@ namespace Editor
         CoreEngine::Node* Root = nullptr; // The model's root node under the parent, null when nothing was imported
         size_t NodeCount = 0;             // Nodes of the model, the root included
         size_t MeshCount = 0;
+        size_t VertexCount = 0;   // Vertices of all the meshes
+        size_t TriangleCount = 0; // Triangles of all the meshes (the importer triangulates)
         bool Flattened = false; // Too many nodes: merged into one node (see Model::ISceneImporter)
     };
 

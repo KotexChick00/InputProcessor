@@ -363,9 +363,11 @@ static void TestModelImport()
         const ModelImportResult first = ModelImport::Load(file, *root, "hero", nullptr, 1000);
         CHECK(first.Root != nullptr && first.Root->GetName() == "hero" && first.Root->GetParent() == root.get());
         CHECK(first.MeshCount == 1 && first.NodeCount >= 1 && !first.Flattened);
+        CHECK(first.VertexCount == 3 && first.TriangleCount == 1); // triangle.gltf: one triangle
         CHECK(ECS::EntityManager::GetInstance().GetAliveCount() >= alive + first.NodeCount);
         const ModelImportResult second = ModelImport::Load(file, *root, "", nullptr, 1000);
         CHECK(second.Root != nullptr && second.Root->GetName() == "triangle");
+        CHECK(second.VertexCount == 3 && second.TriangleCount == 1);
         CHECK(root->GetChildCount() == 2); // Models add up: a character plus what is around it
 
         // The imported meshes are in the scene: the editor can frame them.

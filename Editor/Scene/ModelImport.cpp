@@ -25,6 +25,14 @@ namespace Editor
 
         result.Root = root;
         result.MeshCount = scene->CountMeshes();
+        for (const Model::ImportedNode& node : scene->Nodes)
+        {
+            for (const Model::ImportedMesh& mesh : node.Meshes)
+            {
+                result.VertexCount += mesh.Data.GetVertexCount();
+                result.TriangleCount += mesh.Data.GetIndexCount() / 3;
+            }
+        }
         result.Flattened = scene->Flattened;
         root->Traverse([&result](const CoreEngine::Node&) { ++result.NodeCount; });
         return result;
