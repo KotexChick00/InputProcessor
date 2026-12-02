@@ -123,7 +123,7 @@ namespace CoreEngine
             return;
         }
 
-        IFrameDepthBuffer* atlas = mDepthShader != nullptr ? GetAtlas(settings.AtlasSize) : nullptr;
+        IFrameDepthBuffer* atlas = mDepthShader != nullptr && mPointDepthShader != nullptr ? GetAtlas(settings.AtlasSize) : nullptr;
         if (atlas == nullptr)
         {
             DropShadows(lightBlock, true, false);
@@ -137,21 +137,31 @@ namespace CoreEngine
         atlas->Bind();
         command->SetViewport(0, 0, settings.AtlasSize, settings.AtlasSize);
         command->ClearBuffers(ClearBufferMasks::Depth);
-        mDepthShader->Use();
 
         for (int index = 0; index < casters.MapCount; ++index)
         {
             const ShadowCaster& caster = casters.Maps[index];
             const int column = caster.Slot % ATLAS_TILES_PER_SIDE;
             const int row = caster.Slot / ATLAS_TILES_PER_SIDE;
+            const bool isSpot = caster.Type == ShadowCasterType::Spot;
 
-            const glm::mat4 lightSpace = caster.Type == ShadowCasterType::Directional ? GetDirectionalMatrix(caster, camera, settings, tileSize) : GetSpotMatrix(caster);
+            const glm::mat4 lightSpace = isSpot ? GetSpotMatrix(caster) : GetDirectionalMatrix(caster, camera, settings, tileSize);
             lightBlock.ShadowMatrices[caster.Slot] = lightSpace;
             lightBlock.ShadowTiles[caster.Slot] = glm::vec4(column * tileScale, row * tileScale, tileScale, tileScale);
 
+            // A spot stores its distance divided by its range like a point light: the perspective depth is too
+            // non-linear for a constant bias (0.005 of it is meters away from the light)
+            IShader* shader = isSpot ? mPointDepthShader : mDepthShader;
+            shader->Use();
+            if (isSpot)
+            {
+                shader->SetUniform3f(SHADER_UNIFORM_LIGHT_POSITION, caster.Position.x, caster.Position.y, caster.Position.z);
+                shader->SetUniform1f(SHADER_UNIFORM_FAR_PLANE, std::max(caster.Range, SHADOW_NEAR_PLANE * 2.f));
+            }
+
             command->SetViewport(column * tileSize, row * tileSize, tileSize, tileSize);
-            mDepthShader->SetUniformMatrix4fv(SHADER_UNIFORM_LIGHT_SPACE, glm::value_ptr(lightSpace));
-            DrawCasters(meshes, mDepthShader);
+            shader->SetUniformMatrix4fv(SHADER_UNIFORM_LIGHT_SPACE, glm::value_ptr(lightSpace));
+            DrawCasters(meshes, shader);
         }
         lightBlock.Counts.w = casters.MapCount;
     }

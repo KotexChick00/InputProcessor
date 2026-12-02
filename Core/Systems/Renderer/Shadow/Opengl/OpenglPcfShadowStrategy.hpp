@@ -18,6 +18,6 @@ namespace CoreEngine
 
     private:
         int mKernelRadius = 1;         // 1: 3x3 samples
-        float mPointDiskRadius = .05f; // In the units of the cubemap's direction (fragToLight / range)
+        float mPointDiskRadius = .01f; // About radians: offset of the unit direction to the fragment
     };
 }

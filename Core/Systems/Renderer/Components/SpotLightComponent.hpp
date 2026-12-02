@@ -31,6 +31,6 @@ namespace CoreEngine
         float InnerConeAngle;      // Half-angle (radians) of full light
         float OuterConeAngle;      // Half-angle (radians) beyond which there is no light
         bool CastShadows = false;  // Gets a tile of the shadow atlas, nearest spot lights first (LightManager::BuildLightBlock)
-        float ShadowBias = 0.005f; // Depth offset against shadow acne; raised on the surfaces seen at a grazing angle
+        float ShadowBias = 0.005f; // Fraction of the distance to the light, against shadow acne (plus a normal offset growing with the filter at a grazing angle)
     };
 }

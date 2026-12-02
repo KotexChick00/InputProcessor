@@ -70,7 +70,7 @@ namespace Editor
             shadowBuilder.AddBool("Enabled", settings.Enabled);
             shadowBuilder.AddEnum("Soft Shadow", {"Hard", "PCF"}, static_cast<int>(settings.SoftShadow));
             wxPGProperty* kernel = shadowBuilder.AddFloat("PCF Kernel Radius", settings.PcfKernelRadius, 1.0, 0.0, 3.0);
-            wxPGProperty* disk = shadowBuilder.AddFloat("Point PCF Disk Radius", settings.PointPcfDiskRadius, 0.01, 0.0, 1.0);
+            wxPGProperty* disk = shadowBuilder.AddFloat("Point PCF Disk Radius", settings.PointPcfDiskRadius, 0.002, 0.0, 1.0);
             shadowBuilder.AddEnum("Atlas Size", {"1024", "2048", "4096", "8192"}, FindSizeIndex(AtlasSizes, settings.AtlasSize));
             shadowBuilder.AddEnum("Point Map Size", {"256", "512", "1024", "2048"}, FindSizeIndex(PointMapSizes, settings.PointMapSize));
             shadowBuilder.AddFloat("Directional Distance", settings.DirectionalDistance, 1.0, 1.0, 1000.0);

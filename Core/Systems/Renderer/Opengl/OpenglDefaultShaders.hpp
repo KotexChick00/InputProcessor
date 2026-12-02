@@ -120,6 +120,11 @@ uniform sampler2D uShadowAtlas;
 uniform vec2 uShadowTexelSize = vec2(1.0 / 4096.0);
 uniform samplerCube uPointShadowMap0;
 uniform samplerCube uPointShadowMap1;
+// How far the ISoftShadowStrategy's samples reach around the looked-up point (set by its ApplyUniforms, 0 for one
+// sample): in atlas texels for SampleShadow, as an angle (radians) for SamplePointShadow. The normal offset of the
+// shadow lookups grows with it.
+uniform float uShadowFilterTexels = 0.0;
+uniform float uPointShadowFilterAngle = 0.0;
 
 in vec3 vFragPosition;
 in vec3 vNormal;
@@ -140,36 +145,81 @@ float ShadowDepthAt(vec2 uv, vec4 tile)
 // @SAMPLE_SHADOW
 // @SAMPLE_POINT_SHADOW
 
-// Bias raised on the surfaces seen at a grazing angle by the light (lightDirection: from the fragment to the light).
-float SlopeBias(float bias, vec3 normal, vec3 lightDirection)
+// Lookup position of a shadow map, against shadow acne without detaching the shadows. footprint: how wide (in
+// meters, around the fragment, across the light's direction) the samples reach; across it a surface seen at an
+// angle theta moves by about footprint * tan(theta) along the light. The fragment is moved along its normal by
+// footprint * sin(theta) (NORMAL_OFFSET_SCALE for margin), which puts it that much nearer to the light than the
+// surface behind it, at every sample. Unlike a depth bias, the point stays just above the surface: a caster
+// standing on it still blocks it, so its shadow starts at its foot.
+const float NORMAL_OFFSET_SCALE = 1.5;
+vec3 NormalOffsetPosition(float footprint, vec3 normal, vec3 lightDirection)
 {
-    return max(bias * 10.0 * (1.0 - dot(normal, lightDirection)), bias);
+    float cosTheta = clamp(dot(normal, lightDirection), 0.0, 1.0);
+    float sinTheta = sqrt(1.0 - cosTheta * cosTheta);
+    return vFragPosition + normal * (footprint * sinTheta * NORMAL_OFFSET_SCALE);
 }
 
-// 0 lit .. 1 in shadow, for a directional/spot light with a shadow map (shadow: its LightData Shadow).
-float ShadowFactor(vec4 shadow, vec3 normal, vec3 lightDirection)
+// 0 lit .. 1 in shadow, for a light with a tile of the atlas (shadow: its LightData Shadow), looked up at position.
+// currentDepth: the position's depth as the tile stores it, or < 0 for the light's projected depth (directional,
+// orthographic).
+float AtlasShadowFactor(vec4 shadow, vec3 position, float currentDepth, float bias)
 {
     int slot = int(shadow.x);
-    vec4 lightSpace = uShadowMatrices[slot] * vec4(vFragPosition, 1.0);
+    vec4 lightSpace = uShadowMatrices[slot] * vec4(position, 1.0);
     vec3 projected = lightSpace.xyz / lightSpace.w * 0.5 + 0.5;
     // Outside the light's map (or beyond its far plane): lit
     if (projected.z > 1.0 || any(lessThan(projected.xy, vec2(0.0))) || any(greaterThan(projected.xy, vec2(1.0))))
     {
         return 0.0;
     }
-    return SampleShadow(projected.xy, projected.z, SlopeBias(shadow.y, normal, lightDirection), uShadowTiles[slot]);
+    float depth = currentDepth >= 0.0 ? currentDepth : projected.z;
+    return SampleShadow(projected.xy, depth, bias, uShadowTiles[slot]);
+}
+
+// Directional: its orthographic projection changes uv and depth linearly in world space, by the lengths of the
+// matrix's rows (x for uv, z for depth; clip space is twice the [0, 1] range). Its bias is in meters.
+float ShadowFactor(vec4 shadow, vec3 normal, vec3 lightDirection)
+{
+    int slot = int(shadow.x);
+    mat4 lightSpace = uShadowMatrices[slot];
+    float uvPerMeter = 0.5 * length(vec3(lightSpace[0][0], lightSpace[1][0], lightSpace[2][0]));
+    float depthPerMeter = 0.5 * length(vec3(lightSpace[0][2], lightSpace[1][2], lightSpace[2][2]));
+    float tileTexels = uShadowTiles[slot].z / uShadowTexelSize.x;
+    float footprint = (uShadowFilterTexels + 1.0) / (tileTexels * max(uvPerMeter, 1e-6));
+
+    vec3 position = NormalOffsetPosition(footprint, normal, lightDirection);
+    return AtlasShadowFactor(shadow, position, -1.0, shadow.y * depthPerMeter);
+}
+
+// Spot: its tile stores the distance to the light divided by its range, like a point light's cubemap.
+float SpotShadowFactor(vec4 shadow, vec3 lightPosition, float range, float cosOuter, vec3 normal, vec3 lightDirection)
+{
+    // Angle covered by one texel of the tile: the projection spans 2 * tan(outer angle) over the tile's texels
+    float tileTexels = uShadowTiles[int(shadow.x)].z / uShadowTexelSize.x;
+    float cosine = max(cosOuter, 1e-3);
+    float texelAngle = 2.0 * sqrt(max(1.0 - cosine * cosine, 0.0)) / cosine / tileTexels;
+    float footprint = (uShadowFilterTexels + 1.0) * texelAngle; // Radians
+
+    vec3 position = NormalOffsetPosition(length(lightPosition - vFragPosition) * footprint, normal, lightDirection);
+    float currentDepth = length(position - lightPosition) / max(range, 1e-4);
+    return AtlasShadowFactor(shadow, position, currentDepth, currentDepth * shadow.y);
 }
 
 // 0 lit .. 1 in shadow, for a point light with a cubemap.
 float PointShadowFactor(vec4 shadow, vec3 lightPosition, float range, vec3 normal, vec3 lightDirection)
 {
-    vec3 fragToLight = vFragPosition - lightPosition;
+    // A face spans 90 degrees (2 units of direction) over its texels
+    float texelAngle = 2.0 / float(textureSize(uPointShadowMap0, 0).x);
+    float footprint = uPointShadowFilterAngle + texelAngle; // Radians
+
+    vec3 position = NormalOffsetPosition(length(lightPosition - vFragPosition) * footprint, normal, lightDirection);
+    vec3 fragToLight = position - lightPosition;
     float currentDepth = length(fragToLight) / max(range, 1e-4);
     if (currentDepth > 1.0)
     {
         return 0.0;
     }
-    float bias = SlopeBias(shadow.y, normal, lightDirection);
+    float bias = currentDepth * shadow.y;
     // A sampler array can only be indexed by a constant in GLSL 330
     if (int(shadow.x) == 0)
     {
@@ -261,7 +311,7 @@ void main()
         float attenuation = cone * Attenuation(lightDistance, uSpotLights[i].PositionRange.w);
         if (attenuation > 0.0 && uSpotLights[i].Shadow.x >= 0.0)
         {
-            attenuation *= 1.0 - ShadowFactor(uSpotLights[i].Shadow, normal, lightDirection);
+            attenuation *= 1.0 - SpotShadowFactor(uSpotLights[i].Shadow, uSpotLights[i].PositionRange.xyz, uSpotLights[i].PositionRange.w, uSpotLights[i].DirectionCosOuter.w, normal, lightDirection);
         }
         if (attenuation > 0.0)
         {

@@ -4,6 +4,11 @@ namespace CoreEngine
 {
     static constexpr const char* PCF_UNIFORM_KERNEL_RADIUS = "uPcfKernelRadius";
     static constexpr const char* PCF_UNIFORM_POINT_DISK_RADIUS = "uPcfPointDiskRadius";
+    // The Phong shader's reach of the samples, which its bias of the spot/point shadows grows with
+    static constexpr const char* UNIFORM_SHADOW_FILTER_TEXELS = "uShadowFilterTexels";
+    static constexpr const char* UNIFORM_POINT_SHADOW_FILTER_ANGLE = "uPointShadowFilterAngle";
+    // Longest offset of PCF_SAMPLE_DIRECTIONS across fragToLight, in disk radii
+    static constexpr float POINT_DISK_REACH = 1.7320508f;
 
     static constexpr const char* PCF_SAMPLE_SHADOW_SOURCE = R"(
 uniform int uPcfKernelRadius = 1;
@@ -34,8 +39,8 @@ const vec3 PCF_SAMPLE_DIRECTIONS[20] = vec3[](
     vec3(0, 1, 1), vec3(0, -1, 1), vec3(0, -1, -1), vec3(0, 1, -1));
 float SamplePointShadow(samplerCube map, vec3 fragToLight, float currentDepth, float bias)
 {
-    // Wider disk farther from the light, so the penumbra grows with the distance
-    float diskRadius = uPcfPointDiskRadius * (1.0 + currentDepth);
+    // An angle: the penumbra already grows with the distance to the light
+    float diskRadius = uPcfPointDiskRadius;
     vec3 direction = normalize(fragToLight);
     float shadow = 0.0;
     for (int i = 0; i < 20; ++i)
@@ -72,6 +77,14 @@ float SamplePointShadow(samplerCube map, vec3 fragToLight, float currentDepth, f
         if (shader->HasUniform(PCF_UNIFORM_POINT_DISK_RADIUS))
         {
             shader->SetUniform1f(PCF_UNIFORM_POINT_DISK_RADIUS, mPointDiskRadius);
+        }
+        if (shader->HasUniform(UNIFORM_SHADOW_FILTER_TEXELS))
+        {
+            shader->SetUniform1f(UNIFORM_SHADOW_FILTER_TEXELS, static_cast<float>(mKernelRadius));
+        }
+        if (shader->HasUniform(UNIFORM_POINT_SHADOW_FILTER_ANGLE))
+        {
+            shader->SetUniform1f(UNIFORM_POINT_SHADOW_FILTER_ANGLE, mPointDiskRadius * POINT_DISK_REACH);
         }
     }
 }

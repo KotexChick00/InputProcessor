@@ -27,7 +27,11 @@ namespace CoreEngine
 
         // Takes its runtime parameters from the settings (called every frame before the draws).
         virtual void Configure(const ShadowSettings&) { }
-        // Sets the uniforms its functions declare on a shader that uses them.
+        // Sets the uniforms its functions declare on a shader that uses them, and the Phong shader's
+        // `uShadowFilterTexels` (how many atlas texels SampleShadow reads around uv) and `uPointShadowFilterAngle`
+        // (how far, in radians, SamplePointShadow samples from fragToLight): the normal offset of
+        // the shadow lookups grows with them.
+        // Both default to 0 (one sample).
         virtual void ApplyUniforms(IShader*) const { }
     };
 }
