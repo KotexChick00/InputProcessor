@@ -88,7 +88,6 @@ GLAD dùng source có sẵn trong `Library/Glad`. CMake ưu tiên các target wx
 ```sh
 ./build/debug/DomainDemo tests/assets/textured.gltf
 ./build/debug/DomainDemo tests/assets/lights.gltf
-./build/debug/DomainDemo --view tests/assets/lights.view.json
 ```
 
 Trên Windows với generator Visual Studio, executable Debug nằm trong `build/vcpkg-debug/Debug/DomainDemo.exe`; generator Ninja đặt executable trực tiếp trong `build/vcpkg-debug/`. Chạy không có đối số sẽ mở mẫu `textured.gltf`; menu File → Open (Ctrl+O) đổi sang model khác bất kỳ lúc nào. Tùy chọn `--frames N` đóng viewer sau N frame để kiểm tra tự động. Tùy chọn `--view FILE.json` chọn file trạng thái xem: nếu file đã có, viewer mở theo nó (model + camera + tùy chọn); F5 lưu vào file này (mặc định `<tên model>.view.json` trong thư mục hiện tại), F9 nạp lại.
