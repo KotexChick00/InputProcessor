@@ -373,3 +373,6 @@ assets/tests/test_engine_logic
 .vscode/
 docs/*
 !docs/sua-loi-input-wx.md
+!docs/README.md
+!docs/01-LY-THUYET-NEN-TANG.md
+!docs/02-KIEN-TRUC-MA-NGUON.md
