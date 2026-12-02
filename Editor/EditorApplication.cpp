@@ -33,6 +33,7 @@ namespace Editor
     {
         CoreEngine::LightManager::GetInstance().SetAmbient(CoreEngine::ColorRGBA(0.15f, 0.15f, 0.18f));
         CreateEditorCamera();
+        mGrid.Create(GetConfiguration().RendererConfig);
         mGizmo.Create(GetConfiguration().RendererConfig);
         mLightGizmo.Create(GetConfiguration().RendererConfig);
         mBoundsGizmo.Create(GetConfiguration().RendererConfig);
@@ -112,6 +113,7 @@ namespace Editor
         mGizmo.Update(mSelected, *camera, position, viewportSize);
         mLightGizmo.Update(mSelected, *camera);
         mBoundsGizmo.Update(mSelected, *camera, viewportSize);
+        mGrid.Update(*camera);
 
         // A handle takes the left button first; otherwise a click (press and release without dragging) selects.
         if (mGizmo.IsDragging())

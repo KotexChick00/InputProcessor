@@ -52,6 +52,7 @@
     <ClCompile Include="$(IPRoot)Editor\Camera\EditorCameraScript.cpp" />
     <ClCompile Include="$(IPRoot)Editor\EditorApplication.cpp" />
     <ClCompile Include="$(IPRoot)Editor\Gizmo\GizmoMeshes.cpp" />
+    <ClCompile Include="$(IPRoot)Editor\Gizmo\GridGizmo.cpp" />
     <ClCompile Include="$(IPRoot)Editor\Gizmo\LightGizmo.cpp" />
     <ClCompile Include="$(IPRoot)Editor\Gizmo\SelectionBoundsGizmo.cpp" />
     <ClCompile Include="$(IPRoot)Editor\Gizmo\TransformGizmo.cpp" />
@@ -80,6 +81,8 @@
     <ClInclude Include="$(IPRoot)Editor\Camera\EditorCameraScript.hpp" />
     <ClInclude Include="$(IPRoot)Editor\EditorApplication.hpp" />
     <ClInclude Include="$(IPRoot)Editor\Gizmo\GizmoMeshes.hpp" />
+    <ClInclude Include="$(IPRoot)Editor\Gizmo\GridGizmo.hpp" />
+    <ClInclude Include="$(IPRoot)Editor\Gizmo\GridShader.hpp" />
     <ClInclude Include="$(IPRoot)Editor\Gizmo\LightGizmo.hpp" />
     <ClInclude Include="$(IPRoot)Editor\Gizmo\SelectionBoundsGizmo.hpp" />
     <ClInclude Include="$(IPRoot)Editor\Gizmo\TransformGizmo.hpp" />

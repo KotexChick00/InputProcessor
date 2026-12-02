@@ -42,6 +42,9 @@
     <ClCompile Include="$(IPRoot)Editor\Gizmo\GizmoMeshes.cpp">
       <Filter>Editor\Gizmo</Filter>
     </ClCompile>
+    <ClCompile Include="$(IPRoot)Editor\Gizmo\GridGizmo.cpp">
+      <Filter>Editor\Gizmo</Filter>
+    </ClCompile>
     <ClCompile Include="$(IPRoot)Editor\Gizmo\LightGizmo.cpp">
       <Filter>Editor\Gizmo</Filter>
     </ClCompile>
@@ -120,6 +123,12 @@
       <Filter>Editor</Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Editor\Gizmo\GizmoMeshes.hpp">
+      <Filter>Editor\Gizmo</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Editor\Gizmo\GridGizmo.hpp">
+      <Filter>Editor\Gizmo</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Editor\Gizmo\GridShader.hpp">
       <Filter>Editor\Gizmo</Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Editor\Gizmo\LightGizmo.hpp">

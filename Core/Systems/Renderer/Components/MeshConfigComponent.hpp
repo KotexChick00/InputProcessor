@@ -25,5 +25,8 @@ namespace CoreEngine
         CoreEngine::StencilOptions StencilOptions;
         CoreEngine::BlendOptions BlendOptions;
         CoreEngine::CullFaceOptions CullFaceOptions;
+        // Blending meshes only: they are drawn by increasing RenderOrder, then from the farthest to the nearest.
+        // E.g. a ground grid at -1 stays under overlays at 0 that are nearer by their bounds.
+        int RenderOrder = 0;
     };
 }

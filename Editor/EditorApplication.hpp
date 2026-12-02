@@ -3,6 +3,7 @@
 #include <ECS/ECS.hpp>
 #include <Scene/Node.hpp>
 #include <Editor/Assets/TextureLibrary.hpp>
+#include <Editor/Gizmo/GridGizmo.hpp>
 #include <Editor/Gizmo/LightGizmo.hpp>
 #include <Editor/Gizmo/SelectionBoundsGizmo.hpp>
 #include <Editor/Gizmo/TransformGizmo.hpp>
@@ -33,8 +34,9 @@ namespace Editor
         CORE_FORCE_INLINE CoreEngine::Node* GetSceneRoot() const { return mSceneRoot.get(); }
         // True when node is in the scene tree (a panel may hold a pointer to a node destroyed since).
         bool ContainsNode(const CoreEngine::Node* node) const;
-        // Replaces the scene with a new one (the default content when withDefaultContent).
-        void NewScene(bool withDefaultContent = true);
+        // Replaces the scene with a new one: empty (only the ground grid shows), or the sample content when
+        // withDefaultContent.
+        void NewScene(bool withDefaultContent = false);
         // A new node under parent (null: the selected node, else the root), selected. Returns it.
         CoreEngine::Node* CreateNode(NodePreset preset, CoreEngine::Node* parent);
         // Destroys the node and its subtree; the root can't be deleted.
@@ -57,6 +59,9 @@ namespace Editor
         // Move / Rotate / Scale handles of the selected node (W / E / R in the viewport).
         void SetGizmoMode(GizmoMode mode);
         CORE_FORCE_INLINE GizmoMode GetGizmoMode() const { return mGizmo.GetMode(); }
+        // Ground grid on the y = 0 plane (View > Show Grid).
+        CORE_FORCE_INLINE void SetGridVisible(bool visible) { mGrid.SetVisible(visible); }
+        CORE_FORCE_INLINE bool IsGridVisible() const { return mGrid.IsVisible(); }
         CORE_FORCE_INLINE TextureLibrary& GetTextureLibrary() { return mTextures; }
 
     private:
@@ -73,6 +78,7 @@ namespace Editor
         TransformGizmo mGizmo;
         LightGizmo mLightGizmo;
         SelectionBoundsGizmo mBoundsGizmo;
+        GridGizmo mGrid;
         TextureLibrary mTextures;
 
         // Left click selection: a press and release without dragging

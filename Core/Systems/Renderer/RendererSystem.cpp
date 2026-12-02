@@ -82,8 +82,13 @@ namespace CoreEngine
             DrawMesh(mesh, config, state);
         }
 
-        // Group 2: the transparent meshes from the farthest to the nearest, so each one blends over what is behind it.
+        // Group 2: the transparent meshes by their config's RenderOrder, then from the farthest to the nearest, so
+        // each one blends over what is behind it.
         std::sort(transparentDraws, transparentDraws + transparentCount, [](const TransparentDraw& first, const TransparentDraw& second) {
+            if (first.Config->RenderOrder != second.Config->RenderOrder)
+            {
+                return first.Config->RenderOrder < second.Config->RenderOrder;
+            }
             return first.DistanceSquared > second.DistanceSquared;
         });
         for (size_t index = 0; index < transparentCount; ++index)
