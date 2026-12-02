@@ -16,6 +16,7 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 
 | Luật (xếp theo lần thay đổi gần nhất, mới nhất trên cùng) | Thêm ở | Đổi ở |
 |---|---|---|
+| Importer mới không dùng `FlipUVs`; texture có đường dẫn gãy tìm theo tên file (mục "Design principle") | commit này (hash chờ điền) | chưa có |
 | Mỗi "commit này" trong changelog phải kèm hash; hash điền bằng commit nhỏ riêng | commit này (`753852b`) | chưa có |
 | Đổi luật phải ghi vào `claude-changelog.md` | `013afc2` | `ec89b12` (thêm thứ tự), commit này (`753852b`) (thêm hash) |
 | Sửa code ảnh hưởng test thì viết test tạm `_temporary`, xác nhận rồi mới sửa test gốc | commit này (`ec89b12`) | chưa có |
@@ -29,6 +30,22 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 | Chỉ Editor (tool) được dùng `SystemManager::GetSystem<T>()` | `ba81bb0` | `013afc2` (giới hạn vào đúng hai chỗ) |
 | Phân tầng `Core/` ← `Domain/` ← `Editor/` | `ba81bb0` (khi đó chỉ có `Core/`, `Domain/`, Editor là tool trên `Core/`) | `013afc2` |
 | Quy ước đặt tên/định dạng/namespace ("Coding rules") | `ffcf4ad` (AnTruong204) | `013afc2` (làm rõ phạm vi theo thư mục) |
+
+---
+
+## commit này (hash chờ điền): quy ước UV và tìm texture của importer
+
+Loại: **thêm luật** (1 luật: "Importer conventions" trong mục "Design principle" của `CLAUDE.md`).
+
+Commit code đi kèm (commit riêng, làm trước): `7a038ea`. Bỏ `aiProcess_FlipUVs` khỏi `AssimpSceneImporter`, thêm `ResolveTexturePath`, thêm hai test `SceneImportTextureCoordinates` và `SceneImportTextureFallback`.
+
+| | Trước (`ec89b12`, bản gần nhất có mục "Design principle" liên quan) | Sau (commit này (hash chờ điền)) |
+|---|---|---|
+| Quy ước UV của importer | Không có luật. `AssimpSceneImporter` dùng `aiProcess_FlipUVs`, lật V hai lần với glTF (Assimp đã đảo V, `OpenglTexture` lại lật ảnh) nên thân sói glTF hiện đen. | UV giữ theo quy ước Assimp (gốc dưới-trái), importer không dùng `aiProcess_FlipUVs`; đổi cờ importer hay cách tìm texture phải giữ hai test mới pass và kiểm trên một model glTF, một model FBX. |
+| Đường dẫn texture gãy | Không có luật. Importer ghép `thư mục model / tên` nên đường dẫn tuyệt đối của FBX bị bỏ qua và texture không nạp được. | `ResolveTexturePath` thử: đường dẫn gốc, tên file cạnh model, thư mục `textures` cạnh model; fallback mới thêm ở đó, không thêm ở nơi gọi. |
+| Đường import cũ (`AssimpModelImporter`) | Giữ nguyên. | Giữ cờ riêng cho tới khi gỡ; luật mới chỉ áp dụng cho `AssimpSceneImporter`. |
+
+Đối chiếu với luật khác: không mâu thuẫn. Luật "đường import cũ" vẫn đúng (đường cũ vẫn còn `FlipUVs` và không bị đổi trong lần này), luật "chạm hệ thống" không bị ảnh hưởng, và luật "commit code trước, commit luật sau" được giữ (`7a038ea` trước commit này (hash chờ điền)).
 
 ---
 
