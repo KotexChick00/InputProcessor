@@ -10,14 +10,14 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 - Thay đổi luật là một commit riêng gồm `CLAUDE.md` và `claude-changelog.md` cùng nhau, tách khỏi commit code của tính năng. Commit code làm trước, sau khi đã build và test; commit luật làm sau.
 - Thay đổi chỉ là mô tả (không đổi luật) vẫn ghi, nhưng đánh dấu là "mô tả".
 - Mục mới nhất nằm trên cùng, trong các mục chi tiết lẫn bảng tra nhanh (bảng xếp theo lần thay đổi gần nhất).
-- Mỗi lần viết "commit này" (trong mục, bảng hay câu; không tính khi chỉ nhắc tới chính cụm từ đó trong dấu ngoặc kép), phải kèm hash ngay sau, dạng `commit này (`abc1234`)`. Một commit không chứa được hash của chính nó, nên lúc viết thì ghi `commit này (hash chờ điền)`; ngay sau khi commit xong, làm một commit nhỏ chỉ thay `hash chờ điền` bằng hash thật. Commit điền hash không đổi luật, không cần mục riêng và không được viết "commit này".
+- Mỗi lần viết "commit này" (trong mục, bảng hay câu; không tính khi chỉ nhắc tới chính cụm từ đó trong dấu ngoặc kép), phải kèm hash ngay sau, dạng `commit này (`abc1234`)`. Một commit không chứa được hash của chính nó, nên lúc viết thì ghi `commit này (`b0eff0d`)`; ngay sau khi commit xong, làm một commit nhỏ chỉ thay `hash chờ điền` bằng hash thật. Commit điền hash không đổi luật, không cần mục riêng và không được viết "commit này".
 
 ## Bảng tra nhanh: luật nào được thêm ở đâu, đổi ở đâu
 
 | Luật (xếp theo lần thay đổi gần nhất, mới nhất trên cùng) | Thêm ở | Đổi ở |
 |---|---|---|
-| Ghi chú về target build: không có target `InputProcessor`, các target có thật và test (mục "Build & test") | `ffcf4ad` | commit này (hash chờ điền) (mô tả: bỏ nói README nhắc target, thêm `Editor` và bốn test) |
-| Ngoại lệ "đường import cũ" cho luật không thêm đường song song | `013afc2` | commit này (`ec89b12`) (bỏ phần nói về code chết), commit này (hash chờ điền) (mô tả: `DomainDemo` không còn dùng đường cũ) |
+| Ghi chú về target build: không có target `InputProcessor`, các target có thật và test (mục "Build & test") | `ffcf4ad` | commit này (`b0eff0d`) (mô tả: bỏ nói README nhắc target, thêm `Editor` và bốn test) |
+| Ngoại lệ "đường import cũ" cho luật không thêm đường song song | `013afc2` | commit này (`ec89b12`) (bỏ phần nói về code chết), commit này (`b0eff0d`) (mô tả: `DomainDemo` không còn dùng đường cũ) |
 | Alpha của material: importer đọc `alphaMode`, blending chỉ cho `Blend`, `Mask` dùng `AlphaCutoff` trong shader (mục "Design principle") | commit này (`bcf8795`) | chưa có |
 | Importer mới không dùng `FlipUVs`; texture có đường dẫn gãy tìm theo tên file (mục "Design principle") | commit này (`ff57e6d`) | chưa có |
 | Mỗi "commit này" trong changelog phải kèm hash; hash điền bằng commit nhỏ riêng | commit này (`753852b`) | chưa có |
@@ -35,13 +35,13 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 
 ---
 
-## `HASH`: sửa hai ghi chú lỗi thời trong CLAUDE.md
+## `b0eff0d`: sửa hai ghi chú lỗi thời trong CLAUDE.md
 
 Loại: **mô tả** (không đổi luật nào; 2 ghi chú cho đúng với code hiện tại).
 
 Commit code đi kèm: không có. Hai ghi chú sai từ trước vì code đã đổi (`DomainDemo` không còn gọi `RenderModel`/`AssimpModelImporter`; README đã được viết lại và không còn nhắc target `InputProcessor`).
 
-| | Trước (bản gần nhất của ghi chú) | Sau (commit này (hash chờ điền)) |
+| | Trước (bản gần nhất của ghi chú) | Sau (commit này (`b0eff0d`)) |
 |---|---|---|
 | Ghi chú về target build, mục "Build & test" | (`ffcf4ad`) "README mentions an `InputProcessor` target ... only defines `engine`, `DomainDemo` and the two tests. Check before you rely on it." | Không có target `InputProcessor` (`examples/gltf_viewer.cpp` không được build); các target thật là `engine`, `DomainDemo`, `Editor`, bốn test; `DomainDemo` và Editor không nhận đối số. |
 | Ngoại lệ "đường import cũ", mục "Design principle" | (`ec89b12`) Đường cũ "is still used by `DomainDemo` (`main.cpp`) and the older tests". | Đường cũ không còn được `DomainDemo` hay Editor dùng; chỉ `test_engine_logic`, `test_wx_integration` và `examples/gltf_viewer.cpp` (không build) còn dùng. Phần luật (code mới đi qua `AssimpSceneImporter` → `ModelNodeBuilder`; đường cũ để di chuyển rồi gỡ, không mở rộng) giữ nguyên. |
