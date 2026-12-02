@@ -1,13 +1,15 @@
 #include <Systems/Renderer/Opengl/OpenglFrameBufferManager.hpp>
-#include <Systems/Renderer/Opengl/OpenglFrameBuffer.hpp>
+#include <Systems/Renderer/Opengl/OpenglFrameColorBuffer.hpp>
+#include <Systems/Renderer/Opengl/OpenglFrameDepthBuffer.hpp>
+#include <Systems/Renderer/Opengl/OpenglFrameTextureAttachment.hpp>
 #include <Logger/Logger.hpp>
 #include <new>
 
 namespace CoreEngine
 {
     OpenglFrameBufferManager::OpenglFrameBufferManager()
-        : mColorFrameBufferMemory(CreateFrameBufferMemoryConfig<OpenglColorFrameBuffer>())
-        , mDepthFrameBufferMemory(CreateFrameBufferMemoryConfig<OpenglDepthFrameBuffer>())
+        : mFrameColorBufferMemory(CreateFrameBufferMemoryConfig<OpenglFrameColorBuffer>())
+        , mFrameDepthBufferMemory(CreateFrameBufferMemoryConfig<OpenglFrameDepthBuffer>())
         , mAttachmentMemory(CreateFrameBufferMemoryConfig<OpenglFrameTextureAttachment>())
     {
     }
@@ -40,24 +42,24 @@ namespace CoreEngine
         (sInstance->*memoryChunkManager).Free(memory);
     }
 
-    void* OpenglFrameBufferManager::AllocateColorFrameBufferMemory(size_t size)
+    void* OpenglFrameBufferManager::AllocateFrameColorBufferMemory(size_t size)
     {
-        return AllocateFrom(GetInstance()->mColorFrameBufferMemory, size, sizeof(OpenglColorFrameBuffer), "OpenglColorFrameBuffer");
+        return AllocateFrom(GetInstance()->mFrameColorBufferMemory, size, sizeof(OpenglFrameColorBuffer), "OpenglFrameColorBuffer");
     }
 
-    void OpenglFrameBufferManager::FreeColorFrameBufferMemory(void* memory)
+    void OpenglFrameBufferManager::FreeFrameColorBufferMemory(void* memory)
     {
-        FreeTo(&OpenglFrameBufferManager::mColorFrameBufferMemory, memory, "OpenglColorFrameBuffer");
+        FreeTo(&OpenglFrameBufferManager::mFrameColorBufferMemory, memory, "OpenglFrameColorBuffer");
     }
 
-    void* OpenglFrameBufferManager::AllocateDepthFrameBufferMemory(size_t size)
+    void* OpenglFrameBufferManager::AllocateFrameDepthBufferMemory(size_t size)
     {
-        return AllocateFrom(GetInstance()->mDepthFrameBufferMemory, size, sizeof(OpenglDepthFrameBuffer), "OpenglDepthFrameBuffer");
+        return AllocateFrom(GetInstance()->mFrameDepthBufferMemory, size, sizeof(OpenglFrameDepthBuffer), "OpenglFrameDepthBuffer");
     }
 
-    void OpenglFrameBufferManager::FreeDepthFrameBufferMemory(void* memory)
+    void OpenglFrameBufferManager::FreeFrameDepthBufferMemory(void* memory)
     {
-        FreeTo(&OpenglFrameBufferManager::mDepthFrameBufferMemory, memory, "OpenglDepthFrameBuffer");
+        FreeTo(&OpenglFrameBufferManager::mFrameDepthBufferMemory, memory, "OpenglFrameDepthBuffer");
     }
 
     void* OpenglFrameBufferManager::AllocateAttachmentMemory(size_t size)
@@ -73,27 +75,26 @@ namespace CoreEngine
     IFrameBuffer* OpenglFrameBufferManager::GetFrameBuffer(FrameBufferID id)
     {
         auto it = mBuffers.find(id);
-        if (it == mBuffers.end()) return nullptr;
-        return it->second;
+        return it != mBuffers.end() ? it->second : nullptr;
     }
 
-    IFrameBuffer* OpenglFrameBufferManager::CreateColorFrameBuffer(unsigned int width, unsigned int height)
+    IFrameColorBuffer* OpenglFrameBufferManager::CreateColorFrameBuffer(unsigned int width, unsigned int height)
     {
-        OpenglColorFrameBuffer* frameBuffer = new OpenglColorFrameBuffer(width, height);
+        OpenglFrameColorBuffer* frameBuffer = new OpenglFrameColorBuffer(width, height);
         InsertFrameBuffer(frameBuffer);
         return frameBuffer;
     }
 
-    IFrameBuffer* OpenglFrameBufferManager::CreateDepthFrameBuffer(unsigned int width, unsigned int height)
+    IFrameDepthBuffer* OpenglFrameBufferManager::CreateDepthFrameBuffer(unsigned int width, unsigned int height)
     {
-        OpenglDepthFrameBuffer* frameBuffer = new OpenglDepthFrameBuffer(width, height);
+        OpenglFrameDepthBuffer* frameBuffer = new OpenglFrameDepthBuffer(width, height);
         InsertFrameBuffer(frameBuffer);
         return frameBuffer;
     }
 
     OpenglFrameBufferManager::~OpenglFrameBufferManager()
     {
-        isOnFree = true;
+        mIsOnFree = true;
 
         for (auto pair : mBuffers)
         {
@@ -124,7 +125,10 @@ namespace CoreEngine
 
     void OpenglFrameBufferManager::DeleteFrameBuffer(FrameBufferID frameBufferId)
     {
-        if (isOnFree) return;
+        if (mIsOnFree)
+        {
+            return;
+        }
 
         if (mBuffers.contains(frameBufferId))
         {

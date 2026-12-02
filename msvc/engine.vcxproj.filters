@@ -183,10 +183,16 @@
     <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglCubeMap.cpp">
       <Filter>Core\Systems\Renderer\Opengl</Filter>
     </ClCompile>
-    <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglFrameBuffer.cpp">
+    <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglFrameBufferManager.cpp">
       <Filter>Core\Systems\Renderer\Opengl</Filter>
     </ClCompile>
-    <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglFrameBufferManager.cpp">
+    <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglFrameColorBuffer.cpp">
+      <Filter>Core\Systems\Renderer\Opengl</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglFrameDepthBuffer.cpp">
+      <Filter>Core\Systems\Renderer\Opengl</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglFrameTextureAttachment.cpp">
       <Filter>Core\Systems\Renderer\Opengl</Filter>
     </ClCompile>
     <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglIndexBuffer.cpp">
@@ -437,10 +443,16 @@
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglDefaultShaders.hpp">
       <Filter>Core\Systems\Renderer\Opengl</Filter>
     </ClInclude>
-    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglFrameBuffer.hpp">
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglFrameBufferManager.hpp">
       <Filter>Core\Systems\Renderer\Opengl</Filter>
     </ClInclude>
-    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglFrameBufferManager.hpp">
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglFrameColorBuffer.hpp">
+      <Filter>Core\Systems\Renderer\Opengl</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglFrameDepthBuffer.hpp">
+      <Filter>Core\Systems\Renderer\Opengl</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglFrameTextureAttachment.hpp">
       <Filter>Core\Systems\Renderer\Opengl</Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglIndexBuffer.hpp">
@@ -504,6 +516,15 @@
       <Filter>Core\Systems\Renderer\Resource</Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Resource\IFrameBuffer.hpp">
+      <Filter>Core\Systems\Renderer\Resource</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Resource\IFrameColorBuffer.hpp">
+      <Filter>Core\Systems\Renderer\Resource</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Resource\IFrameDepthBuffer.hpp">
+      <Filter>Core\Systems\Renderer\Resource</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Resource\IFrameTextureAttachment.hpp">
       <Filter>Core\Systems\Renderer\Resource</Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Resource\IIndexBuffer.hpp">

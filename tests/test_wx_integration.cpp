@@ -58,7 +58,17 @@ public:
         assert(framebufferPixel[0] == 255 && framebufferPixel[1] == 0);
         framebuffer->Unbind();
         glClearColor(clearColor[0], clearColor[1], clearColor[2], clearColor[3]);
+        assert(framebuffer->GetColorAttachment() != nullptr);
         delete framebuffer;
+
+        // Depth-only framebuffer (shadow maps): complete without a color attachment.
+        auto* depthFramebuffer = GetRenderer()->GetFrameBufferManager()->CreateDepthFrameBuffer(64, 64);
+        assert(depthFramebuffer && depthFramebuffer->GetFrameBufferId());
+        assert(depthFramebuffer->GetDepthAttachment() != nullptr);
+        depthFramebuffer->Bind();
+        assert(glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE);
+        depthFramebuffer->Unbind();
+        delete depthFramebuffer;
 
         // Uploading an index buffer must preserve the currently selected mesh's VAO state.
         GLuint vao = 0, previousEbo = 0;

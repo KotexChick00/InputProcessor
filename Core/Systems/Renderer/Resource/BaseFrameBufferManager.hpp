@@ -2,6 +2,8 @@
 #include <pch.h>
 #include <Systems/Renderer/BaseRendererModule.hpp>
 #include <Systems/Renderer/Resource/IFrameBuffer.hpp>
+#include <Systems/Renderer/Resource/IFrameColorBuffer.hpp>
+#include <Systems/Renderer/Resource/IFrameDepthBuffer.hpp>
 
 namespace CoreEngine
 {
@@ -15,8 +17,8 @@ namespace CoreEngine
 
         // The manager owns every framebuffer it creates and frees them on shutdown.
         // Color: RGBA8 color texture + depth/stencil renderbuffer (scene render target, post-process).
-        virtual IFrameBuffer* CreateColorFrameBuffer(unsigned int width, unsigned int height) = 0;
+        virtual IFrameColorBuffer* CreateColorFrameBuffer(unsigned int width, unsigned int height) = 0;
         // Depth: depth texture + stencil renderbuffer, no color output (shadow map, depth pre-pass).
-        virtual IFrameBuffer* CreateDepthFrameBuffer(unsigned int width, unsigned int height) = 0;
+        virtual IFrameDepthBuffer* CreateDepthFrameBuffer(unsigned int width, unsigned int height) = 0;
     };
 }
