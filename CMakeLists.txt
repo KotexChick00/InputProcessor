@@ -36,25 +36,39 @@ else()
 endif()
 find_package(assimp CONFIG REQUIRED)
 find_package(spdlog CONFIG REQUIRED)
-find_package(nlohmann_json CONFIG REQUIRED)
 find_path(GLM_INCLUDE_DIR glm/glm.hpp REQUIRED)
 find_path(STB_INCLUDE_DIR stb_image.h PATH_SUFFIXES stb REQUIRED)
 
 file(GLOB ENGINE_SOURCES CONFIGURE_DEPENDS
     Core/Application/*.cpp Core/Input/Wx/*.cpp Core/Window/Wx/*.cpp
-    Core/Renderer/Opengl/*.cpp Core/Logger/*.cpp Core/Logger/SpdLog/*.cpp Core/Memory/*.cpp Core/ECS/*.cpp
+    Core/Systems/Renderer/Opengl/*.cpp Core/Systems/Renderer/Components/*.cpp Core/Systems/Renderer/Material/*.cpp Core/Systems/Transform/*.cpp Core/Systems/Script/*.cpp Core/Logger/*.cpp Core/Logger/SpdLog/*.cpp Core/Memory/*.cpp Core/ECS/*.cpp Core/Scene/*.cpp
     Domain/Camera/OrbitCamera/*.cpp Domain/Camera/OrbitCamera/States/*.cpp
-    Domain/Model/Importers/AssimpModelImporter/*.cpp Domain/Scene/*.cpp Domain/Scene/Systems/*.cpp)
+    Domain/Model/Importers/AssimpModelImporter/*.cpp)
 add_library(engine STATIC ${ENGINE_SOURCES} Core/Window/WindowPlatformFactory.cpp
-    Core/Renderer/RendererFactory.cpp Domain/Model/RenderModel.cpp Domain/Model/AdsMaterial.cpp Library/Glad/src/glad.c)
+    Core/Systems/Renderer/RendererPlatformFactory.cpp Core/Systems/Renderer/RendererSystem.cpp Core/Systems/Renderer/CameraManager.cpp Core/Systems/Renderer/LightManager.cpp Domain/Model/RenderModel.cpp Domain/Model/AdsMaterial.cpp Domain/Model/ModelNodeBuilder.cpp Library/Glad/src/glad.c)
 target_include_directories(engine PUBLIC Core Domain Library/Glad ${GLM_INCLUDE_DIR} PRIVATE ${STB_INCLUDE_DIR})
-target_link_libraries(engine PUBLIC ${WX_LIBRARIES} OpenGL::GL assimp::assimp spdlog::spdlog nlohmann_json::nlohmann_json ${CMAKE_DL_LIBS})
+target_link_libraries(engine PUBLIC ${WX_LIBRARIES} OpenGL::GL assimp::assimp spdlog::spdlog ${CMAKE_DL_LIBS})
 add_executable(DomainDemo main.cpp)
 target_link_libraries(DomainDemo PRIVATE engine)
-target_compile_definitions(DomainDemo PRIVATE INPUTPROCESSOR_SAMPLE_MODEL="${CMAKE_CURRENT_SOURCE_DIR}/tests/assets/textured.gltf")
+
+# Editor: its own window and panels (wxAUI + wxPropertyGrid), injected into the Application (Editor/main.cpp).
+option(INPUTPROCESSOR_BUILD_EDITOR "Build the Editor app" ON)
+if(INPUTPROCESSOR_BUILD_EDITOR)
+    if(TARGET wx::core)
+        set(EDITOR_WX_LIBRARIES wx::aui wx::propgrid)
+    else()
+        find_package(wxWidgets 3.2 REQUIRED COMPONENTS aui propgrid core base gl)
+        set(EDITOR_WX_LIBRARIES ${wxWidgets_LIBRARIES})
+    endif()
+    file(GLOB EDITOR_SOURCES CONFIGURE_DEPENDS Editor/*.cpp Editor/*/*.cpp)
+    add_executable(Editor ${EDITOR_SOURCES})
+    # Editor headers are included as <Editor/...>.
+    target_include_directories(Editor PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    target_link_libraries(Editor PRIVATE engine ${EDITOR_WX_LIBRARIES})
+endif()
 
 enable_testing()
-foreach(test_name IN ITEMS test_core test_engine_logic test_wx_integration test_scene test_scene_gl)
+foreach(test_name IN ITEMS test_core test_engine_logic test_wx_integration)
     add_executable(${test_name} tests/${test_name}.cpp)
     target_link_libraries(${test_name} PRIVATE engine)
     target_compile_definitions(${test_name} PRIVATE TEST_ASSET_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/assets")
@@ -64,21 +78,21 @@ foreach(test_name IN ITEMS test_core test_engine_logic test_wx_integration test_
         target_compile_options(${test_name} PRIVATE -UNDEBUG)
     endif()
 endforeach()
+# Editor logic that needs no window or GL (primitives, presets, picking, gizmo math), built from the Editor sources.
+add_executable(test_editor tests/test_editor.cpp
+    Editor/Assets/TextureLibrary.cpp Editor/Gizmo/GizmoMeshes.cpp Editor/Gizmo/LightGizmo.cpp Editor/Gizmo/SelectionBoundsGizmo.cpp
+    Editor/Gizmo/TransformGizmo.cpp Editor/Scene/MeshPrimitives.cpp Editor/Scene/ModelImport.cpp Editor/Scene/NodeBounds.cpp Editor/Scene/NodePresets.cpp
+    Editor/Viewport/ViewportPicker.cpp)
+target_include_directories(test_editor PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(test_editor PRIVATE engine)
+target_compile_definitions(test_editor PRIVATE TEST_ASSET_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/assets")
+if(MSVC)
+    target_compile_options(test_editor PRIVATE /UNDEBUG)
+else()
+    target_compile_options(test_editor PRIVATE -UNDEBUG)
+endif()
 add_test(NAME core COMMAND test_core)
 add_test(NAME engine_logic COMMAND test_engine_logic)
 add_test(NAME wx_integration COMMAND test_wx_integration)
-add_test(NAME scene COMMAND test_scene)
-add_test(NAME scene_gl COMMAND test_scene_gl)
-# Smoke test: viewer mở model, vẽ 3 frame rồi tự đóng.
-add_test(NAME viewer_gltf COMMAND DomainDemo "${CMAKE_CURRENT_SOURCE_DIR}/tests/assets/textured.gltf" --frames 3)
-add_test(NAME viewer_glb COMMAND DomainDemo "${CMAKE_CURRENT_SOURCE_DIR}/tests/assets/embedded.glb" --frames 3)
-add_test(NAME viewer_lights COMMAND DomainDemo "${CMAKE_CURRENT_SOURCE_DIR}/tests/assets/lights.gltf" --frames 3)
-add_test(NAME viewer_sample COMMAND DomainDemo --frames 3)
-# File không đọc được phải báo lỗi (exit khác 0) chứ không crash.
-add_test(NAME viewer_missing_file COMMAND DomainDemo "${CMAKE_CURRENT_SOURCE_DIR}/tests/assets/missing.glb" --frames 3)
-# Mở theo file trạng thái xem; file trạng thái hỏng phải báo lỗi.
-add_test(NAME viewer_view COMMAND DomainDemo --view "${CMAKE_CURRENT_SOURCE_DIR}/tests/assets/lights.view.json" --frames 3)
-add_test(NAME viewer_broken_view COMMAND DomainDemo --view "${CMAKE_CURRENT_SOURCE_DIR}/tests/assets/broken.view.json" --frames 3)
-set_tests_properties(viewer_missing_file viewer_broken_view PROPERTIES WILL_FAIL TRUE)
-set_tests_properties(core engine_logic wx_integration scene scene_gl
-    viewer_gltf viewer_glb viewer_lights viewer_sample viewer_missing_file viewer_view viewer_broken_view PROPERTIES TIMEOUT 30)
+add_test(NAME editor COMMAND test_editor)
+set_tests_properties(core engine_logic wx_integration editor PROPERTIES TIMEOUT 30)

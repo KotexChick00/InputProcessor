@@ -1,0 +1,120 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Mirrors the "Editor" target of CMakeLists.txt. Shared settings: InputProcessor.props. -->
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <VCProjectVersion>18.0</VCProjectVersion>
+    <Keyword>Win32Proj</Keyword>
+    <ProjectGuid>{84B20DA9-0715-576E-AEFF-96E155053E25}</ProjectGuid>
+    <RootNamespace>Editor</RootNamespace>
+    <ProjectName>Editor</ProjectName>
+    <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Condition="'$(Configuration)'=='Debug'" Label="Configuration">
+    <ConfigurationType>Application</ConfigurationType>
+    <UseDebugLibraries>true</UseDebugLibraries>
+    <PlatformToolset>v145</PlatformToolset>
+    <CharacterSet>Unicode</CharacterSet>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)'=='Release'" Label="Configuration">
+    <ConfigurationType>Application</ConfigurationType>
+    <UseDebugLibraries>false</UseDebugLibraries>
+    <PlatformToolset>v145</PlatformToolset>
+    <CharacterSet>Unicode</CharacterSet>
+    <WholeProgramOptimization>true</WholeProgramOptimization>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <ImportGroup Label="PropertySheets">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+    <Import Project="InputProcessor.props" />
+  </ImportGroup>
+  <PropertyGroup>
+    <LocalDebuggerWorkingDirectory>$(IPRoot)</LocalDebuggerWorkingDirectory>
+  </PropertyGroup>
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <!-- Editor headers are included as <Editor/...>. -->
+      <AdditionalIncludeDirectories>$(IPRoot);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ClCompile>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClCompile Include="$(IPRoot)Editor\Assets\TextureLibrary.cpp" />
+    <ClCompile Include="$(IPRoot)Editor\Camera\EditorCameraScript.cpp" />
+    <ClCompile Include="$(IPRoot)Editor\EditorApplication.cpp" />
+    <ClCompile Include="$(IPRoot)Editor\Gizmo\GizmoMeshes.cpp" />
+    <ClCompile Include="$(IPRoot)Editor\Gizmo\GridGizmo.cpp" />
+    <ClCompile Include="$(IPRoot)Editor\Gizmo\LightGizmo.cpp" />
+    <ClCompile Include="$(IPRoot)Editor\Gizmo\SelectionBoundsGizmo.cpp" />
+    <ClCompile Include="$(IPRoot)Editor\Gizmo\TransformGizmo.cpp" />
+    <ClCompile Include="$(IPRoot)Editor\Inspectors\CameraInspector.cpp" />
+    <ClCompile Include="$(IPRoot)Editor\Inspectors\DirectionalLightInspector.cpp" />
+    <ClCompile Include="$(IPRoot)Editor\Inspectors\MaterialInspector.cpp" />
+    <ClCompile Include="$(IPRoot)Editor\Inspectors\MeshConfigInspector.cpp" />
+    <ClCompile Include="$(IPRoot)Editor\Inspectors\MeshInspector.cpp" />
+    <ClCompile Include="$(IPRoot)Editor\Inspectors\PointLightInspector.cpp" />
+    <ClCompile Include="$(IPRoot)Editor\Inspectors\PropertyHelpers.cpp" />
+    <ClCompile Include="$(IPRoot)Editor\Inspectors\SpotLightInspector.cpp" />
+    <ClCompile Include="$(IPRoot)Editor\Inspectors\TransformInspector.cpp" />
+    <ClCompile Include="$(IPRoot)Editor\Panels\HierarchyPanel.cpp" />
+    <ClCompile Include="$(IPRoot)Editor\Panels\InspectorPanel.cpp" />
+    <ClCompile Include="$(IPRoot)Editor\Scene\MeshPrimitives.cpp" />
+    <ClCompile Include="$(IPRoot)Editor\Scene\ModelImport.cpp" />
+    <ClCompile Include="$(IPRoot)Editor\Scene\NodeBounds.cpp" />
+    <ClCompile Include="$(IPRoot)Editor\Scene\NodePresets.cpp" />
+    <ClCompile Include="$(IPRoot)Editor\Viewport\ViewportPicker.cpp" />
+    <ClCompile Include="$(IPRoot)Editor\Window\WxEditorKeyboardInput.cpp" />
+    <ClCompile Include="$(IPRoot)Editor\Window\WxEditorMouseInput.cpp" />
+    <ClCompile Include="$(IPRoot)Editor\Window\WxEditorViewportCanvas.cpp" />
+    <ClCompile Include="$(IPRoot)Editor\Window\WxEditorWindow.cpp" />
+    <ClCompile Include="$(IPRoot)Editor\main.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="$(IPRoot)Editor\Assets\TextureLibrary.hpp" />
+    <ClInclude Include="$(IPRoot)Editor\Camera\EditorCameraScript.hpp" />
+    <ClInclude Include="$(IPRoot)Editor\EditorApplication.hpp" />
+    <ClInclude Include="$(IPRoot)Editor\Gizmo\GizmoMeshes.hpp" />
+    <ClInclude Include="$(IPRoot)Editor\Gizmo\GridGizmo.hpp" />
+    <ClInclude Include="$(IPRoot)Editor\Gizmo\GridShader.hpp" />
+    <ClInclude Include="$(IPRoot)Editor\Gizmo\LightGizmo.hpp" />
+    <ClInclude Include="$(IPRoot)Editor\Gizmo\SelectionBoundsGizmo.hpp" />
+    <ClInclude Include="$(IPRoot)Editor\Gizmo\TransformGizmo.hpp" />
+    <ClInclude Include="$(IPRoot)Editor\Inspectors\CameraInspector.hpp" />
+    <ClInclude Include="$(IPRoot)Editor\Inspectors\DirectionalLightInspector.hpp" />
+    <ClInclude Include="$(IPRoot)Editor\Inspectors\IComponentInspector.hpp" />
+    <ClInclude Include="$(IPRoot)Editor\Inspectors\MaterialInspector.hpp" />
+    <ClInclude Include="$(IPRoot)Editor\Inspectors\MeshConfigInspector.hpp" />
+    <ClInclude Include="$(IPRoot)Editor\Inspectors\MeshInspector.hpp" />
+    <ClInclude Include="$(IPRoot)Editor\Inspectors\PointLightInspector.hpp" />
+    <ClInclude Include="$(IPRoot)Editor\Inspectors\PropertyHelpers.hpp" />
+    <ClInclude Include="$(IPRoot)Editor\Inspectors\SpotLightInspector.hpp" />
+    <ClInclude Include="$(IPRoot)Editor\Inspectors\TransformInspector.hpp" />
+    <ClInclude Include="$(IPRoot)Editor\Panels\HierarchyPanel.hpp" />
+    <ClInclude Include="$(IPRoot)Editor\Panels\InspectorPanel.hpp" />
+    <ClInclude Include="$(IPRoot)Editor\Scene\MeshPrimitives.hpp" />
+    <ClInclude Include="$(IPRoot)Editor\Scene\ModelImport.hpp" />
+    <ClInclude Include="$(IPRoot)Editor\Scene\NodeBounds.hpp" />
+    <ClInclude Include="$(IPRoot)Editor\Scene\NodePresets.hpp" />
+    <ClInclude Include="$(IPRoot)Editor\Scene\PrimitiveShapeComponent.hpp" />
+    <ClInclude Include="$(IPRoot)Editor\Viewport\ViewportPicker.hpp" />
+    <ClInclude Include="$(IPRoot)Editor\Window\WxEditorKeyboardInput.hpp" />
+    <ClInclude Include="$(IPRoot)Editor\Window\WxEditorMouseInput.hpp" />
+    <ClInclude Include="$(IPRoot)Editor\Window\WxEditorViewportCanvas.hpp" />
+    <ClInclude Include="$(IPRoot)Editor\Window\WxEditorWindow.hpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="engine.vcxproj">
+      <Project>{3749E150-775E-51F5-87BF-3B433B7E5E79}</Project>
+    </ProjectReference>
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+</Project>

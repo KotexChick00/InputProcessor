@@ -1,0 +1,32 @@
+#pragma once
+#include <assimp/Importer.hpp>
+#include <assimp/scene.h>
+#include <assimp/postprocess.h>
+#include <Model/ImportedScene.hpp>
+#include <Systems/Renderer/Resource/BaseResourceManager.hpp>
+
+#include <string>
+#include <unordered_map>
+
+namespace Model {
+	// Đọc file model bằng Assimp thành ImportedScene (cây node, mesh dạng MeshData, vật liệu Phong, đèn).
+	// Khác AssimpModelImporter (bake transform vào đỉnh, trả RenderModel), importer này giữ nguyên cây node.
+	class AssimpSceneImporter : public ISceneImporter {
+	public:
+		// resourceManager tạo texture của vật liệu; nullptr thì bỏ qua texture.
+		explicit AssimpSceneImporter(CoreEngine::BaseResourceManager* resourceManager);
+		std::unique_ptr<ImportedScene> ImportScene(const char* file, size_t maxEntities) override;
+		~AssimpSceneImporter() override = default;
+
+	private:
+		void ProcessNode(const aiNode* node, int parent, const aiScene* scene, const std::string& directory, ImportedScene& result);
+		ImportedMesh ProcessMesh(const aiMesh* mesh, const aiMatrix4x4& transform, const aiScene* scene, const std::string& directory);
+		ImportedMaterial ProcessMaterial(const aiMaterial* material, const aiScene* scene, const std::string& directory);
+		CoreEngine::ITexture* LoadTexture(const aiMaterial* material, aiTextureType type, const aiScene* scene, const std::string& directory);
+		void Flatten(const aiScene* scene, const std::string& directory, ImportedScene& result);
+
+	private:
+		CoreEngine::BaseResourceManager* mResourceManager;
+		std::unordered_map<const aiTexture*, CoreEngine::ITexture*> mEmbeddedTextures;
+	};
+}

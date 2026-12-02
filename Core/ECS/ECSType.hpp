@@ -8,6 +8,7 @@ namespace CoreEngine
         // Lower value runs first when two systems have no dependency between them.
         enum class ESystemPriority
         {
+            Last = 1000, // After every other priority (the RendererSystem draws the frame with it)
             Low = 300,
             Medium = 200,
             High = 100

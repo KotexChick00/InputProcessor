@@ -1,0 +1,22 @@
+#pragma once
+#include <pch.h>
+#include <Systems/Renderer/BaseRendererModule.hpp>
+#include <Systems/Renderer/Resource/IFrameBuffer.hpp>
+
+namespace CoreEngine
+{
+    // Base of every framebuffer manager. GetGlobalMemoryManager() comes from BaseRendererModule.
+    class CORE_API BaseFrameBufferManager : public BaseRendererModule
+    {
+    public:
+        virtual ~BaseFrameBufferManager() = default;
+
+        virtual IFrameBuffer* GetFrameBuffer(FrameBufferID frameBufferId) = 0;
+
+        // The manager owns every framebuffer it creates and frees them on shutdown.
+        // Color: RGBA8 color texture + depth/stencil renderbuffer (scene render target, post-process).
+        virtual IFrameBuffer* CreateColorFrameBuffer(unsigned int width, unsigned int height) = 0;
+        // Depth: depth texture + stencil renderbuffer, no color output (shadow map, depth pre-pass).
+        virtual IFrameBuffer* CreateDepthFrameBuffer(unsigned int width, unsigned int height) = 0;
+    };
+}

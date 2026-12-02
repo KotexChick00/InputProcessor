@@ -66,6 +66,12 @@ namespace CoreEngine
             }
         }
 
+        bool SystemManager::Init()
+        {
+            BuildExecutionOrder();
+            return !mHasDependencyCycle;
+        }
+
         void SystemManager::Update(float deltaTime)
         {
             if (mOrderDirty)
@@ -84,7 +90,7 @@ namespace CoreEngine
             }
         }
 
-        void SystemManager::Clear()
+        void SystemManager::Shutdown()
         {
             if (mOrderDirty)
             {

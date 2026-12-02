@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Settings shared by every project of InputProcessor.slnx, kept identical to the CMake build
+  (CMakeLists.txt + the vcpkg-debug/vcpkg-release presets): C++20, /utf-8, the defines the vcpkg
+  CMake targets add (spdlog/fmt shared, wxWidgets Unicode) and the wxWidgets setup.h folder.
+  Dependencies come from vcpkg.json in manifest mode (Visual Studio's built-in vcpkg or `vcpkg integrate install`).
+-->
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup Label="UserMacros">
+    <IPRoot>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\'))</IPRoot>
+  </PropertyGroup>
+  <PropertyGroup>
+    <OutDir>$(IPRoot)x64\$(Configuration)\</OutDir>
+    <IntDir>$(IPRoot)x64\$(Configuration)\obj\$(ProjectName)\</IntDir>
+  </PropertyGroup>
+  <PropertyGroup Label="Vcpkg">
+    <VcpkgEnableManifest>true</VcpkgEnableManifest>
+    <VcpkgTriplet>x64-windows</VcpkgTriplet>
+    <VcpkgAdditionalInstallOptions>--x-buildtrees-root=D:\bt --x-packages-root=D:\bp</VcpkgAdditionalInstallOptions>
+  </PropertyGroup>
+  <PropertyGroup>
+    <!-- Folder vcpkg installs the manifest into (VcpkgInstalledDir defaults to <repo>\vcpkg_installed\<triplet>\). -->
+    <IPVcpkgInstalledDir>$(VcpkgInstalledDir)</IPVcpkgInstalledDir>
+    <IPVcpkgInstalledDir Condition="'$(IPVcpkgInstalledDir)'==''">$(IPRoot)vcpkg_installed\$(VcpkgTriplet)\</IPVcpkgInstalledDir>
+    <IPVcpkgDir>$(IPVcpkgInstalledDir)$(VcpkgTriplet)\</IPVcpkgDir>
+    <IPWxSetupDir Condition="'$(Configuration)'=='Debug'">$(IPVcpkgDir)debug\lib\mswud</IPWxSetupDir>
+    <IPWxSetupDir Condition="'$(Configuration)'!='Debug'">$(IPVcpkgDir)lib\mswu</IPWxSetupDir>
+  </PropertyGroup>
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <WarningLevel>Level3</WarningLevel>
+      <SDLCheck>true</SDLCheck>
+      <ConformanceMode>true</ConformanceMode>
+      <LanguageStandard>stdcpp20</LanguageStandard>
+      <LanguageStandard_C>stdc11</LanguageStandard_C>
+      <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
+      <DisableSpecificWarnings>4251;4275;%(DisableSpecificWarnings)</DisableSpecificWarnings>
+      <PreprocessorDefinitions>WIN32;_WINDOWS;_CONSOLE;UNICODE;_UNICODE;_CRT_SECURE_NO_WARNINGS;FMT_SHARED;SPDLOG_COMPILED_LIB;SPDLOG_FMT_EXTERNAL;SPDLOG_SHARED_LIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <AdditionalIncludeDirectories>$(IPRoot)Core;$(IPRoot)Domain;$(IPRoot)Library\Glad;$(IPWxSetupDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+    </ClCompile>
+    <Link>
+      <SubSystem>Console</SubSystem>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <AdditionalDependencies>opengl32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)'=='Debug'">
+    <ClCompile>
+      <PreprocessorDefinitions>_DEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)'=='Release'">
+    <ClCompile>
+      <FunctionLevelLinking>true</FunctionLevelLinking>
+      <IntrinsicFunctions>true</IntrinsicFunctions>
+      <PreprocessorDefinitions>NDEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <Link>
+      <EnableCOMDATFolding>true</EnableCOMDATFolding>
+      <OptimizeReferences>true</OptimizeReferences>
+    </Link>
+  </ItemDefinitionGroup>
+</Project>

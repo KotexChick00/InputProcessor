@@ -56,12 +56,39 @@ namespace CoreEngine
                 return container ? container->Get(entityID) : nullptr;
             }
 
-            // Every component of type T. Don't add or remove components of type T while iterating.
+            // Every component of type T, enabled or not. Don't add or remove components of type T while iterating.
             template <typename T>
             ComponentView<T> GetAllComponents() const
             {
                 const ComponentContainer<T>* container = GetContainer<T>();
                 return container ? container->GetView() : ComponentView<T>();
+            }
+
+            // Only the enabled components of type T (what systems normally update).
+            // Enabling/disabling while iterating is fine; adding or removing components of type T isn't.
+            template <typename T>
+            ComponentView<T> GetEnabledComponents() const
+            {
+                const ComponentContainer<T>* container = GetContainer<T>();
+                return container ? container->GetView(true) : ComponentView<T>();
+            }
+
+            // Does nothing when the entity has no component of type T.
+            template <typename T>
+            void SetComponentEnabled(EntityID entityID, bool enabled)
+            {
+                if (T* component = GetComponentByEntityID<T>(entityID))
+                {
+                    component->SetEnabled(enabled);
+                }
+            }
+
+            // False when the entity has no component of type T.
+            template <typename T>
+            bool IsComponentEnabled(EntityID entityID) const
+            {
+                const T* component = GetComponentByEntityID<T>(entityID);
+                return component && component->IsEnabled();
             }
 
             template <typename T>

@@ -15,7 +15,7 @@ namespace CoreEngine
         }
     }
 
-    bool WxKeyboardInput::CheckIsPressed(KeyboardKey key)
+    bool WxKeyboardInput::CheckIsHeld(KeyboardKey key)
     {
         auto it = mHeld.find(key);
         return it != mHeld.end() && it->second;
@@ -23,7 +23,7 @@ namespace CoreEngine
 
     bool WxKeyboardInput::CheckIsReleased(KeyboardKey key)
     {
-        return !CheckIsPressed(key);
+        return !CheckIsHeld(key);
     }
 
     bool WxKeyboardInput::CheckIsSinglePressed(KeyboardKey key)
@@ -34,7 +34,7 @@ namespace CoreEngine
 
     KeyState WxKeyboardInput::GetKeyState(KeyboardKey key)
     {
-        if (CheckIsPressed(key)) return KeyState::Pressed;
+        if (CheckIsHeld(key)) return KeyState::Pressed;
         auto itRel = mJustReleased.find(key);
         if (itRel != mJustReleased.end() && itRel->second) return KeyState::Released;
         return KeyState::None;
@@ -45,7 +45,7 @@ namespace CoreEngine
         KeyboardKey key = ToKeyboardKey(wxKeyCode);
         if (key == KeyboardKey::Unknow) return;
 
-        if (!CheckIsPressed(key)) mPressedThisFrame[key] = true; // auto-repeat while held is not a new press
+        if (!CheckIsHeld(key)) mPressedThisFrame[key] = true; // auto-repeat while held is not a new press
         mHeld[key] = true;
         mJustReleased[key] = false;
     }
@@ -63,7 +63,7 @@ namespace CoreEngine
     {
         for (KeyboardKey key : KeyboardInput::sKeyboardKeys)
         {
-            mWasPressed[key] = CheckIsPressed(key);
+            mWasPressed[key] = CheckIsHeld(key);
             mJustReleased[key] = false;
             mPressedThisFrame[key] = false;
         }

@@ -1,0 +1,208 @@
+#pragma once
+
+namespace CoreEngine
+{
+    // Shader of the meshes without a MeshMaterialComponent: vertex color (attribute 3, RGBA), transformed by
+    // the pipeline matrices (ShaderUniforms.hpp, identity until set).
+    inline constexpr const char* DEFAULT_VERTEX_COLOR_VERTEX_SHADER = R"(#version 330 core
+layout(location = 0) in vec3 aPosition;
+layout(location = 3) in vec4 aColor;
+uniform mat4 uModel = mat4(1.0);
+uniform mat4 uView = mat4(1.0);
+uniform mat4 uProjection = mat4(1.0);
+out vec4 vColor;
+void main()
+{
+    vColor = aColor;
+    gl_Position = uProjection * uView * uModel * vec4(aPosition, 1.0);
+}
+)";
+
+    inline constexpr const char* DEFAULT_VERTEX_COLOR_FRAGMENT_SHADER = R"(#version 330 core
+in vec4 vColor;
+out vec4 FragColor;
+void main()
+{
+    FragColor = vColor;
+}
+)";
+
+    // Shader of the meshes whose MeshMaterialComponent has no shader: Phong shading with the scene ambient and
+    // every light of the LightBlock (LightData.hpp, filled by the LightManager); uniform names in
+    // ShaderUniforms.hpp and Material/PhongShaderUniforms.hpp, material set by PhongMaterialData.
+    // Attribute locations match MeshData: 0 position, 1 normal, 2 texture coordinate, 3 color.
+    // The pipeline uniforms default to identity matrices; the renderer sets Model/NormalMatrix from the
+    // TransformComponent and View/Projection from the main camera.
+    inline constexpr const char* DEFAULT_PHONG_VERTEX_SHADER = R"(#version 330 core
+layout(location = 0) in vec3 aPosition;
+layout(location = 1) in vec3 aNormal;
+layout(location = 2) in vec2 aTextureCoordinate;
+layout(location = 3) in vec4 aColor;
+
+uniform mat4 uModel = mat4(1.0);
+uniform mat3 uNormalMatrix = mat3(1.0);
+uniform mat4 uView = mat4(1.0);
+uniform mat4 uProjection = mat4(1.0);
+
+out vec3 vFragPosition;
+out vec3 vNormal;
+out vec2 vTextureCoordinate;
+out vec4 vColor;
+
+void main()
+{
+    vec4 worldPosition = uModel * vec4(aPosition, 1.0);
+    vFragPosition = worldPosition.xyz;
+    vNormal = uNormalMatrix * aNormal; // Zero when the mesh has no normals
+    vTextureCoordinate = aTextureCoordinate;
+    vColor = aColor;
+    gl_Position = uProjection * uView * worldPosition;
+}
+)";
+
+    inline constexpr const char* DEFAULT_PHONG_FRAGMENT_SHADER = R"(#version 330 core
+struct Material
+{
+    vec4 Ambient;
+    vec4 Diffuse;
+    vec4 Specular;
+    float Shininess;
+    float AlphaCutoff;
+    bool UseVertexColor;
+    bool HasDiffuseTexture;
+    bool HasSpecularTexture;
+    sampler2D DiffuseTexture;
+    sampler2D SpecularTexture;
+};
+
+uniform Material uMaterial;
+
+uniform vec3 uViewPosition = vec3(0.0, 0.0, 1.0);
+
+// Lights (LightData.hpp, std140): colors are premultiplied by the intensity.
+// The array sizes must match MAX_DIRECTIONAL_LIGHTS, MAX_POINT_LIGHTS and MAX_SPOT_LIGHTS.
+struct DirectionalLight
+{
+    vec4 Direction;
+    vec4 Color;
+};
+
+struct PointLight
+{
+    vec4 PositionRange;
+    vec4 Color;
+};
+
+struct SpotLight
+{
+    vec4 PositionRange;
+    vec4 DirectionCosOuter;
+    vec4 ColorCosInner;
+};
+
+layout(std140) uniform LightBlock
+{
+    vec4 uAmbient;
+    ivec4 uLightCounts;
+    DirectionalLight uDirectionalLights[4];
+    PointLight uPointLights[16];
+    SpotLight uSpotLights[8];
+};
+
+in vec3 vFragPosition;
+in vec3 vNormal;
+in vec2 vTextureCoordinate;
+in vec4 vColor;
+
+out vec4 FragColor;
+
+// Diffuse + specular of one light: lightDirection points from the fragment to the light.
+vec3 Shade(vec3 lightDirection, vec3 radiance, vec3 normal, vec3 viewDirection, vec3 baseColor, vec3 specularColor)
+{
+    float diffuseFactor = max(dot(normal, lightDirection), 0.0);
+    float specularFactor = 0.0;
+    if (diffuseFactor > 0.0)
+    {
+        vec3 reflectDirection = reflect(-lightDirection, normal);
+        specularFactor = pow(max(dot(viewDirection, reflectDirection), 0.0), max(uMaterial.Shininess, 1.0));
+    }
+    return radiance * (diffuseFactor * baseColor + specularFactor * specularColor);
+}
+
+// Inverse square falloff, smoothly windowed to reach 0 at range.
+float Attenuation(float lightDistance, float range)
+{
+    float ratio = lightDistance / max(range, 1e-4);
+    float window = clamp(1.0 - ratio * ratio * ratio * ratio, 0.0, 1.0);
+    return window * window / (lightDistance * lightDistance + 1.0);
+}
+
+void main()
+{
+    vec4 baseColor = uMaterial.Diffuse;
+    if (uMaterial.UseVertexColor)
+    {
+        baseColor *= vColor;
+    }
+    if (uMaterial.HasDiffuseTexture)
+    {
+        baseColor *= texture(uMaterial.DiffuseTexture, vTextureCoordinate);
+    }
+
+    // Alpha test: 0 (the default) never discards
+    if (baseColor.a < uMaterial.AlphaCutoff)
+    {
+        discard;
+    }
+
+    // No normals: unlit
+    if (dot(vNormal, vNormal) < 1e-8)
+    {
+        FragColor = baseColor;
+        return;
+    }
+
+    vec3 specularColor = uMaterial.Specular.rgb;
+    if (uMaterial.HasSpecularTexture)
+    {
+        specularColor *= texture(uMaterial.SpecularTexture, vTextureCoordinate).rgb;
+    }
+
+    vec3 normal = normalize(vNormal);
+    vec3 viewDirection = normalize(uViewPosition - vFragPosition);
+    vec3 color = uAmbient.rgb * uMaterial.Ambient.rgb * baseColor.rgb;
+
+    for (int i = 0; i < min(uLightCounts.x, 4); ++i)
+    {
+        color += Shade(normalize(-uDirectionalLights[i].Direction.xyz), uDirectionalLights[i].Color.rgb, normal, viewDirection, baseColor.rgb, specularColor);
+    }
+
+    for (int i = 0; i < min(uLightCounts.y, 16); ++i)
+    {
+        vec3 toLight = uPointLights[i].PositionRange.xyz - vFragPosition;
+        float lightDistance = length(toLight);
+        float attenuation = Attenuation(lightDistance, uPointLights[i].PositionRange.w);
+        if (attenuation > 0.0)
+        {
+            color += attenuation * Shade(toLight / max(lightDistance, 1e-4), uPointLights[i].Color.rgb, normal, viewDirection, baseColor.rgb, specularColor);
+        }
+    }
+
+    for (int i = 0; i < min(uLightCounts.z, 8); ++i)
+    {
+        vec3 toLight = uSpotLights[i].PositionRange.xyz - vFragPosition;
+        float lightDistance = length(toLight);
+        vec3 lightDirection = toLight / max(lightDistance, 1e-4);
+        float theta = dot(-lightDirection, uSpotLights[i].DirectionCosOuter.xyz);
+        float cone = smoothstep(uSpotLights[i].DirectionCosOuter.w, uSpotLights[i].ColorCosInner.w, theta);
+        float attenuation = cone * Attenuation(lightDistance, uSpotLights[i].PositionRange.w);
+        if (attenuation > 0.0)
+        {
+            color += attenuation * Shade(lightDirection, uSpotLights[i].ColorCosInner.rgb, normal, viewDirection, baseColor.rgb, specularColor);
+        }
+    }
+
+    FragColor = vec4(color, baseColor.a);
+}
+)";
+}

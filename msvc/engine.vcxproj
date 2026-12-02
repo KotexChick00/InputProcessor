@@ -1,0 +1,215 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Mirrors the "engine" target of CMakeLists.txt. Shared settings: InputProcessor.props. -->
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <VCProjectVersion>18.0</VCProjectVersion>
+    <Keyword>Win32Proj</Keyword>
+    <ProjectGuid>{3749E150-775E-51F5-87BF-3B433B7E5E79}</ProjectGuid>
+    <RootNamespace>engine</RootNamespace>
+    <ProjectName>engine</ProjectName>
+    <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Condition="'$(Configuration)'=='Debug'" Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <UseDebugLibraries>true</UseDebugLibraries>
+    <PlatformToolset>v145</PlatformToolset>
+    <CharacterSet>Unicode</CharacterSet>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)'=='Release'" Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <UseDebugLibraries>false</UseDebugLibraries>
+    <PlatformToolset>v145</PlatformToolset>
+    <CharacterSet>Unicode</CharacterSet>
+    <WholeProgramOptimization>true</WholeProgramOptimization>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <ImportGroup Label="PropertySheets">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+    <Import Project="InputProcessor.props" />
+  </ImportGroup>
+  <ItemGroup>
+    <ClCompile Include="$(IPRoot)Core\Application\Application.cpp" />
+    <ClCompile Include="$(IPRoot)Core\Application\GlobalMemoryManager.cpp" />
+    <ClCompile Include="$(IPRoot)Core\ECS\Actor.cpp" />
+    <ClCompile Include="$(IPRoot)Core\ECS\ComponentManager.cpp" />
+    <ClCompile Include="$(IPRoot)Core\ECS\ECS.cpp" />
+    <ClCompile Include="$(IPRoot)Core\ECS\EntityManager.cpp" />
+    <ClCompile Include="$(IPRoot)Core\ECS\SystemManager.cpp" />
+    <ClCompile Include="$(IPRoot)Core\Input\Wx\WxKeyboardInput.cpp" />
+    <ClCompile Include="$(IPRoot)Core\Input\Wx\WxMouseInput.cpp" />
+    <ClCompile Include="$(IPRoot)Core\Logger\LoggerFactory.cpp" />
+    <ClCompile Include="$(IPRoot)Core\Logger\SpdLog\SpdLogLoggerAdapter.cpp" />
+    <ClCompile Include="$(IPRoot)Core\Memory\LinearAllocator.cpp" />
+    <ClCompile Include="$(IPRoot)Core\Memory\MemoryAllocator.cpp" />
+    <ClCompile Include="$(IPRoot)Core\Memory\MemoryChunkManager.cpp" />
+    <ClCompile Include="$(IPRoot)Core\Memory\MemoryManager.cpp" />
+    <ClCompile Include="$(IPRoot)Core\Memory\PoolAllocator.cpp" />
+    <ClCompile Include="$(IPRoot)Core\Memory\StackAllocator.cpp" />
+    <ClCompile Include="$(IPRoot)Core\Scene\Node.cpp" />
+    <ClCompile Include="$(IPRoot)Core\Systems\Renderer\CameraManager.cpp" />
+    <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Components\CameraComponent.cpp" />
+    <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Components\MeshComponent.cpp" />
+    <ClCompile Include="$(IPRoot)Core\Systems\Renderer\LightManager.cpp" />
+    <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Material\PhongMaterialData.cpp" />
+    <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglConstantFactory.cpp" />
+    <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglCubeMap.cpp" />
+    <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglFrameBuffer.cpp" />
+    <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglFrameBufferManager.cpp" />
+    <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglIndexBuffer.cpp" />
+    <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglRendererCommand.cpp" />
+    <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglRendererPlatform.cpp" />
+    <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglResourceManager.cpp" />
+    <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglShader.cpp" />
+    <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglTexture.cpp" />
+    <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglUniformBuffer.cpp" />
+    <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglVertexBuffer.cpp" />
+    <ClCompile Include="$(IPRoot)Core\Systems\Renderer\RendererPlatformFactory.cpp" />
+    <ClCompile Include="$(IPRoot)Core\Systems\Renderer\RendererSystem.cpp" />
+    <ClCompile Include="$(IPRoot)Core\Systems\Script\ScriptComponent.cpp" />
+    <ClCompile Include="$(IPRoot)Core\Systems\Script\ScriptSystem.cpp" />
+    <ClCompile Include="$(IPRoot)Core\Systems\Transform\TransformComponent.cpp" />
+    <ClCompile Include="$(IPRoot)Core\Window\WindowPlatformFactory.cpp" />
+    <ClCompile Include="$(IPRoot)Core\Window\Wx\WxWindow.cpp" />
+    <ClCompile Include="$(IPRoot)Domain\Camera\OrbitCamera\OrbitCamera.cpp" />
+    <ClCompile Include="$(IPRoot)Domain\Camera\OrbitCamera\OrbitCameraController.cpp" />
+    <ClCompile Include="$(IPRoot)Domain\Camera\OrbitCamera\States\DollyingState.cpp" />
+    <ClCompile Include="$(IPRoot)Domain\Camera\OrbitCamera\States\IdleState.cpp" />
+    <ClCompile Include="$(IPRoot)Domain\Camera\OrbitCamera\States\OrbitingState.cpp" />
+    <ClCompile Include="$(IPRoot)Domain\Camera\OrbitCamera\States\PanningState.cpp" />
+    <ClCompile Include="$(IPRoot)Domain\Model\AdsMaterial.cpp" />
+    <ClCompile Include="$(IPRoot)Domain\Model\Importers\AssimpModelImporter\AssimpModelImporter.cpp" />
+    <ClCompile Include="$(IPRoot)Domain\Model\Importers\AssimpModelImporter\AssimpSceneImporter.cpp" />
+    <ClCompile Include="$(IPRoot)Domain\Model\ModelNodeBuilder.cpp" />
+    <ClCompile Include="$(IPRoot)Domain\Model\RenderModel.cpp" />
+    <ClCompile Include="$(IPRoot)Library\Glad\src\glad.c" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="$(IPRoot)Core\Application\Application.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Application\GlobalMemoryManager.hpp" />
+    <ClInclude Include="$(IPRoot)Core\ECS\Actor.hpp" />
+    <ClInclude Include="$(IPRoot)Core\ECS\ComponentContainer.hpp" />
+    <ClInclude Include="$(IPRoot)Core\ECS\ComponentManager.hpp" />
+    <ClInclude Include="$(IPRoot)Core\ECS\ECS.hpp" />
+    <ClInclude Include="$(IPRoot)Core\ECS\ECSType.hpp" />
+    <ClInclude Include="$(IPRoot)Core\ECS\EntityManager.hpp" />
+    <ClInclude Include="$(IPRoot)Core\ECS\IComponent.hpp" />
+    <ClInclude Include="$(IPRoot)Core\ECS\ISystem.hpp" />
+    <ClInclude Include="$(IPRoot)Core\ECS\SystemManager.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Event\EventAction.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Event\EventContext.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Event\EventDispatcher.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Input\InputCodes.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Input\InputState.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Input\KeyboardInput.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Input\MouseInput.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Input\Wx\WxKeyboardInput.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Input\Wx\WxMouseInput.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Logger\Logger.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Logger\LoggerFactory.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Logger\SpdLog\SpdLogLoggerAdapter.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Memory\LinearAllocator.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Memory\MemoryAllocator.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Memory\MemoryChunkManager.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Memory\MemoryManager.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Memory\PoolAllocator.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Memory\StackAllocator.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Scene\Node.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Scene\NodeComponent.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\BaseRendererCommand.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\BaseRendererModule.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\CameraManager.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Components\CameraComponent.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Components\DirectionalLightComponent.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Components\MeshComponent.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Components\MeshConfigComponent.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Components\MeshData.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Components\MeshMaterialComponent.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Components\PointLightComponent.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Components\SpotLightComponent.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\IRendererPlatform.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\LightData.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\LightManager.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Material\IMaterialData.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Material\PhongMaterialData.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Material\PhongShaderUniforms.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglConstantFactory.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglCubeMap.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglDefaultShaders.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglFrameBuffer.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglFrameBufferManager.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglIndexBuffer.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglRendererCommand.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglRendererPlatform.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglResourceManager.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglShader.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglTexture.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglUniformBuffer.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglVertexBuffer.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\RendererPlatformFactory.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\RendererPrimitives.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\RendererSystem.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Resource\BaseFrameBufferManager.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Resource\BaseResourceManager.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Resource\ICubeMap.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Resource\IFrameBuffer.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Resource\IIndexBuffer.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Resource\IShader.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Resource\ITexture.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Resource\IUniformBuffer.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Resource\IVertexBuffer.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\ShaderUniforms.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Systems\Script\Script.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Systems\Script\ScriptComponent.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Systems\Script\ScriptSystem.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Systems\Transform\TransformComponent.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Time\Time.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Window\IWindow.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Window\IWindowVisitor.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Window\WindowPlatformFactory.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Window\Wx\WxWindow.hpp" />
+    <ClInclude Include="$(IPRoot)Core\pch.h" />
+    <ClInclude Include="$(IPRoot)Domain\Camera\FreeCamera\FreeCameara.hpp" />
+    <ClInclude Include="$(IPRoot)Domain\Camera\ICamera.hpp" />
+    <ClInclude Include="$(IPRoot)Domain\Camera\ICameraController.hpp" />
+    <ClInclude Include="$(IPRoot)Domain\Camera\InputBinding.hpp" />
+    <ClInclude Include="$(IPRoot)Domain\Camera\InputMap.hpp" />
+    <ClInclude Include="$(IPRoot)Domain\Camera\OrbitCamera\IOrbitControllerState.hpp" />
+    <ClInclude Include="$(IPRoot)Domain\Camera\OrbitCamera\OrbitCamera.hpp" />
+    <ClInclude Include="$(IPRoot)Domain\Camera\OrbitCamera\OrbitCameraAction.hpp" />
+    <ClInclude Include="$(IPRoot)Domain\Camera\OrbitCamera\OrbitCameraController.hpp" />
+    <ClInclude Include="$(IPRoot)Domain\Camera\OrbitCamera\States\DollyingState.hpp" />
+    <ClInclude Include="$(IPRoot)Domain\Camera\OrbitCamera\States\IdleState.hpp" />
+    <ClInclude Include="$(IPRoot)Domain\Camera\OrbitCamera\States\OrbitingState.hpp" />
+    <ClInclude Include="$(IPRoot)Domain\Camera\OrbitCamera\States\PanningState.hpp" />
+    <ClInclude Include="$(IPRoot)Domain\Model\AdsMaterial.hpp" />
+    <ClInclude Include="$(IPRoot)Domain\Model\IBoundingBox.hpp" />
+    <ClInclude Include="$(IPRoot)Domain\Model\IMaterial.hpp" />
+    <ClInclude Include="$(IPRoot)Domain\Model\IRenderResourceFactory.hpp" />
+    <ClInclude Include="$(IPRoot)Domain\Model\ImportedLight.hpp" />
+    <ClInclude Include="$(IPRoot)Domain\Model\ImportedScene.hpp" />
+    <ClInclude Include="$(IPRoot)Domain\Model\Importers\AssimpModelImporter\AssimpBoundingBox.h" />
+    <ClInclude Include="$(IPRoot)Domain\Model\Importers\AssimpModelImporter\AssimpModelImporter.hpp" />
+    <ClInclude Include="$(IPRoot)Domain\Model\Importers\AssimpModelImporter\AssimpSceneImporter.hpp" />
+    <ClInclude Include="$(IPRoot)Domain\Model\Importers\IModelImporter.hpp" />
+    <ClInclude Include="$(IPRoot)Domain\Model\Importers\ModelImporter\GltfModelFormatHandler.hpp" />
+    <ClInclude Include="$(IPRoot)Domain\Model\Importers\ModelImporter\ModelFormatHandler.hpp" />
+    <ClInclude Include="$(IPRoot)Domain\Model\Importers\ModelImporter\ModelImporter.hpp" />
+    <ClInclude Include="$(IPRoot)Domain\Model\Importers\ModelImporter\ObjModelFormatHandler.hpp" />
+    <ClInclude Include="$(IPRoot)Domain\Model\Mesh.hpp" />
+    <ClInclude Include="$(IPRoot)Domain\Model\ModelNodeBuilder.hpp" />
+    <ClInclude Include="$(IPRoot)Domain\Model\RenderModel.hpp" />
+    <ClInclude Include="$(IPRoot)Domain\Model\RenderResourceFactory.hpp" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+</Project>

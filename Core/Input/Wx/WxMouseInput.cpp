@@ -17,7 +17,7 @@ namespace CoreEngine
         }
     }
 
-    bool WxMouseInput::CheckIsPressed(MouseButton button)
+    bool WxMouseInput::CheckIsHeld(MouseButton button)
     {
         auto it = mHeld.find(button);
         return it != mHeld.end() && it->second;
@@ -25,7 +25,7 @@ namespace CoreEngine
 
     bool WxMouseInput::CheckIsReleased(MouseButton button)
     {
-        return !CheckIsPressed(button);
+        return !CheckIsHeld(button);
     }
 
     bool WxMouseInput::CheckIsSinglePressed(MouseButton button)
@@ -36,7 +36,7 @@ namespace CoreEngine
 
     MouseButtonState WxMouseInput::GetMouseButtonState(MouseButton button)
     {
-        if (CheckIsPressed(button)) return MouseButtonState::Pressed;
+        if (CheckIsHeld(button)) return MouseButtonState::Pressed;
         auto itRel = mJustReleased.find(button);
         if (itRel != mJustReleased.end() && itRel->second) return MouseButtonState::Released;
         return MouseButtonState::None;
@@ -44,7 +44,7 @@ namespace CoreEngine
 
     void WxMouseInput::NotifyButtonDown(MouseButton button)
     {
-        if (!CheckIsPressed(button)) mPressedThisFrame[button] = true;
+        if (!CheckIsHeld(button)) mPressedThisFrame[button] = true;
         mHeld[button] = true;
         mJustReleased[button] = false;
     }
@@ -59,7 +59,7 @@ namespace CoreEngine
     {
         for (auto button : MouseInput::sMouseButtons)
         {
-            mWasPressed[button] = CheckIsPressed(button);
+            mWasPressed[button] = CheckIsHeld(button);
             mJustReleased[button] = false;
             mPressedThisFrame[button] = false;
         }

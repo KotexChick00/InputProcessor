@@ -1,6 +1,6 @@
 #pragma once
-#include <Renderer/Resource/ITexture.hpp>
-#include <Renderer/Resource/IShader.hpp>
+#include <Systems/Renderer/Resource/ITexture.hpp>
+#include <Systems/Renderer/Resource/IShader.hpp>
 
 namespace Model {
 	class IMaterial {

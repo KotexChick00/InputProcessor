@@ -5,7 +5,7 @@ namespace CoreEngine {
 
         ITexture* RenderResourceFactory::CreateTexture(const std::string& filePath) {
                 if (!mResourceManager) {
-                        IP_ENGINE_ERROR("RenderResourceFactory::CreateTexture: no IResourceManager attached");
+                        IP_ENGINE_ERROR("RenderResourceFactory::CreateTexture: no BaseResourceManager attached");
                         return nullptr;
                 }
                 std::lock_guard<std::mutex> lock(mTextureCacheMutex);
@@ -15,7 +15,7 @@ namespace CoreEngine {
                         return it->second;
                 }
 
-                // The IResourceManager owns the GPU texture; we cache the
+                // The BaseResourceManager owns the GPU texture; we cache the
                 // returned non-owning pointer so repeated requests for the same
                 // path skip the disk read + GL upload.
                 ITexture* texture = mResourceManager->CreateTexture(filePath);

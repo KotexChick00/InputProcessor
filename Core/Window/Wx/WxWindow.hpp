@@ -50,13 +50,6 @@ namespace CoreEngine
         void OnMouseSrollEventCallback(std::function<void(const WindowMouseScrollEventContext&)> callback) override;
         void OnWindowReiszeEventCallback(std::function<void(const WindowSizeEventContext&)> callback) override;
 
-        std::optional<std::filesystem::path> ShowOpenFileDialog(const std::string& caption, const std::string& wildcard) override;
-        void OnFileSelectedEventCallback(std::function<void(const WindowFileSelectedEventContext&)> callback) override;
-
-        /// Runs the built-in File -> Open dialog (model file filter) and reports the
-        /// chosen path through the file-selected callback. Called by the menu bar.
-        void OpenModelFileDialog();
-
         InputState GetInput() const override;
         float GetCurrentSeconds() override;
 
@@ -92,10 +85,6 @@ namespace CoreEngine
         std::function<void(const WindowKeyboardKeyEventContext&)> mKeyboardCallback = nullptr;
         std::function<void(const WindowMouseScrollEventContext&)> mMouseScrollCallback = nullptr;
         std::function<void(const WindowSizeEventContext&)> mWindowResizeCallback = nullptr;
-        std::function<void(const WindowFileSelectedEventContext&)> mFileSelectedCallback = nullptr;
-
-        // Directory remembered between two Open dialogs so the next one starts where the user last picked a file.
-        std::string mLastFileDialogDirectory;
 
         bool mShouldClose = false;
         bool mOwnsWxApp = false;

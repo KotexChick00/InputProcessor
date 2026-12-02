@@ -1,0 +1,18 @@
+#pragma once
+#include <pch.h>
+#include <Systems/Renderer/RendererPrimitives.hpp>
+#include <Systems/Renderer/BaseRendererModule.hpp>
+
+namespace CoreEngine
+{
+    // Draw/clear commands of a renderer. GetGlobalMemoryManager() comes from BaseRendererModule.
+    class CORE_API BaseRendererCommand : public BaseRendererModule
+    {
+    public:
+        virtual ~BaseRendererCommand() = default;
+
+        virtual void ClearBuffers(ClearBufferMasks clearBufferMasks) = 0;
+        virtual void Draw(RenderMode renderMode, unsigned int count, unsigned int start = 0) = 0;
+        virtual void DrawIndex(RenderMode renderMode, unsigned int count, unsigned int start = 0) = 0;
+    };
+}

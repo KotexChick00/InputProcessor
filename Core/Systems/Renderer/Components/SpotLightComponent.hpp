@@ -1,0 +1,34 @@
+#pragma once
+#include <pch.h>
+#include <ECS/IComponent.hpp>
+#include <Systems/Renderer/RendererPrimitives.hpp>
+#include <glm/glm.hpp>
+
+namespace CoreEngine
+{
+    // A point light restricted to a cone around its direction. Gathered every frame by the LightManager and uploaded
+    // to the shaders that declare the LightBlock (ShaderUniforms.hpp).
+    // Its position and direction are the world position and forward (-Z) of the entity's TransformComponent; turn it
+    // with TransformComponent::SetForward / LookAt. Without a TransformComponent it is at the origin shining down -Z.
+    struct CORE_API SpotLightComponent : public ECS::IComponent
+    {
+        // The cone angles are the half-angles in radians: full light inside innerConeAngle, none outside outerConeAngle.
+        explicit SpotLightComponent(float innerConeAngle = glm::radians(15.f), float outerConeAngle = glm::radians(25.f), const ColorRGBA& color = ColorRGBA(1.f, 1.f, 1.f), float intensity = 1.f, float range = 10.f)
+            : Color(color)
+            , Intensity(intensity)
+            , Range(range)
+            , InnerConeAngle(innerConeAngle)
+            , OuterConeAngle(outerConeAngle)
+        {
+        }
+
+        // Color times Intensity.
+        CORE_FORCE_INLINE glm::vec3 GetRadiance() const { return glm::vec3(Color.Red, Color.Green, Color.Blue) * Intensity; }
+
+        ColorRGBA Color;      // Only RGB is used
+        float Intensity;      // Scales Color
+        float Range;          // No light beyond it
+        float InnerConeAngle; // Half-angle (radians) of full light
+        float OuterConeAngle; // Half-angle (radians) beyond which there is no light
+    };
+}

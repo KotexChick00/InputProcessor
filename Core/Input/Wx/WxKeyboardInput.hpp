@@ -14,7 +14,7 @@ namespace CoreEngine
         WxKeyboardInput();
         ~WxKeyboardInput() = default;
 
-        bool CheckIsPressed(KeyboardKey key) override;
+        bool CheckIsHeld(KeyboardKey key) override;
         bool CheckIsReleased(KeyboardKey key) override;
         bool CheckIsSinglePressed(KeyboardKey key) override;
 

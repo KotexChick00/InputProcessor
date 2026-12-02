@@ -30,8 +30,8 @@ namespace Domain::Camera
 		bool IsContinuousPressed(TAction action, const CoreEngine::InputState& inputState) const
 		{
 			return QueryAction(action, inputState,
-				[&](CoreEngine::KeyboardKey key) { return inputState.KeyboardInput->CheckIsPressed(key); },
-				[&](CoreEngine::MouseButton button) { return inputState.MouseInput->CheckIsPressed(button); },
+				[&](CoreEngine::KeyboardKey key) { return inputState.KeyboardInput->CheckIsHeld(key); },
+				[&](CoreEngine::MouseButton button) { return inputState.MouseInput->CheckIsHeld(button); },
 				[&](MouseScrollDirection scrollDir) {
 					return IsScrolling(scrollDir, inputState);
 				});

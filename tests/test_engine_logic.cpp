@@ -6,16 +6,31 @@
 #undef NDEBUG
 #endif
 
+#include <algorithm>
 #include <iostream>
 #include <cassert>
 #include <cmath>
+#include <string>
 #include <string_view>
 #include <memory>
 #include <filesystem>
+#include <fstream>
 #include <stdexcept>
 #include <wx/defs.h>
 #include <Model/Importers/AssimpModelImporter/AssimpModelImporter.hpp>
 #include <Model/Importers/AssimpModelImporter/AssimpBoundingBox.h>
+#include <Model/Importers/AssimpModelImporter/AssimpSceneImporter.hpp>
+#include <Model/ModelNodeBuilder.hpp>
+#include <ECS/ECS.hpp>
+#include <ECS/EntityManager.hpp>
+#include <Scene/Node.hpp>
+#include <Systems/Renderer/Components/DirectionalLightComponent.hpp>
+#include <Systems/Renderer/Components/MeshComponent.hpp>
+#include <Systems/Renderer/Components/MeshConfigComponent.hpp>
+#include <Systems/Renderer/Components/MeshMaterialComponent.hpp>
+#include <Systems/Renderer/Components/PointLightComponent.hpp>
+#include <Systems/Renderer/Components/SpotLightComponent.hpp>
+#include <Systems/Transform/TransformComponent.hpp>
 
 // Math & Core
 #include <glm/glm.hpp>
@@ -132,7 +147,7 @@ void TestOrbitCameraController() {
     // Case 3: Continuous dragging across frames (Held state test)
     mouse.Update(); // End of Frame 1
     // In Frame 2, button is still held, mouse moves further
-    assert(mouse.CheckIsPressed(MouseButton::ButtonLeft) == true);
+    assert(mouse.CheckIsHeld(MouseButton::ButtonLeft) == true);
     mouse.SetDelta(10.0f, 0.0f);
     controller.Update(0.016f);
     glm::vec3 posRotated2 = camera.GetPosition();
@@ -159,13 +174,13 @@ void TestWxInputStateMachine() {
     WxMouseInput mouse;
 
     // Initially idle
-    assert(mouse.CheckIsPressed(MouseButton::ButtonLeft) == false);
+    assert(mouse.CheckIsHeld(MouseButton::ButtonLeft) == false);
     assert(mouse.CheckIsSinglePressed(MouseButton::ButtonLeft) == false);
     assert(mouse.CheckIsReleased(MouseButton::ButtonLeft) == true);
 
     // Frame 1: Button Pressed down
     mouse.NotifyButtonDown(MouseButton::ButtonLeft);
-    assert(mouse.CheckIsPressed(MouseButton::ButtonLeft) == true);
+    assert(mouse.CheckIsHeld(MouseButton::ButtonLeft) == true);
     assert(mouse.CheckIsSinglePressed(MouseButton::ButtonLeft) == true);
     assert(mouse.GetMouseButtonState(MouseButton::ButtonLeft) == MouseButtonState::Pressed);
 
@@ -175,39 +190,39 @@ void TestWxInputStateMachine() {
     mouse.Update();
 
     // Frame 2: Still held!
-    assert(mouse.CheckIsPressed(MouseButton::ButtonLeft) == true);      // Must STILL be true!
+    assert(mouse.CheckIsHeld(MouseButton::ButtonLeft) == true);      // Must STILL be true!
     assert(mouse.CheckIsSinglePressed(MouseButton::ButtonLeft) == false); // Not "just pressed" anymore!
     assert(mouse.GetDeltaX() == 0.0f); // Delta reset
     assert(mouse.GetScrollY() == 0.0f); // Scroll reset
 
     // Frame 2: Button Released
     mouse.NotifyButtonUp(MouseButton::ButtonLeft);
-    assert(mouse.CheckIsPressed(MouseButton::ButtonLeft) == false);
+    assert(mouse.CheckIsHeld(MouseButton::ButtonLeft) == false);
     assert(mouse.CheckIsReleased(MouseButton::ButtonLeft) == true);
     assert(mouse.GetMouseButtonState(MouseButton::ButtonLeft) == MouseButtonState::Released);
 
     // Frame 2 ends: Update() called
     mouse.Update();
-    assert(mouse.CheckIsPressed(MouseButton::ButtonLeft) == false);
+    assert(mouse.CheckIsHeld(MouseButton::ButtonLeft) == false);
     assert(mouse.GetMouseButtonState(MouseButton::ButtonLeft) == MouseButtonState::None);
 
     // --- Keyboard Tests ---
     WxKeyboardInput keyboard;
-    assert(keyboard.CheckIsPressed(KeyboardKey::Space) == false);
+    assert(keyboard.CheckIsHeld(KeyboardKey::Space) == false);
 
     // Key Down
     keyboard.NotifyKeyDown(32); // ' ' ASCII = Space
-    assert(keyboard.CheckIsPressed(KeyboardKey::Space) == true);
+    assert(keyboard.CheckIsHeld(KeyboardKey::Space) == true);
     assert(keyboard.CheckIsSinglePressed(KeyboardKey::Space) == true);
 
     keyboard.Update();
     // Still held next frame
-    assert(keyboard.CheckIsPressed(KeyboardKey::Space) == true);
+    assert(keyboard.CheckIsHeld(KeyboardKey::Space) == true);
     assert(keyboard.CheckIsSinglePressed(KeyboardKey::Space) == false);
 
     // Key Up
     keyboard.NotifyKeyUp(32);
-    assert(keyboard.CheckIsPressed(KeyboardKey::Space) == false);
+    assert(keyboard.CheckIsHeld(KeyboardKey::Space) == false);
     assert(keyboard.CheckIsReleased(KeyboardKey::Space) == true);
 
     keyboard.Update();
@@ -227,7 +242,7 @@ void TestWxInputTapWithinOneFrame() {
     keyboard.NotifyKeyDown('2');
     keyboard.NotifyKeyUp('2');
     assert(keyboard.CheckIsSinglePressed(KeyboardKey::Two));
-    assert(!keyboard.CheckIsPressed(KeyboardKey::Two));
+    assert(!keyboard.CheckIsHeld(KeyboardKey::Two));
     assert(keyboard.GetKeyState(KeyboardKey::Two) == KeyState::Released);
     keyboard.Update();
     assert(!keyboard.CheckIsSinglePressed(KeyboardKey::Two)); // chỉ một frame
@@ -238,11 +253,11 @@ void TestWxInputTapWithinOneFrame() {
     assert(keyboard.CheckIsSinglePressed(KeyboardKey::Two));
     keyboard.Update();
     keyboard.NotifyKeyDown('2');
-    assert(!keyboard.CheckIsSinglePressed(KeyboardKey::Two) && keyboard.CheckIsPressed(KeyboardKey::Two));
+    assert(!keyboard.CheckIsSinglePressed(KeyboardKey::Two) && keyboard.CheckIsHeld(KeyboardKey::Two));
     // Nhả rồi nhấn lại trong cùng một frame: là lần nhấn mới.
     keyboard.NotifyKeyUp('2');
     keyboard.NotifyKeyDown('2');
-    assert(keyboard.CheckIsSinglePressed(KeyboardKey::Two) && keyboard.CheckIsPressed(KeyboardKey::Two));
+    assert(keyboard.CheckIsSinglePressed(KeyboardKey::Two) && keyboard.CheckIsHeld(KeyboardKey::Two));
     keyboard.Update();
     assert(!keyboard.CheckIsSinglePressed(KeyboardKey::Two));
     // Phím khác không bị ảnh hưởng.
@@ -252,7 +267,7 @@ void TestWxInputTapWithinOneFrame() {
     mouse.NotifyButtonDown(MouseButton::ButtonLeft);
     mouse.NotifyButtonUp(MouseButton::ButtonLeft);
     assert(mouse.CheckIsSinglePressed(MouseButton::ButtonLeft));
-    assert(!mouse.CheckIsPressed(MouseButton::ButtonLeft));
+    assert(!mouse.CheckIsHeld(MouseButton::ButtonLeft));
     assert(mouse.GetMouseButtonState(MouseButton::ButtonLeft) == MouseButtonState::Released);
     mouse.Update();
     assert(!mouse.CheckIsSinglePressed(MouseButton::ButtonLeft));
@@ -309,7 +324,7 @@ public:
     CoreEngine::TextureID GetTextureId() const override { return 1; }
 };
 
-class TestResources : public CoreEngine::IResourceManager {
+class TestResources : public CoreEngine::BaseResourceManager {
 public:
     int externalCount = 0, embeddedCount = 0;
     TestTexture texture;
@@ -325,7 +340,6 @@ public:
     CoreEngine::IShader* CreateShaderFromFiles(const std::string&, const std::string&) override { return nullptr; }
     CoreEngine::ICubeMap* CreateCubeMap(const CoreEngine::CubemapTextureFiles&) override { return nullptr; }
     CoreEngine::IUniformBuffer* CreateUniformBuffer() override { return nullptr; }
-    CoreEngine::IFrameBuffer* CreateColorFrameBuffer(unsigned int, unsigned int) override { return nullptr; }
     CoreEngine::ITexture* CreateTexture(const std::string& path) override {
         assert(std::filesystem::exists(path));
         assert(std::filesystem::path(path).filename() == "texture.png");
@@ -382,6 +396,322 @@ void TestRealGltfImports() {
     assert(!importer.Import(nullptr));
     assert(!importer.Import(""));
     std::cout << "  -> Real GLTF/GLB imports PASS!\n";
+}
+
+void TestSceneImportBuildsNodeTree() {
+    std::cout << "[RUN] Importing a model into a Node tree...\n";
+    TestResources resources;
+    Model::AssimpSceneImporter importer(&resources);
+    auto path = [](const char* name) { return (std::filesystem::path(TEST_ASSET_DIR) / name).string(); };
+    ECS::EntityManager& entities = ECS::EntityManager::GetInstance();
+
+    // lights.gltf: gốc + Triangle, Sun, Bulb, Rig, Spot; đèn nằm ngay trên node của nó.
+    {
+        auto scene = importer.ImportScene(path("lights.gltf").c_str(), 1000);
+        assert(scene && !scene->Flattened && scene->Nodes.size() == 6 && scene->CountMeshes() == 1);
+        assert(scene->Nodes[0].Parent == -1 && scene->Nodes[1].Parent == 0);
+
+        const size_t before = entities.GetAliveCount();
+        {
+            Unique<Node> root = Node::Create("Scene");
+            Node* model = Model::ModelNodeBuilder::Build(*scene, *root, "lights");
+            assert(model && model->GetName() == "lights" && model->GetParent() == root.get());
+            assert(entities.GetAliveCount() == before + 7); // "Scene" + 6 node, không có node con phụ
+
+            Node* triangle = root->FindChild("Triangle", true);
+            assert(triangle && triangle->HasComponent<MeshComponent>() && triangle->HasComponent<MeshMaterialComponent>());
+            assert(triangle->GetComponent<MeshComponent>()->GetVertexCount() == 3);
+
+            // Sun: node xoay -90° quanh X, ánh sáng chiếu thẳng xuống; màu = color * intensity.
+            Node* sun = root->FindChild("Sun", true);
+            assert(sun && sun->HasComponent<DirectionalLightComponent>());
+            assert(Vec3Equal(sun->GetComponent<DirectionalLightComponent>()->GetRadiance(), { 3, 3, 2.7f }));
+            assert(Vec3Equal(sun->GetComponent<TransformComponent>()->GetForward(), { 0, -1, 0 }));
+
+            Node* bulb = root->FindChild("Bulb", true);
+            assert(bulb && bulb->HasComponent<PointLightComponent>());
+            assert(Vec3Equal(bulb->GetComponent<TransformComponent>()->GetWorldPosition(), { 1, 2, 3 }));
+            assert(Vec3Equal(bulb->GetComponent<PointLightComponent>()->GetRadiance(), { 2, 1, 0.5f }));
+
+            // Spot: node con (0,0,5) của Rig (0,10,0) -> thế giới (0,10,5), chiếu theo -Z.
+            Node* spot = root->FindChild("Spot", true);
+            assert(spot && spot->GetParent() == root->FindChild("Rig", true) && spot->HasComponent<SpotLightComponent>());
+            assert(Vec3Equal(spot->GetComponent<TransformComponent>()->GetWorldPosition(), { 0, 10, 5 }));
+            assert(Vec3Equal(spot->GetComponent<TransformComponent>()->GetForward(), { 0, 0, -1 }));
+            const SpotLightComponent* spotLight = spot->GetComponent<SpotLightComponent>();
+            assert(FloatEqual(spotLight->InnerConeAngle, 0.2f) && FloatEqual(spotLight->OuterConeAngle, 0.5f));
+        }
+        assert(entities.GetAliveCount() == before); // Node huỷ cả cây
+    }
+
+    // Quá giới hạn entity: gộp thành 1 node, đỉnh và đèn theo toạ độ thế giới.
+    {
+        auto scene = importer.ImportScene(path("lights.gltf").c_str(), 2);
+        assert(scene && scene->Flattened && scene->Nodes.size() == 1 && scene->CountMeshes() == 1);
+        assert(scene->Nodes[0].Lights.size() == 3);
+
+        Unique<Node> root = Node::Create("Scene");
+        Node* model = Model::ModelNodeBuilder::Build(*scene, *root, "flat");
+        assert(model && model->GetChildCount() == 3); // 3 đèn -> 3 node con
+        Node* spot = model->FindChild("Spot");
+        assert(spot && spot->HasComponent<SpotLightComponent>());
+        assert(Vec3Equal(spot->GetComponent<TransformComponent>()->GetWorldPosition(), { 0, 10, 5 }));
+        assert(Vec3Equal(spot->GetComponent<TransformComponent>()->GetForward(), { 0, 0, -1 }));
+        Node* sun = model->FindChild("Sun");
+        assert(sun && Vec3Equal(sun->GetComponent<TransformComponent>()->GetForward(), { 0, -1, 0 }));
+    }
+
+    // shear.gltf: node gốc có shear (bị bỏ khi đổi sang TRS), node con thì không.
+    {
+        auto scene = importer.ImportScene(path("shear.gltf").c_str(), 1000);
+        assert(scene && scene->Nodes.size() == 2);
+        assert(scene->Nodes[0].HasShear && !scene->Nodes[1].HasShear);
+    }
+
+    // Texture của vật liệu đi qua resource manager.
+    {
+        resources.externalCount = 0;
+        auto scene = importer.ImportScene(path("textured.gltf").c_str(), 1000);
+        assert(scene && scene->CountMeshes() == 1 && resources.externalCount == 1);
+        Unique<Node> root = Node::Create("Scene");
+        assert(Model::ModelNodeBuilder::Build(*scene, *root));
+        bool found = false;
+        root->Traverse([&](Node& node) {
+            if (!node.HasComponent<MeshMaterialComponent>()) return;
+            const PhongMaterialData* material = node.GetComponent<MeshMaterialComponent>()->GetMaterialDataAs<PhongMaterialData>();
+            assert(material && material->DiffuseTexture == &resources.texture);
+            found = true;
+        });
+        assert(found);
+    }
+
+    // Không đọc được file, hoặc scene rỗng.
+    assert(!importer.ImportScene(path("missing.glb").c_str(), 1000));
+    assert(!importer.ImportScene(path("invalid.gltf").c_str(), 1000));
+    assert(!importer.ImportScene(nullptr, 1000));
+    assert(!importer.ImportScene("", 1000));
+    {
+        Unique<Node> root = Node::Create("Scene");
+        assert(!Model::ModelNodeBuilder::Build(Model::ImportedScene(), *root));
+    }
+
+    ECS::Shutdown();
+    std::cout << "  -> Scene import to Node tree PASS!\n";
+}
+
+// Cây Node (và bản gộp khi quá giới hạn entity) phải giữ đúng hình học của bản import phẳng cũ:
+// cùng số đỉnh và cùng hộp bao theo toạ độ thế giới, trên nhiều file (gồm model FBX thật).
+void TestSceneImportKeepsGeometry() {
+    std::cout << "[RUN] Node tree keeps the geometry of the flattened import...\n";
+    TestResources resources;
+    Model::AssimpModelImporter reference(&resources);
+    Model::AssimpSceneImporter importer(&resources);
+    const std::filesystem::path assets(TEST_ASSET_DIR);
+    const std::string cube = (assets / "../../assets/models/Cube/Cube.fbx").string();
+    // shear.gltf không có mặt ở đây: TRS bỏ shear nên hình học khác bản phẳng (xem TestSceneImportBuildsNodeTree).
+    const std::string files[] = { (assets / "textured.gltf").string(), (assets / "embedded.glb").string(),
+        (assets / "shared-image.glb").string(), (assets / "lights.gltf").string(), cube };
+
+    for (const std::string& file : files) {
+        auto flat = reference.Import(file.c_str());
+        assert(flat);
+        Model::AssimpBoundingBox expected;
+        size_t expectedVertices = 0;
+        for (const auto& mesh : flat->GetMeshes()) {
+            expectedVertices += mesh.Vertices.size();
+            for (const auto& vertex : mesh.Vertices) expected.expand(vertex.Position);
+        }
+        assert(expectedVertices > 0);
+        const float tolerance = 1e-3f * std::max(1.0f, glm::length(expected.getMax() - expected.getMin()));
+
+        // 1000 entity: cây đầy đủ; 1: buộc gộp thành một node.
+        for (size_t maxEntities : { size_t(1000), size_t(1) }) {
+            auto scene = importer.ImportScene(file.c_str(), maxEntities);
+            assert(scene);
+            assert(scene->Flattened == (maxEntities == 1));
+
+            Unique<Node> root = Node::Create("Scene");
+            Node* model = Model::ModelNodeBuilder::Build(*scene, *root, "model");
+            assert(model);
+
+            Model::AssimpBoundingBox actual;
+            size_t vertices = 0;
+            root->Traverse([&](Node& node) {
+                const MeshComponent* mesh = node.GetComponent<MeshComponent>();
+                if (!mesh) return;
+                const glm::mat4 world = node.GetComponent<TransformComponent>()->GetModelMatrix();
+                for (const glm::vec3& position : mesh->GetMeshData().Positions) {
+                    ++vertices;
+                    actual.expand(glm::vec3(world * glm::vec4(position, 1.0f)));
+                }
+            });
+            assert(vertices == expectedVertices);
+            assert(Vec3Equal(actual.getMin(), expected.getMin(), tolerance));
+            assert(Vec3Equal(actual.getMax(), expected.getMax(), tolerance));
+            if (maxEntities == 1) assert(scene->Flattened && scene->Nodes.size() == 1);
+        }
+    }
+    ECS::Shutdown();
+    std::cout << "  -> Node tree geometry PASS!\n";
+}
+
+// UV của mesh theo quy ước Assimp (gốc dưới-trái, V hướng lên), khớp OpenglTexture lật ảnh khi nạp: file glTF
+// ghi V hướng xuống nên V trong MeshData phải là 1 - V của file. triangle.gltf có UV == (x, y) của đỉnh.
+void TestSceneImportTextureCoordinates() {
+    std::cout << "[RUN] Importing texture coordinates in the Assimp convention...\n";
+    TestResources resources;
+    Model::AssimpSceneImporter importer(&resources);
+    const std::string file = (std::filesystem::path(TEST_ASSET_DIR) / "triangle.gltf").string();
+    auto scene = importer.ImportScene(file.c_str(), 1000);
+    assert(scene && scene->CountMeshes() == 1);
+
+    size_t checked = 0;
+    for (const auto& node : scene->Nodes) {
+        for (const auto& mesh : node.Meshes) {
+            const auto& data = mesh.Data;
+            assert(data.TextureCoordinates.size() == data.Positions.size() && data.Positions.size() == 3);
+            for (size_t i = 0; i < data.Positions.size(); ++i) {
+                assert(FloatEqual(data.TextureCoordinates[i].x, data.Positions[i].x));
+                assert(FloatEqual(data.TextureCoordinates[i].y, 1.0f - data.Positions[i].y));
+                ++checked;
+            }
+        }
+    }
+    assert(checked == 3);
+    std::cout << "  -> Texture coordinates PASS!\n";
+}
+
+// FBX hay ghi đường dẫn texture gãy (tuyệt đối trên máy tác giả): importer phải tìm lại theo tên file, cạnh model
+// hoặc trong thư mục "textures". Dựng bản sao textured.gltf có uri trỏ vào thư mục không tồn tại.
+void TestSceneImportTextureFallback() {
+    std::cout << "[RUN] Importing a model whose texture path is broken...\n";
+    namespace fs = std::filesystem;
+    const fs::path assets = TEST_ASSET_DIR;
+    const fs::path root = fs::temp_directory_path() / "ip_texture_fallback";
+    // Lần 1 texture nằm cạnh model, lần 2 nằm trong thư mục "textures" cạnh model.
+    for (const char* sub : { "", "textures" }) {
+        fs::remove_all(root);
+        fs::create_directories(root / sub);
+        fs::copy_file(assets / "triangle.bin", root / "triangle.bin");
+        fs::copy_file(assets / "texture.png", root / sub / "texture.png");
+        std::ifstream in(assets / "textured.gltf");
+        std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        const size_t at = text.find("\"texture.png\"");
+        assert(at != std::string::npos);
+        text.replace(at, 13, "\"Nowhere/Deep/texture.png\"");
+        std::ofstream(root / "broken.gltf") << text;
+        TestResources resources;
+        Model::AssimpSceneImporter importer(&resources);
+        const std::string file = (root / "broken.gltf").string();
+        auto scene = importer.ImportScene(file.c_str(), 1000);
+        assert(scene && resources.externalCount == 1);
+    }
+    fs::remove_all(root);
+    std::cout << "  -> Texture fallback PASS!\n";
+}
+
+// alphaMode của glTF được đọc vào ImportedMaterial: alpha_modes.gltf có 2 quad OPAQUE (mặc định) và 1 quad BLEND;
+// bản sao đổi BLEND thành MASK với alphaCutoff 0.3. Không cần texture nên importer chạy không có resource manager.
+void TestSceneImportAlphaMode() {
+    std::cout << "[RUN] Importing the glTF alphaMode of materials...\n";
+    namespace fs = std::filesystem;
+    const fs::path assets = TEST_ASSET_DIR;
+
+    auto alphaOf = [](const Model::ImportedScene& scene, const std::string& meshName) {
+        for (const auto& node : scene.Nodes)
+        {
+            for (const auto& mesh : node.Meshes)
+            {
+                if (mesh.Name == meshName) return mesh.Material;
+            }
+        }
+        assert(false && "mesh not found");
+        return Model::ImportedMaterial();
+    };
+
+    Model::AssimpSceneImporter importer(nullptr);
+    const std::string blendFile = (assets / "alpha_modes.gltf").string();
+    auto blend = importer.ImportScene(blendFile.c_str(), 1000);
+    assert(blend && blend->CountMeshes() == 3);
+    assert(alphaOf(*blend, "orientation_quad").Alpha == Model::AlphaMode::Opaque);
+    assert(alphaOf(*blend, "backdrop_quad").Alpha == Model::AlphaMode::Opaque);
+    assert(alphaOf(*blend, "alpha_disc_quad").Alpha == Model::AlphaMode::Blend);
+
+    const fs::path root = fs::temp_directory_path() / "ip_alpha_mask";
+    fs::remove_all(root);
+    fs::create_directories(root);
+    fs::copy_file(assets / "alpha_modes.bin", root / "alpha_modes.bin");
+    std::ifstream in(assets / "alpha_modes.gltf");
+    std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    const std::string blendMode = "\"alphaMode\": \"BLEND\"";
+    const size_t at = text.find(blendMode);
+    assert(at != std::string::npos);
+    text.replace(at, blendMode.size(), "\"alphaMode\": \"MASK\", \"alphaCutoff\": 0.3");
+    std::ofstream(root / "alpha_modes.gltf") << text;
+    const std::string maskFile = (root / "alpha_modes.gltf").string();
+    auto mask = importer.ImportScene(maskFile.c_str(), 1000);
+    assert(mask && mask->CountMeshes() == 3);
+    const Model::ImportedMaterial masked = alphaOf(*mask, "alpha_disc_quad");
+    assert(masked.Alpha == Model::AlphaMode::Mask);
+    assert(FloatEqual(masked.AlphaCutoff, 0.3f));
+    fs::remove_all(root);
+    std::cout << "  -> Alpha mode PASS!\n";
+}
+
+// ModelNodeBuilder chỉ bật blending cho material Blend: alpha_disc_quad (BLEND) có MeshConfigComponent blending bật,
+// ghi depth tắt; hai quad Opaque không có; bản sao đổi sang MASK thì alpha_disc_quad cũng không blending.
+void TestSceneImportAlphaBlending() {
+    std::cout << "[RUN] Building Node tree with blending only for Blend materials...\n";
+    namespace fs = std::filesystem;
+    const fs::path assets = TEST_ASSET_DIR;
+    Model::AssimpSceneImporter importer(nullptr);
+
+    auto blendingOf = [&](const std::string& file, const char* meshName) {
+        auto scene = importer.ImportScene(file.c_str(), 1000);
+        assert(scene && scene->CountMeshes() == 3);
+        Unique<Node> root = Node::Create("Scene");
+        Model::ModelNodeBuilder::Build(*scene, *root, "alpha");
+        Node* node = root->FindChild(meshName, true);
+        assert(node && node->HasComponent<MeshComponent>());
+        if (!node->HasComponent<MeshConfigComponent>()) return std::pair<bool, bool>(false, false);
+        const MeshConfigComponent* config = node->GetComponent<MeshConfigComponent>();
+        return std::pair<bool, bool>(config->BlendOptions.Enabled, config->DepthOptions.Operation == CoreEngine::DepthOperation::ReadAndWrite);
+    };
+
+    auto cutoffOf = [&](const std::string& file, const char* meshName) {
+        auto scene = importer.ImportScene(file.c_str(), 1000);
+        assert(scene && scene->CountMeshes() == 3);
+        Unique<Node> root = Node::Create("Scene");
+        Model::ModelNodeBuilder::Build(*scene, *root, "alpha");
+        Node* node = root->FindChild(meshName, true);
+        assert(node && node->HasComponent<MeshMaterialComponent>());
+        return node->GetComponent<MeshMaterialComponent>()->GetMaterialDataAs<PhongMaterialData>()->AlphaCutoff;
+    };
+
+    const std::string blendFile = (assets / "alpha_modes.gltf").string();
+    assert(cutoffOf(blendFile, "alpha_disc_quad") == 0.0f); // Blend không alpha test
+    const auto disc = blendingOf(blendFile, "alpha_disc_quad");
+    assert(disc.first && !disc.second); // blending bật, không ghi depth
+    assert(!blendingOf(blendFile, "orientation_quad").first);
+    assert(!blendingOf(blendFile, "backdrop_quad").first);
+
+    const fs::path root = fs::temp_directory_path() / "ip_alpha_blending_mask";
+    fs::remove_all(root);
+    fs::create_directories(root);
+    fs::copy_file(assets / "alpha_modes.bin", root / "alpha_modes.bin");
+    std::ifstream in(assets / "alpha_modes.gltf");
+    std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    const std::string blendMode = "\"alphaMode\": \"BLEND\"";
+    const size_t at = text.find(blendMode);
+    assert(at != std::string::npos);
+    text.replace(at, blendMode.size(), "\"alphaMode\": \"MASK\", \"alphaCutoff\": 0.3");
+    std::ofstream(root / "alpha_modes.gltf") << text;
+    const std::string maskFile = (root / "alpha_modes.gltf").string();
+    assert(!blendingOf(maskFile, "alpha_disc_quad").first);
+    assert(FloatEqual(cutoffOf(maskFile, "alpha_disc_quad"), 0.3f)); // Mask: alpha test theo alphaCutoff
+    assert(cutoffOf(maskFile, "backdrop_quad") == 0.0f);
+    fs::remove_all(root);
+    std::cout << "  -> Alpha blending PASS!\n";
 }
 
 void TestCameraBoundariesAndKeyboard() {
@@ -502,21 +832,48 @@ void TestCameraBindingsAndGestures() {
     std::cout << "  -> Camera bindings and gesture arbitration PASS!\n";
 }
 
-int main() {
+struct TestCase {
+    const char* Name;
+    void (*Run)();
+};
+
+int main(int argc, char** argv) {
+    // Temporary tests (see CLAUDE.md) are added here with the suffix _temporary and removed once the change is confirmed.
+    const TestCase tests[] = {
+        { "OrbitCamera", TestOrbitCamera },
+        { "OrbitCameraController", TestOrbitCameraController },
+        { "WxInputStateMachine", TestWxInputStateMachine },
+        { "WxInputTapWithinOneFrame", TestWxInputTapWithinOneFrame },
+        { "RealGltfImports", TestRealGltfImports },
+        { "SceneImportKeepsGeometry", TestSceneImportKeepsGeometry },
+        { "SceneImportTextureCoordinates", TestSceneImportTextureCoordinates },
+        { "SceneImportTextureFallback", TestSceneImportTextureFallback },
+        { "SceneImportAlphaMode", TestSceneImportAlphaMode },
+        { "SceneImportAlphaBlending", TestSceneImportAlphaBlending },
+        { "SceneImportBuildsNodeTree", TestSceneImportBuildsNodeTree },
+        { "CameraBoundariesAndKeyboard", TestCameraBoundariesAndKeyboard },
+        { "CameraBindingsAndGestures", TestCameraBindingsAndGestures },
+    };
+
+    // Optional name filter (substring), like test_core and test_editor: test_engine_logic Geometry
+    const std::string_view filter = argc > 1 ? argv[1] : "";
     std::cout << "========================================\n";
     std::cout << "   RUNNING UNIT TESTS FOR TASKS LOGIC   \n";
     std::cout << "========================================\n";
 
-    TestOrbitCamera();
-    TestOrbitCameraController();
-    TestWxInputStateMachine();
-    TestWxInputTapWithinOneFrame();
-    TestRealGltfImports();
-    TestCameraBoundariesAndKeyboard();
-    TestCameraBindingsAndGestures();
+    int ran = 0;
+    for (const TestCase& test : tests) {
+        if (!filter.empty() && std::string_view(test.Name).find(filter) == std::string_view::npos) continue;
+        test.Run();
+        ++ran;
+    }
+    if (ran == 0) {
+        std::cerr << "No test matches the filter '" << filter << "'\n";
+        return 1;
+    }
 
     std::cout << "========================================\n";
-    std::cout << "   ALL LOGIC TESTS PASSED SUCCESSFULLY! \n";
+    std::cout << "   " << ran << " LOGIC TEST(S) PASSED SUCCESSFULLY!\n";
     std::cout << "========================================\n";
     return 0;
 }

@@ -14,7 +14,7 @@ namespace CoreEngine
         WxMouseInput();
         ~WxMouseInput() = default;
 
-        bool CheckIsPressed(MouseButton mouseButton) override;
+        bool CheckIsHeld(MouseButton mouseButton) override;
         bool CheckIsReleased(MouseButton mouseButton) override;
         bool CheckIsSinglePressed(MouseButton mouseButton) override;
 

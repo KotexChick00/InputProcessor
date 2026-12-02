@@ -9,7 +9,7 @@ namespace CoreEngine
     public:
         virtual ~MouseInput() = default;
 
-        virtual bool CheckIsPressed(MouseButton mouseButton) = 0;
+        virtual bool CheckIsHeld(MouseButton mouseButton) = 0;
         virtual bool CheckIsReleased(MouseButton mouseButton) = 0;
         virtual bool CheckIsSinglePressed(MouseButton mouseButton) = 0;
 
@@ -60,11 +60,5 @@ namespace CoreEngine
             MouseButton::Button6,
             MouseButton::Button7,
             MouseButton::Button8};
-    };
-
-    class IMouseInputCheckIsHeldable
-    {
-    public:
-        virtual bool CheckIsHeld(MouseButton mouseButton) = 0;
     };
 }

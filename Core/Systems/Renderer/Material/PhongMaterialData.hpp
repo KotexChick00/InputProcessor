@@ -1,0 +1,27 @@
+#pragma once
+#include <pch.h>
+#include <Systems/Renderer/Material/IMaterialData.hpp>
+#include <Systems/Renderer/RendererPrimitives.hpp>
+
+namespace CoreEngine
+{
+    class ITexture;
+
+    // Material of the renderer's default Phong shader (uniform names in PhongShaderUniforms.hpp).
+    // Base color = Diffuse, times DiffuseTexture when set, times the vertex color when UseVertexColor.
+    // A mesh without normals is drawn unlit with its base color.
+    // A pixel whose base color alpha is below AlphaCutoff is discarded (alpha test, no blending needed).
+    struct CORE_API PhongMaterialData : public IMaterialData
+    {
+        ColorRGBA Ambient = ColorRGBA(1.f, 1.f, 1.f); // Scales the light's ambient, times the base color
+        ColorRGBA Diffuse = ColorRGBA(1.f, 1.f, 1.f); // Its alpha is the output alpha
+        ColorRGBA Specular = ColorRGBA(.5f, .5f, .5f);
+        float Shininess = 32.f;
+        float AlphaCutoff = 0.f;             // 0 = no alpha test; > 0 discards the pixels with alpha < AlphaCutoff
+        bool UseVertexColor = false;         // Only for meshes with colors (a missing color attribute reads black)
+        ITexture* DiffuseTexture = nullptr;  // Borrowed, owned by the resource manager
+        ITexture* SpecularTexture = nullptr; // Borrowed, owned by the resource manager
+
+        void ApplyMaterial(IShader* shader) const override;
+    };
+}

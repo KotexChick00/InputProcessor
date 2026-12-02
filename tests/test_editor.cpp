@@ -1,0 +1,858 @@
+// Headless test program for the logic of the Editor (Editor/): the parts that don't need a window or OpenGL.
+//
+// Covers: MeshPrimitives, NodePresets, NodeBounds, ModelImport (File > Open Model), ViewportPicker, TransformGizmo (hover and drag math), SelectionBoundsGizmo,
+// LightGizmo, TextureLibrary, and the editor tools working on a model imported as a Node tree.
+// The panels and the window (wx) are checked by running the Editor.
+//
+// Usage:
+//   test_editor            run every test
+//   test_editor <filter>   run only tests whose name contains <filter> (e.g. "Gizmo")
+
+#ifdef NDEBUG
+    #undef NDEBUG
+#endif
+
+#include <Editor/Assets/TextureLibrary.hpp>
+#include <Editor/Gizmo/LightGizmo.hpp>
+#include <Editor/Gizmo/SelectionBoundsGizmo.hpp>
+#include <Editor/Gizmo/TransformGizmo.hpp>
+#include <Editor/Scene/MeshPrimitives.hpp>
+#include <Editor/Scene/ModelImport.hpp>
+#include <Editor/Scene/NodeBounds.hpp>
+#include <Editor/Scene/NodePresets.hpp>
+#include <Editor/Scene/PrimitiveShapeComponent.hpp>
+#include <Editor/Viewport/ViewportPicker.hpp>
+#include <ECS/ComponentManager.hpp>
+#include <ECS/ECS.hpp>
+#include <ECS/EntityManager.hpp>
+#include <Model/Importers/AssimpModelImporter/AssimpSceneImporter.hpp>
+#include <Model/ModelNodeBuilder.hpp>
+#include <Scene/Node.hpp>
+#include <Systems/Renderer/Components/CameraComponent.hpp>
+#include <Systems/Renderer/Components/DirectionalLightComponent.hpp>
+#include <Systems/Renderer/Components/MeshComponent.hpp>
+#include <Systems/Renderer/Components/MeshMaterialComponent.hpp>
+#include <Systems/Renderer/Components/PointLightComponent.hpp>
+#include <Systems/Renderer/Components/SpotLightComponent.hpp>
+#include <Systems/Renderer/Material/PhongMaterialData.hpp>
+#include <Systems/Transform/TransformComponent.hpp>
+#include <glm/gtc/constants.hpp>
+#include <glm/gtc/quaternion.hpp>
+#include <cmath>
+#include <filesystem>
+#include <iostream>
+#include <limits>
+#include <memory>
+#include <set>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <vector>
+
+using namespace CoreEngine;
+using namespace Editor;
+
+#ifndef TEST_ASSET_DIR
+#define TEST_ASSET_DIR "tests/assets"
+#endif
+
+// -----------------------------------------------------------------------------
+// Minimal test harness
+// -----------------------------------------------------------------------------
+
+static int sChecks = 0;
+static int sFailures = 0;
+
+#define CHECK(expr)                                                                         \
+    do                                                                                      \
+    {                                                                                       \
+        ++sChecks;                                                                          \
+        if (!(expr))                                                                        \
+        {                                                                                   \
+            ++sFailures;                                                                    \
+            std::cerr << "    FAILED: " #expr " (" << __FILE__ << ":" << __LINE__ << ")\n"; \
+        }                                                                                   \
+    } while (0)
+
+static bool NearlyEqual(float a, float b, float epsilon = 1e-3f)
+{
+    return std::fabs(a - b) <= epsilon;
+}
+
+static bool NearlyEqual(const glm::vec3& a, const glm::vec3& b, float epsilon = 1e-3f)
+{
+    return glm::length(a - b) <= epsilon;
+}
+
+// Same rotation (a quaternion and its negative are the same rotation).
+static bool SameRotation(const glm::quat& a, const glm::quat& b)
+{
+    return std::fabs(glm::dot(a, b)) > 0.9999f;
+}
+
+// -----------------------------------------------------------------------------
+// Helpers
+// -----------------------------------------------------------------------------
+
+// A camera node looking from position at target.
+static Node* MakeCamera(Node& root, const glm::vec3& position, const glm::vec3& target, float aspectRatio)
+{
+    Node* node = root.CreateChild("Camera");
+    TransformComponent* transform = node->AddComponent<TransformComponent>();
+    transform->SetPosition(position);
+    transform->LookAt(target);
+    CameraComponent* camera = node->AddComponent<CameraComponent>();
+    camera->SetPerspective(glm::radians(60.0f), 0.1f, 200.0f);
+    camera->SetAspectRatio(aspectRatio);
+    return node;
+}
+
+static Node* MakeCube(Node& parent, const std::string& name, const glm::vec3& position)
+{
+    Node* node = parent.CreateChild(name);
+    NodePresets::Apply(*node, NodePreset::Cube);
+    node->GetComponent<TransformComponent>()->SetPosition(position);
+    return node;
+}
+
+// The MeshComponents of the editor's own actors (gizmos): the ones that don't belong to a Node.
+static std::vector<MeshComponent*> GetEditorMeshes()
+{
+    std::vector<MeshComponent*> result;
+    for (MeshComponent& mesh : ECS::ComponentManager::GetInstance().GetAllComponents<MeshComponent>())
+    {
+        if (Node::FromEntity(mesh.GetOwner()) == nullptr)
+        {
+            result.push_back(&mesh);
+        }
+    }
+    return result;
+}
+
+static size_t CountEnabledEditorMeshes()
+{
+    size_t count = 0;
+    for (const MeshComponent* mesh : GetEditorMeshes())
+    {
+        count += mesh->IsEnabled() ? 1 : 0;
+    }
+    return count;
+}
+
+static glm::vec2 ToScreen(const CameraComponent& camera, const glm::vec3& point, const glm::vec2& viewport)
+{
+    glm::vec2 screen(-1.0f);
+    CHECK(ViewportPicker::WorldToScreen(camera, point, viewport, screen));
+    return screen;
+}
+
+// World positions of the mesh of a node.
+static std::vector<glm::vec3> GetWorldPositions(const Node& node)
+{
+    std::vector<glm::vec3> result;
+    const MeshComponent* mesh = node.GetComponent<MeshComponent>();
+    const TransformComponent* transform = node.GetComponent<TransformComponent>();
+    if (mesh == nullptr || transform == nullptr)
+    {
+        return result;
+    }
+    for (const glm::vec3& position : mesh->GetMeshData().Positions)
+    {
+        result.push_back(glm::vec3(transform->GetModelMatrix() * glm::vec4(position, 1.0f)));
+    }
+    return result;
+}
+
+// -----------------------------------------------------------------------------
+// MeshPrimitives
+// -----------------------------------------------------------------------------
+
+static void CheckPrimitive(PrimitiveShape shape, const glm::vec3& expectedMin, const glm::vec3& expectedMax, bool closedSolid)
+{
+    const MeshData mesh = MeshPrimitives::Make(shape);
+    const size_t vertexCount = mesh.GetVertexCount();
+    CHECK(GetPrimitiveShapeName(shape) != nullptr && std::string_view(GetPrimitiveShapeName(shape)) != "Unknown");
+    CHECK(mesh.IsValid() && vertexCount > 0);
+    CHECK(mesh.Normals.size() == vertexCount && mesh.TextureCoordinates.size() == vertexCount && mesh.Colors.size() == vertexCount);
+    CHECK(!mesh.Indices.empty() && mesh.Indices.size() % 3 == 0);
+
+    glm::vec3 minimum(std::numeric_limits<float>::max());
+    glm::vec3 maximum(std::numeric_limits<float>::lowest());
+    for (const glm::vec3& position : mesh.Positions)
+    {
+        minimum = glm::min(minimum, position);
+        maximum = glm::max(maximum, position);
+    }
+    CHECK(NearlyEqual(minimum, expectedMin) && NearlyEqual(maximum, expectedMax));
+
+    int badNormals = 0;
+    for (const glm::vec3& normal : mesh.Normals)
+    {
+        badNormals += NearlyEqual(glm::length(normal), 1.0f) ? 0 : 1;
+    }
+    CHECK(badNormals == 0);
+
+    // Counter-clockwise seen from outside: the face normal points away from the center (solids) or up (plane),
+    // and agrees with the vertex normals.
+    int wrongWinding = 0;
+    int wrongNormals = 0;
+    for (size_t i = 0; i + 2 < mesh.Indices.size(); i += 3)
+    {
+        const unsigned int ia = mesh.Indices[i];
+        const unsigned int ib = mesh.Indices[i + 1];
+        const unsigned int ic = mesh.Indices[i + 2];
+        const glm::vec3 faceNormal = glm::cross(mesh.Positions[ib] - mesh.Positions[ia], mesh.Positions[ic] - mesh.Positions[ia]);
+        if (glm::length(faceNormal) < 1e-6f)
+        {
+            // Degenerate triangle at a pole of the sphere: its area is float noise (sin(pi) isn't exactly 0), so its
+            // direction means nothing. The smallest real triangle is about 1e-3.
+            continue;
+        }
+        const glm::vec3 centroid = (mesh.Positions[ia] + mesh.Positions[ib] + mesh.Positions[ic]) / 3.0f;
+        if (closedSolid ? glm::dot(faceNormal, centroid) < -1e-6f : glm::dot(glm::normalize(faceNormal), glm::vec3(0, 1, 0)) < 0.99f)
+        {
+            ++wrongWinding;
+        }
+        for (unsigned int index : {ia, ib, ic})
+        {
+            wrongNormals += glm::dot(glm::normalize(faceNormal), mesh.Normals[index]) > 0.0f ? 0 : 1;
+        }
+    }
+    CHECK(wrongWinding == 0);
+    CHECK(wrongNormals == 0);
+}
+
+static void TestMeshPrimitives()
+{
+    CheckPrimitive(PrimitiveShape::Cube, glm::vec3(-0.5f), glm::vec3(0.5f), true);
+    CheckPrimitive(PrimitiveShape::Plane, glm::vec3(-0.5f, 0.0f, -0.5f), glm::vec3(0.5f, 0.0f, 0.5f), false);
+    CheckPrimitive(PrimitiveShape::Sphere, glm::vec3(-0.5f), glm::vec3(0.5f), true);
+    CheckPrimitive(PrimitiveShape::Cylinder, glm::vec3(-0.5f), glm::vec3(0.5f), true);
+
+    // Make() dispatches to the shape, and every shape is a different mesh.
+    CHECK(MeshPrimitives::Make(PrimitiveShape::Cube).GetVertexCount() == MeshPrimitives::MakeCube().GetVertexCount());
+    CHECK(MeshPrimitives::Make(PrimitiveShape::Plane).GetVertexCount() == MeshPrimitives::MakePlane().GetVertexCount());
+    CHECK(MeshPrimitives::MakeSphere(8, 4).GetVertexCount() < MeshPrimitives::MakeSphere(32, 16).GetVertexCount());
+    CHECK(MeshPrimitives::MakeSphere(8, 4).IsValid() && MeshPrimitives::MakeCylinder(6).IsValid());
+}
+
+// -----------------------------------------------------------------------------
+// NodePresets
+// -----------------------------------------------------------------------------
+
+static void TestNodePresets()
+{
+    {
+        Unique<Node> root = Node::Create("Scene");
+        std::set<std::string> names;
+        for (int i = 0; i < static_cast<int>(NodePreset::Count); ++i)
+        {
+            const NodePreset preset = static_cast<NodePreset>(i);
+            names.insert(GetNodePresetName(preset));
+
+            Node* node = root->CreateChild(GetNodePresetName(preset));
+            NodePresets::Apply(*node, preset);
+            CHECK(node->HasComponent<TransformComponent>());
+
+            const bool isPrimitive = preset == NodePreset::Cube || preset == NodePreset::Plane || preset == NodePreset::Sphere || preset == NodePreset::Cylinder;
+            CHECK(node->HasComponent<MeshComponent>() == isPrimitive);
+            CHECK(node->HasComponent<MeshMaterialComponent>() == isPrimitive);
+            CHECK(node->HasComponent<PrimitiveShapeComponent>() == isPrimitive);
+            CHECK(node->HasComponent<DirectionalLightComponent>() == (preset == NodePreset::DirectionalLight));
+            CHECK(node->HasComponent<PointLightComponent>() == (preset == NodePreset::PointLight));
+            CHECK(node->HasComponent<SpotLightComponent>() == (preset == NodePreset::SpotLight));
+            CHECK(node->HasComponent<CameraComponent>() == (preset == NodePreset::Camera));
+        }
+        CHECK(names.size() == static_cast<size_t>(NodePreset::Count)); // Names are unique
+
+        // A primitive: its own mesh, its shape and an opaque Phong material.
+        Node* sphere = root->FindChild("Sphere");
+        CHECK(sphere != nullptr);
+        CHECK(sphere->GetComponent<PrimitiveShapeComponent>()->Shape == PrimitiveShape::Sphere);
+        CHECK(sphere->GetComponent<MeshComponent>()->GetVertexCount() == MeshPrimitives::MakeSphere().GetVertexCount());
+        const PhongMaterialData* material = sphere->GetComponent<MeshMaterialComponent>()->GetMaterialDataAs<PhongMaterialData>();
+        CHECK(material != nullptr && NearlyEqual(material->Diffuse.Alpha, 1.0f));
+        CHECK(NearlyEqual(root->FindChild("Plane")->GetComponent<TransformComponent>()->GetScale(), glm::vec3(5.0f, 1.0f, 5.0f)));
+
+        // Lights shine down; the camera looks at the middle of the scene.
+        CHECK(root->FindChild("Directional Light")->GetComponent<TransformComponent>()->GetForward().y < -0.5f);
+        CHECK(NearlyEqual(root->FindChild("Spot Light")->GetComponent<TransformComponent>()->GetForward(), glm::vec3(0.0f, -1.0f, 0.0f)));
+        const Node* camera = root->FindChild("Camera");
+        CHECK(NearlyEqual(camera->GetComponent<CameraComponent>()->GetFovY(), glm::radians(60.0f)));
+        CHECK(NearlyEqual(camera->GetComponent<TransformComponent>()->GetForward(), glm::normalize(glm::vec3(0.0f, -1.0f, -5.0f))));
+
+        // AddPrimitiveMesh with a color.
+        Node* colored = root->CreateChild("Colored");
+        colored->AddComponent<TransformComponent>();
+        NodePresets::AddPrimitiveMesh(*colored, PrimitiveShape::Cylinder, ColorRGBA(0.1f, 0.2f, 0.3f));
+        const PhongMaterialData* coloredMaterial = colored->GetComponent<MeshMaterialComponent>()->GetMaterialDataAs<PhongMaterialData>();
+        CHECK(coloredMaterial != nullptr && NearlyEqual(coloredMaterial->Diffuse.Green, 0.2f));
+    }
+
+    // The default scene: a ground, a cube, a sphere and a sun.
+    {
+        Unique<Node> root = Node::Create("Scene");
+        NodePresets::CreateDefaultScene(*root);
+        CHECK(root->GetChildCount() == 4);
+        CHECK(root->GetChild(0)->GetName() == "Ground" && root->GetChild(1)->GetName() == "Cube");
+        CHECK(root->GetChild(2)->GetName() == "Sphere" && root->GetChild(3)->GetName() == "Directional Light");
+        CHECK(NearlyEqual(root->GetChild(0)->GetComponent<TransformComponent>()->GetScale(), glm::vec3(20.0f, 1.0f, 20.0f)));
+        CHECK(NearlyEqual(root->GetChild(1)->GetComponent<TransformComponent>()->GetPosition(), glm::vec3(-1.0f, 0.5f, 0.0f)));
+        CHECK(root->GetChild(3)->HasComponent<DirectionalLightComponent>());
+    }
+    ECS::Shutdown();
+}
+
+// -----------------------------------------------------------------------------
+// NodeBounds / ModelImport (File > Open Model)
+// -----------------------------------------------------------------------------
+
+static void TestNodeBounds()
+{
+    {
+        Unique<Node> root = Node::Create("Scene");
+        glm::vec3 minimum(7.0f);
+        glm::vec3 maximum(7.0f);
+
+        // Nothing to bound: the outputs stay as they were.
+        CHECK(!NodeBounds::GetWorldBounds(*root, minimum, maximum));
+        CHECK(NearlyEqual(minimum, glm::vec3(7.0f)) && NearlyEqual(maximum, glm::vec3(7.0f)));
+
+        // A moved and scaled cube.
+        Node* cube = MakeCube(*root, "Cube", glm::vec3(1.0f, 2.0f, 3.0f));
+        cube->GetComponent<TransformComponent>()->SetScale(2.0f);
+        CHECK(NodeBounds::GetWorldBounds(*cube, minimum, maximum));
+        CHECK(NearlyEqual(minimum, glm::vec3(0.0f, 1.0f, 2.0f)) && NearlyEqual(maximum, glm::vec3(2.0f, 3.0f, 4.0f)));
+
+        // Turned 45 degrees around Y: every vertex is placed, so the box is the turned cube's box.
+        cube->GetComponent<TransformComponent>()->SetScale(1.0f);
+        cube->GetComponent<TransformComponent>()->SetRotationEuler(glm::vec3(0.0f, glm::radians(45.0f), 0.0f));
+        CHECK(NodeBounds::GetWorldBounds(*cube, minimum, maximum));
+        CHECK(NearlyEqual(minimum.x, 1.0f - 0.70711f) && NearlyEqual(maximum.z, 3.0f + 0.70711f) && NearlyEqual(maximum.y, 2.5f));
+
+        // A group is bounded by the meshes below it (and its own transform), a disabled mesh doesn't count.
+        Node* group = root->CreateChild("Group");
+        group->AddComponent<TransformComponent>(glm::vec3(0.0f, 10.0f, 0.0f));
+        MakeCube(*group, "A", glm::vec3(-2.0f, 0.0f, 0.0f));
+        Node* hidden = MakeCube(*group, "B", glm::vec3(50.0f, 0.0f, 0.0f));
+        hidden->GetComponent<MeshComponent>()->SetEnabled(false);
+        MakeCube(*group, "C", glm::vec3(2.0f, 0.0f, 0.0f));
+        CHECK(NodeBounds::GetWorldBounds(*group, minimum, maximum));
+        CHECK(NearlyEqual(minimum, glm::vec3(-2.5f, 9.5f, -0.5f)) && NearlyEqual(maximum, glm::vec3(2.5f, 10.5f, 0.5f)));
+        CHECK(!NodeBounds::GetWorldBounds(*root->CreateChild("Empty"), minimum, maximum));
+    }
+    ECS::Shutdown();
+}
+
+static void TestModelImport()
+{
+    const std::string file = (std::filesystem::path(TEST_ASSET_DIR) / "triangle.gltf").string();
+    const std::string lights = (std::filesystem::path(TEST_ASSET_DIR) / "lights.gltf").string();
+
+    // The name of a model comes from its file name, also with non-ASCII characters.
+    CHECK(ModelImport::GetModelName("D:/models/hero.glb") == "hero");
+    CHECK(ModelImport::GetModelName("hero.final.fbx") == "hero.final");
+    CHECK(ModelImport::GetModelName("D:/models/m\xC3\xB4 h\xC3\xACnh.obj") == "m\xC3\xB4 h\xC3\xACnh");
+    CHECK(ModelImport::GetModelName("") == "Model");
+
+    {
+        Unique<Node> root = Node::Create("Scene");
+        const size_t alive = ECS::EntityManager::GetInstance().GetAliveCount();
+
+        // A model goes under the parent with the given name (or the file's name).
+        const ModelImportResult first = ModelImport::Load(file, *root, "hero", nullptr, 1000);
+        CHECK(first.Root != nullptr && first.Root->GetName() == "hero" && first.Root->GetParent() == root.get());
+        CHECK(first.MeshCount == 1 && first.NodeCount >= 1 && !first.Flattened);
+        CHECK(first.VertexCount == 3 && first.TriangleCount == 1); // triangle.gltf: one triangle
+        CHECK(ECS::EntityManager::GetInstance().GetAliveCount() >= alive + first.NodeCount);
+        const ModelImportResult second = ModelImport::Load(file, *root, "", nullptr, 1000);
+        CHECK(second.Root != nullptr && second.Root->GetName() == "triangle");
+        CHECK(second.VertexCount == 3 && second.TriangleCount == 1);
+        CHECK(root->GetChildCount() == 2); // Models add up: a character plus what is around it
+
+        // The imported meshes are in the scene: the editor can frame them.
+        glm::vec3 minimum;
+        glm::vec3 maximum;
+        CHECK(NodeBounds::GetWorldBounds(*first.Root, minimum, maximum));
+        CHECK(NearlyEqual(minimum, glm::vec3(2.0f, 3.0f, 4.0f)) && NearlyEqual(maximum, glm::vec3(4.0f, 5.0f, 4.0f)));
+
+        // Too many entities for the limit: one merged node.
+        const ModelImportResult merged = ModelImport::Load(lights, *root, "merged", nullptr, 2);
+        CHECK(merged.Root != nullptr && merged.Flattened && merged.NodeCount == 1 + merged.Root->GetChildCount());
+        CHECK(root->GetChildCount() == 3);
+
+        // Files that can't be read leave the scene as it was.
+        const size_t children = root->GetChildCount();
+        const size_t entities = ECS::EntityManager::GetInstance().GetAliveCount();
+        CHECK(ModelImport::Load((std::filesystem::path(TEST_ASSET_DIR) / "missing.glb").string(), *root, "x", nullptr, 1000).Root == nullptr);
+        CHECK(ModelImport::Load((std::filesystem::path(TEST_ASSET_DIR) / "invalid.gltf").string(), *root, "x", nullptr, 1000).Root == nullptr);
+        CHECK(ModelImport::Load("", *root, "x", nullptr, 1000).Root == nullptr);
+        CHECK(root->GetChildCount() == children && ECS::EntityManager::GetInstance().GetAliveCount() == entities);
+
+        // Deleting the model removes its whole tree.
+        root->DestroyChild(first.Root);
+        CHECK(root->GetChildCount() == 2);
+    }
+    ECS::Shutdown();
+}
+
+// -----------------------------------------------------------------------------
+// ViewportPicker
+// -----------------------------------------------------------------------------
+
+static void TestViewportPicker()
+{
+    const glm::vec2 viewport(800.0f, 600.0f);
+    {
+        Unique<Node> root = Node::Create("Scene");
+        const Node* cameraNode = MakeCamera(*root, glm::vec3(0, 0, 10), glm::vec3(0), viewport.x / viewport.y);
+        const CameraComponent& camera = *cameraNode->GetComponent<CameraComponent>();
+
+        // The far cube is created first: the closest hit wins, not the first in the tree.
+        Node* farCube = MakeCube(*root, "Far", glm::vec3(0, 0, -5));
+        Node* nearCube = MakeCube(*root, "Near", glm::vec3(0));
+        const glm::vec2 center = viewport * 0.5f;
+
+        CHECK(NearlyEqual(ToScreen(camera, glm::vec3(0), viewport).x, center.x) && NearlyEqual(ToScreen(camera, glm::vec3(0), viewport).y, center.y));
+        CHECK(ViewportPicker::Pick(*root, camera, center, viewport) == nearCube);
+        CHECK(ViewportPicker::Pick(*root, camera, glm::vec2(5.0f, 5.0f), viewport) == nullptr);
+
+        // A disabled mesh can't be picked, an empty viewport picks nothing.
+        nearCube->GetComponent<MeshComponent>()->SetEnabled(false);
+        CHECK(ViewportPicker::Pick(*root, camera, center, viewport) == farCube);
+        nearCube->GetComponent<MeshComponent>()->SetEnabled(true);
+        CHECK(ViewportPicker::Pick(*root, camera, center, glm::vec2(0.0f)) == nullptr);
+
+        // The box follows the node's translation and scale (tested in the node's own space).
+        const glm::vec2 right = ToScreen(camera, glm::vec3(1.5f, 0, 0), viewport);
+        CHECK(ViewportPicker::Pick(*root, camera, right, viewport) == nullptr);
+        nearCube->GetComponent<TransformComponent>()->SetScale(glm::vec3(4.0f, 1.0f, 1.0f));
+        CHECK(ViewportPicker::Pick(*root, camera, right, viewport) == nearCube);
+        nearCube->GetComponent<TransformComponent>()->SetScale(1.0f);
+        nearCube->GetComponent<TransformComponent>()->SetPosition(glm::vec3(3.0f, 0, 0));
+        CHECK(ViewportPicker::Pick(*root, camera, ToScreen(camera, glm::vec3(3.0f, 0, 0), viewport), viewport) == nearCube);
+        CHECK(ViewportPicker::Pick(*root, camera, center, viewport) == farCube);
+
+        // A child follows its parent.
+        Node* parent = root->CreateChild("Parent");
+        parent->AddComponent<TransformComponent>(glm::vec3(0.0f, 2.0f, 0.0f));
+        Node* child = MakeCube(*parent, "Child", glm::vec3(0.0f, 1.0f, 0.0f));
+        CHECK(ViewportPicker::Pick(*root, camera, ToScreen(camera, glm::vec3(0.0f, 3.0f, 0.0f), viewport), viewport) == child);
+
+        // Rays and projection.
+        glm::vec3 origin;
+        glm::vec3 direction;
+        CHECK(!ViewportPicker::GetMouseRay(camera, center, glm::vec2(0.0f, 100.0f), origin, direction));
+        CHECK(ViewportPicker::GetMouseRay(camera, center, viewport, origin, direction));
+        CHECK(NearlyEqual(glm::length(direction), 1.0f) && NearlyEqual(direction, glm::vec3(0, 0, -1)));
+
+        const glm::vec3 point(1.0f, 2.0f, -3.0f);
+        CHECK(ViewportPicker::GetMouseRay(camera, ToScreen(camera, point, viewport), viewport, origin, direction));
+        CHECK(glm::length(glm::cross(point - origin, direction)) < 1e-2f); // The ray passes through the point
+        glm::vec2 screen;
+        CHECK(!ViewportPicker::WorldToScreen(camera, glm::vec3(0, 0, 20), viewport, screen)); // Behind the camera
+    }
+
+    // A flat mesh (the ground plane) is hit seen from above; a mesh without a TransformComponent sits at the origin.
+    {
+        Unique<Node> root = Node::Create("Scene");
+        const Node* cameraNode = MakeCamera(*root, glm::vec3(0, 5, 5), glm::vec3(0), viewport.x / viewport.y);
+        const CameraComponent& camera = *cameraNode->GetComponent<CameraComponent>();
+        Node* ground = root->CreateChild("Ground");
+        NodePresets::Apply(*ground, NodePreset::Plane);
+        CHECK(ViewportPicker::Pick(*root, camera, viewport * 0.5f, viewport) == ground);
+
+        Node* plain = root->CreateChild("Plain");
+        plain->AddComponent<MeshComponent>(MeshPrimitives::MakeCube());
+        ground->GetComponent<MeshComponent>()->SetEnabled(false);
+        CHECK(ViewportPicker::Pick(*root, camera, viewport * 0.5f, viewport) == plain);
+    }
+    ECS::Shutdown();
+}
+
+// -----------------------------------------------------------------------------
+// TransformGizmo
+// -----------------------------------------------------------------------------
+
+static void TestTransformGizmo()
+{
+    const glm::vec2 viewport(800.0f, 800.0f);
+    const glm::vec2 farAway(5.0f, 5.0f);
+    {
+        Unique<Node> root = Node::Create("Scene");
+        const Node* cameraNode = MakeCamera(*root, glm::vec3(0, 0, 10), glm::vec3(0), 1.0f);
+        const CameraComponent& camera = *cameraNode->GetComponent<CameraComponent>();
+        Node* target = root->CreateChild("Target");
+        target->AddComponent<TransformComponent>();
+        Node* withoutTransform = root->CreateChild("Plain");
+
+        TransformGizmo gizmo;
+        gizmo.Create(RendererConfiguration());
+        CHECK(GetEditorMeshes().size() == 10 && CountEnabledEditorMeshes() == 0); // 3 arrows, 3 scale arrows, 3 rings, 1 cube
+
+        // Size on screen: perspective grows with the distance, orthographic follows the view height.
+        const float size = TransformGizmo::GetScreenScale(camera, glm::vec3(0));
+        CHECK(NearlyEqual(size, 10.0f * std::tan(glm::radians(30.0f)) * 0.2f));
+        CHECK(TransformGizmo::GetScreenScale(camera, glm::vec3(0, 0, -10)) > size);
+        {
+            Node* orthographic = MakeCamera(*root, glm::vec3(0, 0, 10), glm::vec3(0), 1.0f);
+            orthographic->GetComponent<CameraComponent>()->SetOrthographic(8.0f, 0.1f, 100.0f);
+            CHECK(NearlyEqual(TransformGizmo::GetScreenScale(*orthographic->GetComponent<CameraComponent>(), glm::vec3(0)), 0.8f));
+        }
+
+        // Handles shown for the mode, none without a node or a TransformComponent.
+        gizmo.Update(target, camera, farAway, viewport);
+        CHECK(gizmo.GetMode() == GizmoMode::Translate && CountEnabledEditorMeshes() == 3);
+        gizmo.SetMode(GizmoMode::Rotate);
+        gizmo.Update(target, camera, farAway, viewport);
+        CHECK(CountEnabledEditorMeshes() == 3);
+        gizmo.SetMode(GizmoMode::Scale);
+        gizmo.Update(target, camera, farAway, viewport);
+        CHECK(CountEnabledEditorMeshes() == 4); // 3 scale arrows + the center cube
+        gizmo.Update(nullptr, camera, farAway, viewport);
+        CHECK(CountEnabledEditorMeshes() == 0);
+        gizmo.Update(withoutTransform, camera, farAway, viewport);
+        CHECK(CountEnabledEditorMeshes() == 0);
+        CHECK(!gizmo.BeginDrag(farAway)); // Nothing under the mouse
+
+        // --- Translate along X: grab the middle of the red arrow and pull it to x = 3 ---
+        gizmo.SetMode(GizmoMode::Translate);
+        const glm::vec2 center = ToScreen(camera, glm::vec3(0), viewport);
+        const glm::vec2 tip = ToScreen(camera, glm::vec3(size, 0, 0), viewport);
+        const glm::vec2 grab = (center + tip) * 0.5f;
+        gizmo.Update(target, camera, grab, viewport);
+        CHECK(gizmo.BeginDrag(grab) && gizmo.IsDragging());
+        gizmo.SetMode(GizmoMode::Rotate); // Refused while dragging
+        CHECK(gizmo.GetMode() == GizmoMode::Translate);
+
+        const glm::vec2 destination = ToScreen(camera, glm::vec3(3.0f, 0, 0), viewport);
+        TransformComponent* transform = target->GetComponent<TransformComponent>();
+        gizmo.Drag(destination, false);
+        CHECK(NearlyEqual(transform->GetWorldPosition(), glm::vec3(3.0f - size * 0.5f, 0, 0))); // Keeps the grab offset
+        gizmo.Drag(destination, true);
+        CHECK(NearlyEqual(transform->GetWorldPosition(), glm::vec3(2.5f, 0, 0))); // Snapped to 0.25
+        gizmo.EndDrag();
+        CHECK(!gizmo.IsDragging());
+        gizmo.SetMode(GizmoMode::Translate);
+
+        // Selecting another node while dragging ends the drag.
+        transform->SetPosition(glm::vec3(0));
+        gizmo.Update(target, camera, grab, viewport);
+        CHECK(gizmo.BeginDrag(grab) && gizmo.IsDragging());
+        gizmo.Update(withoutTransform, camera, grab, viewport);
+        CHECK(!gizmo.IsDragging());
+
+        // --- Rotate around Z: a point of the blue ring, turned a quarter ---
+        gizmo.SetMode(GizmoMode::Rotate);
+        transform->SetPosition(glm::vec3(0));
+        const float h = size * 0.7071f;
+        const glm::vec2 ringPoint = ToScreen(camera, glm::vec3(-h, h, 0), viewport);
+        gizmo.Update(target, camera, ringPoint, viewport);
+        CHECK(gizmo.BeginDrag(ringPoint));
+        gizmo.Drag(ToScreen(camera, glm::vec3(-h, -h, 0), viewport), false); // 135 deg -> 225 deg
+        CHECK(SameRotation(transform->GetWorldRotation(), glm::angleAxis(glm::half_pi<float>(), glm::vec3(0, 0, 1))));
+        const glm::vec2 fortyDegrees = ToScreen(camera, size * glm::vec3(std::cos(glm::radians(175.0f)), std::sin(glm::radians(175.0f)), 0.0f), viewport);
+        gizmo.Drag(fortyDegrees, true);
+        CHECK(SameRotation(transform->GetWorldRotation(), glm::angleAxis(glm::radians(45.0f), glm::vec3(0, 0, 1)))); // 40 snapped to 15 steps
+        gizmo.Drag(fortyDegrees, false);
+        CHECK(SameRotation(transform->GetWorldRotation(), glm::angleAxis(glm::radians(40.0f), glm::vec3(0, 0, 1))));
+        gizmo.EndDrag();
+
+        // --- Scale: the center cube scales uniformly, an arrow one axis ---
+        gizmo.SetMode(GizmoMode::Scale);
+        transform->SetRotation(glm::quat(1.0f, 0.0f, 0.0f, 0.0f));
+        transform->SetScale(1.0f);
+        gizmo.Update(target, camera, center, viewport);
+        CHECK(gizmo.BeginDrag(center));
+        gizmo.Drag(center + glm::vec2(100.0f, 0.0f), false);
+        CHECK(NearlyEqual(transform->GetScale(), glm::vec3(2.0f)));
+        gizmo.Drag(center + glm::vec2(-500.0f, 0.0f), false);
+        CHECK(NearlyEqual(transform->GetScale(), glm::vec3(0.01f), 1e-4f)); // Never zero or negative
+        gizmo.EndDrag();
+
+        transform->SetScale(1.0f);
+        gizmo.Update(target, camera, grab, viewport);
+        CHECK(gizmo.BeginDrag(grab));
+        gizmo.Drag(ToScreen(camera, glm::vec3(2.0f * size, 0, 0), viewport), false); // The mouse is 4 times farther along the axis than at the grab
+        CHECK(NearlyEqual(transform->GetScale(), glm::vec3(4.0f, 1.0f, 1.0f)));
+        gizmo.EndDrag();
+
+        // --- A child of a scaled and moved parent: the node still goes where the mouse says (world space) ---
+        Node* parent = root->CreateChild("Parent");
+        parent->AddComponent<TransformComponent>(glm::vec3(1.0f, 0.0f, 0.0f), glm::quat(1.0f, 0.0f, 0.0f, 0.0f), glm::vec3(2.0f));
+        Node* child = parent->CreateChild("Child");
+        TransformComponent* childTransform = child->AddComponent<TransformComponent>(glm::vec3(0.5f, 0.0f, 0.0f)); // World (2, 0, 0)
+        CHECK(NearlyEqual(childTransform->GetWorldPosition(), glm::vec3(2.0f, 0, 0)));
+
+        gizmo.SetMode(GizmoMode::Translate);
+        const float childSize = TransformGizmo::GetScreenScale(camera, glm::vec3(2.0f, 0, 0));
+        const glm::vec2 childGrab = (ToScreen(camera, glm::vec3(2.0f, 0, 0), viewport) + ToScreen(camera, glm::vec3(2.0f + childSize, 0, 0), viewport)) * 0.5f;
+        gizmo.Update(child, camera, childGrab, viewport);
+        CHECK(gizmo.BeginDrag(childGrab));
+        gizmo.Drag(ToScreen(camera, glm::vec3(5.0f, 0, 0), viewport), false);
+        CHECK(NearlyEqual(childTransform->GetWorldPosition(), glm::vec3(5.0f - childSize * 0.5f, 0, 0)));
+        CHECK(NearlyEqual(childTransform->GetPosition().x, (childTransform->GetWorldPosition().x - 1.0f) / 2.0f)); // Local = inverse of the parent
+        gizmo.EndDrag();
+    }
+    ECS::Shutdown();
+}
+
+// -----------------------------------------------------------------------------
+// SelectionBoundsGizmo / LightGizmo
+// -----------------------------------------------------------------------------
+
+static void GetBounds(const MeshComponent& mesh, glm::vec3& minimum, glm::vec3& maximum)
+{
+    minimum = glm::vec3(std::numeric_limits<float>::max());
+    maximum = glm::vec3(std::numeric_limits<float>::lowest());
+    for (const glm::vec3& position : mesh.GetMeshData().Positions)
+    {
+        minimum = glm::min(minimum, position);
+        maximum = glm::max(maximum, position);
+    }
+}
+
+static void TestSelectionBoundsGizmo()
+{
+    const glm::vec2 viewport(800.0f, 600.0f);
+    {
+        Unique<Node> root = Node::Create("Scene");
+        const Node* cameraNode = MakeCamera(*root, glm::vec3(0, 0, 10), glm::vec3(0), viewport.x / viewport.y);
+        const CameraComponent& camera = *cameraNode->GetComponent<CameraComponent>();
+
+        SelectionBoundsGizmo gizmo;
+        gizmo.Create(RendererConfiguration());
+        const std::vector<MeshComponent*> meshes = GetEditorMeshes();
+        CHECK(meshes.size() == 1 && !meshes[0]->IsEnabled());
+        const MeshComponent& bounds = *meshes[0];
+        const float tolerance = 0.05f; // The edges are tubes about 1 pixel wide
+        glm::vec3 minimum;
+        glm::vec3 maximum;
+
+        // A node with a mesh: its own box, turned and scaled with it (12 edges of 8 vertices).
+        Node* cube = MakeCube(*root, "Cube", glm::vec3(1.0f, 0.0f, 0.0f));
+        cube->GetComponent<TransformComponent>()->SetScale(glm::vec3(2.0f, 1.0f, 1.0f));
+        gizmo.Update(cube, camera, viewport);
+        CHECK(bounds.IsEnabled() && bounds.GetVertexCount() == 96 && bounds.GetIndexCount() == 288);
+        GetBounds(bounds, minimum, maximum);
+        CHECK(NearlyEqual(minimum, glm::vec3(0.0f, -0.5f, -0.5f), tolerance) && NearlyEqual(maximum, glm::vec3(2.0f, 0.5f, 0.5f), tolerance));
+
+        // A group (an imported model's root): the world box around the meshes below it.
+        Node* group = root->CreateChild("Group");
+        group->AddComponent<TransformComponent>(glm::vec3(0.0f, 1.0f, 0.0f));
+        MakeCube(*group, "Left", glm::vec3(-3.0f, 0.0f, 0.0f));
+        MakeCube(*group, "Right", glm::vec3(3.0f, 0.0f, 0.0f));
+        gizmo.Update(group, camera, viewport);
+        CHECK(bounds.IsEnabled());
+        GetBounds(bounds, minimum, maximum);
+        CHECK(NearlyEqual(minimum, glm::vec3(-3.5f, 0.5f, -0.5f), tolerance) && NearlyEqual(maximum, glm::vec3(3.5f, 1.5f, 0.5f), tolerance));
+
+        // Nothing to bound: hidden.
+        gizmo.Update(nullptr, camera, viewport);
+        CHECK(!bounds.IsEnabled());
+        gizmo.Update(group, camera, viewport);
+        CHECK(bounds.IsEnabled());
+        gizmo.Update(group, camera, glm::vec2(800.0f, 0.0f));
+        CHECK(!bounds.IsEnabled());
+        Node* empty = root->CreateChild("Empty");
+        gizmo.Update(empty, camera, viewport);
+        CHECK(!bounds.IsEnabled());
+        gizmo.Update(cube, camera, viewport);
+        cube->GetComponent<MeshComponent>()->SetEnabled(false);
+        gizmo.Update(cube, camera, viewport);
+        CHECK(!bounds.IsEnabled());
+    }
+    ECS::Shutdown();
+}
+
+static void TestLightGizmo()
+{
+    const glm::vec2 viewport(800.0f, 600.0f);
+    {
+        Unique<Node> root = Node::Create("Scene");
+        const Node* cameraNode = MakeCamera(*root, glm::vec3(0, 0, 10), glm::vec3(0), viewport.x / viewport.y);
+        const CameraComponent& camera = *cameraNode->GetComponent<CameraComponent>();
+
+        LightGizmo gizmo;
+        gizmo.Create(RendererConfiguration());
+        const std::vector<MeshComponent*> meshes = GetEditorMeshes();
+        CHECK(meshes.size() == 1 && !meshes[0]->IsEnabled());
+        const MeshComponent& rays = *meshes[0];
+        const TransformComponent* gizmoTransform = ECS::ComponentManager::GetInstance().GetComponentByEntityID<TransformComponent>(rays.GetOwner());
+        CHECK(gizmoTransform != nullptr);
+
+        Node* sun = root->CreateChild("Sun");
+        NodePresets::Apply(*sun, NodePreset::DirectionalLight);
+        Node* bulb = root->CreateChild("Bulb");
+        NodePresets::Apply(*bulb, NodePreset::PointLight);
+        Node* spot = root->CreateChild("Spot");
+        NodePresets::Apply(*spot, NodePreset::SpotLight);
+        Node* cube = MakeCube(*root, "Cube", glm::vec3(0));
+
+        // Directional and spot lights have a direction to show; the gizmo sits on the light and points like it.
+        gizmo.Update(sun, camera);
+        CHECK(rays.IsEnabled());
+        CHECK(NearlyEqual(gizmoTransform->GetWorldPosition(), sun->GetComponent<TransformComponent>()->GetWorldPosition()));
+        CHECK(NearlyEqual(gizmoTransform->GetForward(), sun->GetComponent<TransformComponent>()->GetForward()));
+        gizmo.Update(spot, camera);
+        CHECK(rays.IsEnabled() && NearlyEqual(gizmoTransform->GetForward(), glm::vec3(0.0f, -1.0f, 0.0f)));
+
+        // A point light has no direction, other nodes are no light, a disabled light shows nothing.
+        gizmo.Update(bulb, camera);
+        CHECK(!rays.IsEnabled());
+        gizmo.Update(cube, camera);
+        CHECK(!rays.IsEnabled());
+        gizmo.Update(nullptr, camera);
+        CHECK(!rays.IsEnabled());
+        gizmo.Update(sun, camera);
+        CHECK(rays.IsEnabled());
+        sun->GetComponent<DirectionalLightComponent>()->SetEnabled(false);
+        gizmo.Update(sun, camera);
+        CHECK(!rays.IsEnabled());
+    }
+    ECS::Shutdown();
+}
+
+static void TestTextureLibrary()
+{
+    TextureLibrary textures;
+    CHECK(textures.Load("") == nullptr);
+    CHECK(textures.GetPath(nullptr).empty());
+    CHECK(textures.GetResourceManager() == nullptr); // no renderer in this headless test
+    textures.Clear();
+}
+
+// -----------------------------------------------------------------------------
+// The editor tools on a model imported as a Node tree
+// -----------------------------------------------------------------------------
+
+static void TestEditorToolsOnImportedModel()
+{
+    const glm::vec2 viewport(800.0f, 800.0f);
+    const std::string file = (std::filesystem::path(TEST_ASSET_DIR) / "triangle.gltf").string();
+    Model::AssimpSceneImporter importer(nullptr);
+    std::unique_ptr<Model::ImportedScene> scene = importer.ImportScene(file.c_str(), 1000);
+    CHECK(scene != nullptr);
+    if (scene == nullptr)
+    {
+        return;
+    }
+
+    {
+        Unique<Node> root = Node::Create("Scene");
+        Node* model = Model::ModelNodeBuilder::Build(*scene, *root, "triangle");
+        CHECK(model != nullptr && model->GetParent() == root.get());
+
+        Node* meshNode = nullptr;
+        model->Traverse([&](Node& node)
+        {
+            if (meshNode == nullptr && node.HasComponent<MeshComponent>())
+            {
+                meshNode = &node;
+            }
+        });
+        CHECK(meshNode != nullptr && meshNode->HasComponent<TransformComponent>() && meshNode->HasComponent<MeshMaterialComponent>());
+        if (meshNode == nullptr)
+        {
+            return;
+        }
+
+        // Look at the triangle from the front (it lies in the plane z = 4, between (2,3) and (4,5)).
+        const std::vector<glm::vec3> corners = GetWorldPositions(*meshNode);
+        CHECK(corners.size() == 3);
+        const glm::vec3 centroid = (corners[0] + corners[1] + corners[2]) / 3.0f;
+        const Node* cameraNode = MakeCamera(*root, centroid + glm::vec3(0, 0, 16), centroid, 1.0f);
+        const CameraComponent& camera = *cameraNode->GetComponent<CameraComponent>();
+
+        // Picking finds the mesh node, not the model root, and misses the empty space around it.
+        CHECK(ViewportPicker::Pick(*root, camera, ToScreen(camera, centroid, viewport), viewport) == meshNode);
+        CHECK(ViewportPicker::Pick(*root, camera, glm::vec2(5.0f, 5.0f), viewport) == nullptr);
+
+        // The bounds of the model root cover the mesh below it; a mesh node has its own.
+        SelectionBoundsGizmo bounds;
+        bounds.Create(RendererConfiguration());
+        const MeshComponent& boundsMesh = *GetEditorMeshes().front();
+        bounds.Update(model, camera, viewport);
+        CHECK(boundsMesh.IsEnabled() && boundsMesh.GetVertexCount() > 0 && boundsMesh.GetVertexCount() % 8 == 0);
+        bounds.Update(meshNode, camera, viewport);
+        CHECK(boundsMesh.IsEnabled());
+
+        // The handles follow a node inside the imported tree; dragging moves it in world space.
+        TransformGizmo gizmo;
+        gizmo.Create(RendererConfiguration());
+        TransformComponent* transform = meshNode->GetComponent<TransformComponent>();
+        const glm::vec3 start = transform->GetWorldPosition();
+        const float size = TransformGizmo::GetScreenScale(camera, start);
+        const glm::vec2 grab = (ToScreen(camera, start, viewport) + ToScreen(camera, start + glm::vec3(size, 0, 0), viewport)) * 0.5f;
+        gizmo.Update(meshNode, camera, grab, viewport);
+        CHECK(gizmo.BeginDrag(grab));
+        gizmo.Drag(ToScreen(camera, start + glm::vec3(2.0f, 0, 0), viewport), false);
+        CHECK(NearlyEqual(transform->GetWorldPosition(), start + glm::vec3(2.0f - size * 0.5f, 0, 0), 5e-3f));
+        gizmo.EndDrag();
+
+        // Deleting the model leaves no entity of its own behind (only the editor actors stay).
+        const size_t alive = ECS::EntityManager::GetInstance().GetAliveCount();
+        root->DestroyChild(model);
+        CHECK(ECS::EntityManager::GetInstance().GetAliveCount() < alive);
+        gizmo.Update(nullptr, camera, grab, viewport);
+        CHECK(CountEnabledEditorMeshes() == 1); // Only the selection box (it isn't updated here)
+    }
+    ECS::Shutdown();
+}
+
+// -----------------------------------------------------------------------------
+
+struct TestCase
+{
+    const char* Name;
+    void (*Run)();
+};
+
+int main(int argc, char** argv)
+{
+    const TestCase tests[] = {
+        {"MeshPrimitives", TestMeshPrimitives},
+        {"NodePresets", TestNodePresets},
+        {"NodeBounds", TestNodeBounds},
+        {"ModelImport", TestModelImport},
+        {"ViewportPicker", TestViewportPicker},
+        {"TransformGizmo", TestTransformGizmo},
+        {"SelectionBoundsGizmo", TestSelectionBoundsGizmo},
+        {"LightGizmo", TestLightGizmo},
+        {"TextureLibrary", TestTextureLibrary},
+        {"EditorToolsOnImportedModel", TestEditorToolsOnImportedModel},
+    };
+
+    std::string_view filter = argc > 1 ? argv[1] : "";
+    int ran = 0;
+    for (const TestCase& test : tests)
+    {
+        if (!filter.empty() && std::string_view(test.Name).find(filter) == std::string_view::npos)
+        {
+            continue;
+        }
+
+        const int failuresBefore = sFailures;
+        std::cout << "[ RUN  ] " << test.Name << "\n";
+        try
+        {
+            test.Run();
+        }
+        catch (const std::exception& e)
+        {
+            ++sFailures;
+            std::cerr << "    FAILED: unexpected exception: " << e.what() << "\n";
+        }
+        std::cout << (sFailures == failuresBefore ? "[  OK  ] " : "[ FAIL ] ") << test.Name << "\n";
+        ++ran;
+    }
+
+    if (ran == 0)
+    {
+        std::cerr << "No test matches filter '" << filter << "'\n";
+        return 1;
+    }
+
+    std::cout << "\n" << ran << " test(s), " << sChecks << " check(s), " << sFailures << " failure(s)\n";
+    return sFailures == 0 ? 0 : 1;
+}

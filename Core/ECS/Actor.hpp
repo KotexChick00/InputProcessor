@@ -44,6 +44,32 @@ namespace CoreEngine
                 ComponentManager::GetInstance().RemoveComponent<T>(mEntityID);
             }
 
+            // A disabled component stays attached but is skipped by ComponentManager::GetEnabledComponents<T>().
+            template <typename T>
+            void SetComponentEnabled(bool enabled)
+            {
+                ComponentManager::GetInstance().SetComponentEnabled<T>(mEntityID, enabled);
+            }
+
+            template <typename T>
+            void EnableComponent()
+            {
+                SetComponentEnabled<T>(true);
+            }
+
+            template <typename T>
+            void DisableComponent()
+            {
+                SetComponentEnabled<T>(false);
+            }
+
+            // False when the actor has no component of type T.
+            template <typename T>
+            bool IsComponentEnabled() const
+            {
+                return ComponentManager::GetInstance().IsComponentEnabled<T>(mEntityID);
+            }
+
             // Removes every component and recycles the id. Other copies of this actor become invalid.
             void Destroy();
 
