@@ -135,11 +135,11 @@ namespace Editor
         mAui->Update();
 
         wxGLContextAttrs context;
-        context.PlatformDefaults().CoreProfile().OGLVersion(3, 3).EndList();
+        context.PlatformDefaults().CoreProfile().OGLVersion(4, 1).ForwardCompatible().EndList();
         mGLContext = new wxGLContext(mCanvas, nullptr, &context);
         if (!mGLContext->IsOK())
         {
-            throw std::runtime_error("Failed to create the OpenGL 3.3 Core context");
+            throw std::runtime_error("Failed to create the OpenGL 4.1 Core context");
         }
 
         // Larger than the screen: maximized instead, so the title and menu bars stay visible.

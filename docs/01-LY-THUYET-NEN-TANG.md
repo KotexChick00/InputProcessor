@@ -410,5 +410,5 @@ Thư viện `Domain/Camera` (`OrbitCamera`, `InputMap`, máy trạng thái `Idle
 - **Trong suốt chỉ sắp xếp theo mesh**, không theo tam giác.
 - **Chưa chuẩn hóa đơn vị**: FBX thường tính bằng cm, glTF bằng m; hai model cùng cảnh có thể lệch cỡ 100 lần.
 - **Chọn theo hộp bao**, không theo tam giác.
-- **Chỉ backend OpenGL 3.3** (enum có `DirectX`, `Vulkan` nhưng chưa cài đặt) và **chỉ cửa sổ wxWidgets**.
+- **Chỉ backend OpenGL 4.1** (enum có `DirectX`, `Vulkan` nhưng chưa cài đặt) và **chỉ cửa sổ wxWidgets**.
 - **Chưa có build Release hay CI**; test chỉ chạy tay trên Debug.

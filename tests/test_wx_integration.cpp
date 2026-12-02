@@ -38,7 +38,7 @@ public:
     void OnInitClient() override {
         frame = static_cast<wxFrame*>(wxTopLevelWindows.GetFirst()->GetData());
         canvas = dynamic_cast<wxGLCanvas*>(frame->GetChildren().GetFirst()->GetData());
-        assert(canvas && GLAD_GL_VERSION_3_3);
+        assert(canvas && GLAD_GL_VERSION_4_1);
         inputState = &GetInput();
         controller = std::make_unique<Domain::Camera::OrbitCamera::OrbitCameraController>(camera, *inputState);
 
