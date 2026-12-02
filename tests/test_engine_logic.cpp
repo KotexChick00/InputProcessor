@@ -678,7 +678,18 @@ void TestSceneImportAlphaBlending() {
         return std::pair<bool, bool>(config->BlendOptions.Enabled, config->DepthOptions.Operation == CoreEngine::DepthOperation::ReadAndWrite);
     };
 
+    auto cutoffOf = [&](const std::string& file, const char* meshName) {
+        auto scene = importer.ImportScene(file.c_str(), 1000);
+        assert(scene && scene->CountMeshes() == 3);
+        Unique<Node> root = Node::Create("Scene");
+        Model::ModelNodeBuilder::Build(*scene, *root, "alpha");
+        Node* node = root->FindChild(meshName, true);
+        assert(node && node->HasComponent<MeshMaterialComponent>());
+        return node->GetComponent<MeshMaterialComponent>()->GetMaterialDataAs<PhongMaterialData>()->AlphaCutoff;
+    };
+
     const std::string blendFile = (assets / "alpha_modes.gltf").string();
+    assert(cutoffOf(blendFile, "alpha_disc_quad") == 0.0f); // Blend không alpha test
     const auto disc = blendingOf(blendFile, "alpha_disc_quad");
     assert(disc.first && !disc.second); // blending bật, không ghi depth
     assert(!blendingOf(blendFile, "orientation_quad").first);
@@ -693,9 +704,12 @@ void TestSceneImportAlphaBlending() {
     const std::string blendMode = "\"alphaMode\": \"BLEND\"";
     const size_t at = text.find(blendMode);
     assert(at != std::string::npos);
-    text.replace(at, blendMode.size(), "\"alphaMode\": \"MASK\"");
+    text.replace(at, blendMode.size(), "\"alphaMode\": \"MASK\", \"alphaCutoff\": 0.3");
     std::ofstream(root / "alpha_modes.gltf") << text;
-    assert(!blendingOf((root / "alpha_modes.gltf").string(), "alpha_disc_quad").first);
+    const std::string maskFile = (root / "alpha_modes.gltf").string();
+    assert(!blendingOf(maskFile, "alpha_disc_quad").first);
+    assert(FloatEqual(cutoffOf(maskFile, "alpha_disc_quad"), 0.3f)); // Mask: alpha test theo alphaCutoff
+    assert(cutoffOf(maskFile, "backdrop_quad") == 0.0f);
     fs::remove_all(root);
     std::cout << "  -> Alpha blending PASS!\n";
 }

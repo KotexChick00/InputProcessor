@@ -10,6 +10,7 @@ namespace CoreEngine
     inline constexpr const char* PHONG_UNIFORM_MATERIAL_DIFFUSE = "uMaterial.Diffuse";                         // vec4
     inline constexpr const char* PHONG_UNIFORM_MATERIAL_SPECULAR = "uMaterial.Specular";                       // vec4
     inline constexpr const char* PHONG_UNIFORM_MATERIAL_SHININESS = "uMaterial.Shininess";                     // float
+    inline constexpr const char* PHONG_UNIFORM_MATERIAL_ALPHA_CUTOFF = "uMaterial.AlphaCutoff";                // float
     inline constexpr const char* PHONG_UNIFORM_MATERIAL_USE_VERTEX_COLOR = "uMaterial.UseVertexColor";         // bool
     inline constexpr const char* PHONG_UNIFORM_MATERIAL_HAS_DIFFUSE_TEXTURE = "uMaterial.HasDiffuseTexture";   // bool
     inline constexpr const char* PHONG_UNIFORM_MATERIAL_HAS_SPECULAR_TEXTURE = "uMaterial.HasSpecularTexture"; // bool

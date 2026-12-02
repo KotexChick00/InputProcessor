@@ -30,6 +30,7 @@ namespace Model {
 			material->Specular = ColorRGBA(mesh.Material.Specular.r, mesh.Material.Specular.g, mesh.Material.Specular.b);
 			material->Shininess = mesh.Material.Shininess;
 			material->UseVertexColor = mesh.HasVertexColors;
+			if (mesh.Material.Alpha == AlphaMode::Mask) material->AlphaCutoff = mesh.Material.AlphaCutoff;
 			material->DiffuseTexture = mesh.Material.DiffuseTexture;
 			material->SpecularTexture = mesh.Material.SpecularTexture;
 			Unique<CoreEngine::IMaterialData> materialData = std::move(material);

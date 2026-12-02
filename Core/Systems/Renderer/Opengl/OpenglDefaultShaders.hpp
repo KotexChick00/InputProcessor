@@ -67,6 +67,7 @@ struct Material
     vec4 Diffuse;
     vec4 Specular;
     float Shininess;
+    float AlphaCutoff;
     bool UseVertexColor;
     bool HasDiffuseTexture;
     bool HasSpecularTexture;
@@ -146,6 +147,12 @@ void main()
     if (uMaterial.HasDiffuseTexture)
     {
         baseColor *= texture(uMaterial.DiffuseTexture, vTextureCoordinate);
+    }
+
+    // Alpha test: 0 (the default) never discards
+    if (baseColor.a < uMaterial.AlphaCutoff)
+    {
+        discard;
     }
 
     // No normals: unlit
