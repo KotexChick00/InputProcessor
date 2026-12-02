@@ -23,17 +23,9 @@ Viewer nằm ở `main.cpp` (target `DomainDemo`). `examples/gltf_viewer.cpp` l�
 
 ## Kiến trúc scene (ECS)
 
-ECS lõi nằm ở `Core/ECS/` (entity, component, system, không phụ thuộc `Domain`). Lớp scene của viewer nằm ở `Domain/Scene/`:
+ECS lõi nằm ở `Core/ECS/` (entity, component, system, không phụ thuộc `Domain`). Nội dung scene là cây `Node` (`Core/Scene/`), mỗi node mang các component (transform, mesh, vật liệu, đèn, camera, script) và được `RendererSystem` vẽ. Model đọc từ file được `Domain/Model` biến thành cây `Node` (`AssimpSceneImporter` → `ModelNodeBuilder`); Editor nạp model bằng File > Open Model. Mô tả chi tiết và các quy tắc thiết kế nằm trong `CLAUDE.md`.
 
-| Thành phần | Vai trò |
-|---|---|
-| `SceneLoader` | Đọc file thành entity: mỗi node của file là 1 entity giữ transform cục bộ; node có mesh mang `MeshRenderer`; đèn trong file (glTF `KHR_lights_punctual`) gắn vào node của nó; file không có đèn thì tạo "Default Light". File quá 4000 node được gộp thành 1 entity. |
-| Component | `Name`, `Transform`, `Hierarchy`, `MeshRenderer`, `Bounds`, `ModelSource`, `Light`, `Camera`, `RenderSettings` — chỉ chứa dữ liệu. |
-| `TransformSystem` → `CameraSystem` → `LightingSystem` → `RenderSystem` | Tính ma trận world theo cây; điều khiển camera orbit; gom tối đa 8 đèn; vẽ entity đang hiển thị theo wireframe/texture/lighting. Thứ tự chạy khai báo trong `AddViewerSystems()`. |
-| `ViewState` | Lưu/nạp **trạng thái xem** dạng JSON: đường dẫn model, camera, tuỳ chọn hiển thị, node bị ẩn, đèn bị tắt. Không lưu hình học, không ghi vào file model. |
-| `ViewerController` | API cho tầng ứng dụng/GUI: `OpenModel`, `SaveView`/`LoadView`, `GetEntityTree`, `GetModelStats`, `SetVisible`, `SetLightEnabled`, `GetRenderSettings`, `FitCamera`. GUI trong `Core` không gọi trực tiếp (Core không phụ thuộc Domain) mà nối qua `main.cpp`. |
-
-Hình vẽ qua ECS được kiểm tra giống từng pixel với viewer cũ (`tests/test_scene_gl.cpp`).
+Lớp viewer cũ của nhánh `master` (`Domain/Scene/`: `SceneLoader`, `ViewState`, `ViewerController` và các system riêng) đã bị gỡ; muốn xem lại thì dùng lịch sử git.
 
 ## Build dùng chung cho VS Code và Visual Studio
 
@@ -135,8 +127,6 @@ Bộ kiểm thử bao gồm:
 - Input: pressed/held/released/just-pressed và reset delta/scroll theo frame.
 - Đọc GLTF thật: data URI, buffer/texture ngoài, GLB với PNG nhúng, transform node, file lỗi/không tồn tại, đuôi viết hoa và handler không có fallback, texture dùng chung và import lặp lại.
 - Tích hợp wx: event input qua cửa sổ thật, resize, mất focus, upload texture nhúng, yêu cầu đóng qua API, nút đóng cửa sổ và mở lại ứng dụng; input ổn định cho controller và framebuffer màu của nhóm. Menu File: item Open/Exit tồn tại, menu event Open đi hết đường dialog (giả lập) → callback → `EventDispatcher`.
-- Scene/ECS (`test_scene`, không cần OpenGL): cây entity, transform nhiều cấp, node có shear, đọc đèn, so cây node với bản gộp trên 6 file, từng system (renderer giả), lưu/nạp trạng thái xem (JSON hỏng, sai version, node không còn), `ViewerController`.
-- Pipeline ECS với OpenGL thật (`test_scene_gl`): shader biên dịch, ảnh giống từng pixel với viewer cũ, wireframe/texture/lighting đổi hình.
 - Chạy viewer ba frame bằng `--frames 3` (GLTF, GLB, đèn, mẫu mặc định, `--view`), file thiếu và file trạng thái hỏng phải báo lỗi.
 
 Các fixture nhỏ trong `tests/assets` được tạo cho dự án, không phụ thuộc tải model bên ngoài.

@@ -515,41 +515,5 @@
     <ClInclude Include="$(IPRoot)Domain\Model\RenderResourceFactory.hpp">
       <Filter></Filter>
     </ClInclude>
-    <ClInclude Include="$(IPRoot)Domain\Scene\Components.hpp">
-      <Filter></Filter>
-    </ClInclude>
-    <ClInclude Include="$(IPRoot)Domain\Scene\Scene.hpp">
-      <Filter></Filter>
-    </ClInclude>
-    <ClInclude Include="$(IPRoot)Domain\Scene\SceneLoader.hpp">
-      <Filter></Filter>
-    </ClInclude>
-    <ClInclude Include="$(IPRoot)Domain\Scene\Systems\CameraSystem.hpp">
-      <Filter></Filter>
-    </ClInclude>
-    <ClInclude Include="$(IPRoot)Domain\Scene\Systems\LightingSystem.hpp">
-      <Filter></Filter>
-    </ClInclude>
-    <ClInclude Include="$(IPRoot)Domain\Scene\Systems\RenderSystem.hpp">
-      <Filter></Filter>
-    </ClInclude>
-    <ClInclude Include="$(IPRoot)Domain\Scene\Systems\TransformSystem.hpp">
-      <Filter></Filter>
-    </ClInclude>
-    <ClInclude Include="$(IPRoot)Domain\Scene\Systems\ViewerShader.hpp">
-      <Filter></Filter>
-    </ClInclude>
-    <ClInclude Include="$(IPRoot)Domain\Scene\Systems\ViewerSystems.hpp">
-      <Filter></Filter>
-    </ClInclude>
-    <ClInclude Include="$(IPRoot)Domain\Scene\Utf8Path.hpp">
-      <Filter></Filter>
-    </ClInclude>
-    <ClInclude Include="$(IPRoot)Domain\Scene\ViewState.hpp">
-      <Filter></Filter>
-    </ClInclude>
-    <ClInclude Include="$(IPRoot)Domain\Scene\ViewerController.hpp">
-      <Filter></Filter>
-    </ClInclude>
   </ItemGroup>
 </Project>

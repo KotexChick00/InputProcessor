@@ -6,9 +6,11 @@
 #undef NDEBUG
 #endif
 
+#include <algorithm>
 #include <iostream>
 #include <cassert>
 #include <cmath>
+#include <string>
 #include <string_view>
 #include <memory>
 #include <filesystem>
@@ -495,6 +497,62 @@ void TestSceneImportBuildsNodeTree() {
     std::cout << "  -> Scene import to Node tree PASS!\n";
 }
 
+// Cây Node (và bản gộp khi quá giới hạn entity) phải giữ đúng hình học của bản import phẳng cũ:
+// cùng số đỉnh và cùng hộp bao theo toạ độ thế giới, trên nhiều file (gồm model FBX thật).
+void TestSceneImportKeepsGeometry() {
+    std::cout << "[RUN] Node tree keeps the geometry of the flattened import...\n";
+    TestResources resources;
+    Model::AssimpModelImporter reference(&resources);
+    Model::AssimpSceneImporter importer(&resources);
+    const std::filesystem::path assets(TEST_ASSET_DIR);
+    const std::string cube = (assets / "../../assets/models/Cube/Cube.fbx").string();
+    // shear.gltf không có mặt ở đây: TRS bỏ shear nên hình học khác bản phẳng (xem TestSceneImportBuildsNodeTree).
+    const std::string files[] = { (assets / "textured.gltf").string(), (assets / "embedded.glb").string(),
+        (assets / "shared-image.glb").string(), (assets / "lights.gltf").string(), cube };
+
+    for (const std::string& file : files) {
+        auto flat = reference.Import(file.c_str());
+        assert(flat);
+        Model::AssimpBoundingBox expected;
+        size_t expectedVertices = 0;
+        for (const auto& mesh : flat->GetMeshes()) {
+            expectedVertices += mesh.Vertices.size();
+            for (const auto& vertex : mesh.Vertices) expected.expand(vertex.Position);
+        }
+        assert(expectedVertices > 0);
+        const float tolerance = 1e-3f * std::max(1.0f, glm::length(expected.getMax() - expected.getMin()));
+
+        // 1000 entity: cây đầy đủ; 1: buộc gộp thành một node.
+        for (size_t maxEntities : { size_t(1000), size_t(1) }) {
+            auto scene = importer.ImportScene(file.c_str(), maxEntities);
+            assert(scene);
+            assert(scene->Flattened == (maxEntities == 1));
+
+            Unique<Node> root = Node::Create("Scene");
+            Node* model = Model::ModelNodeBuilder::Build(*scene, *root, "model");
+            assert(model);
+
+            Model::AssimpBoundingBox actual;
+            size_t vertices = 0;
+            root->Traverse([&](Node& node) {
+                const MeshComponent* mesh = node.GetComponent<MeshComponent>();
+                if (!mesh) return;
+                const glm::mat4 world = node.GetComponent<TransformComponent>()->GetModelMatrix();
+                for (const glm::vec3& position : mesh->GetMeshData().Positions) {
+                    ++vertices;
+                    actual.expand(glm::vec3(world * glm::vec4(position, 1.0f)));
+                }
+            });
+            assert(vertices == expectedVertices);
+            assert(Vec3Equal(actual.getMin(), expected.getMin(), tolerance));
+            assert(Vec3Equal(actual.getMax(), expected.getMax(), tolerance));
+            if (maxEntities == 1) assert(scene->Flattened && scene->Nodes.size() == 1);
+        }
+    }
+    ECS::Shutdown();
+    std::cout << "  -> Node tree geometry PASS!\n";
+}
+
 void TestCameraBoundariesAndKeyboard() {
     OrbitCamera camera(glm::vec3(0), 5);
     auto projection = camera.GetProjectionMatrix();
@@ -613,22 +671,44 @@ void TestCameraBindingsAndGestures() {
     std::cout << "  -> Camera bindings and gesture arbitration PASS!\n";
 }
 
-int main() {
+struct TestCase {
+    const char* Name;
+    void (*Run)();
+};
+
+int main(int argc, char** argv) {
+    // Temporary tests (see CLAUDE.md) are added here with the suffix _temporary and removed once the change is confirmed.
+    const TestCase tests[] = {
+        { "OrbitCamera", TestOrbitCamera },
+        { "OrbitCameraController", TestOrbitCameraController },
+        { "WxInputStateMachine", TestWxInputStateMachine },
+        { "WxInputTapWithinOneFrame", TestWxInputTapWithinOneFrame },
+        { "RealGltfImports", TestRealGltfImports },
+        { "SceneImportKeepsGeometry", TestSceneImportKeepsGeometry },
+        { "SceneImportBuildsNodeTree", TestSceneImportBuildsNodeTree },
+        { "CameraBoundariesAndKeyboard", TestCameraBoundariesAndKeyboard },
+        { "CameraBindingsAndGestures", TestCameraBindingsAndGestures },
+    };
+
+    // Optional name filter (substring), like test_core and test_editor: test_engine_logic Geometry
+    const std::string_view filter = argc > 1 ? argv[1] : "";
     std::cout << "========================================\n";
     std::cout << "   RUNNING UNIT TESTS FOR TASKS LOGIC   \n";
     std::cout << "========================================\n";
 
-    TestOrbitCamera();
-    TestOrbitCameraController();
-    TestWxInputStateMachine();
-    TestWxInputTapWithinOneFrame();
-    TestRealGltfImports();
-    TestSceneImportBuildsNodeTree();
-    TestCameraBoundariesAndKeyboard();
-    TestCameraBindingsAndGestures();
+    int ran = 0;
+    for (const TestCase& test : tests) {
+        if (!filter.empty() && std::string_view(test.Name).find(filter) == std::string_view::npos) continue;
+        test.Run();
+        ++ran;
+    }
+    if (ran == 0) {
+        std::cerr << "No test matches the filter '" << filter << "'\n";
+        return 1;
+    }
 
     std::cout << "========================================\n";
-    std::cout << "   ALL LOGIC TESTS PASSED SUCCESSFULLY! \n";
+    std::cout << "   " << ran << " LOGIC TEST(S) PASSED SUCCESSFULLY!\n";
     std::cout << "========================================\n";
     return 0;
 }
