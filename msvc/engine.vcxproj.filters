@@ -49,6 +49,9 @@
     <Filter Include="Core\Systems\Renderer\Resource">
       <UniqueIdentifier>{7343F5C2-C973-5CAE-83FE-012B6BA22FAC}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Core\Systems\Renderer\Resource\CubeMapLayout">
+      <UniqueIdentifier>{E762F172-81C8-590F-B472-0B03DF796E6D}</UniqueIdentifier>
+    </Filter>
     <Filter Include="Core\Systems\Script">
       <UniqueIdentifier>{8A7D39FF-0013-5F32-870B-7840F703FE95}</UniqueIdentifier>
     </Filter>
@@ -165,6 +168,9 @@
     <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Components\MeshComponent.cpp">
       <Filter>Core\Systems\Renderer\Components</Filter>
     </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Components\SkyboxComponent.cpp">
+      <Filter>Core\Systems\Renderer\Components</Filter>
+    </ClCompile>
     <ClCompile Include="$(IPRoot)Core\Systems\Renderer\LightManager.cpp">
       <Filter>Core\Systems\Renderer</Filter>
     </ClCompile>
@@ -212,6 +218,21 @@
     </ClCompile>
     <ClCompile Include="$(IPRoot)Core\Systems\Renderer\RendererSystem.cpp">
       <Filter>Core\Systems\Renderer</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Resource\CubeMapLayout\CubeMapLayoutChain.cpp">
+      <Filter>Core\Systems\Renderer\Resource\CubeMapLayout</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Resource\CubeMapLayout\EquirectangularLayoutHandler.cpp">
+      <Filter>Core\Systems\Renderer\Resource\CubeMapLayout</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Resource\CubeMapLayout\HorizontalCrossLayoutHandler.cpp">
+      <Filter>Core\Systems\Renderer\Resource\CubeMapLayout</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Resource\CubeMapLayout\ICubeMapLayoutHandler.cpp">
+      <Filter>Core\Systems\Renderer\Resource\CubeMapLayout</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Resource\CubeMapLayout\VerticalCrossLayoutHandler.cpp">
+      <Filter>Core\Systems\Renderer\Resource\CubeMapLayout</Filter>
     </ClCompile>
     <ClCompile Include="$(IPRoot)Core\Systems\Script\ScriptComponent.cpp">
       <Filter>Core\Systems\Script</Filter>
@@ -383,6 +404,9 @@
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Components\PointLightComponent.hpp">
       <Filter>Core\Systems\Renderer\Components</Filter>
     </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Components\SkyboxComponent.hpp">
+      <Filter>Core\Systems\Renderer\Components</Filter>
+    </ClInclude>
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Components\SpotLightComponent.hpp">
       <Filter>Core\Systems\Renderer\Components</Filter>
     </ClInclude>
@@ -457,6 +481,24 @@
     </ClInclude>
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Resource\BaseResourceManager.hpp">
       <Filter>Core\Systems\Renderer\Resource</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Resource\CubeMapLayout\CubeMapImageTypes.hpp">
+      <Filter>Core\Systems\Renderer\Resource\CubeMapLayout</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Resource\CubeMapLayout\CubeMapLayoutChain.hpp">
+      <Filter>Core\Systems\Renderer\Resource\CubeMapLayout</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Resource\CubeMapLayout\EquirectangularLayoutHandler.hpp">
+      <Filter>Core\Systems\Renderer\Resource\CubeMapLayout</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Resource\CubeMapLayout\HorizontalCrossLayoutHandler.hpp">
+      <Filter>Core\Systems\Renderer\Resource\CubeMapLayout</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Resource\CubeMapLayout\ICubeMapLayoutHandler.hpp">
+      <Filter>Core\Systems\Renderer\Resource\CubeMapLayout</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Resource\CubeMapLayout\VerticalCrossLayoutHandler.hpp">
+      <Filter>Core\Systems\Renderer\Resource\CubeMapLayout</Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Resource\ICubeMap.hpp">
       <Filter>Core\Systems\Renderer\Resource</Filter>

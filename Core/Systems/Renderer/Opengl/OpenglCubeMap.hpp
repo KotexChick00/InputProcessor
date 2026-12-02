@@ -1,6 +1,7 @@
 #pragma once
 #include <iostream>
 #include <Systems/Renderer/Resource/ICubeMap.hpp>
+#include <Systems/Renderer/Resource/CubeMapLayout/CubeMapImageTypes.hpp>
 #include <glad/glad.h>
 
 namespace CoreEngine
@@ -37,6 +38,9 @@ namespace CoreEngine
         GLuint mCubemapId;
 
     public:
+        // One image per face; they must be square, of the same size. Null (logged) on failure.
         static OpenglCubeMap* FromFiles(CubeMapFiles cubemapFiles);
+        // Uploads decoded faces (with mipmaps). Null (logged) when faces isn't valid.
+        static OpenglCubeMap* FromFaces(const CubeMapFaceImages& faces);
     };
 }

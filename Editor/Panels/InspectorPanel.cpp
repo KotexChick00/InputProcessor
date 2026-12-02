@@ -6,6 +6,7 @@
 #include <Editor/Inspectors/MeshConfigInspector.hpp>
 #include <Editor/Inspectors/MeshInspector.hpp>
 #include <Editor/Inspectors/PointLightInspector.hpp>
+#include <Editor/Inspectors/SkyboxInspector.hpp>
 #include <Editor/Inspectors/SpotLightInspector.hpp>
 #include <Editor/Inspectors/TransformInspector.hpp>
 #include <wx/button.h>
@@ -75,6 +76,7 @@ namespace Editor
             mInspectors.push_back(std::make_unique<PointLightInspector>());
             mInspectors.push_back(std::make_unique<SpotLightInspector>());
             mInspectors.push_back(std::make_unique<CameraInspector>());
+            mInspectors.push_back(std::make_unique<SkyboxInspector>(editor->GetTextureLibrary()));
         }
         Rebuild();
     }

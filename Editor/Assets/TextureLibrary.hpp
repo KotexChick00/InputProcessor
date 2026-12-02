@@ -1,17 +1,14 @@
 #pragma once
+#include <Systems/Renderer/Resource/BaseResourceManager.hpp>
 #include <string>
 #include <unordered_map>
 
-namespace CoreEngine
-{
-    class ITexture;
-}
-
 namespace Editor
 {
-    // Image files loaded as textures for the materials. The textures are created and owned by the renderer's resource
-    // manager (which also shares one texture per path); the library remembers the file of each so the inspector can
-    // show it. The editor is a tool, so it reaches the RendererSystem through the SystemManager.
+    // Image files loaded as textures for the materials and as cubemaps for the skyboxes. They are created and owned by
+    // the renderer's resource manager (which also shares one texture per path); the library remembers the file(s) of
+    // each so the inspectors can show them, and shares one cubemap per source. The editor is a tool, so it reaches the
+    // RendererSystem through the SystemManager.
     class TextureLibrary
     {
     public:
@@ -19,10 +16,38 @@ namespace Editor
         CoreEngine::ITexture* Load(const std::string& path);
         // The file a texture was loaded from, empty when unknown (or null).
         std::string GetPath(const CoreEngine::ITexture* texture) const;
-        // Forgets the textures (before the renderer frees them).
-        void Clear() { mPaths.clear(); }
+
+        // A cubemap from one image holding the six faces (cross or 2:1 panorama, recognized by its layout), null
+        // (logged) when it can't be loaded.
+        CoreEngine::ICubeMap* LoadCubeMap(const std::string& image);
+        // A cubemap from one image per face (every path must be set), null (logged) when it can't be loaded.
+        CoreEngine::ICubeMap* LoadCubeMap(const CoreEngine::CubemapTextureFiles& faces);
+        // Where a cubemap came from: its single image (empty when made of faces), or its six faces (empty paths when
+        // made from one image). Both empty when unknown.
+        std::string GetCubeMapImage(const CoreEngine::ICubeMap* cubeMap) const;
+        CoreEngine::CubemapTextureFiles GetCubeMapFaces(const CoreEngine::ICubeMap* cubeMap) const;
+
+        // Forgets the textures and cubemaps (before the renderer frees them).
+        void Clear()
+        {
+            mPaths.clear();
+            mCubeMaps.clear();
+        }
+
+    private:
+        struct CubeMapSource
+        {
+            std::string Image;                     // Single image, or empty
+            CoreEngine::CubemapTextureFiles Faces; // One file per face, or empty paths
+        };
+
+        static CoreEngine::BaseResourceManager* GetResourceManager();
+        static bool FileExists(const std::string& path);
+        // The cubemap already loaded from that source, null when none.
+        CoreEngine::ICubeMap* FindCubeMap(const CubeMapSource& source) const;
 
     private:
         std::unordered_map<const CoreEngine::ITexture*, std::string> mPaths;
+        std::unordered_map<const CoreEngine::ICubeMap*, CubeMapSource> mCubeMaps;
     };
 }

@@ -75,6 +75,9 @@
     <ClCompile Include="$(IPRoot)Editor\Inspectors\PropertyHelpers.cpp">
       <Filter>Editor\Inspectors</Filter>
     </ClCompile>
+    <ClCompile Include="$(IPRoot)Editor\Inspectors\SkyboxInspector.cpp">
+      <Filter>Editor\Inspectors</Filter>
+    </ClCompile>
     <ClCompile Include="$(IPRoot)Editor\Inspectors\SpotLightInspector.cpp">
       <Filter>Editor\Inspectors</Filter>
     </ClCompile>
@@ -162,6 +165,9 @@
       <Filter>Editor\Inspectors</Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Editor\Inspectors\PropertyHelpers.hpp">
+      <Filter>Editor\Inspectors</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Editor\Inspectors\SkyboxInspector.hpp">
       <Filter>Editor\Inspectors</Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Editor\Inspectors\SpotLightInspector.hpp">

@@ -63,6 +63,7 @@
     <ClCompile Include="$(IPRoot)Editor\Inspectors\MeshInspector.cpp" />
     <ClCompile Include="$(IPRoot)Editor\Inspectors\PointLightInspector.cpp" />
     <ClCompile Include="$(IPRoot)Editor\Inspectors\PropertyHelpers.cpp" />
+    <ClCompile Include="$(IPRoot)Editor\Inspectors\SkyboxInspector.cpp" />
     <ClCompile Include="$(IPRoot)Editor\Inspectors\SpotLightInspector.cpp" />
     <ClCompile Include="$(IPRoot)Editor\Inspectors\TransformInspector.cpp" />
     <ClCompile Include="$(IPRoot)Editor\Panels\HierarchyPanel.cpp" />
@@ -94,6 +95,7 @@
     <ClInclude Include="$(IPRoot)Editor\Inspectors\MeshInspector.hpp" />
     <ClInclude Include="$(IPRoot)Editor\Inspectors\PointLightInspector.hpp" />
     <ClInclude Include="$(IPRoot)Editor\Inspectors\PropertyHelpers.hpp" />
+    <ClInclude Include="$(IPRoot)Editor\Inspectors\SkyboxInspector.hpp" />
     <ClInclude Include="$(IPRoot)Editor\Inspectors\SpotLightInspector.hpp" />
     <ClInclude Include="$(IPRoot)Editor\Inspectors\TransformInspector.hpp" />
     <ClInclude Include="$(IPRoot)Editor\Panels\HierarchyPanel.hpp" />

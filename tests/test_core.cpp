@@ -30,6 +30,11 @@
 #include <ECS/ECS.hpp>
 #include <ECS/SystemManager.hpp>
 #include <Systems/Renderer/RendererSystem.hpp>
+#include <Systems/Renderer/Components/SkyboxComponent.hpp>
+#include <Systems/Renderer/Resource/CubeMapLayout/CubeMapLayoutChain.hpp>
+#include <Systems/Renderer/Resource/CubeMapLayout/EquirectangularLayoutHandler.hpp>
+#include <Systems/Renderer/Resource/CubeMapLayout/HorizontalCrossLayoutHandler.hpp>
+#include <algorithm>
 #include <functional>
 #include <glm/gtc/constants.hpp>
 #include <cmath>
@@ -1180,6 +1185,205 @@ static void TestSystemManagerLifecycle()
     CHECK(log.size() == 2 && systems.GetSystemCount() == 0);
 }
 
+// -----------------------------------------------------------------------------
+// Skybox: cubemap layouts (chain of responsibility) and the scene's skybox
+// -----------------------------------------------------------------------------
+
+class FakeCubeMap : public ICubeMap
+{
+public:
+    void Config(const CubeMapConfiguration&) override { }
+    void SetCubeMap(const std::string&, IShader*) override { }
+    void SetCubeMap(const std::string&, unsigned int, IShader*) override { }
+    CubeMapID GetCubeMapId() const override { return 1; }
+};
+
+// Records the faces the layout handlers create a cubemap from.
+class FakeCubeMapResources : public BaseResourceManager
+{
+public:
+    IVertexBuffer* GetVertexBuffer(VertexBufferID) override { return nullptr; }
+    IIndexBuffer* GetIndexBuffer(IndexBufferID) override { return nullptr; }
+    IShader* GetShader(ShaderID) override { return nullptr; }
+    ITexture* GetTexture(TextureID) override { return nullptr; }
+    ICubeMap* GetCubeMap(CubeMapID) override { return nullptr; }
+    IUniformBuffer* GetUniformBuffer(UniformBufferID) override { return nullptr; }
+    IVertexBuffer* CreateVertexBuffer() override { return nullptr; }
+    IIndexBuffer* CreateIndexBuffer() override { return nullptr; }
+    IShader* CreateShaderFromSources(const std::string&, const std::string&) override { return nullptr; }
+    IShader* CreateShaderFromFiles(const std::string&, const std::string&) override { return nullptr; }
+    ITexture* CreateTexture(const std::string&) override { return nullptr; }
+    ITexture* CreateTextureFromMemory(const unsigned char*, unsigned int) override { return nullptr; }
+    ICubeMap* CreateCubeMap(const CubemapTextureFiles&) override { return nullptr; }
+    ICubeMap* CreateCubeMapFromFile(const std::string&) override { return nullptr; }
+    IUniformBuffer* CreateUniformBuffer() override { return nullptr; }
+
+    ICubeMap* CreateCubeMapFromFaces(const CubeMapFaceImages& faces) override
+    {
+        ++CreateCount;
+        LastFaces = faces;
+        return faces.IsValid() ? &CubeMap : nullptr;
+    }
+
+    FakeCubeMap CubeMap;
+    CubeMapFaceImages LastFaces;
+    int CreateCount = 0;
+};
+
+// An RGB image of tiles x tilesY tiles of tileSize pixels, each tile filled with the value TileValue(column, row).
+static std::vector<unsigned char> MakeTiledImage(int tilesX, int tilesY, int tileSize)
+{
+    std::vector<unsigned char> pixels(static_cast<size_t>(tilesX * tileSize * tilesY * tileSize * 3));
+    const int width = tilesX * tileSize;
+    for (int y = 0; y < tilesY * tileSize; ++y)
+    {
+        for (int x = 0; x < width; ++x)
+        {
+            unsigned char* pixel = &pixels[static_cast<size_t>((y * width + x) * 3)];
+            pixel[0] = static_cast<unsigned char>(10 * (x / tileSize) + (y / tileSize)); // Tile id
+            pixel[1] = static_cast<unsigned char>(x % tileSize);                         // Column in the tile
+            pixel[2] = static_cast<unsigned char>(y % tileSize);                         // Row in the tile
+        }
+    }
+    return pixels;
+}
+
+// Every pixel of the face comes from tile (column, row), at the same place in the tile (or turned by 180 degrees).
+static bool FaceIsTile(const CubeMapFaceImages& faces, CubeMapFace face, int column, int row, bool rotate180)
+{
+    const std::vector<unsigned char>& pixels = faces.GetFace(face);
+    const int size = faces.Size;
+    for (int y = 0; y < size; ++y)
+    {
+        for (int x = 0; x < size; ++x)
+        {
+            const unsigned char* pixel = &pixels[static_cast<size_t>((y * size + x) * 3)];
+            const int expectedX = rotate180 ? size - 1 - x : x;
+            const int expectedY = rotate180 ? size - 1 - y : y;
+            if (pixel[0] != 10 * column + row || pixel[1] != expectedX || pixel[2] != expectedY)
+            {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+static void TestCubeMapLayoutChain()
+{
+    const Unique<ICubeMapLayoutHandler> chain = CubeMapLayoutChain::CreateDefault();
+    FakeCubeMapResources resources;
+    const int tile = 8;
+
+    // Horizontal cross (4:3)
+    {
+        const std::vector<unsigned char> pixels = MakeTiledImage(4, 3, tile);
+        const CubeMapSourceImage image{pixels.data(), 4 * tile, 3 * tile, 3};
+        CHECK(chain->Handle(image, resources) == &resources.CubeMap);
+        const CubeMapFaceImages& faces = resources.LastFaces;
+        CHECK(faces.Size == tile && faces.Channels == 3 && faces.IsValid());
+        CHECK(FaceIsTile(faces, CubeMapFace::PositiveX, 2, 1, false));
+        CHECK(FaceIsTile(faces, CubeMapFace::NegativeX, 0, 1, false));
+        CHECK(FaceIsTile(faces, CubeMapFace::PositiveY, 1, 0, false));
+        CHECK(FaceIsTile(faces, CubeMapFace::NegativeY, 1, 2, false));
+        CHECK(FaceIsTile(faces, CubeMapFace::PositiveZ, 1, 1, false));
+        CHECK(FaceIsTile(faces, CubeMapFace::NegativeZ, 3, 1, false));
+    }
+
+    // Vertical cross (3:4): the -Z tile at the bottom is upside down
+    {
+        const std::vector<unsigned char> pixels = MakeTiledImage(3, 4, tile);
+        const CubeMapSourceImage image{pixels.data(), 3 * tile, 4 * tile, 3};
+        CHECK(chain->Handle(image, resources) == &resources.CubeMap);
+        const CubeMapFaceImages& faces = resources.LastFaces;
+        CHECK(faces.Size == tile && faces.IsValid());
+        CHECK(FaceIsTile(faces, CubeMapFace::PositiveX, 2, 1, false));
+        CHECK(FaceIsTile(faces, CubeMapFace::NegativeX, 0, 1, false));
+        CHECK(FaceIsTile(faces, CubeMapFace::PositiveY, 1, 0, false));
+        CHECK(FaceIsTile(faces, CubeMapFace::NegativeY, 1, 2, false));
+        CHECK(FaceIsTile(faces, CubeMapFace::PositiveZ, 1, 1, false));
+        CHECK(FaceIsTile(faces, CubeMapFace::NegativeZ, 1, 3, true));
+    }
+
+    // Equirectangular panorama (2:1): white sky, black ground
+    {
+        const int width = 64;
+        const int height = 32;
+        std::vector<unsigned char> pixels(static_cast<size_t>(width * height), 0);
+        for (int y = 0; y < height / 2; ++y)
+        {
+            std::fill(pixels.begin() + y * width, pixels.begin() + (y + 1) * width, static_cast<unsigned char>(255));
+        }
+        const CubeMapSourceImage image{pixels.data(), width, height, 1};
+        CHECK(chain->Handle(image, resources) == &resources.CubeMap);
+        const CubeMapFaceImages& faces = resources.LastFaces;
+        CHECK(faces.Size == width / 4 && faces.Channels == 1 && faces.IsValid());
+        const std::vector<unsigned char>& top = faces.GetFace(CubeMapFace::PositiveY);
+        const std::vector<unsigned char>& bottom = faces.GetFace(CubeMapFace::NegativeY);
+        CHECK(std::all_of(top.begin(), top.end(), [](unsigned char value) { return value == 255; }));
+        CHECK(std::all_of(bottom.begin(), bottom.end(), [](unsigned char value) { return value == 0; }));
+        // A side face: sky in its top row, ground in its bottom row
+        const std::vector<unsigned char>& front = faces.GetFace(CubeMapFace::PositiveZ);
+        CHECK(front.front() == 255 && front.back() == 0);
+    }
+
+    // The face directions follow the cubemap convention: each face center looks down its axis.
+    CHECK(Vec3Near(glm::normalize(EquirectangularLayoutHandler::GetFaceDirection(CubeMapFace::PositiveX, 1, 1, 3)), glm::vec3(1, 0, 0)));
+    CHECK(Vec3Near(glm::normalize(EquirectangularLayoutHandler::GetFaceDirection(CubeMapFace::NegativeY, 1, 1, 3)), glm::vec3(0, -1, 0)));
+    CHECK(Vec3Near(glm::normalize(EquirectangularLayoutHandler::GetFaceDirection(CubeMapFace::NegativeZ, 1, 1, 3)), glm::vec3(0, 0, -1)));
+
+    // No handler for a square image, nor for an empty one: the resource manager isn't asked.
+    {
+        resources.CreateCount = 0;
+        const std::vector<unsigned char> pixels(static_cast<size_t>(16 * 16 * 3), 0);
+        CHECK(chain->Handle({pixels.data(), 16, 16, 3}, resources) == nullptr);
+        CHECK(chain->Handle({nullptr, 64, 32, 3}, resources) == nullptr);
+        CHECK(resources.CreateCount == 0);
+    }
+
+    // A single handler doesn't pass a layout it can't handle to anybody.
+    {
+        HorizontalCrossLayoutHandler alone;
+        const std::vector<unsigned char> pixels = MakeTiledImage(3, 4, tile);
+        CHECK(alone.Handle({pixels.data(), 3 * tile, 4 * tile, 3}, resources) == nullptr);
+        CHECK(alone.GetNext() == nullptr && chain->GetNext() != nullptr);
+    }
+}
+
+static void TestSceneSkybox()
+{
+    FakeCubeMap cubeMap;
+    {
+        Unique<Node> root = Node::Create("Root");
+        Node* child = root->CreateChild("Child");
+        CHECK(SkyboxComponent::GetSceneSkybox() == nullptr);
+
+        // A child's skybox is kept but isn't the scene's.
+        SkyboxComponent* childSkybox = child->AddComponent<SkyboxComponent>(&cubeMap);
+        CHECK(SkyboxComponent::GetSceneSkybox() == nullptr);
+
+        // The root's skybox is, once it has a cubemap and while it is enabled.
+        SkyboxComponent* rootSkybox = root->AddComponent<SkyboxComponent>();
+        CHECK(SkyboxComponent::GetSceneSkybox() == nullptr);
+        rootSkybox->CubeMap = &cubeMap;
+        CHECK(SkyboxComponent::GetSceneSkybox() == rootSkybox);
+        rootSkybox->SetEnabled(false);
+        CHECK(SkyboxComponent::GetSceneSkybox() == nullptr);
+        root->RemoveComponent<SkyboxComponent>();
+
+        // A detached child becomes a root: its skybox is drawn.
+        Unique<Node> detached = child->Detach();
+        CHECK(SkyboxComponent::GetSceneSkybox() == childSkybox);
+
+        // An actor that isn't a node never gives the scene's skybox.
+        detached.reset();
+        ECS::Actor actor = ECS::CreateActor();
+        actor.AddComponent<SkyboxComponent>(&cubeMap);
+        CHECK(SkyboxComponent::GetSceneSkybox() == nullptr);
+    }
+    ECS::Shutdown();
+}
+
 int main(int argc, char** argv)
 {
     const TestCase tests[] = {
@@ -1199,6 +1403,8 @@ int main(int argc, char** argv)
         {"NodeTransform", TestNodeTransform},
         {"Scripts", TestScripts},
         {"SystemManagerLifecycle", TestSystemManagerLifecycle},
+        {"CubeMapLayoutChain", TestCubeMapLayoutChain},
+        {"SceneSkybox", TestSceneSkybox},
     };
 
     std::string_view filter = argc > 1 ? argv[1] : "";

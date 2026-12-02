@@ -11,7 +11,8 @@ namespace CoreEngine
     enum class DefaultShaderType
     {
         VertexColor, // Meshes without a MeshMaterialComponent
-        Phong        // MeshMaterialComponents without a shader (uniforms in Material/PhongShaderUniforms.hpp)
+        Phong,       // MeshMaterialComponents without a shader (uniforms in Material/PhongShaderUniforms.hpp)
+        Skybox       // The scene's SkyboxComponent (samplerCube SHADER_UNIFORM_SKYBOX)
     };
 
     struct CORE_API ShaderSources

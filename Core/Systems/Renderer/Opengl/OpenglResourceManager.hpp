@@ -7,6 +7,7 @@
 #include <Systems/Renderer/Opengl/OpenglTexture.hpp>
 #include <Systems/Renderer/Opengl/OpenglCubeMap.hpp>
 #include <Systems/Renderer/Opengl/OpenglUniformBuffer.hpp>
+#include <Systems/Renderer/Resource/CubeMapLayout/ICubeMapLayoutHandler.hpp>
 #include <unordered_map>
 #include <vector>
 
@@ -77,6 +78,8 @@ namespace CoreEngine
         ITexture* CreateTexture(const std::string& file) override;
         ITexture* CreateTextureFromMemory(const unsigned char* data, unsigned int size) override;
         ICubeMap* CreateCubeMap(const CubemapTextureFiles& textureFiles) override;
+        ICubeMap* CreateCubeMapFromFile(const std::string& file) override;
+        ICubeMap* CreateCubeMapFromFaces(const CubeMapFaceImages& faces) override;
         IUniformBuffer* CreateUniformBuffer() override;
 
         void InsertVertexBuffer(OpenglVertexBuffer* vertexBuffer);
@@ -128,6 +131,8 @@ namespace CoreEngine
         ///
         std::unordered_map<std::string, TextureID> mTexturePathCache;
         ///
+
+        Unique<ICubeMapLayoutHandler> mCubeMapLayoutChain; // CreateCubeMapFromFile, built on the first use
 
         bool isOnFree = false;
 

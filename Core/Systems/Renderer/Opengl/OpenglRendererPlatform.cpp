@@ -113,6 +113,7 @@ namespace CoreEngine
         {
         case DefaultShaderType::VertexColor: return {DEFAULT_VERTEX_COLOR_VERTEX_SHADER, DEFAULT_VERTEX_COLOR_FRAGMENT_SHADER};
         case DefaultShaderType::Phong:       return {DEFAULT_PHONG_VERTEX_SHADER, DEFAULT_PHONG_FRAGMENT_SHADER};
+        case DefaultShaderType::Skybox:      return {DEFAULT_SKYBOX_VERTEX_SHADER, DEFAULT_SKYBOX_FRAGMENT_SHADER};
         default:                             return {};
         }
     }

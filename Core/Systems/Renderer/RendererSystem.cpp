@@ -6,6 +6,8 @@
 #include <Systems/Renderer/Components/MeshComponent.hpp>
 #include <Systems/Renderer/Components/MeshConfigComponent.hpp>
 #include <Systems/Renderer/Components/MeshMaterialComponent.hpp>
+#include <Systems/Renderer/Components/MeshData.hpp>
+#include <Systems/Renderer/Components/SkyboxComponent.hpp>
 #include <Systems/Transform/TransformComponent.hpp>
 #include <ECS/ComponentManager.hpp>
 #include <Application/GlobalMemoryManager.hpp>
@@ -16,6 +18,8 @@ namespace CoreEngine
 {
     // View position without a camera, matching the shaders' default uViewPosition.
     static const glm::vec3 DEFAULT_VIEW_POSITION = glm::vec3(0.f, 0.f, 1.f);
+    // The skybox cube: 12 triangles
+    static constexpr unsigned int SKYBOX_INDEX_COUNT = 36;
 
     // The entity's T when it has one and it is enabled, else null.
     template <typename T>
@@ -46,7 +50,8 @@ namespace CoreEngine
 
         ECS::ComponentManager& components = ECS::ComponentManager::GetInstance();
         ECS::ComponentView<MeshComponent> meshes = components.GetEnabledComponents<MeshComponent>();
-        if (meshes.Empty() || !CreateDefaultResources())
+        const SkyboxComponent* skybox = SkyboxComponent::GetSceneSkybox();
+        if ((meshes.Empty() && skybox == nullptr) || !CreateDefaultResources())
         {
             return;
         }
@@ -65,6 +70,12 @@ namespace CoreEngine
         }
         UploadLights();
         mFrameUniformShaders.clear();
+
+        // The sky first, behind everything drawn after it
+        if (skybox != nullptr)
+        {
+            DrawSkybox(*skybox, state);
+        }
 
         // Group 1: the opaque meshes, drawn right away. The transparent ones (at most one per MeshConfigComponent)
         // are put aside with their distance to the camera.
@@ -152,6 +163,26 @@ namespace CoreEngine
         {
             ApplyDefaultRenderStates(); // Only this draw uses the mesh's states
         }
+    }
+
+    void RendererSystem::DrawSkybox(const SkyboxComponent& skybox, DrawState& state)
+    {
+        if (mSkyboxShader == nullptr || mSkyboxVertexBuffer == nullptr || mSkyboxIndexBuffer == nullptr)
+        {
+            return;
+        }
+
+        BindShader(mSkyboxShader, state); // View/Projection of the main camera
+        skybox.CubeMap->SetCubeMap(SHADER_UNIFORM_SKYBOX, SKYBOX_TEXTURE_UNIT, mSkyboxShader);
+
+        // Seen from inside: no culling; no depth, so the scene covers it
+        mPlatform->ApplyRenderStates(DepthOptions{}, StencilOptions{}, BlendOptions{}, CullFaceOptions{});
+        mSkyboxVertexBuffer->Bind();
+        mSkyboxIndexBuffer->Bind();
+        GetRendererCommand()->DrawIndex(RenderMode::Triangles, SKYBOX_INDEX_COUNT);
+        mSkyboxIndexBuffer->UnBind();
+        mSkyboxVertexBuffer->UnBind();
+        ApplyDefaultRenderStates();
     }
 
     void RendererSystem::BindShader(IShader* shader, DrawState& state)
@@ -304,12 +335,52 @@ namespace CoreEngine
 
         mVertexColorShader = CreateDefaultShader(DefaultShaderType::VertexColor);
         mPhongShader = CreateDefaultShader(DefaultShaderType::Phong);
+        mSkyboxShader = CreateDefaultShader(DefaultShaderType::Skybox);
+        if (mSkyboxShader != nullptr)
+        {
+            CreateSkyboxCube(GetResourceManager());
+        }
+        else
+        {
+            IP_ENGINE_WARN("RendererSystem: no skybox shader, the SkyboxComponents won't be drawn");
+        }
         if (mVertexColorShader == nullptr || mPhongShader == nullptr)
         {
             IP_ENGINE_ERROR("RendererSystem: failed to create the default shaders, meshes won't be drawn");
             return false;
         }
         return true;
+    }
+
+    void RendererSystem::CreateSkyboxCube(BaseResourceManager* resourceManager)
+    {
+        static float POSITIONS[] = {
+            -1.f, -1.f, -1.f, 1.f, -1.f, -1.f, 1.f, 1.f, -1.f, -1.f, 1.f, -1.f, // Back (z = -1)
+            -1.f, -1.f, 1.f, 1.f, -1.f, 1.f, 1.f, 1.f, 1.f, -1.f, 1.f, 1.f};    // Front (z = 1)
+        static unsigned int INDICES[SKYBOX_INDEX_COUNT] = {
+            0, 1, 2, 2, 3, 0, // -Z
+            4, 6, 5, 6, 4, 7, // +Z
+            0, 3, 7, 7, 4, 0, // -X
+            1, 5, 6, 6, 2, 1, // +X
+            3, 2, 6, 6, 7, 3, // +Y
+            0, 4, 5, 5, 1, 0  // -Y
+        };
+
+        if (resourceManager == nullptr)
+        {
+            return;
+        }
+        mSkyboxVertexBuffer.reset(resourceManager->CreateVertexBuffer());
+        mSkyboxIndexBuffer.reset(resourceManager->CreateIndexBuffer());
+        if (mSkyboxVertexBuffer == nullptr || mSkyboxIndexBuffer == nullptr)
+        {
+            IP_ENGINE_ERROR("RendererSystem: failed to create the skybox cube, the SkyboxComponents won't be drawn");
+            mSkyboxVertexBuffer.reset();
+            mSkyboxIndexBuffer.reset();
+            return;
+        }
+        mSkyboxVertexBuffer->SetData(MESH_POSITION_LOCATION, POSITIONS, static_cast<unsigned int>(sizeof(POSITIONS)), 3, static_cast<unsigned int>(3 * sizeof(float)));
+        mSkyboxIndexBuffer->SetData(INDICES, static_cast<unsigned int>(sizeof(INDICES)));
     }
 
     IShader* RendererSystem::CreateDefaultShader(DefaultShaderType type)

@@ -198,4 +198,30 @@ void main()
     FragColor = vec4(color, baseColor.a);
 }
 )";
+
+    // Shader of the scene's skybox (SkyboxComponent): a unit cube around the camera, its position as the cubemap
+    // direction. The view's translation is dropped so the sky never moves with the camera, and z = w puts it on the
+    // far plane (never clipped by the near plane).
+    inline constexpr const char* DEFAULT_SKYBOX_VERTEX_SHADER = R"(#version 330 core
+layout(location = 0) in vec3 aPosition;
+uniform mat4 uView = mat4(1.0);
+uniform mat4 uProjection = mat4(1.0);
+out vec3 vDirection;
+void main()
+{
+    vDirection = aPosition;
+    vec4 position = uProjection * mat4(mat3(uView)) * vec4(aPosition, 1.0);
+    gl_Position = position.xyww;
+}
+)";
+
+    inline constexpr const char* DEFAULT_SKYBOX_FRAGMENT_SHADER = R"(#version 330 core
+in vec3 vDirection;
+uniform samplerCube uSkybox;
+out vec4 FragColor;
+void main()
+{
+    FragColor = vec4(texture(uSkybox, vDirection).rgb, 1.0);
+}
+)";
 }

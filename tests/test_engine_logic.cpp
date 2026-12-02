@@ -244,6 +244,8 @@ public:
     CoreEngine::IShader* CreateShaderFromSources(const std::string&, const std::string&) override { return nullptr; }
     CoreEngine::IShader* CreateShaderFromFiles(const std::string&, const std::string&) override { return nullptr; }
     CoreEngine::ICubeMap* CreateCubeMap(const CoreEngine::CubemapTextureFiles&) override { return nullptr; }
+    CoreEngine::ICubeMap* CreateCubeMapFromFile(const std::string&) override { return nullptr; }
+    CoreEngine::ICubeMap* CreateCubeMapFromFaces(const CoreEngine::CubeMapFaceImages&) override { return nullptr; }
     CoreEngine::IUniformBuffer* CreateUniformBuffer() override { return nullptr; }
     CoreEngine::ITexture* CreateTexture(const std::string& path) override {
         assert(std::filesystem::exists(path));
