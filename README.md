@@ -119,7 +119,7 @@ Camera được căn theo bounding box của vertex đã áp dụng transform no
 ctest --preset debug
 ```
 
-Các test GUI cần display và OpenGL 3.3. Trên Linux CI không có display:
+Các test GUI cần display và OpenGL 4.1. Trên Linux CI không có display:
 
 ```sh
 GDK_BACKEND=x11 xvfb-run -a ctest --preset debug

@@ -426,13 +426,7 @@ namespace CoreEngine
         mGLCanvas = new WxEngineCanvas(this, mFrame, display);
         mGLCanvas->SetSize(mFrame->GetClientSize());
         wxGLContextAttrs context;
-        context.PlatformDefaults().CoreProfile();
-#ifdef __APPLE__
-        context.OGLVersion(4, 1).ForwardCompatible();
-#else
-        context.OGLVersion(3, 3);
-#endif
-        context.EndList();
+        context.PlatformDefaults().CoreProfile().OGLVersion(4, 1).ForwardCompatible().EndList();
         mGLContext = new wxGLContext(mGLCanvas, nullptr, &context);
         if (!mGLContext->IsOK())
             throw std::runtime_error("Failed to create OpenGL Core context");

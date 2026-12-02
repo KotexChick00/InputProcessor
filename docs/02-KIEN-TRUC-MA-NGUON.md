@@ -619,7 +619,7 @@ Test **không dùng framework**: mỗi file có `main()` gọi các hàm `TestXx
 | `test_core` | không | `EventDispatcher`, Logger, Time, các bộ cấp phát (`Linear/Stack/Pool/MemoryManager/MemoryChunkManager`), input wx (máy trạng thái phím/chuột), vòng lặp `Application` (có renderer/cửa sổ giả), `Node`, `TransformComponent`, `Script`, `SystemManager` |
 | `test_engine_logic` | không | camera cũ (`OrbitCamera` và điều khiển), máy trạng thái input wx, nhập model: UV, texture fallback, `alphaMode`, blending, cây node, glTF thật |
 | `test_editor` | không | `MeshPrimitives`, `NodePresets`, `NodeBounds`, `ModelImport`, `ViewportPicker`, các gizmo, `TextureLibrary`, công cụ trên model nhập |
-| `test_wx_integration` | **có** (màn hình + OpenGL 3.3) | wx + GL thật |
+| `test_wx_integration` | **có** (màn hình + OpenGL 4.1) | wx + GL thật |
 
 Test nhập model dùng fixture trong `tests/assets` (đường dẫn qua `TEST_ASSET_DIR`), gồm `alpha_modes.gltf`/`.bin` (ba quad: hướng UV, nền đặc, đĩa alpha `BLEND`).
 
