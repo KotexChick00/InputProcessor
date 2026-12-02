@@ -14,6 +14,7 @@
 #include <string_view>
 #include <memory>
 #include <filesystem>
+#include <fstream>
 #include <stdexcept>
 #include <wx/defs.h>
 #include <Model/Importers/AssimpModelImporter/AssimpModelImporter.hpp>
@@ -553,6 +554,61 @@ void TestSceneImportKeepsGeometry() {
     std::cout << "  -> Node tree geometry PASS!\n";
 }
 
+// UV của mesh theo quy ước Assimp (gốc dưới-trái, V hướng lên), khớp OpenglTexture lật ảnh khi nạp: file glTF
+// ghi V hướng xuống nên V trong MeshData phải là 1 - V của file. triangle.gltf có UV == (x, y) của đỉnh.
+void TestSceneImportTextureCoordinates() {
+    std::cout << "[RUN] Importing texture coordinates in the Assimp convention...\n";
+    TestResources resources;
+    Model::AssimpSceneImporter importer(&resources);
+    const std::string file = (std::filesystem::path(TEST_ASSET_DIR) / "triangle.gltf").string();
+    auto scene = importer.ImportScene(file.c_str(), 1000);
+    assert(scene && scene->CountMeshes() == 1);
+
+    size_t checked = 0;
+    for (const auto& node : scene->Nodes) {
+        for (const auto& mesh : node.Meshes) {
+            const auto& data = mesh.Data;
+            assert(data.TextureCoordinates.size() == data.Positions.size() && data.Positions.size() == 3);
+            for (size_t i = 0; i < data.Positions.size(); ++i) {
+                assert(FloatEqual(data.TextureCoordinates[i].x, data.Positions[i].x));
+                assert(FloatEqual(data.TextureCoordinates[i].y, 1.0f - data.Positions[i].y));
+                ++checked;
+            }
+        }
+    }
+    assert(checked == 3);
+    std::cout << "  -> Texture coordinates PASS!\n";
+}
+
+// FBX hay ghi đường dẫn texture gãy (tuyệt đối trên máy tác giả): importer phải tìm lại theo tên file, cạnh model
+// hoặc trong thư mục "textures". Dựng bản sao textured.gltf có uri trỏ vào thư mục không tồn tại.
+void TestSceneImportTextureFallback() {
+    std::cout << "[RUN] Importing a model whose texture path is broken...\n";
+    namespace fs = std::filesystem;
+    const fs::path assets = TEST_ASSET_DIR;
+    const fs::path root = fs::temp_directory_path() / "ip_texture_fallback";
+    // Lần 1 texture nằm cạnh model, lần 2 nằm trong thư mục "textures" cạnh model.
+    for (const char* sub : { "", "textures" }) {
+        fs::remove_all(root);
+        fs::create_directories(root / sub);
+        fs::copy_file(assets / "triangle.bin", root / "triangle.bin");
+        fs::copy_file(assets / "texture.png", root / sub / "texture.png");
+        std::ifstream in(assets / "textured.gltf");
+        std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        const size_t at = text.find("\"texture.png\"");
+        assert(at != std::string::npos);
+        text.replace(at, 13, "\"Nowhere/Deep/texture.png\"");
+        std::ofstream(root / "broken.gltf") << text;
+        TestResources resources;
+        Model::AssimpSceneImporter importer(&resources);
+        const std::string file = (root / "broken.gltf").string();
+        auto scene = importer.ImportScene(file.c_str(), 1000);
+        assert(scene && resources.externalCount == 1);
+    }
+    fs::remove_all(root);
+    std::cout << "  -> Texture fallback PASS!\n";
+}
+
 void TestCameraBoundariesAndKeyboard() {
     OrbitCamera camera(glm::vec3(0), 5);
     auto projection = camera.GetProjectionMatrix();
@@ -685,6 +741,8 @@ int main(int argc, char** argv) {
         { "WxInputTapWithinOneFrame", TestWxInputTapWithinOneFrame },
         { "RealGltfImports", TestRealGltfImports },
         { "SceneImportKeepsGeometry", TestSceneImportKeepsGeometry },
+        { "SceneImportTextureCoordinates", TestSceneImportTextureCoordinates },
+        { "SceneImportTextureFallback", TestSceneImportTextureFallback },
         { "SceneImportBuildsNodeTree", TestSceneImportBuildsNodeTree },
         { "CameraBoundariesAndKeyboard", TestCameraBoundariesAndKeyboard },
         { "CameraBindingsAndGestures", TestCameraBindingsAndGestures },

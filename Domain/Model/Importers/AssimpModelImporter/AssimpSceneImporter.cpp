@@ -16,6 +16,23 @@ namespace Model {
 			return std::string(text.begin(), text.end());
 		}
 
+		// Đường dẫn texture trong file có thể gãy (FBX hay ghi đường dẫn tuyệt đối trên máy tác giả): thử đường dẫn
+		// gốc (tương đối so với thư mục model), rồi chỉ tên file ngay cạnh model, rồi trong thư mục "textures".
+		// Không file nào tồn tại thì trả về đường dẫn gốc để lời cảnh báo nêu đúng thứ file yêu cầu.
+		std::string ResolveTexturePath(const std::string& directory, const std::string& name) {
+			const std::filesystem::path base = PathFromUtf8(directory);
+			const std::filesystem::path original = base / PathFromUtf8(name);
+			std::error_code error;
+			if (std::filesystem::exists(original, error)) return PathToUtf8(original);
+
+			const size_t cut = name.find_last_of("/\\");
+			const std::string fileName = cut == std::string::npos ? name : name.substr(cut + 1);
+			for (const std::filesystem::path& candidate : { base / PathFromUtf8(fileName), base / "textures" / PathFromUtf8(fileName) }) {
+				if (std::filesystem::exists(candidate, error)) return PathToUtf8(candidate);
+			}
+			return PathToUtf8(original);
+		}
+
 		size_t CountNodes(const aiNode* node) {
 			size_t count = 1;
 			for (unsigned int i = 0; i < node->mNumChildren; i++) count += CountNodes(node->mChildren[i]);
@@ -66,7 +83,8 @@ namespace Model {
 		const aiScene* scene = importer.ReadFile(
 			file,
 			aiProcess_Triangulate
-			| aiProcess_FlipUVs
+			// Không dùng aiProcess_FlipUVs: Assimp dùng UV gốc dưới-trái (importer glTF của nó đã đảo V của file),
+			// và OpenglTexture lật ảnh theo chiều dọc khi nạp, nên UV của Assimp khớp với ảnh trực tiếp.
 			| aiProcess_CalcTangentSpace
 			| aiProcess_GenNormals
 		);
@@ -239,7 +257,7 @@ namespace Model {
 			texture = entry->second;
 			texturePath = name.C_Str();
 		} else {
-			texturePath = PathToUtf8(PathFromUtf8(directory) / PathFromUtf8(name.C_Str()));
+			texturePath = ResolveTexturePath(directory, name.C_Str());
 			texture = mResourceManager->CreateTexture(texturePath);
 		}
 		if (!texture) {
