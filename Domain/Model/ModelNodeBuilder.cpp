@@ -35,7 +35,8 @@ namespace Model {
 			Unique<CoreEngine::IMaterialData> materialData = std::move(material);
 			node.AddComponent<CoreEngine::MeshMaterialComponent>(std::move(materialData));
 
-			if (mesh.Material.BaseColor.a < 0.999f) {
+			// Chỉ Blend mới blending; Opaque bỏ qua alpha, Mask do shader bỏ pixel (không cần blending).
+			if (mesh.Material.Alpha == AlphaMode::Blend) {
 				CoreEngine::MeshConfigComponent* config = node.AddComponent<CoreEngine::MeshConfigComponent>(CoreEngine::RendererConfiguration());
 				config->DepthOptions.Enabled = true;
 				config->BlendOptions.Enabled = true;

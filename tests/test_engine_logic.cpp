@@ -26,6 +26,7 @@
 #include <Scene/Node.hpp>
 #include <Systems/Renderer/Components/DirectionalLightComponent.hpp>
 #include <Systems/Renderer/Components/MeshComponent.hpp>
+#include <Systems/Renderer/Components/MeshConfigComponent.hpp>
 #include <Systems/Renderer/Components/MeshMaterialComponent.hpp>
 #include <Systems/Renderer/Components/PointLightComponent.hpp>
 #include <Systems/Renderer/Components/SpotLightComponent.hpp>
@@ -657,6 +658,48 @@ void TestSceneImportAlphaMode() {
     std::cout << "  -> Alpha mode PASS!\n";
 }
 
+// ModelNodeBuilder chỉ bật blending cho material Blend: alpha_disc_quad (BLEND) có MeshConfigComponent blending bật,
+// ghi depth tắt; hai quad Opaque không có; bản sao đổi sang MASK thì alpha_disc_quad cũng không blending.
+void TestSceneImportAlphaBlending() {
+    std::cout << "[RUN] Building Node tree with blending only for Blend materials...\n";
+    namespace fs = std::filesystem;
+    const fs::path assets = TEST_ASSET_DIR;
+    Model::AssimpSceneImporter importer(nullptr);
+
+    auto blendingOf = [&](const std::string& file, const char* meshName) {
+        auto scene = importer.ImportScene(file.c_str(), 1000);
+        assert(scene && scene->CountMeshes() == 3);
+        Unique<Node> root = Node::Create("Scene");
+        Model::ModelNodeBuilder::Build(*scene, *root, "alpha");
+        Node* node = root->FindChild(meshName, true);
+        assert(node && node->HasComponent<MeshComponent>());
+        if (!node->HasComponent<MeshConfigComponent>()) return std::pair<bool, bool>(false, false);
+        const MeshConfigComponent* config = node->GetComponent<MeshConfigComponent>();
+        return std::pair<bool, bool>(config->BlendOptions.Enabled, config->DepthOptions.Operation == CoreEngine::DepthOperation::ReadAndWrite);
+    };
+
+    const std::string blendFile = (assets / "alpha_modes.gltf").string();
+    const auto disc = blendingOf(blendFile, "alpha_disc_quad");
+    assert(disc.first && !disc.second); // blending bật, không ghi depth
+    assert(!blendingOf(blendFile, "orientation_quad").first);
+    assert(!blendingOf(blendFile, "backdrop_quad").first);
+
+    const fs::path root = fs::temp_directory_path() / "ip_alpha_blending_mask";
+    fs::remove_all(root);
+    fs::create_directories(root);
+    fs::copy_file(assets / "alpha_modes.bin", root / "alpha_modes.bin");
+    std::ifstream in(assets / "alpha_modes.gltf");
+    std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    const std::string blendMode = "\"alphaMode\": \"BLEND\"";
+    const size_t at = text.find(blendMode);
+    assert(at != std::string::npos);
+    text.replace(at, blendMode.size(), "\"alphaMode\": \"MASK\"");
+    std::ofstream(root / "alpha_modes.gltf") << text;
+    assert(!blendingOf((root / "alpha_modes.gltf").string(), "alpha_disc_quad").first);
+    fs::remove_all(root);
+    std::cout << "  -> Alpha blending PASS!\n";
+}
+
 void TestCameraBoundariesAndKeyboard() {
     OrbitCamera camera(glm::vec3(0), 5);
     auto projection = camera.GetProjectionMatrix();
@@ -792,6 +835,7 @@ int main(int argc, char** argv) {
         { "SceneImportTextureCoordinates", TestSceneImportTextureCoordinates },
         { "SceneImportTextureFallback", TestSceneImportTextureFallback },
         { "SceneImportAlphaMode", TestSceneImportAlphaMode },
+        { "SceneImportAlphaBlending", TestSceneImportAlphaBlending },
         { "SceneImportBuildsNodeTree", TestSceneImportBuildsNodeTree },
         { "CameraBoundariesAndKeyboard", TestCameraBoundariesAndKeyboard },
         { "CameraBindingsAndGestures", TestCameraBindingsAndGestures },
