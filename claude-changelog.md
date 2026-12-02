@@ -16,7 +16,7 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 
 | Luật (xếp theo lần thay đổi gần nhất, mới nhất trên cùng) | Thêm ở | Đổi ở |
 |---|---|---|
-| Alpha của material: importer đọc `alphaMode`, blending chỉ cho `Blend`, `Mask` dùng `AlphaCutoff` trong shader (mục "Design principle") | commit này (hash chờ điền) | chưa có |
+| Alpha của material: importer đọc `alphaMode`, blending chỉ cho `Blend`, `Mask` dùng `AlphaCutoff` trong shader (mục "Design principle") | commit này (`bcf8795`) | chưa có |
 | Importer mới không dùng `FlipUVs`; texture có đường dẫn gãy tìm theo tên file (mục "Design principle") | commit này (`ff57e6d`) | chưa có |
 | Mỗi "commit này" trong changelog phải kèm hash; hash điền bằng commit nhỏ riêng | commit này (`753852b`) | chưa có |
 | Đổi luật phải ghi vào `claude-changelog.md` | `013afc2` | `ec89b12` (thêm thứ tự), commit này (`753852b`) (thêm hash) |
@@ -34,20 +34,20 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 
 ---
 
-## commit này (hash chờ điền): quy ước alpha của material
+## `bcf8795`: quy ước alpha của material
 
 Loại: **thêm luật** (1 luật: "Material alpha" trong mục "Design principle" của `CLAUDE.md`).
 
 Commit code đi kèm (commit riêng, làm trước): `3e63790` (importer đọc `alphaMode`), `3e0d853` (`ModelNodeBuilder` chỉ blending cho `Blend`), `0b95414` (`AlphaCutoff` trong `PhongMaterialData` và shader).
 
-| | Trước (`ff57e6d`, bản gần nhất của mục "Design principle") | Sau (commit này (hash chờ điền)) |
+| | Trước (`ff57e6d`, bản gần nhất của mục "Design principle") | Sau (commit này (`bcf8795`)) |
 |---|---|---|
 | Nguồn của alpha | Không có luật. Blending bật khi `BaseColor.a < 0.999`, alpha trong texture bị bỏ (lông sói hiện thành khối trắng), glTF `OPAQUE` với alpha nhỏ hơn 1 vẫn bị blending sai đặc tả. | Importer đọc `alphaMode`/`alphaCutoff` vào `ImportedMaterial` (`Opaque`, `Mask`, `Blend`); định dạng không có khoá này: `Blend` khi opacity < 1. Alpha trong texture không tự bật blending. |
 | Cách vẽ theo chế độ | Chỉ có blending. | `Blend`: `MeshConfigComponent` blending, depth chỉ đọc. `Mask`: `PhongMaterialData::AlphaCutoff`, shader `discard` pixel dưới ngưỡng. `Opaque`: bỏ qua alpha. |
 | Sắp xếp vật trong suốt | Đã có trong `RendererSystem` nhưng chưa được ghi thành luật. | Ghi rõ: sắp xếp là việc của `RendererSystem` (`RenderOrder`, rồi xa đến gần), không thêm cái thứ hai. |
 | Ranh giới `Core/` và `Domain/` | Không nói. | `Core/` chỉ biết ngưỡng `AlphaCutoff`, không biết `AlphaMode` (nằm ở `Domain/`), đúng luật phân tầng. |
 
-Đối chiếu với luật khác: không mâu thuẫn. Luật "Importer conventions" (`ff57e6d`) giữ nguyên; luật "chạm hệ thống" và "commit code trước, commit luật sau" không bị ảnh hưởng (ba commit code đứng trước commit này (hash chờ điền)).
+Đối chiếu với luật khác: không mâu thuẫn. Luật "Importer conventions" (`ff57e6d`) giữ nguyên; luật "chạm hệ thống" và "commit code trước, commit luật sau" không bị ảnh hưởng (ba commit code đứng trước commit này (`bcf8795`)).
 
 ---
 
