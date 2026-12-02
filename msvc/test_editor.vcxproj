@@ -62,6 +62,8 @@
     <ClCompile Include="$(IPRoot)Editor\Gizmo\SelectionBoundsGizmo.cpp" />
     <ClCompile Include="$(IPRoot)Editor\Gizmo\TransformGizmo.cpp" />
     <ClCompile Include="$(IPRoot)Editor\Scene\MeshPrimitives.cpp" />
+    <ClCompile Include="$(IPRoot)Editor\Scene\ModelImport.cpp" />
+    <ClCompile Include="$(IPRoot)Editor\Scene\NodeBounds.cpp" />
     <ClCompile Include="$(IPRoot)Editor\Scene\NodePresets.cpp" />
     <ClCompile Include="$(IPRoot)Editor\Viewport\ViewportPicker.cpp" />
   </ItemGroup>

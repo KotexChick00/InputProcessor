@@ -7,6 +7,12 @@
 
 namespace Editor
 {
+    CoreEngine::BaseResourceManager* TextureLibrary::GetResourceManager() const
+    {
+        CoreEngine::RendererSystem* renderer = CoreEngine::ECS::SystemManager::GetInstance().GetSystem<CoreEngine::RendererSystem>();
+        return renderer != nullptr ? renderer->GetResourceManager() : nullptr;
+    }
+
     CoreEngine::ITexture* TextureLibrary::Load(const std::string& path)
     {
         if (path.empty())
@@ -19,8 +25,7 @@ namespace Editor
             return nullptr;
         }
 
-        CoreEngine::RendererSystem* renderer = CoreEngine::ECS::SystemManager::GetInstance().GetSystem<CoreEngine::RendererSystem>();
-        CoreEngine::BaseResourceManager* resources = renderer != nullptr ? renderer->GetResourceManager() : nullptr;
+        CoreEngine::BaseResourceManager* resources = GetResourceManager();
         CoreEngine::ITexture* texture = resources != nullptr ? resources->CreateTexture(path) : nullptr;
         if (texture == nullptr)
         {

@@ -68,6 +68,8 @@
     <ClCompile Include="$(IPRoot)Editor\Panels\HierarchyPanel.cpp" />
     <ClCompile Include="$(IPRoot)Editor\Panels\InspectorPanel.cpp" />
     <ClCompile Include="$(IPRoot)Editor\Scene\MeshPrimitives.cpp" />
+    <ClCompile Include="$(IPRoot)Editor\Scene\ModelImport.cpp" />
+    <ClCompile Include="$(IPRoot)Editor\Scene\NodeBounds.cpp" />
     <ClCompile Include="$(IPRoot)Editor\Scene\NodePresets.cpp" />
     <ClCompile Include="$(IPRoot)Editor\Viewport\ViewportPicker.cpp" />
     <ClCompile Include="$(IPRoot)Editor\Window\WxEditorKeyboardInput.cpp" />
@@ -99,6 +101,8 @@
     <ClInclude Include="$(IPRoot)Editor\Panels\HierarchyPanel.hpp" />
     <ClInclude Include="$(IPRoot)Editor\Panels\InspectorPanel.hpp" />
     <ClInclude Include="$(IPRoot)Editor\Scene\MeshPrimitives.hpp" />
+    <ClInclude Include="$(IPRoot)Editor\Scene\ModelImport.hpp" />
+    <ClInclude Include="$(IPRoot)Editor\Scene\NodeBounds.hpp" />
     <ClInclude Include="$(IPRoot)Editor\Scene\NodePresets.hpp" />
     <ClInclude Include="$(IPRoot)Editor\Scene\PrimitiveShapeComponent.hpp" />
     <ClInclude Include="$(IPRoot)Editor\Viewport\ViewportPicker.hpp" />

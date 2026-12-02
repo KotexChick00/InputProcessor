@@ -66,6 +66,12 @@
     <ClCompile Include="$(IPRoot)Editor\Scene\MeshPrimitives.cpp">
       <Filter></Filter>
     </ClCompile>
+    <ClCompile Include="$(IPRoot)Editor\Scene\ModelImport.cpp">
+      <Filter></Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Editor\Scene\NodeBounds.cpp">
+      <Filter></Filter>
+    </ClCompile>
     <ClCompile Include="$(IPRoot)Editor\Scene\NodePresets.cpp">
       <Filter></Filter>
     </ClCompile>
@@ -153,6 +159,12 @@
       <Filter></Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Editor\Scene\MeshPrimitives.hpp">
+      <Filter></Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Editor\Scene\ModelImport.hpp">
+      <Filter></Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Editor\Scene\NodeBounds.hpp">
       <Filter></Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Editor\Scene\NodePresets.hpp">

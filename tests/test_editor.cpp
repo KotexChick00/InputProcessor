@@ -1,6 +1,6 @@
 // Headless test program for the logic of the Editor (Editor/): the parts that don't need a window or OpenGL.
 //
-// Covers: MeshPrimitives, NodePresets, ViewportPicker, TransformGizmo (hover and drag math), SelectionBoundsGizmo,
+// Covers: MeshPrimitives, NodePresets, NodeBounds, ModelImport (File > Open Model), ViewportPicker, TransformGizmo (hover and drag math), SelectionBoundsGizmo,
 // LightGizmo, TextureLibrary, and the editor tools working on a model imported as a Node tree.
 // The panels and the window (wx) are checked by running the Editor.
 //
@@ -17,6 +17,8 @@
 #include <Editor/Gizmo/SelectionBoundsGizmo.hpp>
 #include <Editor/Gizmo/TransformGizmo.hpp>
 #include <Editor/Scene/MeshPrimitives.hpp>
+#include <Editor/Scene/ModelImport.hpp>
+#include <Editor/Scene/NodeBounds.hpp>
 #include <Editor/Scene/NodePresets.hpp>
 #include <Editor/Scene/PrimitiveShapeComponent.hpp>
 #include <Editor/Viewport/ViewportPicker.hpp>
@@ -297,6 +299,97 @@ static void TestNodePresets()
         CHECK(NearlyEqual(root->GetChild(0)->GetComponent<TransformComponent>()->GetScale(), glm::vec3(20.0f, 1.0f, 20.0f)));
         CHECK(NearlyEqual(root->GetChild(1)->GetComponent<TransformComponent>()->GetPosition(), glm::vec3(-1.0f, 0.5f, 0.0f)));
         CHECK(root->GetChild(3)->HasComponent<DirectionalLightComponent>());
+    }
+    ECS::Shutdown();
+}
+
+// -----------------------------------------------------------------------------
+// NodeBounds / ModelImport (File > Open Model)
+// -----------------------------------------------------------------------------
+
+static void TestNodeBounds()
+{
+    {
+        Unique<Node> root = Node::Create("Scene");
+        glm::vec3 minimum(7.0f);
+        glm::vec3 maximum(7.0f);
+
+        // Nothing to bound: the outputs stay as they were.
+        CHECK(!NodeBounds::GetWorldBounds(*root, minimum, maximum));
+        CHECK(NearlyEqual(minimum, glm::vec3(7.0f)) && NearlyEqual(maximum, glm::vec3(7.0f)));
+
+        // A moved and scaled cube.
+        Node* cube = MakeCube(*root, "Cube", glm::vec3(1.0f, 2.0f, 3.0f));
+        cube->GetComponent<TransformComponent>()->SetScale(2.0f);
+        CHECK(NodeBounds::GetWorldBounds(*cube, minimum, maximum));
+        CHECK(NearlyEqual(minimum, glm::vec3(0.0f, 1.0f, 2.0f)) && NearlyEqual(maximum, glm::vec3(2.0f, 3.0f, 4.0f)));
+
+        // Turned 45 degrees around Y: every vertex is placed, so the box is the turned cube's box.
+        cube->GetComponent<TransformComponent>()->SetScale(1.0f);
+        cube->GetComponent<TransformComponent>()->SetRotationEuler(glm::vec3(0.0f, glm::radians(45.0f), 0.0f));
+        CHECK(NodeBounds::GetWorldBounds(*cube, minimum, maximum));
+        CHECK(NearlyEqual(minimum.x, 1.0f - 0.70711f) && NearlyEqual(maximum.z, 3.0f + 0.70711f) && NearlyEqual(maximum.y, 2.5f));
+
+        // A group is bounded by the meshes below it (and its own transform), a disabled mesh doesn't count.
+        Node* group = root->CreateChild("Group");
+        group->AddComponent<TransformComponent>(glm::vec3(0.0f, 10.0f, 0.0f));
+        MakeCube(*group, "A", glm::vec3(-2.0f, 0.0f, 0.0f));
+        Node* hidden = MakeCube(*group, "B", glm::vec3(50.0f, 0.0f, 0.0f));
+        hidden->GetComponent<MeshComponent>()->SetEnabled(false);
+        MakeCube(*group, "C", glm::vec3(2.0f, 0.0f, 0.0f));
+        CHECK(NodeBounds::GetWorldBounds(*group, minimum, maximum));
+        CHECK(NearlyEqual(minimum, glm::vec3(-2.5f, 9.5f, -0.5f)) && NearlyEqual(maximum, glm::vec3(2.5f, 10.5f, 0.5f)));
+        CHECK(!NodeBounds::GetWorldBounds(*root->CreateChild("Empty"), minimum, maximum));
+    }
+    ECS::Shutdown();
+}
+
+static void TestModelImport()
+{
+    const std::string file = (std::filesystem::path(TEST_ASSET_DIR) / "triangle.gltf").string();
+    const std::string lights = (std::filesystem::path(TEST_ASSET_DIR) / "lights.gltf").string();
+
+    // The name of a model comes from its file name, also with non-ASCII characters.
+    CHECK(ModelImport::GetModelName("D:/models/hero.glb") == "hero");
+    CHECK(ModelImport::GetModelName("hero.final.fbx") == "hero.final");
+    CHECK(ModelImport::GetModelName("D:/models/m\xC3\xB4 h\xC3\xACnh.obj") == "m\xC3\xB4 h\xC3\xACnh");
+    CHECK(ModelImport::GetModelName("") == "Model");
+
+    {
+        Unique<Node> root = Node::Create("Scene");
+        const size_t alive = ECS::EntityManager::GetInstance().GetAliveCount();
+
+        // A model goes under the parent with the given name (or the file's name).
+        const ModelImportResult first = ModelImport::Load(file, *root, "hero", nullptr, 1000);
+        CHECK(first.Root != nullptr && first.Root->GetName() == "hero" && first.Root->GetParent() == root.get());
+        CHECK(first.MeshCount == 1 && first.NodeCount >= 1 && !first.Flattened);
+        CHECK(ECS::EntityManager::GetInstance().GetAliveCount() >= alive + first.NodeCount);
+        const ModelImportResult second = ModelImport::Load(file, *root, "", nullptr, 1000);
+        CHECK(second.Root != nullptr && second.Root->GetName() == "triangle");
+        CHECK(root->GetChildCount() == 2); // Models add up: a character plus what is around it
+
+        // The imported meshes are in the scene: the editor can frame them.
+        glm::vec3 minimum;
+        glm::vec3 maximum;
+        CHECK(NodeBounds::GetWorldBounds(*first.Root, minimum, maximum));
+        CHECK(NearlyEqual(minimum, glm::vec3(2.0f, 3.0f, 4.0f)) && NearlyEqual(maximum, glm::vec3(4.0f, 5.0f, 4.0f)));
+
+        // Too many entities for the limit: one merged node.
+        const ModelImportResult merged = ModelImport::Load(lights, *root, "merged", nullptr, 2);
+        CHECK(merged.Root != nullptr && merged.Flattened && merged.NodeCount == 1 + merged.Root->GetChildCount());
+        CHECK(root->GetChildCount() == 3);
+
+        // Files that can't be read leave the scene as it was.
+        const size_t children = root->GetChildCount();
+        const size_t entities = ECS::EntityManager::GetInstance().GetAliveCount();
+        CHECK(ModelImport::Load((std::filesystem::path(TEST_ASSET_DIR) / "missing.glb").string(), *root, "x", nullptr, 1000).Root == nullptr);
+        CHECK(ModelImport::Load((std::filesystem::path(TEST_ASSET_DIR) / "invalid.gltf").string(), *root, "x", nullptr, 1000).Root == nullptr);
+        CHECK(ModelImport::Load("", *root, "x", nullptr, 1000).Root == nullptr);
+        CHECK(root->GetChildCount() == children && ECS::EntityManager::GetInstance().GetAliveCount() == entities);
+
+        // Deleting the model removes its whole tree.
+        root->DestroyChild(first.Root);
+        CHECK(root->GetChildCount() == 2);
     }
     ECS::Shutdown();
 }
@@ -623,6 +716,7 @@ static void TestTextureLibrary()
     TextureLibrary textures;
     CHECK(textures.Load("") == nullptr);
     CHECK(textures.GetPath(nullptr).empty());
+    CHECK(textures.GetResourceManager() == nullptr); // no renderer in this headless test
     textures.Clear();
 }
 
@@ -717,6 +811,8 @@ int main(int argc, char** argv)
     const TestCase tests[] = {
         {"MeshPrimitives", TestMeshPrimitives},
         {"NodePresets", TestNodePresets},
+        {"NodeBounds", TestNodeBounds},
+        {"ModelImport", TestModelImport},
         {"ViewportPicker", TestViewportPicker},
         {"TransformGizmo", TestTransformGizmo},
         {"SelectionBoundsGizmo", TestSelectionBoundsGizmo},

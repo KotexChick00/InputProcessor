@@ -37,6 +37,10 @@ namespace Editor
         // Replaces the scene with a new one: empty (only the ground grid shows), or the sample content when
         // withDefaultContent.
         void NewScene(bool withDefaultContent = false);
+        // Adds a model file to the scene as a tree of nodes under the root (one node per node of the file, with its meshes,
+        // materials and lights), selects it and frames it with the camera. False (logged, shown in the status bar) when
+        // the file can't be read.
+        bool ImportModel(const std::string& path);
         // A new node under parent (null: the selected node, else the root), selected. Returns it.
         CoreEngine::Node* CreateNode(NodePreset preset, CoreEngine::Node* parent);
         // Destroys the node and its subtree; the root can't be deleted.

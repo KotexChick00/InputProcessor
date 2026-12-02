@@ -26,7 +26,8 @@ namespace Editor
 
         enum MenuID
         {
-            ID_Rename = wxID_HIGHEST + 1,
+            ID_OpenModel = wxID_HIGHEST + 1,
+            ID_Rename,
             ID_Delete,
             ID_Focus,
             ID_ResetCamera,
@@ -38,6 +39,7 @@ namespace Editor
 
         const char* const ControlsHelp = "Viewport: RMB + mouse look, WASD move, Q/E down/up, Shift faster | MMB orbit, Shift + MMB pan, "
                                          "wheel zoom | LMB select / drag handles (Ctrl snaps) | W move, E rotate, R scale, F focus, Del delete";
+        const char* const ModelWildcard = "3D models (*.gltf;*.glb;*.fbx;*.obj;*.dae;*.3ds;*.stl;*.ply)|*.gltf;*.glb;*.fbx;*.obj;*.dae;*.3ds;*.stl;*.ply|All files (*.*)|*.*";
         const char* const ToolLabels[3] = {"Move (W)", "Rotate (E)", "Scale (R)"};
     }
 
@@ -163,6 +165,7 @@ namespace Editor
     {
         auto* file = new wxMenu();
         file->Append(wxID_NEW, "&New Scene\tCtrl+N");
+        file->Append(ID_OpenModel, "&Open Model...\tCtrl+O");
         file->AppendSeparator();
         file->Append(wxID_EXIT, "E&xit");
 
@@ -262,6 +265,18 @@ namespace Editor
             if (wxMessageBox("Discard the current scene and create a new one?", "New Scene", wxYES_NO | wxICON_QUESTION, mFrame) == wxYES)
             {
                 mEditor->NewScene();
+            }
+        }
+        else if (id == ID_OpenModel)
+        {
+            wxFileDialog dialog(mFrame, "Open Model", wxEmptyString, wxEmptyString, ModelWildcard, wxFD_OPEN | wxFD_FILE_MUST_EXIST);
+            if (dialog.ShowModal() == wxID_OK)
+            {
+                const wxString path = dialog.GetPath();
+                if (!mEditor->ImportModel(std::string(path.ToUTF8().data())))
+                {
+                    wxMessageBox(wxString::Format("Couldn't open '%s'. See the log for details.", path), "Open Model", wxOK | wxICON_WARNING, mFrame);
+                }
             }
         }
         else if (id == ID_Rename)

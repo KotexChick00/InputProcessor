@@ -1,7 +1,11 @@
 #include <Editor/EditorApplication.hpp>
 #include <Editor/Camera/EditorCameraScript.hpp>
+#include <Editor/Scene/ModelImport.hpp>
+#include <Editor/Scene/NodeBounds.hpp>
 #include <Editor/Viewport/ViewportPicker.hpp>
 #include <Editor/Window/WxEditorWindow.hpp>
+#include <ECS/ComponentContainer.hpp>
+#include <ECS/EntityManager.hpp>
 #include <Input/KeyboardInput.hpp>
 #include <Logger/Logger.hpp>
 #include <Systems/Renderer/CameraManager.hpp>
@@ -10,6 +14,7 @@
 #include <Systems/Script/ScriptComponent.hpp>
 #include <Systems/Transform/TransformComponent.hpp>
 #include <algorithm>
+#include <exception>
 #include <format>
 
 namespace Editor
@@ -21,6 +26,10 @@ namespace Editor
     namespace
     {
         constexpr float ClickDragThreshold = 4.0f; // Pixels: a longer move is a drag, not a click
+        // Components of one type that the ECS can hold; every node has two of its own (Node and Transform), and a model
+        // that doesn't fit is merged into one node. The margin is for the editor's actors and what the user adds next.
+        constexpr size_t EntityCapacity = CoreEngine::ECS::COMPONENT_COUNT_PER_CHUNK * CoreEngine::ECS::MAX_COMPONENT_CHUNK_COUNT;
+        constexpr size_t EntityMargin = 64;
     }
 
     EditorApplication::EditorApplication(CoreEngine::ApplicationConfiguration& configuration, WxEditorWindow& window)
@@ -172,6 +181,47 @@ namespace Editor
         mWindow->RefreshScene();
     }
 
+    bool EditorApplication::ImportModel(const std::string& path)
+    {
+        if (!mSceneRoot)
+        {
+            return false;
+        }
+
+        const size_t used = CoreEngine::ECS::EntityManager::GetInstance().GetAliveCount();
+        if (used + EntityMargin >= EntityCapacity)
+        {
+            mWindow->SetStatusText("The scene is full, can't add a model");
+            return false;
+        }
+
+        // The importer creates the model's textures through the resource manager the texture library already reaches.
+        CoreEngine::BaseResourceManager* resources = mTextures.GetResourceManager();
+
+        ModelImportResult result;
+        try
+        {
+            const std::string name = MakeUniqueChildName(*mSceneRoot, ModelImport::GetModelName(path));
+            result = ModelImport::Load(path, *mSceneRoot, name, resources, EntityCapacity - EntityMargin - used);
+        }
+        catch (const std::exception& error)
+        {
+            IP_CLIENT_ERROR("Importing '{}' failed: {}", path, error.what());
+        }
+
+        if (result.Root == nullptr)
+        {
+            mWindow->SetStatusText(std::format("Couldn't open '{}'", path));
+            return false;
+        }
+
+        mSelected = result.Root;
+        mWindow->RefreshScene();
+        FocusSelected();
+        mWindow->SetStatusText(std::format("Opened '{}': {} nodes, {} meshes{}", result.Root->GetName(), result.NodeCount, result.MeshCount, result.Flattened ? " (merged into one node: too many nodes)" : ""));
+        return true;
+    }
+
     Node* EditorApplication::CreateNode(NodePreset preset, Node* parent)
     {
         if (!mSceneRoot)
@@ -272,7 +322,15 @@ namespace Editor
 
         glm::vec3 target(0.0f);
         float radius = 0.5f;
-        if (const CoreEngine::TransformComponent* transform = mSelected->GetComponent<CoreEngine::TransformComponent>())
+        glm::vec3 minimum;
+        glm::vec3 maximum;
+        if (NodeBounds::GetWorldBounds(*mSelected, minimum, maximum))
+        {
+            // Frame the meshes (a model's root has none of its own)
+            target = (minimum + maximum) * 0.5f;
+            radius = 0.5f * glm::length(maximum - minimum);
+        }
+        else if (const CoreEngine::TransformComponent* transform = mSelected->GetComponent<CoreEngine::TransformComponent>())
         {
             const glm::mat4& model = transform->GetModelMatrix();
             target = glm::vec3(model[3]);

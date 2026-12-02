@@ -147,7 +147,7 @@ for t in tests:
 editor_test_src = ['tests\\test_editor.cpp'] + [
     'Editor\\Assets\\TextureLibrary.cpp', 'Editor\\Gizmo\\GizmoMeshes.cpp', 'Editor\\Gizmo\\LightGizmo.cpp',
     'Editor\\Gizmo\\SelectionBoundsGizmo.cpp', 'Editor\\Gizmo\\TransformGizmo.cpp', 'Editor\\Scene\\MeshPrimitives.cpp',
-    'Editor\\Scene\\NodePresets.cpp', 'Editor\\Viewport\\ViewportPicker.cpp']
+    'Editor\\Scene\\ModelImport.cpp', 'Editor\\Scene\\NodeBounds.cpp', 'Editor\\Scene\\NodePresets.cpp', 'Editor\\Viewport\\ViewportPicker.cpp']
 test_editor_extra = test_extra + '''  <ItemDefinitionGroup>
     <ClCompile>
       <!-- Editor headers are included as <Editor/...>. -->
