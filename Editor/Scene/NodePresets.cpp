@@ -1,5 +1,4 @@
 #include <Editor/Scene/NodePresets.hpp>
-#include <Editor/Scene/PrimitiveShapeComponent.hpp>
 #include <Systems/Renderer/Components/CameraComponent.hpp>
 #include <Systems/Renderer/Components/DirectionalLightComponent.hpp>
 #include <Systems/Renderer/Components/PointLightComponent.hpp>
@@ -38,7 +37,6 @@ namespace Editor
     void NodePresets::AddPrimitiveMesh(Node& node, PrimitiveShape shape, const ColorRGBA& color)
     {
         node.AddComponent<CoreEngine::MeshComponent>(MeshPrimitives::Make(shape));
-        node.AddComponent<PrimitiveShapeComponent>(shape);
         CoreEngine::PhongMaterialData& material = node.AddComponent<CoreEngine::MeshMaterialComponent>()->EmplaceMaterialData<CoreEngine::PhongMaterialData>();
         material.Diffuse = color;
         material.Specular = ColorRGBA(0.3f, 0.3f, 0.3f);

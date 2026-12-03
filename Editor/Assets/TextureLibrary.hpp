@@ -14,6 +14,9 @@ namespace Editor
     public:
         // The texture of the file (loaded on the first call), null (logged) when it can't be loaded.
         CoreEngine::ITexture* Load(const std::string& path);
+        // A texture decoded from an image file held in memory (png, jpg, ... e.g. embedded in a model), shown as
+        // label and shared by label (decoded on the first call); null (logged) when it can't be decoded.
+        CoreEngine::ITexture* LoadFromMemory(const std::string& label, const unsigned char* data, unsigned int size);
         // The file a texture was loaded from, empty when unknown (or null).
         std::string GetPath(const CoreEngine::ITexture* texture) const;
 

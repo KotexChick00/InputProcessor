@@ -1,4 +1,6 @@
 #include <Editor/EditorApplication.hpp>
+#include <Editor/Assets/Model/Assimp/AssimpModelImporter.hpp>
+#include <Editor/Assets/Model/ModelSceneBuilder.hpp>
 #include <Editor/Camera/EditorCameraScript.hpp>
 #include <Editor/Viewport/ViewportPicker.hpp>
 #include <Editor/Window/WxEditorWindow.hpp>
@@ -10,6 +12,7 @@
 #include <Systems/Script/ScriptComponent.hpp>
 #include <Systems/Transform/TransformComponent.hpp>
 #include <algorithm>
+#include <filesystem>
 #include <format>
 
 namespace Editor
@@ -26,6 +29,7 @@ namespace Editor
     EditorApplication::EditorApplication(CoreEngine::ApplicationConfiguration& configuration, WxEditorWindow& window)
         : Application(configuration)
         , mWindow(&window)
+        , mModelImporter(std::make_unique<AssimpModelImporter>())
     {
     }
 
@@ -219,6 +223,43 @@ namespace Editor
         mSelected = node;
         mWindow->RefreshScene();
         mWindow->SetStatusText(std::format("Created '{}'", node->GetName()));
+        return node;
+    }
+
+    Node* EditorApplication::ImportModel(const std::string& path, Node* parent)
+    {
+        if (!mSceneRoot || path.empty())
+        {
+            return nullptr;
+        }
+        if (!ContainsNode(parent))
+        {
+            parent = mSelected != nullptr ? mSelected : mSceneRoot.get();
+        }
+
+        const std::optional<ModelData> model = mModelImporter->Import(path);
+        if (!model)
+        {
+            mWindow->SetStatusText(std::format("Couldn't import '{}' (see the log)", path));
+            return nullptr;
+        }
+
+        const std::u8string stem = std::filesystem::path(std::u8string(path.begin(), path.end())).stem().u8string();
+        const std::string name = stem.empty() ? std::string("Model") : std::string(stem.begin(), stem.end());
+        ModelSceneBuilder builder(mTextures, GetConfiguration().RendererConfig);
+        Node* node = builder.Build(*model, *parent, MakeUniqueChildName(*parent, name));
+
+        // At the root, the model stands on the ground where the camera looks (like a new object).
+        if (parent == mSceneRoot.get() && mCameraScript != nullptr)
+        {
+            const glm::vec3 pivot = mCameraScript->GetPivot();
+            CoreEngine::TransformComponent* transform = node->GetComponent<CoreEngine::TransformComponent>();
+            transform->SetPosition(transform->GetPosition() + glm::vec3(pivot.x, 0.0f, pivot.z));
+        }
+
+        mSelected = node;
+        mWindow->RefreshScene();
+        mWindow->SetStatusText(std::format("Imported '{}' ({} meshes)", node->GetName(), builder.GetMeshCount()));
         return node;
     }
 

@@ -60,7 +60,7 @@ if(INPUTPROCESSOR_BUILD_EDITOR)
         find_package(wxWidgets 3.2 REQUIRED COMPONENTS aui propgrid core base gl)
         set(EDITOR_WX_LIBRARIES ${wxWidgets_LIBRARIES})
     endif()
-    file(GLOB EDITOR_SOURCES CONFIGURE_DEPENDS Editor/*.cpp Editor/*/*.cpp)
+    file(GLOB_RECURSE EDITOR_SOURCES CONFIGURE_DEPENDS Editor/*.cpp)
     add_executable(Editor ${EDITOR_SOURCES})
     # Editor headers are included as <Editor/...>.
     target_include_directories(Editor PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})

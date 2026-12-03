@@ -37,6 +37,31 @@ namespace Editor
         return texture;
     }
 
+    CoreEngine::ITexture* TextureLibrary::LoadFromMemory(const std::string& label, const unsigned char* data, unsigned int size)
+    {
+        for (const auto& [texture, path] : mPaths)
+        {
+            if (path == label)
+            {
+                return const_cast<CoreEngine::ITexture*>(texture);
+            }
+        }
+        if (data == nullptr || size == 0)
+        {
+            return nullptr;
+        }
+
+        CoreEngine::BaseResourceManager* resources = GetResourceManager();
+        CoreEngine::ITexture* texture = resources != nullptr ? resources->CreateTextureFromMemory(data, size) : nullptr;
+        if (texture == nullptr)
+        {
+            IP_CLIENT_WARN("Texture '{}' couldn't be decoded", label);
+            return nullptr;
+        }
+        mPaths[texture] = label;
+        return texture;
+    }
+
     std::string TextureLibrary::GetPath(const CoreEngine::ITexture* texture) const
     {
         const auto it = mPaths.find(texture);

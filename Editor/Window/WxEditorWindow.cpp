@@ -12,6 +12,7 @@
 #include <wx/aui/aui.h>
 #include <wx/evtloop.h>
 #include <wx/tglbtn.h>
+#include <wx/filedlg.h>
 #include <stdexcept>
 
 namespace Editor
@@ -27,7 +28,8 @@ namespace Editor
 
         enum MenuID
         {
-            ID_Rename = wxID_HIGHEST + 1,
+            ID_ImportModel = wxID_HIGHEST + 1,
+            ID_Rename,
             ID_Delete,
             ID_Focus,
             ID_ResetCamera,
@@ -169,6 +171,7 @@ namespace Editor
     {
         auto* file = new wxMenu();
         file->Append(wxID_NEW, "&New Scene\tCtrl+N");
+        file->Append(ID_ImportModel, "&Import Model...\tCtrl+I");
         file->AppendSeparator();
         file->Append(wxID_EXIT, "E&xit");
 
@@ -208,6 +211,20 @@ namespace Editor
         menuBar->Append(view, "&View");
         mFrame->SetMenuBar(menuBar);
         mFrame->Bind(wxEVT_MENU, &WxEditorWindow::OnMenu, this);
+
+        // Model files dropped on the window are imported like File > Import Model.
+        mFrame->DragAcceptFiles(true);
+        mFrame->Bind(wxEVT_DROP_FILES, [this](wxDropFilesEvent& event)
+        {
+            if (mEditor == nullptr)
+            {
+                return;
+            }
+            for (int i = 0; i < event.GetNumberOfFiles(); ++i)
+            {
+                mEditor->ImportModel(event.GetFiles()[i].utf8_string());
+            }
+        });
     }
 
     wxWindow* WxEditorWindow::CreateToolBar()
@@ -275,6 +292,14 @@ namespace Editor
             if (wxMessageBox("Discard the current scene and create a new one?", "New Scene", wxYES_NO | wxICON_QUESTION, mFrame) == wxYES)
             {
                 mEditor->NewScene();
+            }
+        }
+        else if (id == ID_ImportModel)
+        {
+            wxFileDialog dialog(mFrame, "Import Model", wxEmptyString, wxEmptyString, mEditor->GetModelImporter().GetFileDialogWildcard(), wxFD_OPEN | wxFD_FILE_MUST_EXIST);
+            if (dialog.ShowModal() == wxID_OK)
+            {
+                mEditor->ImportModel(dialog.GetPath().utf8_string());
             }
         }
         else if (id == ID_Rename)

@@ -7,6 +7,12 @@
     <Filter Include="Editor\Assets">
       <UniqueIdentifier>{D4231F39-2B31-5053-A447-557095C1D009}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Editor\Assets\Model">
+      <UniqueIdentifier>{BC7D452C-FB51-55FF-A2F6-7390AB7AFAD9}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Editor\Assets\Model\Assimp">
+      <UniqueIdentifier>{DA0DE9A8-ACA2-533A-B9DC-A8B9D427F6F5}</UniqueIdentifier>
+    </Filter>
     <Filter Include="Editor\Camera">
       <UniqueIdentifier>{AC12179D-7948-5FD3-96EB-440736E913A7}</UniqueIdentifier>
     </Filter>
@@ -30,6 +36,12 @@
     </Filter>
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="$(IPRoot)Editor\Assets\Model\Assimp\AssimpModelImporter.cpp">
+      <Filter>Editor\Assets\Model\Assimp</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Editor\Assets\Model\ModelSceneBuilder.cpp">
+      <Filter>Editor\Assets\Model</Filter>
+    </ClCompile>
     <ClCompile Include="$(IPRoot)Editor\Assets\TextureLibrary.cpp">
       <Filter>Editor\Assets</Filter>
     </ClCompile>
@@ -119,6 +131,18 @@
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="$(IPRoot)Editor\Assets\Model\Assimp\AssimpModelImporter.hpp">
+      <Filter>Editor\Assets\Model\Assimp</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Editor\Assets\Model\IModelImporter.hpp">
+      <Filter>Editor\Assets\Model</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Editor\Assets\Model\ModelData.hpp">
+      <Filter>Editor\Assets\Model</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Editor\Assets\Model\ModelSceneBuilder.hpp">
+      <Filter>Editor\Assets\Model</Filter>
+    </ClInclude>
     <ClInclude Include="$(IPRoot)Editor\Assets\TextureLibrary.hpp">
       <Filter>Editor\Assets</Filter>
     </ClInclude>
@@ -192,9 +216,6 @@
       <Filter>Editor\Scene</Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Editor\Scene\NodePresets.hpp">
-      <Filter>Editor\Scene</Filter>
-    </ClInclude>
-    <ClInclude Include="$(IPRoot)Editor\Scene\PrimitiveShapeComponent.hpp">
       <Filter>Editor\Scene</Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Editor\Viewport\ViewportPicker.hpp">

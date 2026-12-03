@@ -5,6 +5,7 @@
 #include <Systems/Renderer/RendererPrimitives.hpp>
 #include <Systems/Renderer/Shadow/ShadowSettings.hpp>
 #include <Editor/Assets/TextureLibrary.hpp>
+#include <Editor/Assets/Model/IModelImporter.hpp>
 #include <Editor/Gizmo/GridGizmo.hpp>
 #include <Editor/Gizmo/LightGizmo.hpp>
 #include <Editor/Gizmo/SelectionBoundsGizmo.hpp>
@@ -41,6 +42,10 @@ namespace Editor
         void NewScene(bool withDefaultContent = false);
         // A new node under parent (null: the selected node, else the root), selected. Returns it.
         CoreEngine::Node* CreateNode(NodePreset preset, CoreEngine::Node* parent);
+        // The model file (glTF, OBJ, FBX, ...) read by the IModelImporter, as a new node under parent (null: the
+        // selected node, else the root), selected. Returns it, null when the file can't be read (status bar).
+        CoreEngine::Node* ImportModel(const std::string& path, CoreEngine::Node* parent = nullptr);
+        CORE_FORCE_INLINE const IModelImporter& GetModelImporter() const { return *mModelImporter; }
         // Destroys the node and its subtree; the root can't be deleted.
         void DeleteNode(CoreEngine::Node* node);
         void RenameNode(CoreEngine::Node* node, const std::string& name);
@@ -89,6 +94,7 @@ namespace Editor
         SelectionBoundsGizmo mBoundsGizmo;
         GridGizmo mGrid;
         TextureLibrary mTextures;
+        Unique<IModelImporter> mModelImporter;
 
         // Left click selection: a press and release without dragging
         bool mClickPending = false;

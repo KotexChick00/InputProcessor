@@ -48,6 +48,8 @@
     </ClCompile>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClCompile Include="$(IPRoot)Editor\Assets\Model\Assimp\AssimpModelImporter.cpp" />
+    <ClCompile Include="$(IPRoot)Editor\Assets\Model\ModelSceneBuilder.cpp" />
     <ClCompile Include="$(IPRoot)Editor\Assets\TextureLibrary.cpp" />
     <ClCompile Include="$(IPRoot)Editor\Camera\EditorCameraScript.cpp" />
     <ClCompile Include="$(IPRoot)Editor\EditorApplication.cpp" />
@@ -79,6 +81,10 @@
     <ClCompile Include="$(IPRoot)Editor\main.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="$(IPRoot)Editor\Assets\Model\Assimp\AssimpModelImporter.hpp" />
+    <ClInclude Include="$(IPRoot)Editor\Assets\Model\IModelImporter.hpp" />
+    <ClInclude Include="$(IPRoot)Editor\Assets\Model\ModelData.hpp" />
+    <ClInclude Include="$(IPRoot)Editor\Assets\Model\ModelSceneBuilder.hpp" />
     <ClInclude Include="$(IPRoot)Editor\Assets\TextureLibrary.hpp" />
     <ClInclude Include="$(IPRoot)Editor\Camera\EditorCameraScript.hpp" />
     <ClInclude Include="$(IPRoot)Editor\EditorApplication.hpp" />
@@ -104,7 +110,6 @@
     <ClInclude Include="$(IPRoot)Editor\Panels\LightingPanel.hpp" />
     <ClInclude Include="$(IPRoot)Editor\Scene\MeshPrimitives.hpp" />
     <ClInclude Include="$(IPRoot)Editor\Scene\NodePresets.hpp" />
-    <ClInclude Include="$(IPRoot)Editor\Scene\PrimitiveShapeComponent.hpp" />
     <ClInclude Include="$(IPRoot)Editor\Viewport\ViewportPicker.hpp" />
     <ClInclude Include="$(IPRoot)Editor\Window\WxEditorKeyboardInput.hpp" />
     <ClInclude Include="$(IPRoot)Editor\Window\WxEditorMouseInput.hpp" />

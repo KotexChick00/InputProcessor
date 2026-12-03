@@ -27,7 +27,7 @@ namespace Editor
     public:
         // Gives the node the components of the preset (a TransformComponent for every preset).
         static void Apply(CoreEngine::Node& node, NodePreset preset);
-        // Adds a MeshComponent of the shape (+ PrimitiveShapeComponent) and a Phong MeshMaterialComponent.
+        // Adds a MeshComponent of the shape and a Phong MeshMaterialComponent.
         static void AddPrimitiveMesh(CoreEngine::Node& node, PrimitiveShape shape, const CoreEngine::ColorRGBA& color = CoreEngine::ColorRGBA(0.8f, 0.8f, 0.8f));
         // A ground, a cube, a sphere and a sun under root.
         static void CreateDefaultScene(CoreEngine::Node& root);
