@@ -16,9 +16,9 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 
 | Luật (xếp theo lần thay đổi gần nhất, mới nhất trên cùng) | Thêm ở | Đổi ở |
 |---|---|---|
+| Mô tả vòng lặp `Application` (mục "Core architecture") | `ffcf4ad` | commit này (`01c8307`) (mô tả: bước FixedUpdate; ghi lỗi đã biết của `dt`), commit này (hash chờ điền) (mô tả: bỏ lỗi đã biết, `dt` là thời gian thật, thêm `GetFixedRemainder()`) |
 | Sửa code ảnh hưởng test thì viết test tạm `_temp_<WhatItChecks>`, xác nhận rồi mới sửa test gốc | `ec89b12` | commit này (`01c8307`) (tên `_temporary` thành `_temp_<WhatItChecks>`, chạy nhóm bằng bộ lọc `_temp_`) |
 | Commit luật tách riêng khỏi commit code | `013afc2` | commit này (`ec89b12`) (thêm: không commit test `_temporary`), commit này (`01c8307`) (mô tả: `_temporary` thành `_temp_`) |
-| Mô tả vòng lặp `Application` (mục "Core architecture") | `ffcf4ad` | commit này (`01c8307`) (mô tả: bước FixedUpdate; ghi lỗi đã biết của `dt`) |
 | Mô tả Renderer (mục "Core architecture") | `a2f09f9` | commit này (`01c8307`) (mô tả: skybox, bóng, framebuffer tách ba loại, depth không stencil) |
 | Mô tả Editor (mục "Build & test") | `8456413` | commit này (`01c8307`) (mô tả: `SkyboxInspector`, panel Lighting, kéo thả file để mở model) |
 | Alpha của material: importer đọc `alphaMode`, blending chỉ cho `Blend`, `Mask` dùng `AlphaCutoff` trong shader (mục "Design principle") | commit này (`bcf8795`) | commit này (`01c8307`) (mô tả: thêm `alpha_modes_mask.gltf`) |
@@ -36,6 +36,20 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 | Chỉ Editor (tool) được dùng `SystemManager::GetSystem<T>()` | `ba81bb0` | `013afc2` (giới hạn vào đúng hai chỗ) |
 | Phân tầng `Core/` ← `Domain/` ← `Editor/` | `ba81bb0` (khi đó chỉ có `Core/`, `Domain/`, Editor là tool trên `Core/`) | `013afc2` |
 | Quy ước đặt tên/định dạng/namespace ("Coding rules") | `ffcf4ad` (AnTruong204) | `013afc2` (làm rõ phạm vi theo thư mục) |
+
+---
+
+## `hash chờ điền`: `dt` của `Update` sau khi sửa lỗi
+
+Loại: **mô tả** (không đổi luật nào; 1 đoạn cho đúng với code hiện tại).
+
+Commit code đi kèm (làm trước, đã build bằng MSVC, `test_core` 20/20, `ctest --preset vcpkg-debug` 4/4): `61fb49d` (`Update` nhận thời gian thật của frame, phần dư sang `Time::GetFixedRemainder()`); docs `24cba58`.
+
+| | Trước (`01c8307`) | Sau (commit này (hash chờ điền)) |
+|---|---|---|
+| Mục "Core architecture", "Application" | "Known bug (from `421acf4`, ...): `dt` ... is currently the remainder `now - fixedTime` ...; the fix gives `Update` the real frame time and moves the remainder to `GetFixedRemainder()`. Don't write new code that relies on `dt` being the remainder." | "`dt` (`Time::GetDeltaTime()`) is the frame's real time (since the previous frame, at most `MaxFrameDeltaTime`); what is left after the fixed steps (0 ≤ r < `FixedDeltaTime`) is `Time::GetFixedRemainder()`, for interpolating between two fixed states." |
+
+Đối chiếu với luật khác: không mâu thuẫn. Ví dụ tên test tạm `ApplicationLoop_temp_UpdateGetsFrameTime` (mục "Changing code that has tests") chính là bản tạm đã dùng cho commit code này.
 
 ---
 
