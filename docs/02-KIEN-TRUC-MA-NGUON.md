@@ -626,12 +626,15 @@ sequenceDiagram
     SI-->>MI: ImportedScene (hoặc null)
     MI->>B: Build(scene, parent, tên)
     B-->>MI: Node gốc của model
-    MI-->>E: ModelImportResult (node, mesh, đỉnh, tam giác)
+    MI-->>E: ModelImportResult (node, mesh, đỉnh, tam giác, texture và nguồn của chúng)
+    E->>TL: Register(texture, nguồn) cho từng texture
     E->>E: Select(gốc), RefreshScene, FocusSelected
     E->>W: SetStatusText("Opened ...")
 ```
 
 Kéo thả file model vào cửa sổ Editor đi đúng đường này (`wxEVT_DROP_FILES` gọi `ImportModel`). Model mới được thêm **dưới gốc cảnh** (`mSceneRoot`), với tên không trùng. Thất bại thì node cha không đổi và thanh trạng thái báo lỗi.
+
+Texture của material do importer tự tạo qua resource manager, còn `TextureLibrary` chỉ nhớ nguồn của texture do nó nạp. Vì thế importer ghi thêm nguồn của từng texture vào `ImportedMaterial` (`DiffuseTextureSource`, `SpecularTextureSource`: đường dẫn file đã tìm được, hoặc nhãn ảnh nhúng như `embedded image 0`, không chứa ký tự cấm trong tên file vì ô chọn file của property grid từ chối chúng), `ModelImport::Load` trả danh sách (texture, nguồn) trong `ModelImportResult::Textures`, và `ImportModel` đăng ký chúng bằng `TextureLibrary::Register`: nhờ đó ô Diffuse/Specular Texture của Inspector hiện được nguồn của texture model nhập.
 
 ### Điều khiển trong viewport
 
@@ -667,7 +670,7 @@ Test **không dùng framework**: mỗi file có `main()` gọi các hàm `TestXx
 |---|---|---|
 | `test_core` | không | `EventDispatcher`, Logger, Time, các bộ cấp phát (`Linear/Stack/Pool/MemoryManager/MemoryChunkManager`), input wx (máy trạng thái phím/chuột), vòng lặp `Application` (có renderer/cửa sổ giả), `Node`, `TransformComponent`, `Script` (kể cả `OnFixedUpdate`), `SystemManager` (kể cả `FixedUpdate`), bố cục cubemap, skybox của Node gốc, cấp ô bóng (`LightBlockShadowSlots`) |
 | `test_engine_logic` | không | camera cũ (`OrbitCamera` và điều khiển), máy trạng thái input wx, nhập model: UV, texture fallback, `alphaMode`, blending, cây node, glTF thật |
-| `test_editor` | không | `MeshPrimitives`, `NodePresets`, `NodeBounds`, `ModelImport`, `ViewportPicker`, các gizmo, `TextureLibrary`, công cụ trên model nhập |
+| `test_editor` | không | `MeshPrimitives`, `NodePresets`, `NodeBounds`, `ModelImport` (kể cả texture và nguồn của chúng), `ViewportPicker`, các gizmo, `TextureLibrary` (kể cả `Register`), công cụ trên model nhập |
 | `test_wx_integration` | **có** (màn hình + OpenGL 4.1) | wx + GL thật: shader, texture nhúng, input wx, framebuffer màu và độ sâu, bóng Directional/Point (Hard, PCF, đổi kích thước map) |
 
 Test nhập model dùng fixture trong `tests/assets` (đường dẫn qua `TEST_ASSET_DIR`), gồm `alpha_modes.gltf`/`.bin` (ba quad: hướng UV, nền đặc, đĩa alpha `BLEND`) và bản `MASK` `alpha_modes_mask.gltf` (`alphaCutoff` 0,3). `tests/assets/skybox/` là bộ ảnh có nhãn để kiểm skybox bằng mắt (chưa test nào đọc).
