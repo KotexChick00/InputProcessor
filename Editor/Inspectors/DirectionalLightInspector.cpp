@@ -6,7 +6,7 @@ namespace Editor
 
     void DirectionalLightInspector::Add(CoreEngine::Node& node)
     {
-        node.AddComponent<DirectionalLightComponent>(CoreEngine::ColorRGBA(1.0f, 0.96f, 0.9f), 0.8f);
+        node.AddComponent<DirectionalLightComponent>(CoreEngine::ColorRGBA(1.0f, 0.96f, 0.9f), 0.8f)->CastShadows = true;
     }
 
     void DirectionalLightInspector::Populate(PropertyBuilder& builder, const CoreEngine::Node& node)
@@ -14,6 +14,8 @@ namespace Editor
         const DirectionalLightComponent* light = node.GetComponent<DirectionalLightComponent>();
         builder.AddColour("Color", light->Color);
         builder.AddFloat("Intensity", light->Intensity, 0.1, 0.0, 1000.0);
+        builder.AddBool("Cast Shadows", light->CastShadows);
+        builder.AddFloat("Shadow Bias", light->ShadowBias, 0.001, 0.0, 1.0);
     }
 
     bool DirectionalLightInspector::Apply(CoreEngine::Node& node, const PropertyChange& change)
@@ -27,6 +29,14 @@ namespace Editor
         else if (change.Field == "Intensity")
         {
             light->Intensity = PropertyReader::ReadFloat(property);
+        }
+        else if (change.Field == "Cast Shadows")
+        {
+            light->CastShadows = PropertyReader::ReadBool(property);
+        }
+        else if (change.Field == "Shadow Bias")
+        {
+            light->ShadowBias = PropertyReader::ReadFloat(property);
         }
         return false;
     }

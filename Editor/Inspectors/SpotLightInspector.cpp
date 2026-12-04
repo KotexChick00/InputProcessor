@@ -7,7 +7,7 @@ namespace Editor
 
     void SpotLightInspector::Add(CoreEngine::Node& node)
     {
-        node.AddComponent<SpotLightComponent>(glm::radians(15.0f), glm::radians(25.0f), CoreEngine::ColorRGBA(1.0f, 1.0f, 1.0f), 10.0f, 12.0f);
+        node.AddComponent<SpotLightComponent>(glm::radians(15.0f), glm::radians(25.0f), CoreEngine::ColorRGBA(1.0f, 1.0f, 1.0f), 10.0f, 12.0f)->CastShadows = true;
     }
 
     void SpotLightInspector::Populate(PropertyBuilder& builder, const CoreEngine::Node& node)
@@ -18,6 +18,8 @@ namespace Editor
         builder.AddFloat("Range", light->Range, 0.5, 0.01, 10000.0);
         builder.AddFloat("Inner Angle", glm::degrees(light->InnerConeAngle), 1.0, 0.0, 89.0);
         builder.AddFloat("Outer Angle", glm::degrees(light->OuterConeAngle), 1.0, 0.0, 89.0);
+        builder.AddBool("Cast Shadows", light->CastShadows);
+        builder.AddFloat("Shadow Bias", light->ShadowBias, 0.001, 0.0, 1.0);
     }
 
     bool SpotLightInspector::Apply(CoreEngine::Node& node, const PropertyChange& change)
@@ -49,6 +51,14 @@ namespace Editor
             const bool clamped = light->InnerConeAngle > light->OuterConeAngle;
             light->InnerConeAngle = std::min(light->InnerConeAngle, light->OuterConeAngle);
             return clamped;
+        }
+        else if (change.Field == "Cast Shadows")
+        {
+            light->CastShadows = PropertyReader::ReadBool(property);
+        }
+        else if (change.Field == "Shadow Bias")
+        {
+            light->ShadowBias = PropertyReader::ReadFloat(property);
         }
         return false;
     }

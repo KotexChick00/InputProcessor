@@ -1,5 +1,4 @@
 #include <Editor/Scene/NodePresets.hpp>
-#include <Editor/Scene/PrimitiveShapeComponent.hpp>
 #include <Systems/Renderer/Components/CameraComponent.hpp>
 #include <Systems/Renderer/Components/DirectionalLightComponent.hpp>
 #include <Systems/Renderer/Components/PointLightComponent.hpp>
@@ -38,7 +37,6 @@ namespace Editor
     void NodePresets::AddPrimitiveMesh(Node& node, PrimitiveShape shape, const ColorRGBA& color)
     {
         node.AddComponent<CoreEngine::MeshComponent>(MeshPrimitives::Make(shape));
-        node.AddComponent<PrimitiveShapeComponent>(shape);
         CoreEngine::PhongMaterialData& material = node.AddComponent<CoreEngine::MeshMaterialComponent>()->EmplaceMaterialData<CoreEngine::PhongMaterialData>();
         material.Diffuse = color;
         material.Specular = ColorRGBA(0.3f, 0.3f, 0.3f);
@@ -66,16 +64,16 @@ namespace Editor
         case NodePreset::DirectionalLight:
             transform->SetPosition(glm::vec3(0.0f, 4.0f, 0.0f));
             transform->SetForward(glm::vec3(-0.4f, -1.0f, -0.3f));
-            node.AddComponent<DirectionalLightComponent>(ColorRGBA(1.0f, 0.96f, 0.9f), 0.8f);
+            node.AddComponent<DirectionalLightComponent>(ColorRGBA(1.0f, 0.96f, 0.9f), 0.8f)->CastShadows = true;
             break;
         case NodePreset::PointLight:
             transform->SetPosition(glm::vec3(0.0f, 2.0f, 0.0f));
-            node.AddComponent<PointLightComponent>(ColorRGBA(1.0f, 1.0f, 1.0f), 3.0f, 8.0f);
+            node.AddComponent<PointLightComponent>(ColorRGBA(1.0f, 1.0f, 1.0f), 3.0f, 8.0f)->CastShadows = true;
             break;
         case NodePreset::SpotLight:
             transform->SetPosition(glm::vec3(0.0f, 4.0f, 0.0f));
             transform->SetForward(glm::vec3(0.0f, -1.0f, 0.0f));
-            node.AddComponent<SpotLightComponent>(glm::radians(15.0f), glm::radians(25.0f), ColorRGBA(1.0f, 1.0f, 1.0f), 10.0f, 12.0f);
+            node.AddComponent<SpotLightComponent>(glm::radians(15.0f), glm::radians(25.0f), ColorRGBA(1.0f, 1.0f, 1.0f), 10.0f, 12.0f)->CastShadows = true;
             break;
         case NodePreset::Camera:
             transform->SetPosition(glm::vec3(0.0f, 1.5f, 5.0f));

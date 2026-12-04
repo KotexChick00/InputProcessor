@@ -69,6 +69,9 @@
     <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Components\MeshComponent.cpp">
       <Filter></Filter>
     </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Components\SkyboxComponent.cpp">
+      <Filter></Filter>
+    </ClCompile>
     <ClCompile Include="$(IPRoot)Core\Systems\Renderer\LightManager.cpp">
       <Filter></Filter>
     </ClCompile>
@@ -81,10 +84,19 @@
     <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglCubeMap.cpp">
       <Filter></Filter>
     </ClCompile>
-    <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglFrameBuffer.cpp">
+    <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglFrameBufferManager.cpp">
       <Filter></Filter>
     </ClCompile>
-    <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglFrameBufferManager.cpp">
+    <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglFrameColorBuffer.cpp">
+      <Filter></Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglFrameDepthBuffer.cpp">
+      <Filter></Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglFrameDepthCubeBuffer.cpp">
+      <Filter></Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglFrameTextureAttachment.cpp">
       <Filter></Filter>
     </ClCompile>
     <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglIndexBuffer.cpp">
@@ -115,6 +127,30 @@
       <Filter></Filter>
     </ClCompile>
     <ClCompile Include="$(IPRoot)Core\Systems\Renderer\RendererSystem.cpp">
+      <Filter></Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Resource\CubeMapLayout\CubeMapLayoutChain.cpp">
+      <Filter></Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Resource\CubeMapLayout\EquirectangularLayoutHandler.cpp">
+      <Filter></Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Resource\CubeMapLayout\HorizontalCrossLayoutHandler.cpp">
+      <Filter></Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Resource\CubeMapLayout\ICubeMapLayoutHandler.cpp">
+      <Filter></Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Resource\CubeMapLayout\VerticalCrossLayoutHandler.cpp">
+      <Filter></Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Shadow\Opengl\OpenglHardShadowStrategy.cpp">
+      <Filter></Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Shadow\Opengl\OpenglPcfShadowStrategy.cpp">
+      <Filter></Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Shadow\ShadowRenderer.cpp">
       <Filter></Filter>
     </ClCompile>
     <ClCompile Include="$(IPRoot)Core\Systems\Script\ScriptComponent.cpp">
@@ -293,6 +329,9 @@
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Components\PointLightComponent.hpp">
       <Filter></Filter>
     </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Components\SkyboxComponent.hpp">
+      <Filter></Filter>
+    </ClInclude>
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Components\SpotLightComponent.hpp">
       <Filter></Filter>
     </ClInclude>
@@ -323,10 +362,19 @@
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglDefaultShaders.hpp">
       <Filter></Filter>
     </ClInclude>
-    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglFrameBuffer.hpp">
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglFrameBufferManager.hpp">
       <Filter></Filter>
     </ClInclude>
-    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglFrameBufferManager.hpp">
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglFrameColorBuffer.hpp">
+      <Filter></Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglFrameDepthBuffer.hpp">
+      <Filter></Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglFrameDepthCubeBuffer.hpp">
+      <Filter></Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglFrameTextureAttachment.hpp">
       <Filter></Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglIndexBuffer.hpp">
@@ -368,10 +416,40 @@
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Resource\BaseResourceManager.hpp">
       <Filter></Filter>
     </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Resource\CubeMapLayout\CubeMapImageTypes.hpp">
+      <Filter></Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Resource\CubeMapLayout\CubeMapLayoutChain.hpp">
+      <Filter></Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Resource\CubeMapLayout\EquirectangularLayoutHandler.hpp">
+      <Filter></Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Resource\CubeMapLayout\HorizontalCrossLayoutHandler.hpp">
+      <Filter></Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Resource\CubeMapLayout\ICubeMapLayoutHandler.hpp">
+      <Filter></Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Resource\CubeMapLayout\VerticalCrossLayoutHandler.hpp">
+      <Filter></Filter>
+    </ClInclude>
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Resource\ICubeMap.hpp">
       <Filter></Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Resource\IFrameBuffer.hpp">
+      <Filter></Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Resource\IFrameColorBuffer.hpp">
+      <Filter></Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Resource\IFrameDepthBuffer.hpp">
+      <Filter></Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Resource\IFrameDepthCubeBuffer.hpp">
+      <Filter></Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Resource\IFrameTextureAttachment.hpp">
       <Filter></Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Resource\IIndexBuffer.hpp">
@@ -390,6 +468,24 @@
       <Filter></Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\ShaderUniforms.hpp">
+      <Filter></Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Shadow\ISoftShadowStrategy.hpp">
+      <Filter></Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Shadow\Opengl\OpenglHardShadowStrategy.hpp">
+      <Filter></Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Shadow\Opengl\OpenglPcfShadowStrategy.hpp">
+      <Filter></Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Shadow\ShadowCaster.hpp">
+      <Filter></Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Shadow\ShadowRenderer.hpp">
+      <Filter></Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Shadow\ShadowSettings.hpp">
       <Filter></Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Core\Systems\Script\Script.hpp">

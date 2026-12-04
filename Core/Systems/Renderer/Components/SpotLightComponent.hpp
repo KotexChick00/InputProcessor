@@ -25,10 +25,12 @@ namespace CoreEngine
         // Color times Intensity.
         CORE_FORCE_INLINE glm::vec3 GetRadiance() const { return glm::vec3(Color.Red, Color.Green, Color.Blue) * Intensity; }
 
-        ColorRGBA Color;      // Only RGB is used
-        float Intensity;      // Scales Color
-        float Range;          // No light beyond it
-        float InnerConeAngle; // Half-angle (radians) of full light
-        float OuterConeAngle; // Half-angle (radians) beyond which there is no light
+        ColorRGBA Color;           // Only RGB is used
+        float Intensity;           // Scales Color
+        float Range;               // No light beyond it
+        float InnerConeAngle;      // Half-angle (radians) of full light
+        float OuterConeAngle;      // Half-angle (radians) beyond which there is no light
+        bool CastShadows = false;  // Gets a tile of the shadow atlas, nearest spot lights first (LightManager::BuildLightBlock)
+        float ShadowBias = 0.005f; // Fraction of the distance to the light, against shadow acne (plus a normal offset growing with the filter at a grazing angle)
     };
 }

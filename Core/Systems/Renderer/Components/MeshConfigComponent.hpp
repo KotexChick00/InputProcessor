@@ -28,5 +28,7 @@ namespace CoreEngine
         // Blending meshes only: they are drawn by increasing RenderOrder, then from the farthest to the nearest.
         // E.g. a ground grid at -1 stays under overlays at 0 that are nearer by their bounds.
         int RenderOrder = 0;
+        // Drawn into the shadow maps. Blending meshes never cast shadows.
+        bool CastShadows = true;
     };
 }

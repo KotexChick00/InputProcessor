@@ -168,6 +168,26 @@ namespace Editor
         return node == mSceneRoot.get() || mSceneRoot->IsAncestorOf(node);
     }
 
+    const CoreEngine::ColorRGBA& EditorApplication::GetAmbient() const
+    {
+        return CoreEngine::LightManager::GetInstance().GetAmbient();
+    }
+
+    void EditorApplication::SetAmbient(const CoreEngine::ColorRGBA& ambient)
+    {
+        CoreEngine::LightManager::GetInstance().SetAmbient(ambient);
+    }
+
+    const CoreEngine::ShadowSettings& EditorApplication::GetShadowSettings() const
+    {
+        return CoreEngine::LightManager::GetInstance().GetShadowSettings();
+    }
+
+    void EditorApplication::SetShadowSettings(const CoreEngine::ShadowSettings& settings)
+    {
+        CoreEngine::LightManager::GetInstance().SetShadowSettings(settings);
+    }
+
     void EditorApplication::NewScene(bool withDefaultContent)
     {
         mSelected = nullptr;

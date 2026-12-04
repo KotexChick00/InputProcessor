@@ -41,7 +41,7 @@ find_path(STB_INCLUDE_DIR stb_image.h PATH_SUFFIXES stb REQUIRED)
 
 file(GLOB ENGINE_SOURCES CONFIGURE_DEPENDS
     Core/Application/*.cpp Core/Input/Wx/*.cpp Core/Window/Wx/*.cpp
-    Core/Systems/Renderer/Opengl/*.cpp Core/Systems/Renderer/Components/*.cpp Core/Systems/Renderer/Material/*.cpp Core/Systems/Transform/*.cpp Core/Systems/Script/*.cpp Core/Logger/*.cpp Core/Logger/SpdLog/*.cpp Core/Memory/*.cpp Core/ECS/*.cpp Core/Scene/*.cpp
+    Core/Systems/Renderer/Opengl/*.cpp Core/Systems/Renderer/Components/*.cpp Core/Systems/Renderer/Material/*.cpp Core/Systems/Renderer/Resource/CubeMapLayout/*.cpp Core/Systems/Renderer/Shadow/*.cpp Core/Systems/Renderer/Shadow/Opengl/*.cpp Core/Systems/Transform/*.cpp Core/Systems/Script/*.cpp Core/Logger/*.cpp Core/Logger/SpdLog/*.cpp Core/Memory/*.cpp Core/ECS/*.cpp Core/Scene/*.cpp
     Domain/Camera/OrbitCamera/*.cpp Domain/Camera/OrbitCamera/States/*.cpp
     Domain/Model/Importers/AssimpModelImporter/*.cpp)
 add_library(engine STATIC ${ENGINE_SOURCES} Core/Window/WindowPlatformFactory.cpp
@@ -60,7 +60,7 @@ if(INPUTPROCESSOR_BUILD_EDITOR)
         find_package(wxWidgets 3.2 REQUIRED COMPONENTS aui propgrid core base gl)
         set(EDITOR_WX_LIBRARIES ${wxWidgets_LIBRARIES})
     endif()
-    file(GLOB EDITOR_SOURCES CONFIGURE_DEPENDS Editor/*.cpp Editor/*/*.cpp)
+    file(GLOB_RECURSE EDITOR_SOURCES CONFIGURE_DEPENDS Editor/*.cpp)
     add_executable(Editor ${EDITOR_SOURCES})
     # Editor headers are included as <Editor/...>.
     target_include_directories(Editor PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})

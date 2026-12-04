@@ -70,4 +70,9 @@ namespace CoreEngine
         }
         glDrawElements(renderModeAddr, count, GL_UNSIGNED_INT, (void*)start);
     }
+
+    void OpenglRendererCommand::SetViewport(unsigned int x, unsigned int y, unsigned int width, unsigned int height)
+    {
+        glViewport(static_cast<GLint>(x), static_cast<GLint>(y), static_cast<GLsizei>(width), static_cast<GLsizei>(height));
+    }
 }

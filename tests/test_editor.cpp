@@ -20,7 +20,6 @@
 #include <Editor/Scene/ModelImport.hpp>
 #include <Editor/Scene/NodeBounds.hpp>
 #include <Editor/Scene/NodePresets.hpp>
-#include <Editor/Scene/PrimitiveShapeComponent.hpp>
 #include <Editor/Viewport/ViewportPicker.hpp>
 #include <ECS/ComponentManager.hpp>
 #include <ECS/ECS.hpp>
@@ -257,7 +256,15 @@ static void TestNodePresets()
             const bool isPrimitive = preset == NodePreset::Cube || preset == NodePreset::Plane || preset == NodePreset::Sphere || preset == NodePreset::Cylinder;
             CHECK(node->HasComponent<MeshComponent>() == isPrimitive);
             CHECK(node->HasComponent<MeshMaterialComponent>() == isPrimitive);
-            CHECK(node->HasComponent<PrimitiveShapeComponent>() == isPrimitive);
+            // The shape is known from the mesh: it is the one MeshPrimitives makes for the preset.
+            if (isPrimitive)
+            {
+                const PrimitiveShape shape = preset == NodePreset::Cube ? PrimitiveShape::Cube : preset == NodePreset::Plane ? PrimitiveShape::Plane : preset == NodePreset::Sphere ? PrimitiveShape::Sphere : PrimitiveShape::Cylinder;
+                const MeshData expected = MeshPrimitives::Make(shape);
+                const MeshComponent* mesh = node->GetComponent<MeshComponent>();
+                CHECK(mesh->GetVertexCount() == expected.GetVertexCount());
+                CHECK(mesh->GetIndexCount() == expected.GetIndexCount());
+            }
             CHECK(node->HasComponent<DirectionalLightComponent>() == (preset == NodePreset::DirectionalLight));
             CHECK(node->HasComponent<PointLightComponent>() == (preset == NodePreset::PointLight));
             CHECK(node->HasComponent<SpotLightComponent>() == (preset == NodePreset::SpotLight));
@@ -265,10 +272,9 @@ static void TestNodePresets()
         }
         CHECK(names.size() == static_cast<size_t>(NodePreset::Count)); // Names are unique
 
-        // A primitive: its own mesh, its shape and an opaque Phong material.
+        // A primitive: its own mesh and an opaque Phong material.
         Node* sphere = root->FindChild("Sphere");
         CHECK(sphere != nullptr);
-        CHECK(sphere->GetComponent<PrimitiveShapeComponent>()->Shape == PrimitiveShape::Sphere);
         CHECK(sphere->GetComponent<MeshComponent>()->GetVertexCount() == MeshPrimitives::MakeSphere().GetVertexCount());
         const PhongMaterialData* material = sphere->GetComponent<MeshMaterialComponent>()->GetMaterialDataAs<PhongMaterialData>();
         CHECK(material != nullptr && NearlyEqual(material->Diffuse.Alpha, 1.0f));

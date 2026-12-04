@@ -6,6 +6,8 @@
 #include <Systems/Renderer/Components/MeshComponent.hpp>
 #include <Systems/Renderer/Components/MeshConfigComponent.hpp>
 #include <Systems/Renderer/Components/MeshMaterialComponent.hpp>
+#include <Systems/Renderer/Components/MeshData.hpp>
+#include <Systems/Renderer/Components/SkyboxComponent.hpp>
 #include <Systems/Transform/TransformComponent.hpp>
 #include <ECS/ComponentManager.hpp>
 #include <Application/GlobalMemoryManager.hpp>
@@ -16,6 +18,8 @@ namespace CoreEngine
 {
     // View position without a camera, matching the shaders' default uViewPosition.
     static const glm::vec3 DEFAULT_VIEW_POSITION = glm::vec3(0.f, 0.f, 1.f);
+    // The skybox cube: 12 triangles
+    static constexpr unsigned int SKYBOX_INDEX_COUNT = 36;
 
     // The entity's T when it has one and it is enabled, else null.
     template <typename T>
@@ -32,6 +36,8 @@ namespace CoreEngine
         CORE_ASSERT(mPlatform != nullptr && "The RendererSystem needs a platform!");
     }
 
+    RendererSystem::~RendererSystem() = default;
+
     void RendererSystem::Config(RendererConfiguration configuration)
     {
         mConfiguration = configuration;
@@ -46,7 +52,8 @@ namespace CoreEngine
 
         ECS::ComponentManager& components = ECS::ComponentManager::GetInstance();
         ECS::ComponentView<MeshComponent> meshes = components.GetEnabledComponents<MeshComponent>();
-        if (meshes.Empty() || !CreateDefaultResources())
+        const SkyboxComponent* skybox = SkyboxComponent::GetSceneSkybox();
+        if ((meshes.Empty() && skybox == nullptr) || !CreateDefaultResources())
         {
             return;
         }
@@ -63,8 +70,15 @@ namespace CoreEngine
         {
             state.Camera->SetViewportSize(mConfiguration.ViewPortOptions.Width, mConfiguration.ViewPortOptions.Height);
         }
-        UploadLights();
+        UpdateSoftShadowStrategy(LightManager::GetInstance().GetShadowSettings());
+        UploadLights(meshes, state.Camera);
         mFrameUniformShaders.clear();
+
+        // The sky first, behind everything drawn after it
+        if (skybox != nullptr)
+        {
+            DrawSkybox(*skybox, state);
+        }
 
         // Group 1: the opaque meshes, drawn right away. The transparent ones (at most one per MeshConfigComponent)
         // are put aside with their distance to the camera.
@@ -154,6 +168,26 @@ namespace CoreEngine
         }
     }
 
+    void RendererSystem::DrawSkybox(const SkyboxComponent& skybox, DrawState& state)
+    {
+        if (mSkyboxShader == nullptr || mSkyboxVertexBuffer == nullptr || mSkyboxIndexBuffer == nullptr)
+        {
+            return;
+        }
+
+        BindShader(mSkyboxShader, state); // View/Projection of the main camera
+        skybox.CubeMap->SetCubeMap(SHADER_UNIFORM_SKYBOX, SKYBOX_TEXTURE_UNIT, mSkyboxShader);
+
+        // Seen from inside: no culling; no depth, so the scene covers it
+        mPlatform->ApplyRenderStates(DepthOptions{}, StencilOptions{}, BlendOptions{}, CullFaceOptions{});
+        mSkyboxVertexBuffer->Bind();
+        mSkyboxIndexBuffer->Bind();
+        GetRendererCommand()->DrawIndex(RenderMode::Triangles, SKYBOX_INDEX_COUNT);
+        mSkyboxIndexBuffer->UnBind();
+        mSkyboxVertexBuffer->UnBind();
+        ApplyDefaultRenderStates();
+    }
+
     void RendererSystem::BindShader(IShader* shader, DrawState& state)
     {
         if (shader == state.BoundShader)
@@ -171,6 +205,7 @@ namespace CoreEngine
         {
             ApplyCamera(shader, state.Camera);
             ApplyLightBlock(shader);
+            ApplyShadows(shader);
             mFrameUniformShaders.push_back(shader);
         }
     }
@@ -264,16 +299,131 @@ namespace CoreEngine
         }
     }
 
-    void RendererSystem::UploadLights()
+    void RendererSystem::UploadLights(ECS::ComponentView<MeshComponent>& meshes, const CameraComponent* camera)
     {
         if (mLightBuffer == nullptr)
         {
             return;
         }
 
-        LightManager::GetInstance().BuildLightBlock(mLightBlock);
+        LightManager& lightManager = LightManager::GetInstance();
+        const glm::vec3 viewPosition = camera != nullptr ? camera->GetPosition() : DEFAULT_VIEW_POSITION;
+        lightManager.BuildLightBlock(mLightBlock, mShadowCasters, viewPosition);
+        if (mShadowRenderer != nullptr)
+        {
+            mShadowRenderer->Render(mShadowCasters, mLightBlock, meshes, camera, lightManager.GetShadowSettings(), mConfiguration.ViewPortOptions);
+            ApplyDefaultRenderStates();
+        }
+        else
+        {
+            // No shadow pass: every light is lit without a shadow
+            for (int index = 0; index < mLightBlock.Counts.x; ++index)
+            {
+                mLightBlock.Directional[index].Shadow.x = NO_SHADOW_SLOT;
+            }
+            for (int index = 0; index < mLightBlock.Counts.y; ++index)
+            {
+                mLightBlock.Point[index].Shadow.x = NO_SHADOW_SLOT;
+            }
+            for (int index = 0; index < mLightBlock.Counts.z; ++index)
+            {
+                mLightBlock.Spot[index].Shadow.x = NO_SHADOW_SLOT;
+            }
+            mLightBlock.Counts.w = 0;
+        }
         mLightBuffer->SetData(&mLightBlock, sizeof(LightBlockData), UniformBufferRenderMode::Dynamic);
         mLightBuffer->BindLocation(LIGHT_BLOCK_BINDING_POINT);
+    }
+
+    void RendererSystem::ApplyShadows(IShader* shader)
+    {
+        if (mShadowRenderer != nullptr)
+        {
+            mShadowRenderer->BindForShader(shader);
+        }
+        if (mSoftShadowStrategy != nullptr && shader == mPhongShader)
+        {
+            mSoftShadowStrategy->ApplyUniforms(shader);
+        }
+    }
+
+    void RendererSystem::SetSoftShadowStrategy(Unique<ISoftShadowStrategy> strategy)
+    {
+        mCustomShadowStrategy = std::move(strategy);
+        mUsingCustomShadowStrategy = mCustomShadowStrategy != nullptr;
+        if (!mUsingCustomShadowStrategy)
+        {
+            mSoftShadowStrategy.reset(); // Back to the settings' strategy on the next frame
+        }
+    }
+
+    void RendererSystem::UpdateSoftShadowStrategy(const ShadowSettings& settings)
+    {
+        if (mCustomShadowStrategy != nullptr)
+        {
+            // A strategy of SetSoftShadowStrategy: compiled once, then kept until another one is given
+            if (IShader* shader = CreatePhongShader(*mCustomShadowStrategy))
+            {
+                mPhongShader = shader;
+                mSoftShadowStrategy = std::move(mCustomShadowStrategy);
+            }
+            else
+            {
+                IP_ENGINE_ERROR("RendererSystem: the Phong shader doesn't compile with the given shadow strategy, it is ignored");
+                mCustomShadowStrategy.reset();
+                mUsingCustomShadowStrategy = false;
+                mSoftShadowStrategy.reset();
+            }
+        }
+
+        if (!mUsingCustomShadowStrategy && (mSoftShadowStrategy == nullptr || settings.SoftShadow != mSoftShadowSpec))
+        {
+            // Not retried every frame when it fails: the current shader stays until the setting changes again
+            mSoftShadowSpec = settings.SoftShadow;
+            Unique<ISoftShadowStrategy> strategy = mPlatform->CreateSoftShadowStrategy(settings.SoftShadow);
+            const size_t specIndex = static_cast<size_t>(settings.SoftShadow);
+            if (strategy != nullptr && specIndex < std::size(mPhongShaders))
+            {
+                if (mPhongShaders[specIndex] == nullptr)
+                {
+                    mPhongShaders[specIndex] = CreatePhongShader(*strategy);
+                }
+                if (mPhongShaders[specIndex] != nullptr)
+                {
+                    mPhongShader = mPhongShaders[specIndex];
+                    mSoftShadowStrategy = std::move(strategy);
+                }
+            }
+        }
+
+        if (mSoftShadowStrategy != nullptr)
+        {
+            mSoftShadowStrategy->Configure(settings);
+        }
+    }
+
+    IShader* RendererSystem::CreatePhongShader(const ISoftShadowStrategy& strategy)
+    {
+        ShaderSources sources = mPlatform->GetDefaultShaderSources(DefaultShaderType::Phong);
+        BaseResourceManager* resourceManager = GetResourceManager();
+        if (sources.Vertex == nullptr || sources.Fragment == nullptr || resourceManager == nullptr)
+        {
+            return nullptr;
+        }
+
+        std::string fragment = sources.Fragment;
+        const std::pair<const char*, const char*> replacements[] = {
+            {SHADER_SAMPLE_SHADOW_MARKER, strategy.GetSampleShadowSource()},
+            {SHADER_SAMPLE_POINT_SHADOW_MARKER, strategy.GetSamplePointShadowSource()}};
+        for (const auto& [marker, source] : replacements)
+        {
+            const size_t position = fragment.find(marker);
+            if (position != std::string::npos && source != nullptr)
+            {
+                fragment.replace(position, std::strlen(marker), source);
+            }
+        }
+        return resourceManager->CreateShaderFromSources(sources.Vertex, fragment);
     }
 
     void RendererSystem::ApplyDefaultRenderStates()
@@ -303,13 +453,60 @@ namespace CoreEngine
         }
 
         mVertexColorShader = CreateDefaultShader(DefaultShaderType::VertexColor);
-        mPhongShader = CreateDefaultShader(DefaultShaderType::Phong);
+        // The Phong shader is compiled with a shadow strategy's functions
+        UpdateSoftShadowStrategy(LightManager::GetInstance().GetShadowSettings());
+
+        mShadowRenderer = std::make_unique<ShadowRenderer>(mPlatform);
+        if (!mShadowRenderer->Init())
+        {
+            mShadowRenderer.reset(); // No shadows, the scene is still drawn
+        }
+        mSkyboxShader = CreateDefaultShader(DefaultShaderType::Skybox);
+        if (mSkyboxShader != nullptr)
+        {
+            CreateSkyboxCube(GetResourceManager());
+        }
+        else
+        {
+            IP_ENGINE_WARN("RendererSystem: no skybox shader, the SkyboxComponents won't be drawn");
+        }
         if (mVertexColorShader == nullptr || mPhongShader == nullptr)
         {
             IP_ENGINE_ERROR("RendererSystem: failed to create the default shaders, meshes won't be drawn");
             return false;
         }
         return true;
+    }
+
+    void RendererSystem::CreateSkyboxCube(BaseResourceManager* resourceManager)
+    {
+        static float POSITIONS[] = {
+            -1.f, -1.f, -1.f, 1.f, -1.f, -1.f, 1.f, 1.f, -1.f, -1.f, 1.f, -1.f, // Back (z = -1)
+            -1.f, -1.f, 1.f, 1.f, -1.f, 1.f, 1.f, 1.f, 1.f, -1.f, 1.f, 1.f};    // Front (z = 1)
+        static unsigned int INDICES[SKYBOX_INDEX_COUNT] = {
+            0, 1, 2, 2, 3, 0, // -Z
+            4, 6, 5, 6, 4, 7, // +Z
+            0, 3, 7, 7, 4, 0, // -X
+            1, 5, 6, 6, 2, 1, // +X
+            3, 2, 6, 6, 7, 3, // +Y
+            0, 4, 5, 5, 1, 0  // -Y
+        };
+
+        if (resourceManager == nullptr)
+        {
+            return;
+        }
+        mSkyboxVertexBuffer.reset(resourceManager->CreateVertexBuffer());
+        mSkyboxIndexBuffer.reset(resourceManager->CreateIndexBuffer());
+        if (mSkyboxVertexBuffer == nullptr || mSkyboxIndexBuffer == nullptr)
+        {
+            IP_ENGINE_ERROR("RendererSystem: failed to create the skybox cube, the SkyboxComponents won't be drawn");
+            mSkyboxVertexBuffer.reset();
+            mSkyboxIndexBuffer.reset();
+            return;
+        }
+        mSkyboxVertexBuffer->SetData(MESH_POSITION_LOCATION, POSITIONS, static_cast<unsigned int>(sizeof(POSITIONS)), 3, static_cast<unsigned int>(3 * sizeof(float)));
+        mSkyboxIndexBuffer->SetData(INDICES, static_cast<unsigned int>(sizeof(INDICES)));
     }
 
     IShader* RendererSystem::CreateDefaultShader(DefaultShaderType type)

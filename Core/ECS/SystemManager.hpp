@@ -83,6 +83,8 @@ namespace CoreEngine
             // (logged): the systems in the cycle would never run.
             bool Init();
 
+            // Rebuilds the execution order if needed, then calls OnFixedUpdate on every enabled system.
+            void FixedUpdate(float fixedDeltaTime);
             // Rebuilds the execution order if needed, then updates every enabled system.
             void Update(float deltaTime);
 
@@ -95,6 +97,26 @@ namespace CoreEngine
 
             void RegisterSystem(Unique<ISystem> system, SystemTypeID typeID, const char* typeName);
             void BuildExecutionOrder();
+
+            // Rebuilds the execution order if needed, then calls callback(system) for every enabled system in order.
+            template <typename TCallback>
+            void ForEachEnabledSystem(TCallback&& callback)
+            {
+                if (mOrderDirty)
+                {
+                    BuildExecutionOrder();
+                }
+
+                // Look each system up by id: a system may remove another one while updating.
+                for (SystemTypeID typeID : mExecutionOrder)
+                {
+                    ISystem* system = typeID < mSystems.size() ? mSystems[typeID].get() : nullptr;
+                    if (system && system->IsEnabled())
+                    {
+                        callback(*system);
+                    }
+                }
+            }
 
         private:
             std::vector<Unique<ISystem>> mSystems;                                            // Indexed by SystemTypeID, nullptr when not added
