@@ -444,7 +444,7 @@ flowchart TD
 
 - `SkyboxComponent` gắn vào Node nào cũng được, nhưng chỉ skybox của Node **gốc** (`SkyboxComponent::GetSceneSkybox()`) được vẽ, trước mọi mesh, tắt depth.
 - Cubemap từ sáu ảnh (`CreateCubeMap`) hoặc từ **một ảnh** (`CreateCubeMapFromFile`): chuỗi trách nhiệm trong `Resource/CubeMapLayout/` (`ICubeMapLayoutHandler`, mỗi bố cục một handler, dựng trong `CubeMapLayoutChain::CreateDefault`) nhận chữ thập ngang 4:3, chữ thập dọc 3:4 hoặc panorama 2:1; ảnh khác bị từ chối kèm log.
-- Lỗi đã biết (sẽ sửa bằng commit riêng): ảnh chữ thập và sáu ảnh rời hiện **lật gương ngang từng mặt** (quy ước mặt cubemap của OpenGL là tay trái), panorama thì đúng. Ảnh kiểm có nhãn: `tests/assets/skybox/`.
+- Ảnh cubemap theo quy ước tay trái của các API đồ họa (nhìn từ trong, Right ở bên phải Front), còn engine dùng tay phải nhìn theo -Z: một hướng trong thế giới được soi gương qua mặt phẳng XY (`GetCubeMapDirection` trong `CubeMapImageTypes.hpp`, đảo Z) trước khi lấy mẫu cubemap. Shader skybox lấy mẫu ở hướng đã soi gương; `EquirectangularLayoutHandler` cũng lấy mẫu panorama ở hướng đã soi gương, nên cả ba đường nạp (chữ thập, sáu ảnh rời, panorama) cho ra cùng một cảnh. Kiểm bằng `CubeMapLayoutsAgree` (`tests/test_core.cpp`, so sáu mặt của panorama và chữ thập dựng từ cùng một bầu trời). Ảnh kiểm có nhãn: `tests/assets/skybox/`.
 
 Một component bị tắt (`Disable`) được coi như không có: mesh không material vẽ bằng màu đỉnh; transform bị tắt thì dùng ma trận đơn vị.
 
