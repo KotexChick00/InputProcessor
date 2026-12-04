@@ -168,7 +168,7 @@ flowchart TD
 
 **Bước cố định (FixedUpdate)**: `Time::StepFixed` chạy `SystemManager::FixedUpdate(FixedDeltaTime)` mỗi khi thời gian thật đi trước `fixedTime` một bước (`ApplicationConfiguration::FixedDeltaTime`, mặc định 0,02 s, phải > 0), tối đa `MaxFrameDeltaTime` (0,3333 s) được bù mỗi frame. Mọi `ISystem` có `OnFixedUpdate` cạnh `OnUpdate`; `Script` cũng có `OnFixedUpdate`.
 
-**Lỗi đã biết của `Update(dt)`** (có từ `421acf4`, sẽ sửa bằng commit riêng): hiện `dt` mà `Update` và `Script::OnUpdate` nhận là **phần dư** `now - fixedTime` (0 ≤ dt < `FixedDeltaTime`), không phải thời gian thật của frame. Tổng `dt` trong một giây vì thế không bằng 1 s (khoảng `fps × FixedDeltaTime / 2`; ở 50 FPS luôn bằng 0), nên mọi thứ di chuyển theo `dt` (vd camera bay của Editor) chạy sai tốc độ. Bản sửa: `Update` nhận thời gian thật của frame, phần dư tách sang `GetFixedRemainder()` để nội suy.
+**`dt` của `Update`** là thời gian thật của frame (từ frame trước tới frame này, tối đa `MaxFrameDeltaTime`); `Script::OnUpdate` nhận đúng giá trị đó. Phần thời gian còn lại sau các bước cố định là `Time::GetFixedRemainder()` (0 ≤ r < `FixedDeltaTime`); `GetFixedRemainder() / GetFixedDeltaTime()` dùng để nội suy giữa hai trạng thái cố định. (Trước `61fb49d`, `dt` bị gán nhầm bằng phần dư này.)
 
 `PollEvents` là lúc các sự kiện cửa sổ đến: callback được gọi, trạng thái input cập nhật, và (với Editor) các panel wx chạy. Vì vậy mọi thay đổi cảnh từ panel diễn ra **giữa hai frame**, không bao giờ trong lúc đang vẽ.
 
