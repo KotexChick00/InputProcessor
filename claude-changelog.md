@@ -16,6 +16,7 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 
 | Luật (xếp theo lần thay đổi gần nhất, mới nhất trên cùng) | Thêm ở | Đổi ở |
 |---|---|---|
+| Không dựng lại property grid sau khi một ô combo (`AddEnum`) đổi (mục "Build & test", "Editor") | commit này (hash chờ điền) | chưa có |
 | Mô tả vòng lặp `Application` (mục "Core architecture") | `ffcf4ad` | commit này (`01c8307`) (mô tả: bước FixedUpdate; ghi lỗi đã biết của `dt`), commit này (`37ff1e3`) (mô tả: bỏ lỗi đã biết, `dt` là thời gian thật, thêm `GetFixedRemainder()`) |
 | Sửa code ảnh hưởng test thì viết test tạm `_temp_<WhatItChecks>`, xác nhận rồi mới sửa test gốc | `ec89b12` | commit này (`01c8307`) (tên `_temporary` thành `_temp_<WhatItChecks>`, chạy nhóm bằng bộ lọc `_temp_`) |
 | Commit luật tách riêng khỏi commit code | `013afc2` | commit này (`ec89b12`) (thêm: không commit test `_temporary`), commit này (`01c8307`) (mô tả: `_temporary` thành `_temp_`) |
@@ -36,6 +37,20 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 | Chỉ Editor (tool) được dùng `SystemManager::GetSystem<T>()` | `ba81bb0` | `013afc2` (giới hạn vào đúng hai chỗ) |
 | Phân tầng `Core/` ← `Domain/` ← `Editor/` | `ba81bb0` (khi đó chỉ có `Core/`, `Domain/`, Editor là tool trên `Core/`) | `013afc2` |
 | Quy ước đặt tên/định dạng/namespace ("Coding rules") | `ffcf4ad` (AnTruong204) | `013afc2` (làm rõ phạm vi theo thư mục) |
+
+---
+
+## `hash chờ điền`: không dựng lại property grid sau khi ô combo đổi
+
+Loại: **thêm luật** (1).
+
+Commit code đi kèm (làm trước, đã build bằng MSVC và kiểm bằng cách chạy Editor, như luật hiện có cho panel/inspector): `635d042` (sửa crash khi đổi ô combo: `LightingPanel` cập nhật tại chỗ, `CameraInspector` hiện cả hai ô); docs `56e8a63`.
+
+| | Trước (chưa có luật) | Sau (commit này (hash chờ điền)) |
+|---|---|---|
+| Mục "Build & test", "Editor" | Không nói gì; `InspectorPanel` dựng lại grid khi `Apply` trả `true`, kể cả từ ô combo (Camera > Projection), `LightingPanel` dựng lại sau mọi thay đổi. Hai chỗ này làm Editor crash (có từ `8456413`, ghi ở Resolve 8.6 của merge `18e9147`). | "A change of a choice (`AddEnum`) field never rebuilds a property grid": `IComponentInspector::Apply` trả false cho ô đó (hiện đủ mọi ô thay vì đổi bộ ô), `LightingPanel` cập nhật tại chỗ; kèm lý do (xóa grid khi combo còn sống làm nó vẽ danh sách lựa chọn đã giải phóng). |
+
+Đối chiếu với luật khác: không mâu thuẫn. Luật "inspector cho loại component mới" vẫn giữ (inspector mới tuân thủ luật này nếu có ô `AddEnum`); luật "panel kiểm bằng cách chạy Editor" không đổi, nên luật mới chưa có test tự động (thêm target test có cửa sổ cho panel là việc có thể làm sau).
 
 ---
 
