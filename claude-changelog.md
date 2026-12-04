@@ -16,13 +16,13 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 
 | Luật (xếp theo lần thay đổi gần nhất, mới nhất trên cùng) | Thêm ở | Đổi ở |
 |---|---|---|
+| Mô tả Editor (mục "Build & test") | `8456413` | commit này (`01c8307`) (mô tả: `SkyboxInspector`, panel Lighting, kéo thả file để mở model), commit này (hash chờ điền) (mô tả: `ImportModel` đăng ký texture của model vào `TextureLibrary`) |
 | Alpha của material: importer đọc `alphaMode`, blending chỉ cho `Blend`, `Mask` dùng `AlphaCutoff` trong shader (mục "Design principle") | commit này (`bcf8795`) | commit này (`01c8307`) (mô tả: thêm `alpha_modes_mask.gltf`), commit này (0b64af1) (thêm: shader độ sâu của bóng cũng discard theo `AlphaCutoff`) |
 | Mô tả Renderer (mục "Core architecture") | `a2f09f9` | commit này (`01c8307`) (mô tả: skybox, bóng, framebuffer tách ba loại, depth không stencil), commit này (0b64af1) (mô tả: vật MASK chỉ đổ bóng phần đặc) |
 | Không dựng lại property grid sau khi một ô combo (`AddEnum`) đổi (mục "Build & test", "Editor") | commit này (`b6e0626`) | chưa có |
 | Mô tả vòng lặp `Application` (mục "Core architecture") | `ffcf4ad` | commit này (`01c8307`) (mô tả: bước FixedUpdate; ghi lỗi đã biết của `dt`), commit này (`37ff1e3`) (mô tả: bỏ lỗi đã biết, `dt` là thời gian thật, thêm `GetFixedRemainder()`) |
 | Sửa code ảnh hưởng test thì viết test tạm `_temp_<WhatItChecks>`, xác nhận rồi mới sửa test gốc | `ec89b12` | commit này (`01c8307`) (tên `_temporary` thành `_temp_<WhatItChecks>`, chạy nhóm bằng bộ lọc `_temp_`) |
 | Commit luật tách riêng khỏi commit code | `013afc2` | commit này (`ec89b12`) (thêm: không commit test `_temporary`), commit này (`01c8307`) (mô tả: `_temporary` thành `_temp_`) |
-| Mô tả Editor (mục "Build & test") | `8456413` | commit này (`01c8307`) (mô tả: `SkyboxInspector`, panel Lighting, kéo thả file để mở model) |
 | Ghi chú điều kiện chạy `wx_integration`: cần display và OpenGL 4.1 (mục "Build & test") | `ffcf4ad` | commit này (`21ee250`) (mô tả: OpenGL 3.3 thành 4.1) |
 | Ghi chú về target build: không có target `InputProcessor`, các target có thật và test (mục "Build & test") | `ffcf4ad` | commit này (`b0eff0d`) (mô tả: bỏ nói README nhắc target, thêm `Editor` và bốn test) |
 | Ngoại lệ "đường import cũ" cho luật không thêm đường song song | `013afc2` | commit này (`ec89b12`) (bỏ phần nói về code chết), commit này (`b0eff0d`) (mô tả: `DomainDemo` không còn dùng đường cũ) |
@@ -37,6 +37,20 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 | Chỉ Editor (tool) được dùng `SystemManager::GetSystem<T>()` | `ba81bb0` | `013afc2` (giới hạn vào đúng hai chỗ) |
 | Phân tầng `Core/` ← `Domain/` ← `Editor/` | `ba81bb0` (khi đó chỉ có `Core/`, `Domain/`, Editor là tool trên `Core/`) | `013afc2` |
 | Quy ước đặt tên/định dạng/namespace ("Coding rules") | `ffcf4ad` (AnTruong204) | `013afc2` (làm rõ phạm vi theo thư mục) |
+
+---
+
+## `hash chờ điền`: texture của model nhập hiện ở Inspector
+
+Loại: **mô tả** (không đổi luật nào; 1 đoạn của mục "Editor" cho đúng với code hiện tại).
+
+Commit code đi kèm (làm trước, đã build bằng MSVC, `test_editor Texture` và `ctest --preset vcpkg-debug` 4/4, kiểm bằng cách chạy Editor trên `textured.gltf` và `embedded.glb`): `f32b63e` (`ImportedMaterial::*TextureSource`, `ModelImportResult::Textures`, `TextureLibrary::Register`); docs `a08999b`.
+
+| | Trước (`01c8307`) | Sau (commit này (hash chờ điền)) |
+|---|---|---|
+| Mục "Build & test", "Editor" | "(e.g. `EditorApplication::ImportModel` passes it to the model importer for the model's textures) instead of calling the `SystemManager` itself." | Thêm: "then registers the textures the import reports, `ModelImportResult::Textures`, with `TextureLibrary::Register` so the Inspector shows where they came from". |
+
+Đối chiếu với luật khác: không mâu thuẫn. `Domain/` vẫn không biết `TextureLibrary` (importer chỉ ghi nguồn texture vào `ImportedMaterial`); Editor vẫn chỉ tới hệ thống ở `TextureLibrary` và `GridGizmo` (không thêm chỗ mới); luật "Importer conventions" không đổi.
 
 ---
 
