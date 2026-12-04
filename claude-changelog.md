@@ -16,12 +16,12 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 
 | Luật (xếp theo lần thay đổi gần nhất, mới nhất trên cùng) | Thêm ở | Đổi ở |
 |---|---|---|
-| Sửa code ảnh hưởng test thì viết test tạm `_temp_<WhatItChecks>`, xác nhận rồi mới sửa test gốc | `ec89b12` | commit này (hash chờ điền) (tên `_temporary` thành `_temp_<WhatItChecks>`, chạy nhóm bằng bộ lọc `_temp_`) |
-| Commit luật tách riêng khỏi commit code | `013afc2` | commit này (`ec89b12`) (thêm: không commit test `_temporary`), commit này (hash chờ điền) (mô tả: `_temporary` thành `_temp_`) |
-| Mô tả vòng lặp `Application` (mục "Core architecture") | `ffcf4ad` | commit này (hash chờ điền) (mô tả: bước FixedUpdate; ghi lỗi đã biết của `dt`) |
-| Mô tả Renderer (mục "Core architecture") | `a2f09f9` | commit này (hash chờ điền) (mô tả: skybox, bóng, framebuffer tách ba loại, depth không stencil) |
-| Mô tả Editor (mục "Build & test") | `8456413` | commit này (hash chờ điền) (mô tả: `SkyboxInspector`, panel Lighting, kéo thả file để mở model) |
-| Alpha của material: importer đọc `alphaMode`, blending chỉ cho `Blend`, `Mask` dùng `AlphaCutoff` trong shader (mục "Design principle") | commit này (`bcf8795`) | commit này (hash chờ điền) (mô tả: thêm `alpha_modes_mask.gltf`) |
+| Sửa code ảnh hưởng test thì viết test tạm `_temp_<WhatItChecks>`, xác nhận rồi mới sửa test gốc | `ec89b12` | commit này (`01c8307`) (tên `_temporary` thành `_temp_<WhatItChecks>`, chạy nhóm bằng bộ lọc `_temp_`) |
+| Commit luật tách riêng khỏi commit code | `013afc2` | commit này (`ec89b12`) (thêm: không commit test `_temporary`), commit này (`01c8307`) (mô tả: `_temporary` thành `_temp_`) |
+| Mô tả vòng lặp `Application` (mục "Core architecture") | `ffcf4ad` | commit này (`01c8307`) (mô tả: bước FixedUpdate; ghi lỗi đã biết của `dt`) |
+| Mô tả Renderer (mục "Core architecture") | `a2f09f9` | commit này (`01c8307`) (mô tả: skybox, bóng, framebuffer tách ba loại, depth không stencil) |
+| Mô tả Editor (mục "Build & test") | `8456413` | commit này (`01c8307`) (mô tả: `SkyboxInspector`, panel Lighting, kéo thả file để mở model) |
+| Alpha của material: importer đọc `alphaMode`, blending chỉ cho `Blend`, `Mask` dùng `AlphaCutoff` trong shader (mục "Design principle") | commit này (`bcf8795`) | commit này (`01c8307`) (mô tả: thêm `alpha_modes_mask.gltf`) |
 | Ghi chú điều kiện chạy `wx_integration`: cần display và OpenGL 4.1 (mục "Build & test") | `ffcf4ad` | commit này (`21ee250`) (mô tả: OpenGL 3.3 thành 4.1) |
 | Ghi chú về target build: không có target `InputProcessor`, các target có thật và test (mục "Build & test") | `ffcf4ad` | commit này (`b0eff0d`) (mô tả: bỏ nói README nhắc target, thêm `Editor` và bốn test) |
 | Ngoại lệ "đường import cũ" cho luật không thêm đường song song | `013afc2` | commit này (`ec89b12`) (bỏ phần nói về code chết), commit này (`b0eff0d`) (mô tả: `DomainDemo` không còn dùng đường cũ) |
@@ -39,7 +39,7 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 
 ---
 
-## `hash chờ điền`: luật sau merge `2252013/AnTruong-Claude`
+## `01c8307`: luật sau merge `2252013/AnTruong-Claude`
 
 Loại: **đổi luật** (1: mục 1), **mô tả** (5: mục 2 đến 6), cộng một chỗ sửa trong chính file này (mục 7).
 
@@ -47,7 +47,7 @@ Commit code đi kèm (làm trước, đã build bằng MSVC và chạy `ctest --
 
 ### 1. Tên test tạm
 
-| | Trước (`ec89b12`) | Sau (commit này (hash chờ điền)) |
+| | Trước (`ec89b12`) | Sau (commit này (`01c8307`)) |
 |---|---|---|
 | Mục "Build & test", "Changing code that has tests" | Test tạm có hậu tố `_temporary` (hàm `TestXxx_temporary`, tên trong bảng `Xxx_temporary`). | Test tạm tên `_temp_<WhatItChecks>` theo test gốc (hàm `TestXxx_temp_<WhatItChecks>`, bảng `Xxx_temp_<WhatItChecks>`, vd `ApplicationLoop_temp_UpdateGetsFrameTime`): phần sau `_temp_` (PascalCase) nói hành vi mới mà test kiểm, nên chỉ nhìn tên là biết vì sao nó có. Mọi test tạm của một chương trình chạy bằng bộ lọc `_temp_`. |
 | Mục "Design principle", "Commits" | "A code commit never contains a `_temporary` test." | "A code commit never contains a `_temp_` test." (khớp tên mới) |
@@ -56,7 +56,7 @@ Lý do: khi merge (resolve 3) có năm test tạm cùng lúc; hậu tố chung `
 
 ### 2. Vòng lặp `Application` (mô tả)
 
-| | Trước (`ffcf4ad`, các lần sửa sau) | Sau (commit này (hash chờ điền)) |
+| | Trước (`ffcf4ad`, các lần sửa sau) | Sau (commit này (`01c8307`)) |
 |---|---|---|
 | Mục "Core architecture", "Application" | `BeginLoop` → `OnLoopClient` → `SystemManager::Update(dt)` → `EndLoop`. | Thêm `RunFixedUpdates` sau `BeginLoop` (`Time::StepFixed`, `FixedDeltaTime` mặc định 0.02 s và phải > 0, bù tối đa `MaxFrameDeltaTime` 0.3333 s mỗi frame); `ISystem` và `Script` có `OnFixedUpdate`. Ghi rõ **lỗi đã biết** (từ `421acf4`): `dt` hiện là phần dư `now - fixedTime`, không phải thời gian thật của frame; bản sửa (commit riêng) đưa phần dư sang `GetFixedRemainder()`. Không viết code mới dựa vào việc `dt` là phần dư. |
 
@@ -64,7 +64,7 @@ Bản gộp tự động của `CLAUDE.md` hai nhánh mô tả phần dư như h
 
 ### 3. Renderer (mô tả)
 
-| | Trước (`a2f09f9`, các lần sửa sau) | Sau (commit này (hash chờ điền)) |
+| | Trước (`a2f09f9`, các lần sửa sau) | Sau (commit này (`01c8307`)) |
 |---|---|---|
 | Mục "Core architecture", "Renderer" | Vẽ mesh, camera, đèn; `BaseFrameBufferManager` không nói tạo gì; framebuffer tên `OpenglColorFrameBuffer`, `OpenglDepthFrameBuffer` (tên không còn đúng). | Thêm skybox (chỉ của Node gốc, bố cục một ảnh qua `Resource/CubeMapLayout/`), bóng (`Shadow/`, cấp ô atlas/cubemap, `ShadowSettings` chung trong `LightManager`, `ISoftShadowStrategy`, texture unit 13–15), ba loại framebuffer (`IFrameColorBuffer`, `IFrameDepthBuffer` **không stencil**, `IFrameDepthCubeBuffer`), tên lớp đúng `OpenglFrameColorBuffer`, `OpenglFrameDepthBuffer`, `OpenglFrameDepthCubeBuffer`. |
 
@@ -72,19 +72,19 @@ Framebuffer độ sâu không có stencil vì resolve 5 của merge đã bỏ re
 
 ### 4. Editor (mô tả)
 
-| | Trước (`8456413`, các lần sửa sau) | Sau (commit này (hash chờ điền)) |
+| | Trước (`8456413`, các lần sửa sau) | Sau (commit này (`01c8307`)) |
 |---|---|---|
 | Mục "Build & test", "Editor" | Inspector mới đăng ký trong `InspectorPanel::SetEditor`. | Thêm ví dụ `SkyboxInspector` (nạp cubemap qua `TextureLibrary`); panel Lighting chỉnh ambient và `ShadowSettings` qua `EditorApplication` tới singleton `LightManager` (không phải system), là cấu hình chung của cả cảnh. |
 
 ### 5. Mở model bằng kéo thả (mô tả)
 
-| | Trước (`013afc2`) | Sau (commit này (hash chờ điền)) |
+| | Trước (`013afc2`) | Sau (commit này (`01c8307`)) |
 |---|---|---|
 | Mục "Build & test", dòng về `test_editor` | "File > Open Model (`Ctrl+O`) adds a model to the scene as a tree of Nodes" | Thêm: "or a model file dropped on the window" (kéo thả của 2252013, nay đi qua `ImportModel` của integration, resolve 1). |
 
 ### 6. Alpha của material (mô tả)
 
-| | Trước (`bcf8795`) | Sau (commit này (hash chờ điền)) |
+| | Trước (`bcf8795`) | Sau (commit này (`01c8307`)) |
 |---|---|---|
 | Mục "Design principle", "Material alpha" | Kiểm bằng `tests/assets/alpha_modes.gltf` "(BLEND, and a MASK copy)": bản MASK chưa có trong repo. | Kiểm bằng `alpha_modes.gltf` (BLEND) và `tests/assets/alpha_modes_mask.gltf` (MASK, `alphaCutoff` 0.3), thêm ở resolve 1. |
 
