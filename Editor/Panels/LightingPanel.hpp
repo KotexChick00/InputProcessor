@@ -25,6 +25,9 @@ namespace Editor
 
     private:
         void OnPropertyChanged(wxPropertyGridEvent& event);
+        // Writes the editor's current settings into the existing properties, without recreating them: the property
+        // just edited may still be used by its editor control (an enum's combo box measures its items through it).
+        void RefreshValues();
 
     private:
         EditorApplication* mEditor = nullptr; // Borrowed

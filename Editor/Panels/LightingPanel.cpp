@@ -141,7 +141,30 @@ namespace Editor
         }
         mEditor->SetShadowSettings(settings);
 
-        // Show the values as stored (clamped, whole kernel radius) and which fields apply; not from inside the event
-        CallAfter([this]() { Rebuild(); });
+        // Show the values as stored (clamped, whole kernel radius) and which fields apply; not from inside the event.
+        // Not Rebuild(): clearing the grid deletes the property whose combo box may still be closing (crash).
+        CallAfter([this]() { RefreshValues(); });
+    }
+
+    void LightingPanel::RefreshValues()
+    {
+        if (mEditor == nullptr || mGrid->GetPropertyByName("Shadows.Enabled") == nullptr)
+        {
+            return;
+        }
+
+        const ShadowSettings& settings = mEditor->GetShadowSettings();
+        mGrid->SetPropertyValue("Shadows.Enabled", settings.Enabled);
+        mGrid->SetPropertyValue("Shadows.Soft Shadow", static_cast<int>(settings.SoftShadow));
+        mGrid->SetPropertyValue("Shadows.PCF Kernel Radius", static_cast<double>(settings.PcfKernelRadius));
+        mGrid->SetPropertyValue("Shadows.Point PCF Disk Radius", static_cast<double>(settings.PointPcfDiskRadius));
+        mGrid->SetPropertyValue("Shadows.Atlas Size", FindSizeIndex(AtlasSizes, settings.AtlasSize));
+        mGrid->SetPropertyValue("Shadows.Point Map Size", FindSizeIndex(PointMapSizes, settings.PointMapSize));
+        mGrid->SetPropertyValue("Shadows.Directional Distance", static_cast<double>(settings.DirectionalDistance));
+
+        // The radii only matter to PCF
+        const bool pcf = settings.SoftShadow == SoftShadowSpec::PCF;
+        mGrid->EnableProperty("Shadows.PCF Kernel Radius", pcf);
+        mGrid->EnableProperty("Shadows.Point PCF Disk Radius", pcf);
     }
 }

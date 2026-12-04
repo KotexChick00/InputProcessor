@@ -23,6 +23,9 @@ namespace Editor
     namespace
     {
         constexpr const char* EnabledField = "Enabled";
+        // Idle passes between closing the selected property's editor and recreating the grid: the grid deletes the
+        // closed control on idle, and the combo box popup finishes closing.
+        constexpr int IdlePassesBeforeRebuild = 2;
     }
 
     InspectorPanel::InspectorPanel(wxWindow* parent)
@@ -56,8 +59,9 @@ namespace Editor
         mAddButton->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { ShowComponentMenu(true); });
         mRemoveButton->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { ShowComponentMenu(false); });
         mGrid->Bind(wxEVT_PG_CHANGED, &InspectorPanel::OnPropertyChanged, this);
+        Bind(wxEVT_IDLE, &InspectorPanel::OnIdle, this);
 
-        Rebuild();
+        RebuildNow();
     }
 
     InspectorPanel::~InspectorPanel() = default;
@@ -78,10 +82,52 @@ namespace Editor
             mInspectors.push_back(std::make_unique<CameraInspector>());
             mInspectors.push_back(std::make_unique<SkyboxInspector>(editor->GetTextureLibrary()));
         }
-        Rebuild();
+        // Now: the categories point to the inspectors just replaced (attach/detach, not from a grid event)
+        mRebuildPending = false;
+        mGrid->ClearSelection(false);
+        RebuildNow();
     }
 
     void InspectorPanel::Rebuild()
+    {
+        if (mRebuildPending)
+        {
+            return;
+        }
+        if (mGrid->GetSelection() == nullptr)
+        {
+            RebuildNow();
+            return;
+        }
+        mGrid->ClearSelection(false); // Hides the editor control; the grid destroys it on idle
+        mRebuildPending = true;
+        mIdlePassesToWait = IdlePassesBeforeRebuild;
+    }
+
+    void InspectorPanel::OnIdle(wxIdleEvent& event)
+    {
+        event.Skip();
+        if (!mRebuildPending)
+        {
+            return;
+        }
+        // A property selected again meanwhile opened a new editor control: close it and wait again
+        if (mGrid->GetSelection() != nullptr)
+        {
+            mGrid->ClearSelection(false);
+            mIdlePassesToWait = IdlePassesBeforeRebuild;
+        }
+        if (mIdlePassesToWait > 0)
+        {
+            --mIdlePassesToWait;
+            event.RequestMore();
+            return;
+        }
+        mRebuildPending = false;
+        RebuildNow();
+    }
+
+    void InspectorPanel::RebuildNow()
     {
         Node* node = mEditor != nullptr ? mEditor->GetSelected() : nullptr;
 
