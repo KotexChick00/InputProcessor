@@ -12,7 +12,7 @@ namespace CoreEngine
     //   OnCreate        once, on the first (fixed) update the script is enabled (the actor's other components exist by then)
     //   OnFixedUpdate   zero or more times per frame with the fixed step (ApplicationConfiguration::FixedDeltaTime),
     //                   before OnUpdate, while the script and its ScriptComponent are enabled
-    //   OnUpdate        every frame while enabled, with the time left after the fixed steps
+    //   OnUpdate        every frame while enabled, with the frame's real time (Time::GetDeltaTime())
     //   OnDestroy  once, when the script is removed or its actor destroyed, only if OnCreate ran
     // Don't destroy the script's own actor (or its Node) from its callbacks: the ScriptComponent running it
     // would be freed while it is still updating.

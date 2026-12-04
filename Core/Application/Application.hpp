@@ -27,10 +27,12 @@ namespace CoreEngine
 
         unsigned int MaxFPS = 60;
         // Step of FixedUpdate in seconds (Unity's default fixedDeltaTime). Each frame runs FixedUpdate until it
-        // catches up with the real time, then Update with the remainder.
+        // catches up with the real time, then Update with the frame's real time; what is left after the fixed steps
+        // is Time::GetFixedRemainder().
         float FixedDeltaTime = 0.02f;
-        // At most this much time is caught up by the fixed steps in one frame (Unity's "Maximum Allowed Timestep"):
-        // after a long stall (breakpoint, window drag) the rest is dropped instead of running hundreds of steps.
+        // At most this much time is caught up by the fixed steps in one frame (Unity's "Maximum Allowed Timestep"),
+        // and at most this is passed to Update: after a long stall (breakpoint, window drag) the rest is dropped
+        // instead of running hundreds of steps or moving objects by a whole second.
         float MaxFrameDeltaTime = 0.3333f;
 
         CoreEngine::WindowPlatformSpec WindowPlatformSpec = WindowPlatformSpec::Wx;

@@ -7,8 +7,12 @@ namespace CoreEngine
     {
     public:
         // FOR CLIENT
-        // Time passed to Update: what is left after the fixed steps of the frame (in [0, GetFixedDeltaTime())).
+        // Time passed to Update: the real time of the frame (since the previous frame), at most
+        // ApplicationConfiguration::MaxFrameDeltaTime.
         CORE_FORCE_INLINE float GetDeltaTime() const { return mDeltaTime; }
+        // What is left after the fixed steps of the frame, in [0, GetFixedDeltaTime()): how far the frame is into the
+        // next fixed step (GetFixedRemainder() / GetFixedDeltaTime() interpolates between the last two fixed states).
+        CORE_FORCE_INLINE float GetFixedRemainder() const { return mFixedRemainder; }
         // Step of every FixedUpdate (ApplicationConfiguration::FixedDeltaTime).
         CORE_FORCE_INLINE float GetFixedDeltaTime() const { return mFixedDeltaTime; }
         CORE_FORCE_INLINE float GetTimeScale() const { return mTimeScale; }
@@ -22,9 +26,11 @@ namespace CoreEngine
         CORE_FORCE_INLINE void SetDeltaTime(float deltaTime) { mDeltaTime = deltaTime; }
         CORE_FORCE_INLINE void SetFixedDeltaTime(float fixedDeltaTime) { mFixedDeltaTime = fixedDeltaTime; }
         CORE_FORCE_INLINE void SetFixedTime(float fixedTime) { mFixedTime = fixedTime; }
+        CORE_FORCE_INLINE void SetFixedRemainder(float fixedRemainder) { mFixedRemainder = fixedRemainder; }
 
         // Calls fixedUpdate(GetFixedDeltaTime()) once per whole fixed step between GetFixedTime() and GetTimeNow(),
-        // moving GetFixedTime() forward by one step each time, then sets the delta time to the remainder.
+        // moving GetFixedTime() forward by one step each time, then sets GetFixedRemainder(). The delta time of Update
+        // isn't changed here (the Application sets it from the frame's real time).
         // When more than maxFrameDeltaTime is pending (breakpoint, window drag) the excess is dropped, so a long
         // frame can't make the next one longer and longer. Returns the number of fixed steps.
         template <typename TFixedUpdate>
@@ -45,7 +51,7 @@ namespace CoreEngine
             }
 
             mFixedTime = prevFrameTime;
-            mDeltaTime = mTimeNow - prevFrameTime;
+            mFixedRemainder = mTimeNow - prevFrameTime;
             return steps;
         }
 
@@ -61,7 +67,7 @@ namespace CoreEngine
 
     private:
         float mDeltaTime{0.0f}, mTimeScale{1.0f}, mTimeNow{0.0f};
-        float mFixedDeltaTime{0.02f}, mFixedTime{0.0f};
+        float mFixedDeltaTime{0.02f}, mFixedTime{0.0f}, mFixedRemainder{0.0f};
 
         Time() = default;
         ~Time() = default;

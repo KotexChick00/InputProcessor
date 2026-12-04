@@ -236,36 +236,41 @@ static void TestTime()
 
     time->SetTimeScale(1.0f);
 
-    // Fixed steps: FixedUpdate runs until the fixed time catches up, Update gets the remainder.
+    // Fixed steps: FixedUpdate runs until the fixed time catches up; what is left is GetFixedRemainder. The delta
+    // time of Update is the frame's real time, set by the Application: StepFixed leaves it alone.
     std::vector<float> steps;
     auto record = [&steps](float fixedDeltaTime) { steps.push_back(fixedDeltaTime); };
     time->SetFixedDeltaTime(0.02f);
     time->SetFixedTime(0.f);
+    time->SetDeltaTime(0.05f);
 
     time->SetTimeNow(0.05f);
     CHECK(time->StepFixed(0.3333f, record) == 2);
     CHECK(steps.size() == 2 && NearlyEqual(steps[0], 0.02f) && NearlyEqual(steps[1], 0.02f));
     CHECK(NearlyEqual(time->GetFixedTime(), 0.04f, 1e-5f));
-    CHECK(NearlyEqual(time->GetDeltaTime(), 0.01f, 1e-5f));
+    CHECK(NearlyEqual(time->GetFixedRemainder(), 0.01f, 1e-5f));
+    CHECK(NearlyEqual(time->GetDeltaTime(), 0.05f, 1e-5f));
 
     // The remainder carries over to the next frame.
     time->SetTimeNow(0.065f);
     CHECK(time->StepFixed(0.3333f, record) == 1);
-    CHECK(NearlyEqual(time->GetDeltaTime(), 0.005f, 1e-5f));
+    CHECK(NearlyEqual(time->GetFixedRemainder(), 0.005f, 1e-5f));
 
-    // A frame shorter than the step: no FixedUpdate, Update gets the whole pending time.
+    // A frame shorter than the step: no FixedUpdate, the remainder grows.
     time->SetTimeNow(0.07f);
     CHECK(time->StepFixed(0.3333f, record) == 0);
-    CHECK(NearlyEqual(time->GetDeltaTime(), 0.01f, 1e-5f));
+    CHECK(NearlyEqual(time->GetFixedRemainder(), 0.01f, 1e-5f));
 
     // A long stall catches up at most maxFrameDeltaTime (16 steps), not the whole second (50 steps).
     time->SetTimeNow(1.07f);
     CHECK(time->StepFixed(0.3333f, record) == 16);
-    CHECK(time->GetDeltaTime() >= 0.f && time->GetDeltaTime() < 0.02f);
+    CHECK(time->GetFixedRemainder() >= 0.f && time->GetFixedRemainder() < 0.02f);
+    CHECK(NearlyEqual(time->GetDeltaTime(), 0.05f, 1e-5f));
 
     time->SetTimeNow(0.f);
     time->SetFixedTime(0.f);
     time->SetDeltaTime(0.f);
+    time->SetFixedRemainder(0.f);
 }
 
 // -----------------------------------------------------------------------------
@@ -730,6 +735,7 @@ public:
     bool SawJustPressed = false;
     bool RendererAvailable = false;
     float FirstDeltaTime = -1.0f;
+    float FirstFixedRemainder = -1.0f;
 
     void OnInitClient() override
     {
@@ -767,6 +773,7 @@ public:
     {
         ++LoopFrames;
         if (LoopFrames == 1) FirstDeltaTime = GetTime()->GetDeltaTime();
+        if (LoopFrames == 1) FirstFixedRemainder = GetTime()->GetFixedRemainder();
 
         const InputState& input = GetInput();
         if (input.KeyboardInput && input.KeyboardInput->CheckIsHeld(KeyboardKey::W))
@@ -860,12 +867,10 @@ static void TestApplicationLoop()
     CHECK(probe.SwapCount == 3);
     CHECK(app.RendererAvailable);
 
-    // Delta time comes from the window clock (one 50 ms tick per BeginLoop; 50 ms > 1/60 s, so no wait): the
-    // 0.02 s fixed steps take 40 ms of it, Update gets the 10 ms left.
-    // KNOWN BUG, TO FIX IN THE COMMIT RIGHT AFTER THE MERGE: Update must get the real frame time (0.05 s, the 50 ms
-    // tick), not this remainder; the remainder moves to its own accessor (GetFixedRemainder) for interpolation.
-    // That commit changes this line to 0.05f and adds the remainder check (see the merge commit message, Resolve 3).
-    CHECK(NearlyEqual(app.FirstDeltaTime, 0.01f, 1e-3f));
+    // Delta time comes from the window clock (one 50 ms tick per BeginLoop; 50 ms > 1/60 s, so no wait): Update gets
+    // the frame's real time, the 0.02 s fixed steps take 40 ms of it and the 10 ms left is GetFixedRemainder.
+    CHECK(NearlyEqual(app.FirstDeltaTime, 0.05f, 1e-3f));
+    CHECK(NearlyEqual(app.FirstFixedRemainder, 0.01f, 1e-3f));
 
     // Raw window events are translated into engine events, in emission order.
     std::vector<std::string> expected = {"resize 800x600", "key A pressed", "mouse right released",

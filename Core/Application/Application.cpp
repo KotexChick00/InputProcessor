@@ -47,6 +47,7 @@ namespace CoreEngine
         time->SetFixedDeltaTime(mConfig.FixedDeltaTime);
         time->SetFixedTime(time->GetTimeNow());
         time->SetDeltaTime(0.f);
+        time->SetFixedRemainder(0.f);
         IP_ENGINE_TRACE("Application initialized");
         return true;
     }
@@ -104,7 +105,10 @@ namespace CoreEngine
             std::this_thread::yield();
             currentTime = mWindow->GetCurrentSeconds();
         }
-        time->SetTimeNow(currentTime); // The delta time is set by RunFixedUpdates
+        time->SetTimeNow(currentTime);
+        // Update gets the real time of the frame; like the fixed steps, it never takes more than MaxFrameDeltaTime
+        // (breakpoint, window drag), so one long frame doesn't make objects jump.
+        time->SetDeltaTime(std::min(currentTime - prevFrameTime, mConfig.MaxFrameDeltaTime));
 
         GetGlobalMemoryManager()->Update(); // Releases last frame's per-frame allocations.
         mWindow->PollEvents();
