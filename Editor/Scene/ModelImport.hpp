@@ -1,6 +1,9 @@
 #pragma once
 #include <Scene/Node.hpp>
+#include <Systems/Renderer/Resource/ITexture.hpp>
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace CoreEngine
 {
@@ -17,6 +20,9 @@ namespace Editor
         size_t VertexCount = 0;   // Vertices of all the meshes
         size_t TriangleCount = 0; // Triangles of all the meshes (the importer triangulates)
         bool Flattened = false; // Too many nodes: merged into one node (see Model::ISceneImporter)
+        // The textures the materials use and where each came from (a file path, or the name of an image embedded in
+        // the model), once per texture. Borrowed from the resource manager; the caller can tell the TextureLibrary.
+        std::vector<std::pair<CoreEngine::ITexture*, std::string>> Textures;
     };
 
     // Reads a model file (glTF, FBX, OBJ, ...) into a tree of Nodes (Domain's AssimpSceneImporter and ModelNodeBuilder).

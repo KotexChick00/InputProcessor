@@ -62,6 +62,14 @@ namespace Editor
         return texture;
     }
 
+    void TextureLibrary::Register(const CoreEngine::ITexture* texture, const std::string& source)
+    {
+        if (texture != nullptr && !source.empty())
+        {
+            mPaths.try_emplace(texture, source);
+        }
+    }
+
     std::string TextureLibrary::GetPath(const CoreEngine::ITexture* texture) const
     {
         const auto it = mPaths.find(texture);

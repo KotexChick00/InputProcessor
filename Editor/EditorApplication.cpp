@@ -235,6 +235,12 @@ namespace Editor
             return false;
         }
 
+        // The importer made the textures itself: tell the library where they came from, so the Inspector shows them
+        for (const auto& [texture, source] : result.Textures)
+        {
+            mTextures.Register(texture, source);
+        }
+
         mSelected = result.Root;
         mWindow->RefreshScene();
         FocusSelected();
