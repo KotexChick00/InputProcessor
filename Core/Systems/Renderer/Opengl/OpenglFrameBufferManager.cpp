@@ -97,9 +97,9 @@ namespace CoreEngine
         return frameBuffer;
     }
 
-    IFrameDepthBuffer* OpenglFrameBufferManager::CreateDepthFrameBuffer(unsigned int width, unsigned int height)
+    IFrameDepthBuffer* OpenglFrameBufferManager::CreateDepthFrameBuffer(unsigned int width, unsigned int height, bool withStencil)
     {
-        OpenglFrameDepthBuffer* frameBuffer = new OpenglFrameDepthBuffer(width, height);
+        OpenglFrameDepthBuffer* frameBuffer = new OpenglFrameDepthBuffer(width, height, withStencil);
         InsertFrameBuffer(frameBuffer);
         return frameBuffer;
     }

@@ -79,6 +79,50 @@ public:
         depthFramebuffer->Unbind();
         delete depthFramebuffer;
 
+        // Optional stencil: the default depth framebuffer has none; with withStencil one depth/stencil texture holds
+        // both, complete, and a stencil value and a depth value written to it are read back.
+        auto hasStencilAttachment = []() {
+            GLint type = 0;
+            glGetFramebufferAttachmentParameteriv(GL_FRAMEBUFFER, GL_STENCIL_ATTACHMENT, GL_FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE, &type);
+            return type != GL_NONE;
+        };
+        auto* noStencilFramebuffer = GetRenderer()->GetFrameBufferManager()->CreateDepthFrameBuffer(64, 64);
+        assert(noStencilFramebuffer && !noStencilFramebuffer->HasStencil());
+        noStencilFramebuffer->Bind();
+        assert(glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE && !hasStencilAttachment());
+        noStencilFramebuffer->Unbind();
+        delete noStencilFramebuffer;
+
+        auto* stencilFramebuffer = GetRenderer()->GetFrameBufferManager()->CreateDepthFrameBuffer(64, 64, true);
+        assert(stencilFramebuffer && stencilFramebuffer->HasStencil() && stencilFramebuffer->GetDepthAttachment() != nullptr);
+        assert(stencilFramebuffer->GetViewPortSize().Width == 64 && stencilFramebuffer->GetViewPortSize().Height == 64);
+        stencilFramebuffer->Bind();
+        assert(glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE && hasStencilAttachment());
+        GLint stencilWriteMask = 0, stencilClearValue = 0;
+        GLboolean depthWriteMask = GL_TRUE;
+        GLdouble depthClearValue = 1.0;
+        glGetIntegerv(GL_STENCIL_WRITEMASK, &stencilWriteMask);
+        glGetIntegerv(GL_STENCIL_CLEAR_VALUE, &stencilClearValue);
+        glGetBooleanv(GL_DEPTH_WRITEMASK, &depthWriteMask);
+        glGetDoublev(GL_DEPTH_CLEAR_VALUE, &depthClearValue);
+        glStencilMask(0xFF);
+        glDepthMask(GL_TRUE);
+        glClearStencil(5);
+        glClearDepth(0.25);
+        glClear(GL_STENCIL_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+        unsigned char stencilValue = 0;
+        float depthValue = 0.0f;
+        glReadPixels(0, 0, 1, 1, GL_STENCIL_INDEX, GL_UNSIGNED_BYTE, &stencilValue);
+        glReadPixels(0, 0, 1, 1, GL_DEPTH_COMPONENT, GL_FLOAT, &depthValue);
+        assert(stencilValue == 5 && std::abs(depthValue - 0.25f) < 1e-4f);
+        glStencilMask(static_cast<GLuint>(stencilWriteMask));
+        glDepthMask(depthWriteMask);
+        glClearStencil(stencilClearValue);
+        glClearDepth(depthClearValue);
+        stencilFramebuffer->Unbind();
+        delete stencilFramebuffer;
+        assert(glGetError() == GL_NO_ERROR);
+
         // Uploading an index buffer must preserve the currently selected mesh's VAO state.
         GLuint vao = 0, previousEbo = 0;
         glGenVertexArrays(1, &vao);

@@ -5,7 +5,8 @@
 
 namespace CoreEngine
 {
-    // Opengl framebuffer with a DEPTH_COMPONENT24 texture and a STENCIL_INDEX8 renderbuffer, no color output.
+    // Opengl framebuffer with a DEPTH_COMPONENT24 texture, no color output. With stencil the texture is DEPTH24_STENCIL8
+    // (attached as DEPTH_STENCIL_ATTACHMENT): a stencil renderbuffer next to a depth texture isn't supported everywhere.
     class OpenglFrameDepthBuffer : public IFrameDepthBuffer
     {
     public:
@@ -23,15 +24,17 @@ namespace CoreEngine
         FrameBufferID GetFrameBufferId() const override;
 
         IFrameTextureAttachment* GetDepthAttachment() override;
+        bool HasStencil() const override;
 
     private:
-        OpenglFrameDepthBuffer(unsigned int width, unsigned int height);
+        OpenglFrameDepthBuffer(unsigned int width, unsigned int height, bool withStencil);
 
     private:
         GLuint mFbo{0};
         GLuint mDepthTexture{0};
         unsigned int mWidth{0};
         unsigned int mHeight{0};
+        bool mHasStencil{false};
         OpenglFrameTextureAttachment* mAttachment{nullptr};
 
         friend class OpenglFrameBufferManager; // Only the manager creates framebuffers

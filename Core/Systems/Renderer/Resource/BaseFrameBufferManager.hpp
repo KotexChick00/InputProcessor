@@ -19,8 +19,10 @@ namespace CoreEngine
         // The manager owns every framebuffer it creates and frees them on shutdown.
         // Color: RGBA8 color texture + depth/stencil renderbuffer (scene render target, post-process).
         virtual IFrameColorBuffer* CreateColorFrameBuffer(unsigned int width, unsigned int height) = 0;
-        // Depth: depth texture only (no stencil), no color output (shadow map, depth pre-pass).
-        virtual IFrameDepthBuffer* CreateDepthFrameBuffer(unsigned int width, unsigned int height) = 0;
+        // Depth: depth texture, no color output (shadow map, depth pre-pass). No stencil by default: a separate stencil
+        // renderbuffer next to a depth texture is a combination drivers may reject, so withStencil makes one texture
+        // that holds both (depth 24 bits + stencil 8 bits) instead.
+        virtual IFrameDepthBuffer* CreateDepthFrameBuffer(unsigned int width, unsigned int height, bool withStencil = false) = 0;
         // Depth cubemap: 6 square depth faces of size x size, rendered one at a time (point light shadows).
         virtual IFrameDepthCubeBuffer* CreateDepthCubeFrameBuffer(unsigned int size) = 0;
     };

@@ -26,7 +26,7 @@ namespace CoreEngine
         static OpenglFrameBufferManager* GetInstance();
         IFrameBuffer* GetFrameBuffer(FrameBufferID frameBufferId) override;
         IFrameColorBuffer* CreateColorFrameBuffer(unsigned int width, unsigned int height) override;
-        IFrameDepthBuffer* CreateDepthFrameBuffer(unsigned int width, unsigned int height) override;
+        IFrameDepthBuffer* CreateDepthFrameBuffer(unsigned int width, unsigned int height, bool withStencil = false) override;
         IFrameDepthCubeBuffer* CreateDepthCubeFrameBuffer(unsigned int size) override;
 
         void InsertFrameBuffer(IFrameBuffer* frameBuffer);
