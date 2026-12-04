@@ -16,7 +16,7 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 
 | Luật (xếp theo lần thay đổi gần nhất, mới nhất trên cùng) | Thêm ở | Đổi ở |
 |---|---|---|
-| Mô tả Editor (mục "Build & test") | `8456413` | commit này (`01c8307`) (mô tả: `SkyboxInspector`, panel Lighting, kéo thả file để mở model), commit này (hash chờ điền) (mô tả: `ImportModel` đăng ký texture của model vào `TextureLibrary`) |
+| Mô tả Editor (mục "Build & test") | `8456413` | commit này (`01c8307`) (mô tả: `SkyboxInspector`, panel Lighting, kéo thả file để mở model), commit này (75fa6c3) (mô tả: `ImportModel` đăng ký texture của model vào `TextureLibrary`) |
 | Alpha của material: importer đọc `alphaMode`, blending chỉ cho `Blend`, `Mask` dùng `AlphaCutoff` trong shader (mục "Design principle") | commit này (`bcf8795`) | commit này (`01c8307`) (mô tả: thêm `alpha_modes_mask.gltf`), commit này (0b64af1) (thêm: shader độ sâu của bóng cũng discard theo `AlphaCutoff`) |
 | Mô tả Renderer (mục "Core architecture") | `a2f09f9` | commit này (`01c8307`) (mô tả: skybox, bóng, framebuffer tách ba loại, depth không stencil), commit này (0b64af1) (mô tả: vật MASK chỉ đổ bóng phần đặc) |
 | Không dựng lại property grid sau khi một ô combo (`AddEnum`) đổi (mục "Build & test", "Editor") | commit này (`b6e0626`) | chưa có |
@@ -40,13 +40,13 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 
 ---
 
-## `hash chờ điền`: texture của model nhập hiện ở Inspector
+## `75fa6c3`: texture của model nhập hiện ở Inspector
 
 Loại: **mô tả** (không đổi luật nào; 1 đoạn của mục "Editor" cho đúng với code hiện tại).
 
 Commit code đi kèm (làm trước, đã build bằng MSVC, `test_editor Texture` và `ctest --preset vcpkg-debug` 4/4, kiểm bằng cách chạy Editor trên `textured.gltf` và `embedded.glb`): `f32b63e` (`ImportedMaterial::*TextureSource`, `ModelImportResult::Textures`, `TextureLibrary::Register`); docs `a08999b`.
 
-| | Trước (`01c8307`) | Sau (commit này (hash chờ điền)) |
+| | Trước (`01c8307`) | Sau (commit này (75fa6c3)) |
 |---|---|---|
 | Mục "Build & test", "Editor" | "(e.g. `EditorApplication::ImportModel` passes it to the model importer for the model's textures) instead of calling the `SystemManager` itself." | Thêm: "then registers the textures the import reports, `ModelImportResult::Textures`, with `TextureLibrary::Register` so the Inspector shows where they came from". |
 
