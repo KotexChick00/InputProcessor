@@ -438,7 +438,7 @@ flowchart TD
 - `ShadowSettings` (bật/tắt, `SoftShadowSpec` Hard/PCF, bán kính PCF, kích thước atlas và cubemap, `DirectionalDistance`) là cấu hình **chung** nằm trong `LightManager` như ambient; Editor chỉnh ở panel Lighting. Riêng từng đèn chỉ có `CastShadows` và `ShadowBias`.
 - Lọc bóng là một `ISoftShadowStrategy` (tạo qua `IRendererPlatform::CreateSoftShadowStrategy`, hoặc `RendererSystem::SetSoftShadowStrategy`); hàm GLSL của nó thay các marker `// @SAMPLE_SHADOW`, `// @SAMPLE_POINT_SHADOW` trong shader Phong, mỗi chiến lược một bản Phong biên dịch sẵn.
 - Texture unit: cubemap bóng Point 13, 14; atlas 15. Texture vật liệu xoay vòng trong unit 0..12 (`OpenglShader`), nên không đè bóng.
-- Chưa có: shader độ sâu chưa áp `AlphaCutoff` (vật `MASK` đổ bóng hình vuông).
+- Vật `MASK` đổ bóng đúng phần đặc của nó: hai shader độ sâu cũng thử alpha như shader Phong (alpha = `Diffuse.a` × alpha màu đỉnh × alpha texture, `discard` khi dưới `uAlphaCutoff`). `ShadowRenderer::DrawCasters` đặt `uAlphaCutoff = 0` trước mỗi mesh rồi gọi `IMaterialData::ApplyShadowMaterial` (`PhongMaterialData` ghi các uniform `SHADER_UNIFORM_SHADOW_ALPHA_*` khi `AlphaCutoff > 0`); material kiểu khác không ghi gì thì đổ bóng đầy. Kiểm bằng `ShadowApplication` trong `test_wx_integration` (alpha phẳng và alpha texture, đèn point và directional).
 
 ### Skybox
 
@@ -542,7 +542,7 @@ flowchart TD
     Op -- có --> B
     Op -- không --> O
     B --> CB["MeshConfigComponent bật blending,<br/>độ sâu chỉ đọc, sắp xếp xa → gần"]
-    K --> CK["PhongMaterialData.AlphaCutoff > 0<br/>shader discard pixel alpha thấp"]
+    K --> CK["PhongMaterialData.AlphaCutoff > 0<br/>shader Phong và shader độ sâu của bóng<br/>discard pixel alpha thấp"]
     O --> CO["Vẽ đặc, bỏ qua alpha"]
 ```
 
