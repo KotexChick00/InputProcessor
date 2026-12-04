@@ -34,6 +34,21 @@
     <Filter Include="Core\Systems">
       <UniqueIdentifier>{FD7F62D7-E2E5-5A5A-A93B-F36952855AE7}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Core\Systems\Animation">
+      <UniqueIdentifier>{5EB5E089-AF45-5225-8A84-DD3F84D4CA51}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Core\Systems\Animation\Interpolation">
+      <UniqueIdentifier>{5100C621-1B7F-56E7-8059-F6FB967C50D4}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Core\Systems\Animation\Property">
+      <UniqueIdentifier>{828F73BA-4301-546B-8D60-A50EAB736293}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Core\Systems\Animation\StateMachine">
+      <UniqueIdentifier>{36160479-C5F6-5070-B434-52FA5E992E79}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Core\Systems\Animation\StateMachine\Condition">
+      <UniqueIdentifier>{D97C58E9-8CBE-5F49-A078-BE0356A823C6}</UniqueIdentifier>
+    </Filter>
     <Filter Include="Core\Systems\Renderer">
       <UniqueIdentifier>{B7EC4D77-1397-528E-84CF-957DF749DC52}</UniqueIdentifier>
     </Filter>
@@ -164,6 +179,66 @@
     </ClCompile>
     <ClCompile Include="$(IPRoot)Core\Scene\Node.cpp">
       <Filter>Core\Scene</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\Systems\Animation\AnimationClip.cpp">
+      <Filter>Core\Systems\Animation</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\Systems\Animation\AnimationSystem.cpp">
+      <Filter>Core\Systems\Animation</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\Systems\Animation\AnimatorComponent.cpp">
+      <Filter>Core\Systems\Animation</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\Systems\Animation\Interpolation\EaseInInterpolation.cpp">
+      <Filter>Core\Systems\Animation\Interpolation</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\Systems\Animation\Interpolation\EaseInOutInterpolation.cpp">
+      <Filter>Core\Systems\Animation\Interpolation</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\Systems\Animation\Interpolation\EaseOutInterpolation.cpp">
+      <Filter>Core\Systems\Animation\Interpolation</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\Systems\Animation\Interpolation\KeyInterpolationFactory.cpp">
+      <Filter>Core\Systems\Animation\Interpolation</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\Systems\Animation\Interpolation\LinearInterpolation.cpp">
+      <Filter>Core\Systems\Animation\Interpolation</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\Systems\Animation\Interpolation\StepInterpolation.cpp">
+      <Filter>Core\Systems\Animation\Interpolation</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\Systems\Animation\Property\AnimatablePropertyRegistry.cpp">
+      <Filter>Core\Systems\Animation\Property</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\Systems\Animation\Property\BuiltInAnimatableProperties.cpp">
+      <Filter>Core\Systems\Animation\Property</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\Systems\Animation\StateMachine\AnimatorController.cpp">
+      <Filter>Core\Systems\Animation\StateMachine</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\Systems\Animation\StateMachine\AnimatorTransition.cpp">
+      <Filter>Core\Systems\Animation\StateMachine</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\Systems\Animation\StateMachine\Condition\AnimatorConditionFactory.cpp">
+      <Filter>Core\Systems\Animation\StateMachine\Condition</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\Systems\Animation\StateMachine\Condition\EqualsCondition.cpp">
+      <Filter>Core\Systems\Animation\StateMachine\Condition</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\Systems\Animation\StateMachine\Condition\GreaterCondition.cpp">
+      <Filter>Core\Systems\Animation\StateMachine\Condition</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\Systems\Animation\StateMachine\Condition\IfCondition.cpp">
+      <Filter>Core\Systems\Animation\StateMachine\Condition</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\Systems\Animation\StateMachine\Condition\IfNotCondition.cpp">
+      <Filter>Core\Systems\Animation\StateMachine\Condition</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\Systems\Animation\StateMachine\Condition\LessCondition.cpp">
+      <Filter>Core\Systems\Animation\StateMachine\Condition</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\Systems\Animation\StateMachine\Condition\NotEqualCondition.cpp">
+      <Filter>Core\Systems\Animation\StateMachine\Condition</Filter>
     </ClCompile>
     <ClCompile Include="$(IPRoot)Core\Systems\Renderer\CameraManager.cpp">
       <Filter>Core\Systems\Renderer</Filter>
@@ -397,6 +472,105 @@
     </ClInclude>
     <ClInclude Include="$(IPRoot)Core\Scene\NodeComponent.hpp">
       <Filter>Core\Scene</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Animation\AnimationClip.hpp">
+      <Filter>Core\Systems\Animation</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Animation\AnimationSystem.hpp">
+      <Filter>Core\Systems\Animation</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Animation\AnimationTrack.hpp">
+      <Filter>Core\Systems\Animation</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Animation\AnimationValueTraits.hpp">
+      <Filter>Core\Systems\Animation</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Animation\AnimatorComponent.hpp">
+      <Filter>Core\Systems\Animation</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Animation\IAnimationTrack.hpp">
+      <Filter>Core\Systems\Animation</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Animation\Interpolation\EaseInInterpolation.hpp">
+      <Filter>Core\Systems\Animation\Interpolation</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Animation\Interpolation\EaseInOutInterpolation.hpp">
+      <Filter>Core\Systems\Animation\Interpolation</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Animation\Interpolation\EaseOutInterpolation.hpp">
+      <Filter>Core\Systems\Animation\Interpolation</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Animation\Interpolation\IKeyInterpolation.hpp">
+      <Filter>Core\Systems\Animation\Interpolation</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Animation\Interpolation\KeyInterpolationFactory.hpp">
+      <Filter>Core\Systems\Animation\Interpolation</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Animation\Interpolation\KeyInterpolationSpec.hpp">
+      <Filter>Core\Systems\Animation\Interpolation</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Animation\Interpolation\LinearInterpolation.hpp">
+      <Filter>Core\Systems\Animation\Interpolation</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Animation\Interpolation\StepInterpolation.hpp">
+      <Filter>Core\Systems\Animation\Interpolation</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Animation\Keyframe.hpp">
+      <Filter>Core\Systems\Animation</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Animation\Property\AnimatablePropertyRegistry.hpp">
+      <Filter>Core\Systems\Animation\Property</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Animation\Property\BuiltInAnimatableProperties.hpp">
+      <Filter>Core\Systems\Animation\Property</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Animation\Property\ComponentProperty.hpp">
+      <Filter>Core\Systems\Animation\Property</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Animation\Property\IAnimatableProperty.hpp">
+      <Filter>Core\Systems\Animation\Property</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Animation\Property\TypedAnimatableProperty.hpp">
+      <Filter>Core\Systems\Animation\Property</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Animation\StateMachine\AnimatorController.hpp">
+      <Filter>Core\Systems\Animation\StateMachine</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Animation\StateMachine\AnimatorParameter.hpp">
+      <Filter>Core\Systems\Animation\StateMachine</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Animation\StateMachine\AnimatorState.hpp">
+      <Filter>Core\Systems\Animation\StateMachine</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Animation\StateMachine\AnimatorTransition.hpp">
+      <Filter>Core\Systems\Animation\StateMachine</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Animation\StateMachine\Condition\AnimatorConditionFactory.hpp">
+      <Filter>Core\Systems\Animation\StateMachine\Condition</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Animation\StateMachine\Condition\AnimatorConditionSpec.hpp">
+      <Filter>Core\Systems\Animation\StateMachine\Condition</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Animation\StateMachine\Condition\EqualsCondition.hpp">
+      <Filter>Core\Systems\Animation\StateMachine\Condition</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Animation\StateMachine\Condition\GreaterCondition.hpp">
+      <Filter>Core\Systems\Animation\StateMachine\Condition</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Animation\StateMachine\Condition\IAnimatorCondition.hpp">
+      <Filter>Core\Systems\Animation\StateMachine\Condition</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Animation\StateMachine\Condition\IfCondition.hpp">
+      <Filter>Core\Systems\Animation\StateMachine\Condition</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Animation\StateMachine\Condition\IfNotCondition.hpp">
+      <Filter>Core\Systems\Animation\StateMachine\Condition</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Animation\StateMachine\Condition\LessCondition.hpp">
+      <Filter>Core\Systems\Animation\StateMachine\Condition</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Animation\StateMachine\Condition\NotEqualCondition.hpp">
+      <Filter>Core\Systems\Animation\StateMachine\Condition</Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\BaseRendererCommand.hpp">
       <Filter>Core\Systems\Renderer</Filter>

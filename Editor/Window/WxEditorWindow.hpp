@@ -14,6 +14,7 @@ class wxAuiManager;
 class wxEventLoopBase;
 class wxEventLoopActivator;
 class wxCommandEvent;
+class wxNotebook;
 class wxToggleButton;
 class wxWindow;
 
@@ -24,6 +25,8 @@ namespace Editor
     class HierarchyPanel;
     class InspectorPanel;
     class LightingPanel;
+    class AnimatorPanel;
+    class AnimationPanel;
 
     // The editor's own platform window, written for the editor (it doesn't use the engine's WxWindow): a wxFrame with
     // a menu bar, the Hierarchy and Inspector panels docked by wxAUI around the OpenGL viewport
@@ -69,6 +72,8 @@ namespace Editor
         void RefreshSelection();
         // Rebuilds the inspector only (components added, removed or changed outside it).
         void RefreshInspector();
+        // Every frame: the Animator and Animation panels follow the playing animators.
+        void TickAnimationPanels();
         // Checks the tool of the mode in the toolbar and the Tools menu.
         void ShowGizmoMode(GizmoMode mode);
         void SetStatusText(const std::string& text);
@@ -96,6 +101,9 @@ namespace Editor
         HierarchyPanel* mHierarchy = nullptr;
         InspectorPanel* mInspector = nullptr;
         LightingPanel* mLighting = nullptr;
+        wxNotebook* mAnimationBook = nullptr; // Bottom pane: the Animator and Animation tabs
+        AnimatorPanel* mAnimator = nullptr;
+        AnimationPanel* mAnimation = nullptr;
         std::array<wxToggleButton*, 3> mToolButtons{}; // Move, Rotate, Scale (GizmoMode order)
         wxGLContext* mGLContext = nullptr;
         Unique<wxAuiManager> mAui;

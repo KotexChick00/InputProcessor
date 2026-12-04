@@ -1,5 +1,6 @@
 #include <Editor/Panels/InspectorPanel.hpp>
 #include <Editor/EditorApplication.hpp>
+#include <Editor/Inspectors/AnimatorInspector.hpp>
 #include <Editor/Inspectors/CameraInspector.hpp>
 #include <Editor/Inspectors/DirectionalLightInspector.hpp>
 #include <Editor/Inspectors/MaterialInspector.hpp>
@@ -81,6 +82,7 @@ namespace Editor
             mInspectors.push_back(std::make_unique<SpotLightInspector>());
             mInspectors.push_back(std::make_unique<CameraInspector>());
             mInspectors.push_back(std::make_unique<SkyboxInspector>(editor->GetTextureLibrary()));
+            mInspectors.push_back(std::make_unique<AnimatorInspector>());
         }
         // Now: the categories point to the inspectors just replaced (attach/detach, not from a grid event)
         mRebuildPending = false;

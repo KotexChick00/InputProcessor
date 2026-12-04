@@ -1,0 +1,539 @@
+#include <Systems/Animation/AnimatorComponent.hpp>
+#include <Scene/Node.hpp>
+#include <Logger/Logger.hpp>
+
+namespace CoreEngine
+{
+    AnimatorComponent::AnimatorComponent(Shared<AnimatorController> controller)
+        : mController(std::move(controller))
+    {
+    }
+
+    void AnimatorComponent::SetController(Shared<AnimatorController> controller)
+    {
+        mController = std::move(controller);
+        mBound = false;
+        mParameterNames.clear();
+        mParameterValues.clear();
+        mCurrent = StatePlayback();
+        CancelTransition();
+        SyncController(); // Rebind: default state, default values
+    }
+
+    // ------------------------------------------------------------------------------------------------------------
+    // Playback
+    // ------------------------------------------------------------------------------------------------------------
+
+    void AnimatorComponent::Play()
+    {
+        mStarted = true;
+        mPlaying = true;
+    }
+
+    void AnimatorComponent::Pause()
+    {
+        mStarted = true;
+        mPlaying = false;
+    }
+
+    void AnimatorComponent::Stop()
+    {
+        mStarted = true;
+        mPlaying = false;
+        CancelTransition();
+        SyncController();
+        ResetParameters();
+        mCurrent.State = mController != nullptr ? mController->GetDefaultState() : NoIndex;
+        mCurrent.Time = 0.f;
+        mNeedsSample = true;
+    }
+
+    bool AnimatorComponent::Play(std::string_view stateName)
+    {
+        const size_t state = SyncController() ? mController->FindState(stateName) : NoIndex;
+        if (state == NoIndex)
+        {
+            IP_ENGINE_WARN("AnimatorComponent: no state named '{}'", stateName);
+            return false;
+        }
+        CancelTransition();
+        mCurrent.State = state;
+        mCurrent.Time = 0.f;
+        mStarted = true;
+        mPlaying = true;
+        mNeedsSample = true;
+        return true;
+    }
+
+    bool AnimatorComponent::CrossFade(std::string_view stateName, float duration)
+    {
+        const size_t state = SyncController() ? mController->FindState(stateName) : NoIndex;
+        if (state == NoIndex)
+        {
+            IP_ENGINE_WARN("AnimatorComponent: no state named '{}'", stateName);
+            return false;
+        }
+        StartTransition(state, duration, NoIndex, NoIndex);
+        mStarted = true;
+        mPlaying = true;
+        return true;
+    }
+
+    void AnimatorComponent::SetTime(float time)
+    {
+        mCurrent.Time = std::max(time, 0.f);
+        mNeedsSample = true;
+    }
+
+    // ------------------------------------------------------------------------------------------------------------
+    // Parameters
+    // ------------------------------------------------------------------------------------------------------------
+
+    bool AnimatorComponent::SetFloat(std::string_view name, float value)
+    {
+        AnimatorParameterValue* parameter = FindParameterValue(name, AnimatorParameterSpec::Float);
+        if (parameter != nullptr)
+        {
+            parameter->Float = value;
+        }
+        return parameter != nullptr;
+    }
+
+    bool AnimatorComponent::SetInt(std::string_view name, int value)
+    {
+        AnimatorParameterValue* parameter = FindParameterValue(name, AnimatorParameterSpec::Int);
+        if (parameter != nullptr)
+        {
+            parameter->Int = value;
+        }
+        return parameter != nullptr;
+    }
+
+    bool AnimatorComponent::SetBool(std::string_view name, bool value)
+    {
+        AnimatorParameterValue* parameter = FindParameterValue(name, AnimatorParameterSpec::Bool);
+        if (parameter != nullptr)
+        {
+            parameter->Bool = value;
+        }
+        return parameter != nullptr;
+    }
+
+    bool AnimatorComponent::SetTrigger(std::string_view name)
+    {
+        AnimatorParameterValue* parameter = FindParameterValue(name, AnimatorParameterSpec::Trigger);
+        if (parameter != nullptr)
+        {
+            parameter->Bool = true;
+        }
+        return parameter != nullptr;
+    }
+
+    bool AnimatorComponent::ResetTrigger(std::string_view name)
+    {
+        AnimatorParameterValue* parameter = FindParameterValue(name, AnimatorParameterSpec::Trigger);
+        if (parameter != nullptr)
+        {
+            parameter->Bool = false;
+        }
+        return parameter != nullptr;
+    }
+
+    float AnimatorComponent::GetFloat(std::string_view name) const
+    {
+        const AnimatorParameterValue* parameter = FindParameterValue(name, AnimatorParameterSpec::Float);
+        return parameter != nullptr ? parameter->Float : 0.f;
+    }
+
+    int AnimatorComponent::GetInt(std::string_view name) const
+    {
+        const AnimatorParameterValue* parameter = FindParameterValue(name, AnimatorParameterSpec::Int);
+        return parameter != nullptr ? parameter->Int : 0;
+    }
+
+    bool AnimatorComponent::GetBool(std::string_view name) const
+    {
+        const AnimatorParameterValue* parameter = FindParameterValue(name, AnimatorParameterSpec::Bool, true);
+        return parameter != nullptr && parameter->Bool;
+    }
+
+    size_t AnimatorComponent::FindParameterIndex(std::string_view name) const
+    {
+        for (size_t i = 0; i < mParameterNames.size(); ++i)
+        {
+            if (mParameterNames[i] == name)
+            {
+                return i;
+            }
+        }
+        return NoIndex;
+    }
+
+    AnimatorParameterValue* AnimatorComponent::FindParameterValue(std::string_view name, AnimatorParameterSpec type, bool acceptTrigger)
+    {
+        SyncController();
+        return const_cast<AnimatorParameterValue*>(static_cast<const AnimatorComponent*>(this)->FindParameterValue(name, type, acceptTrigger));
+    }
+
+    const AnimatorParameterValue* AnimatorComponent::FindParameterValue(std::string_view name, AnimatorParameterSpec type, bool acceptTrigger) const
+    {
+        const size_t index = FindParameterIndex(name);
+        if (index == NoIndex)
+        {
+            IP_ENGINE_WARN("AnimatorComponent: no parameter named '{}'", name);
+            return nullptr;
+        }
+        const AnimatorParameterValue& value = mParameterValues[index];
+        if (value.Type != type && !(acceptTrigger && value.Type == AnimatorParameterSpec::Trigger))
+        {
+            IP_ENGINE_WARN("AnimatorComponent: the parameter '{}' has another type", name);
+            return nullptr;
+        }
+        return &value;
+    }
+
+    void AnimatorComponent::ResetParameters()
+    {
+        mParameterNames.clear();
+        mParameterValues.clear();
+        if (mController == nullptr)
+        {
+            return;
+        }
+        for (const AnimatorParameter& parameter : mController->GetParameters())
+        {
+            mParameterNames.push_back(parameter.Name);
+            mParameterValues.push_back(parameter.DefaultValue);
+        }
+    }
+
+    // ------------------------------------------------------------------------------------------------------------
+    // State
+    // ------------------------------------------------------------------------------------------------------------
+
+    std::string AnimatorComponent::GetCurrentStateName() const
+    {
+        const AnimatorState* state = mController != nullptr ? mController->GetState(mCurrent.State) : nullptr;
+        return state != nullptr ? state->Name : std::string();
+    }
+
+    float AnimatorComponent::GetCurrentStateNormalizedTime() const
+    {
+        return GetNormalizedTime(mCurrent);
+    }
+
+    float AnimatorComponent::GetTransitionProgress() const
+    {
+        if (!IsInTransition() || mTransitionDuration <= 0.f)
+        {
+            return 0.f;
+        }
+        return std::clamp(mTransitionTime / mTransitionDuration, 0.f, 1.f);
+    }
+
+    const AnimationClip* AnimatorComponent::GetClip(size_t state) const
+    {
+        const AnimatorState* data = mController != nullptr ? mController->GetState(state) : nullptr;
+        return data != nullptr ? data->Clip.get() : nullptr;
+    }
+
+    float AnimatorComponent::GetNormalizedTime(const StatePlayback& playback) const
+    {
+        const AnimationClip* clip = GetClip(playback.State);
+        const float duration = clip != nullptr ? clip->GetDuration() : 0.f;
+        return duration > 0.f ? playback.Time / duration : 1.f;
+    }
+
+    Node* AnimatorComponent::GetNode() const
+    {
+        return Node::FromEntity(GetOwner());
+    }
+
+    bool AnimatorComponent::SyncController()
+    {
+        if (mController == nullptr)
+        {
+            mCurrent.State = NoIndex;
+            return false;
+        }
+        if (!mBound || mBoundVersion != mController->GetVersion())
+        {
+            Rebind();
+        }
+        return true;
+    }
+
+    void AnimatorComponent::Rebind()
+    {
+        if (mController == nullptr)
+        {
+            return;
+        }
+
+        // Keep the current state (by name) and the parameter values whose name and type survived.
+        const std::string currentName = mBound ? GetCurrentStateName() : std::string();
+        const std::vector<std::string> oldNames = std::move(mParameterNames);
+        const std::vector<AnimatorParameterValue> oldValues = std::move(mParameterValues);
+        ResetParameters();
+        for (size_t i = 0; i < oldNames.size(); ++i)
+        {
+            const size_t index = FindParameterIndex(oldNames[i]);
+            if (index != NoIndex && mParameterValues[index].Type == oldValues[i].Type)
+            {
+                mParameterValues[index] = oldValues[i];
+            }
+        }
+
+        CancelTransition();
+        const size_t current = currentName.empty() ? NoIndex : mController->FindState(currentName);
+        if (current != NoIndex)
+        {
+            mCurrent.State = current;
+        }
+        else
+        {
+            mCurrent.State = mController->GetDefaultState();
+            mCurrent.Time = 0.f;
+        }
+
+        mBound = true;
+        mBoundVersion = mController->GetVersion();
+        mNeedsSample = true;
+    }
+
+    void AnimatorComponent::PreviewClip(const AnimationClip& clip, float time)
+    {
+        if (Node* root = GetNode())
+        {
+            clip.Sample(*root, time);
+        }
+    }
+
+    // ------------------------------------------------------------------------------------------------------------
+    // State machine (AnimationSystem)
+    // ------------------------------------------------------------------------------------------------------------
+
+    void AnimatorComponent::FixedStep(float fixedDeltaTime)
+    {
+        if (!SyncController())
+        {
+            return;
+        }
+        if (!mStarted)
+        {
+            mStarted = true;
+            mPlaying = mPlayOnStart;
+            mNeedsSample = true;
+        }
+        if (!mPlaying || mCurrent.State == NoIndex)
+        {
+            return;
+        }
+
+        const float step = fixedDeltaTime * mSpeed;
+        const float previousNormalizedTime = GetNormalizedTime(mCurrent);
+        mCurrent.Time += step * mController->GetState(mCurrent.State)->Speed;
+        const float normalizedTime = GetNormalizedTime(mCurrent);
+
+        if (IsInTransition())
+        {
+            mNext.Time += step * mController->GetState(mNext.State)->Speed;
+            mTransitionTime += step;
+            if (mTransitionTime >= mTransitionDuration)
+            {
+                FinishTransition();
+            }
+        }
+        else
+        {
+            TryStartTransition(previousNormalizedTime, normalizedTime);
+        }
+    }
+
+    void AnimatorComponent::TryStartTransition(float previousNormalizedTime, float normalizedTime)
+    {
+        const AnimationClip* clip = GetClip(mCurrent.State);
+        const bool looping = clip != nullptr && clip->IsLooping();
+
+        const auto fire = [this](const AnimatorTransition& transition, size_t source, size_t index) {
+            // Triggers are consumed by the transition that used them.
+            for (const Unique<IAnimatorCondition>& condition : transition.GetConditions())
+            {
+                const size_t parameter = FindParameterIndex(condition->GetParameter());
+                if (parameter != NoIndex && mParameterValues[parameter].Type == AnimatorParameterSpec::Trigger)
+                {
+                    mParameterValues[parameter].Bool = false;
+                }
+            }
+            StartTransition(transition.TargetState, transition.Duration, source, index);
+        };
+
+        // Any State first; it doesn't restart the state it leads to.
+        const std::vector<AnimatorTransition>& anyState = mController->GetAnyStateTransitions();
+        for (size_t i = 0; i < anyState.size(); ++i)
+        {
+            if (anyState[i].TargetState != mCurrent.State && anyState[i].CanFire(*mController, mParameterValues, previousNormalizedTime, normalizedTime, looping))
+            {
+                fire(anyState[i], NoIndex, i);
+                return;
+            }
+        }
+
+        const std::vector<AnimatorTransition>& transitions = mController->GetState(mCurrent.State)->Transitions;
+        for (size_t i = 0; i < transitions.size(); ++i)
+        {
+            if (transitions[i].CanFire(*mController, mParameterValues, previousNormalizedTime, normalizedTime, looping))
+            {
+                fire(transitions[i], mCurrent.State, i);
+                return;
+            }
+        }
+    }
+
+    void AnimatorComponent::StartTransition(size_t targetState, float duration, size_t source, size_t index)
+    {
+        if (IsInTransition())
+        {
+            FinishTransition();
+        }
+        if (duration <= 0.f || mCurrent.State == NoIndex)
+        {
+            mCurrent.State = targetState;
+            mCurrent.Time = 0.f;
+            mNeedsSample = true;
+            return;
+        }
+
+        mNext.State = targetState;
+        mNext.Time = 0.f;
+        mTransitionTime = 0.f;
+        mTransitionDuration = duration;
+        mTransitionSource = source;
+        mTransitionIndex = index;
+        BuildBlendPairs();
+    }
+
+    void AnimatorComponent::FinishTransition()
+    {
+        mCurrent = mNext;
+        CancelTransition();
+        mNeedsSample = true;
+    }
+
+    void AnimatorComponent::CancelTransition()
+    {
+        mNext = StatePlayback();
+        mTransitionTime = 0.f;
+        mTransitionDuration = 0.f;
+        mTransitionSource = NoIndex;
+        mTransitionIndex = NoIndex;
+        mBlendPairs.clear();
+    }
+
+    void AnimatorComponent::BuildBlendPairs()
+    {
+        mBlendPairs.clear();
+        const AnimationClip* from = GetClip(mCurrent.State);
+        const AnimationClip* to = GetClip(mNext.State);
+        mBlendFromVersion = from != nullptr ? from->GetVersion() : 0;
+        mBlendToVersion = to != nullptr ? to->GetVersion() : 0;
+        Node* root = GetNode();
+
+        if (to != nullptr)
+        {
+            for (const Unique<IAnimationTrack>& track : to->GetTracks())
+            {
+                TrackBlendPair pair;
+                pair.To = track.get();
+                pair.From = from != nullptr ? from->FindTrack(track->GetTargetPath(), track->GetProperty()) : nullptr;
+                if (pair.From == nullptr && root != nullptr)
+                {
+                    // Only the destination animates it: fade from the value it has now.
+                    const Node* target = AnimationClip::ResolveTarget(*root, track->GetTargetPath());
+                    Unique<IAnimationTrack> snapshot = track->GetProperty()->CreateTrack(track->GetTargetPath());
+                    if (target != nullptr && snapshot->RecordKey(*target, 0.f, KeyInterpolationSpec::Step))
+                    {
+                        pair.From = snapshot.get();
+                        pair.Snapshot = std::move(snapshot);
+                    }
+                }
+                mBlendPairs.push_back(std::move(pair));
+            }
+        }
+
+        if (from != nullptr)
+        {
+            for (const Unique<IAnimationTrack>& track : from->GetTracks())
+            {
+                if (to == nullptr || to->FindTrack(track->GetTargetPath(), track->GetProperty()) == nullptr)
+                {
+                    TrackBlendPair pair;
+                    pair.From = track.get();
+                    mBlendPairs.push_back(std::move(pair));
+                }
+            }
+        }
+    }
+
+    void AnimatorComponent::SampleFrame(float remainder)
+    {
+        if (!SyncController() || (!mPlaying && !mNeedsSample))
+        {
+            return;
+        }
+        mNeedsSample = false;
+
+        Node* root = GetNode();
+        const AnimatorState* current = mController->GetState(mCurrent.State);
+        if (root == nullptr || current == nullptr)
+        {
+            return;
+        }
+
+        // The fixed steps stopped up to remainder seconds ago: show the time in between.
+        const float extra = mPlaying ? remainder * mSpeed : 0.f;
+        const AnimationClip* currentClip = current->Clip.get();
+        const float currentTime = currentClip != nullptr ? currentClip->WrapTime(mCurrent.Time + extra * current->Speed) : 0.f;
+
+        if (!IsInTransition())
+        {
+            if (currentClip != nullptr)
+            {
+                currentClip->Sample(*root, currentTime);
+            }
+            return;
+        }
+
+        const AnimatorState* next = mController->GetState(mNext.State);
+        const AnimationClip* nextClip = next->Clip.get();
+        const float nextTime = nextClip != nullptr ? nextClip->WrapTime(mNext.Time + extra * next->Speed) : 0.f;
+        if ((currentClip != nullptr ? currentClip->GetVersion() : 0) != mBlendFromVersion || (nextClip != nullptr ? nextClip->GetVersion() : 0) != mBlendToVersion)
+        {
+            BuildBlendPairs(); // A track was added or removed (Editor)
+        }
+
+        const float weight = std::clamp((mTransitionTime + extra) / mTransitionDuration, 0.f, 1.f);
+        for (const TrackBlendPair& pair : mBlendPairs)
+        {
+            const IAnimationTrack* track = pair.To != nullptr ? pair.To : pair.From;
+            Node* target = AnimationClip::ResolveTarget(*root, track->GetTargetPath());
+            if (target == nullptr)
+            {
+                continue;
+            }
+
+            if (pair.To != nullptr && pair.From != nullptr)
+            {
+                pair.To->ApplyBlended(*target, *pair.From, pair.Snapshot != nullptr ? 0.f : currentTime, nextTime, weight);
+            }
+            else if (pair.To != nullptr)
+            {
+                pair.To->Apply(*target, nextTime);
+            }
+            else
+            {
+                pair.From->Apply(*target, currentTime);
+            }
+        }
+    }
+}

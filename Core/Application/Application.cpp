@@ -8,6 +8,7 @@
 #include <Systems/Renderer/CameraManager.hpp>
 #include <Systems/Renderer/LightManager.hpp>
 #include <Systems/Script/ScriptSystem.hpp>
+#include <Systems/Animation/AnimationSystem.hpp>
 #include <chrono>
 #include <thread>
 #include <stdexcept>
@@ -214,9 +215,11 @@ namespace CoreEngine
         // Systems left from an earlier Application would borrow another platform.
         systems.Shutdown();
 
-        ScriptSystem* scripts = systems.AddSystem<ScriptSystem>();              // Client scripts (ESystemPriority::Medium)
+        ScriptSystem* scripts = systems.AddSystem<ScriptSystem>();          // Client scripts (ESystemPriority::Medium)
+        AnimationSystem* animations = systems.AddSystem<AnimationSystem>(); // Animators, after the scripts set their parameters
+        systems.AddDependency<AnimationSystem, ScriptSystem>();
         mRenderer = systems.AddSystem<RendererSystem>(mRendererPlatform.get()); // Draws last (ESystemPriority::Last)
-        if (scripts == nullptr || mRenderer == nullptr || !systems.Init())
+        if (scripts == nullptr || animations == nullptr || mRenderer == nullptr || !systems.Init())
         {
             return false;
         }

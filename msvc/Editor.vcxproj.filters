@@ -4,6 +4,9 @@
     <Filter Include="Editor">
       <UniqueIdentifier>{0224C5D9-62E9-5A01-9200-1DC139A0452D}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Editor\Animation">
+      <UniqueIdentifier>{C4F6E761-EC8C-5E06-B66F-DAAE2ACB768D}</UniqueIdentifier>
+    </Filter>
     <Filter Include="Editor\Assets">
       <UniqueIdentifier>{D4231F39-2B31-5053-A447-557095C1D009}</UniqueIdentifier>
     </Filter>
@@ -36,6 +39,12 @@
     </Filter>
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="$(IPRoot)Editor\Animation\AnimationEditing.cpp">
+      <Filter>Editor\Animation</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Editor\Animation\AnimatorGraphLayout.cpp">
+      <Filter>Editor\Animation</Filter>
+    </ClCompile>
     <ClCompile Include="$(IPRoot)Editor\Assets\Model\Assimp\AssimpModelImporter.cpp">
       <Filter>Editor\Assets\Model\Assimp</Filter>
     </ClCompile>
@@ -65,6 +74,9 @@
     </ClCompile>
     <ClCompile Include="$(IPRoot)Editor\Gizmo\TransformGizmo.cpp">
       <Filter>Editor\Gizmo</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Editor\Inspectors\AnimatorInspector.cpp">
+      <Filter>Editor\Inspectors</Filter>
     </ClCompile>
     <ClCompile Include="$(IPRoot)Editor\Inspectors\CameraInspector.cpp">
       <Filter>Editor\Inspectors</Filter>
@@ -96,6 +108,15 @@
     <ClCompile Include="$(IPRoot)Editor\Inspectors\TransformInspector.cpp">
       <Filter>Editor\Inspectors</Filter>
     </ClCompile>
+    <ClCompile Include="$(IPRoot)Editor\Panels\AnimationPanel.cpp">
+      <Filter>Editor\Panels</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Editor\Panels\AnimatorGraphCtrl.cpp">
+      <Filter>Editor\Panels</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Editor\Panels\AnimatorPanel.cpp">
+      <Filter>Editor\Panels</Filter>
+    </ClCompile>
     <ClCompile Include="$(IPRoot)Editor\Panels\HierarchyPanel.cpp">
       <Filter>Editor\Panels</Filter>
     </ClCompile>
@@ -103,6 +124,9 @@
       <Filter>Editor\Panels</Filter>
     </ClCompile>
     <ClCompile Include="$(IPRoot)Editor\Panels\LightingPanel.cpp">
+      <Filter>Editor\Panels</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Editor\Panels\TimelineCtrl.cpp">
       <Filter>Editor\Panels</Filter>
     </ClCompile>
     <ClCompile Include="$(IPRoot)Editor\Scene\MeshPrimitives.cpp">
@@ -131,6 +155,12 @@
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="$(IPRoot)Editor\Animation\AnimationEditing.hpp">
+      <Filter>Editor\Animation</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Editor\Animation\AnimatorGraphLayout.hpp">
+      <Filter>Editor\Animation</Filter>
+    </ClInclude>
     <ClInclude Include="$(IPRoot)Editor\Assets\Model\Assimp\AssimpModelImporter.hpp">
       <Filter>Editor\Assets\Model\Assimp</Filter>
     </ClInclude>
@@ -170,6 +200,9 @@
     <ClInclude Include="$(IPRoot)Editor\Gizmo\TransformGizmo.hpp">
       <Filter>Editor\Gizmo</Filter>
     </ClInclude>
+    <ClInclude Include="$(IPRoot)Editor\Inspectors\AnimatorInspector.hpp">
+      <Filter>Editor\Inspectors</Filter>
+    </ClInclude>
     <ClInclude Include="$(IPRoot)Editor\Inspectors\CameraInspector.hpp">
       <Filter>Editor\Inspectors</Filter>
     </ClInclude>
@@ -203,6 +236,15 @@
     <ClInclude Include="$(IPRoot)Editor\Inspectors\TransformInspector.hpp">
       <Filter>Editor\Inspectors</Filter>
     </ClInclude>
+    <ClInclude Include="$(IPRoot)Editor\Panels\AnimationPanel.hpp">
+      <Filter>Editor\Panels</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Editor\Panels\AnimatorGraphCtrl.hpp">
+      <Filter>Editor\Panels</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Editor\Panels\AnimatorPanel.hpp">
+      <Filter>Editor\Panels</Filter>
+    </ClInclude>
     <ClInclude Include="$(IPRoot)Editor\Panels\HierarchyPanel.hpp">
       <Filter>Editor\Panels</Filter>
     </ClInclude>
@@ -210,6 +252,9 @@
       <Filter>Editor\Panels</Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Editor\Panels\LightingPanel.hpp">
+      <Filter>Editor\Panels</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Editor\Panels\TimelineCtrl.hpp">
       <Filter>Editor\Panels</Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Editor\Scene\MeshPrimitives.hpp">

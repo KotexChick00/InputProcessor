@@ -1,0 +1,111 @@
+#include <Editor/Animation/AnimationEditing.hpp>
+
+namespace Editor
+{
+    using CoreEngine::AnimatorComponent;
+    using CoreEngine::Node;
+
+    Node* AnimationEditing::FindAnimatorNode(Node* node)
+    {
+        for (Node* current = node; current != nullptr; current = current->GetParent())
+        {
+            if (current->HasComponent<AnimatorComponent>())
+            {
+                return current;
+            }
+        }
+        return nullptr;
+    }
+
+    std::string AnimationEditing::MakeTargetPath(const Node& animatorNode, const Node& target)
+    {
+        std::vector<const Node*> chain;
+        for (const Node* current = &target; current != &animatorNode; current = current->GetParent())
+        {
+            if (current == nullptr)
+            {
+                return std::string();
+            }
+            chain.push_back(current);
+        }
+
+        std::string path;
+        for (auto it = chain.rbegin(); it != chain.rend(); ++it)
+        {
+            if (!path.empty())
+            {
+                path += '/';
+            }
+            path += (*it)->GetName();
+        }
+        return path;
+    }
+
+    AnimatorComponent* AnimationEditing::AddDefaultAnimator(Node& node)
+    {
+        Shared<CoreEngine::AnimatorController> controller = std::make_shared<CoreEngine::AnimatorController>(node.GetName() + " Animator");
+        controller->AddState("Idle", controller->CreateClip("Idle"));
+        AnimatorComponent* animator = node.AddComponent<AnimatorComponent>(controller);
+        animator->Stop();
+        return animator;
+    }
+
+    AnimatorComponent* AnimationEditing::EnsureAnimator(Node& node)
+    {
+        AnimatorComponent* animator = node.GetComponent<AnimatorComponent>();
+        if (animator == nullptr)
+        {
+            return AddDefaultAnimator(node);
+        }
+        if (animator->GetController() == nullptr)
+        {
+            // An animator made by code without a controller: give it the default one.
+            Shared<CoreEngine::AnimatorController> controller = std::make_shared<CoreEngine::AnimatorController>(node.GetName() + " Animator");
+            controller->AddState("Idle", controller->CreateClip("Idle"));
+            animator->SetController(controller);
+            animator->Stop();
+        }
+        return animator;
+    }
+
+    std::string AnimationEditing::MakeUniqueName(const std::string& base, const std::vector<std::string>& names)
+    {
+        const auto isUsed = [&names](const std::string& name) { return std::find(names.begin(), names.end(), name) != names.end(); };
+        if (!isUsed(base))
+        {
+            return base;
+        }
+        for (int suffix = 1;; ++suffix)
+        {
+            const std::string name = base + " " + std::to_string(suffix);
+            if (!isUsed(name))
+            {
+                return name;
+            }
+        }
+    }
+
+    const std::vector<std::string>& AnimationEditing::GetInterpolationNames()
+    {
+        static const std::vector<std::string> sNames = {"Step", "Linear", "Ease In", "Ease Out", "Ease In Out"};
+        return sNames;
+    }
+
+    const std::vector<std::string>& AnimationEditing::GetWrapModeNames()
+    {
+        static const std::vector<std::string> sNames = {"Once", "Loop", "Ping Pong"};
+        return sNames;
+    }
+
+    const std::vector<std::string>& AnimationEditing::GetConditionSpecNames()
+    {
+        static const std::vector<std::string> sNames = {"Greater", "Less", "Equals", "Not Equal", "If", "If Not"};
+        return sNames;
+    }
+
+    const std::vector<std::string>& AnimationEditing::GetParameterSpecNames()
+    {
+        static const std::vector<std::string> sNames = {"Float", "Int", "Bool", "Trigger"};
+        return sNames;
+    }
+}
