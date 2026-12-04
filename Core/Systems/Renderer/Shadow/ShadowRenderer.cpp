@@ -3,6 +3,7 @@
 #include <Systems/Renderer/Components/CameraComponent.hpp>
 #include <Systems/Renderer/Components/MeshComponent.hpp>
 #include <Systems/Renderer/Components/MeshConfigComponent.hpp>
+#include <Systems/Renderer/Components/MeshMaterialComponent.hpp>
 #include <Systems/Transform/TransformComponent.hpp>
 #include <Logger/Logger.hpp>
 #include <glm/gtc/matrix_transform.hpp>
@@ -233,6 +234,14 @@ namespace CoreEngine
             const TransformComponent* transform = GetEnabledComponent<TransformComponent>(mesh.GetOwner());
             const glm::mat4& model = transform != nullptr ? transform->GetModelMatrix() : IDENTITY;
             shader->SetUniformMatrix4fv(SHADER_UNIFORM_MODEL, glm::value_ptr(model));
+
+            // Alpha test: off unless the material turns it on (the previous mesh's must not stay)
+            shader->SetUniform1f(SHADER_UNIFORM_SHADOW_ALPHA_CUTOFF, 0.f);
+            const MeshMaterialComponent* material = GetEnabledComponent<MeshMaterialComponent>(mesh.GetOwner());
+            if (material != nullptr && material->GetMaterialData() != nullptr)
+            {
+                material->GetMaterialData()->ApplyShadowMaterial(shader);
+            }
 
             mesh.GetVertexBuffer()->Bind();
             mesh.GetIndexBuffer()->Bind();

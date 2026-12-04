@@ -26,6 +26,14 @@ namespace CoreEngine
     inline constexpr const char* SHADER_UNIFORM_LIGHT_SPACE = "uLightSpace";
     inline constexpr const char* SHADER_UNIFORM_LIGHT_POSITION = "uLightPosition";
     inline constexpr const char* SHADER_UNIFORM_FAR_PLANE = "uFarPlane";
+    // Alpha test of the depth pass shaders: set per mesh by the ShadowRenderer (the cutoff is reset to 0 first), then by
+    // IMaterialData::ApplyShadowMaterial. A mesh whose alpha (uBaseAlpha, times the vertex color's when
+    // uAlphaUseVertexColor, times uAlphaTexture's when uAlphaHasTexture) is below uAlphaCutoff > 0 casts no shadow there.
+    inline constexpr const char* SHADER_UNIFORM_SHADOW_ALPHA_CUTOFF = "uAlphaCutoff";                   // float, 0 = no alpha test
+    inline constexpr const char* SHADER_UNIFORM_SHADOW_BASE_ALPHA = "uBaseAlpha";                       // float
+    inline constexpr const char* SHADER_UNIFORM_SHADOW_ALPHA_USE_VERTEX_COLOR = "uAlphaUseVertexColor"; // bool
+    inline constexpr const char* SHADER_UNIFORM_SHADOW_ALPHA_HAS_TEXTURE = "uAlphaHasTexture";          // bool
+    inline constexpr const char* SHADER_UNIFORM_SHADOW_ALPHA_TEXTURE = "uAlphaTexture";                 // sampler2D
     // Lit shaders: the directional/spot shadow atlas (sampler2D) and one of its texels in uv (vec2), the point light
     // cubemaps (samplerCube, slot 0 and 1). The samplers always point at their own texture unit, so they never share
     // one with a sampler of another type; material textures stay below the first shadow unit.

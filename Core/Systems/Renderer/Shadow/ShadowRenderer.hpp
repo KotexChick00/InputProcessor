@@ -20,6 +20,7 @@ namespace CoreEngine
     // - Point lights: a depth cubemap each (IFrameDepthCubeBuffer, ShadowSettings::PointMapSize), its 6 faces drawn
     //   one after the other, storing the distance to the light divided by its range.
     // Only the enabled, opaque MeshComponents whose MeshConfigComponent doesn't turn CastShadows off are drawn.
+    // A material with an alpha cutoff (IMaterialData::ApplyShadowMaterial) casts the shadow of its opaque part only.
     // The framebuffers are created on the first need and recreated when their size setting changes; they are freed
     // with the ShadowRenderer (the GL context is still current then).
     class ShadowRenderer

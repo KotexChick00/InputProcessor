@@ -23,5 +23,8 @@ namespace CoreEngine
         ITexture* SpecularTexture = nullptr; // Borrowed, owned by the resource manager
 
         void ApplyMaterial(IShader* shader) const override;
+        // The shadow depth shaders discard the pixels the lit shader discards (alpha below AlphaCutoff), so a MASK
+        // object casts the shadow of its opaque part. A material without AlphaCutoff casts a full shadow.
+        void ApplyShadowMaterial(IShader* shader) const override;
     };
 }

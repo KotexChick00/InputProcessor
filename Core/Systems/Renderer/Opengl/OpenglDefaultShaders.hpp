@@ -331,19 +331,51 @@ void main()
 )";
 
     // Depth pass of a directional/spot shadow map (Shadow/ShadowRenderer): only the depth seen by the light.
+    // Alpha test: a material with uAlphaCutoff > 0 (PhongMaterialData::ApplyShadowMaterial) doesn't cast a shadow where
+    // its base color alpha (the lit shader's: Diffuse, vertex color, diffuse texture) is below the cutoff. The same
+    // uniforms and test are in DEFAULT_POINT_SHADOW_DEPTH_FRAGMENT_SHADER.
     inline constexpr const char* DEFAULT_SHADOW_DEPTH_VERTEX_SHADER = R"(#version 330 core
 layout(location = 0) in vec3 aPosition;
+layout(location = 2) in vec2 aTextureCoordinate;
+layout(location = 3) in vec4 aColor;
 uniform mat4 uModel = mat4(1.0);
 uniform mat4 uLightSpace = mat4(1.0);
+out vec2 vTextureCoordinate;
+out vec4 vColor;
 void main()
 {
+    vTextureCoordinate = aTextureCoordinate;
+    vColor = aColor;
     gl_Position = uLightSpace * uModel * vec4(aPosition, 1.0);
 }
 )";
 
     inline constexpr const char* DEFAULT_SHADOW_DEPTH_FRAGMENT_SHADER = R"(#version 330 core
+in vec2 vTextureCoordinate;
+in vec4 vColor;
+uniform float uAlphaCutoff = 0.0;
+uniform float uBaseAlpha = 1.0;
+uniform bool uAlphaUseVertexColor = false;
+uniform bool uAlphaHasTexture = false;
+uniform sampler2D uAlphaTexture;
 void main()
 {
+    if (uAlphaCutoff > 0.0)
+    {
+        float alpha = uBaseAlpha;
+        if (uAlphaUseVertexColor)
+        {
+            alpha *= vColor.a;
+        }
+        if (uAlphaHasTexture)
+        {
+            alpha *= texture(uAlphaTexture, vTextureCoordinate).a;
+        }
+        if (alpha < uAlphaCutoff)
+        {
+            discard;
+        }
+    }
 }
 )";
 
@@ -351,23 +383,52 @@ void main()
     // (uFarPlane), which the lit shader compares the same way in every direction.
     inline constexpr const char* DEFAULT_POINT_SHADOW_DEPTH_VERTEX_SHADER = R"(#version 330 core
 layout(location = 0) in vec3 aPosition;
+layout(location = 2) in vec2 aTextureCoordinate;
+layout(location = 3) in vec4 aColor;
 uniform mat4 uModel = mat4(1.0);
 uniform mat4 uLightSpace = mat4(1.0);
 out vec3 vWorldPosition;
+out vec2 vTextureCoordinate;
+out vec4 vColor;
 void main()
 {
     vec4 worldPosition = uModel * vec4(aPosition, 1.0);
     vWorldPosition = worldPosition.xyz;
+    vTextureCoordinate = aTextureCoordinate;
+    vColor = aColor;
     gl_Position = uLightSpace * worldPosition;
 }
 )";
 
     inline constexpr const char* DEFAULT_POINT_SHADOW_DEPTH_FRAGMENT_SHADER = R"(#version 330 core
 in vec3 vWorldPosition;
+in vec2 vTextureCoordinate;
+in vec4 vColor;
 uniform vec3 uLightPosition;
 uniform float uFarPlane = 1.0;
+uniform float uAlphaCutoff = 0.0;
+uniform float uBaseAlpha = 1.0;
+uniform bool uAlphaUseVertexColor = false;
+uniform bool uAlphaHasTexture = false;
+uniform sampler2D uAlphaTexture;
 void main()
 {
+    if (uAlphaCutoff > 0.0)
+    {
+        float alpha = uBaseAlpha;
+        if (uAlphaUseVertexColor)
+        {
+            alpha *= vColor.a;
+        }
+        if (uAlphaHasTexture)
+        {
+            alpha *= texture(uAlphaTexture, vTextureCoordinate).a;
+        }
+        if (alpha < uAlphaCutoff)
+        {
+            discard;
+        }
+    }
     gl_FragDepth = length(vWorldPosition - uLightPosition) / uFarPlane;
 }
 )";

@@ -15,6 +15,7 @@
 #include <Systems/Renderer/Components/CameraComponent.hpp>
 #include <Systems/Renderer/Components/MeshComponent.hpp>
 #include <Systems/Renderer/Components/MeshMaterialComponent.hpp>
+#include <Systems/Renderer/Material/PhongMaterialData.hpp>
 #include <Systems/Transform/TransformComponent.hpp>
 #include <ECS/ECS.hpp>
 #include <glm/gtc/matrix_transform.hpp>
@@ -259,6 +260,7 @@ private:
 // Shadows end to end: a plane, a cube above it and a light shining at 45 degrees, so the cube's shadow falls at
 // (2, 0, 0) on the plane, seen from a camera above. The shadowed pixel must be darker than the same pixel with the
 // shadows turned off, for a directional and a point light, with PCF and Hard filtering, and after the map sizes change.
+// A material with an alpha cutoff (a see-through cube, flat or by texture) casts no shadow where it is below it.
 class ShadowApplication : public CoreEngine::Application {
 public:
     explicit ShadowApplication(CoreEngine::ApplicationConfiguration& config) : Application(config) {}
@@ -306,7 +308,7 @@ public:
         camera.AddComponent<CoreEngine::CameraComponent>()->SetPerspective(glm::radians(60.0f), 0.1f, 100.0f);
 
         CreateMeshActor(CreatePlane(10), glm::vec3(0));
-        CreateMeshActor(CreateCube(0.5f), glm::vec3(0, 2, 0));
+        cube = CreateMeshActor(CreateCube(0.5f), glm::vec3(0, 2, 0));
 
         // Directional light travelling along (1, -1, 0): the cube at height 2 shadows (2, 0, 0)
         CoreEngine::ECS::Actor sun = CoreEngine::ECS::CreateActor();
@@ -350,6 +352,67 @@ public:
         assert(shadowed + 60 < lit);
     }
 
+    // How much brighter the point is with the shadows off than on (leaves them on).
+    int ShadowContrast() {
+        auto& lights = CoreEngine::LightManager::GetInstance();
+        CoreEngine::ShadowSettings settings = lights.GetShadowSettings();
+        settings.Enabled = true;
+        lights.SetShadowSettings(settings);
+        const int shadowed = RenderAndRead(shadowPoint);
+        settings.Enabled = false;
+        lights.SetShadowSettings(settings);
+        const int lit = RenderAndRead(shadowPoint);
+        settings.Enabled = true;
+        lights.SetShadowSettings(settings);
+        return lit - shadowed;
+    }
+
+    // Gives every vertex of the cube the same texture coordinate.
+    void SetCubeTextureCoordinate(const glm::vec2& uv) {
+        CoreEngine::MeshComponent* mesh = cube.GetComponent<CoreEngine::MeshComponent>();
+        CoreEngine::MeshData data = mesh->GetMeshData();
+        data.TextureCoordinates.assign(data.Positions.size(), uv);
+        mesh->SetMeshData(std::move(data));
+    }
+
+    // Alpha test of the shadow depth shaders, with the light that is on: a cube whose alpha is below its cutoff casts
+    // no shadow, one above it does. The alpha is the material's (0.2), or the texture's (alpha_disc.png: opaque in the
+    // middle, transparent in the corners).
+    void CheckAlphaCutoff(const char* light) {
+        CoreEngine::PhongMaterialData* material = cube.GetComponent<CoreEngine::MeshMaterialComponent>()->GetMaterialDataAs<CoreEngine::PhongMaterialData>();
+        assert(material != nullptr);
+
+        material->Diffuse.Alpha = 0.2f;
+        material->AlphaCutoff = 0.1f;
+        int contrast = ShadowContrast();
+        std::cout << "  " << light << ", alpha above the cutoff: contrast " << contrast << "\n";
+        assert(contrast > 60);
+        material->AlphaCutoff = 0.5f;
+        contrast = ShadowContrast();
+        std::cout << "  " << light << ", alpha below the cutoff: contrast " << contrast << "\n";
+        assert(contrast < 10);
+
+        material->Diffuse.Alpha = 1.0f;
+        material->DiffuseTexture = GetRenderer()->GetResourceManager()->CreateTexture(TEST_ASSET_DIR "/alpha_disc.png");
+        assert(material->DiffuseTexture != nullptr);
+        SetCubeTextureCoordinate(glm::vec2(0.5f, 0.5f));
+        contrast = ShadowContrast();
+        std::cout << "  " << light << ", texture alpha above the cutoff: contrast " << contrast << "\n";
+        assert(contrast > 60);
+        SetCubeTextureCoordinate(glm::vec2(0.02f, 0.02f));
+        contrast = ShadowContrast();
+        std::cout << "  " << light << ", texture alpha below the cutoff: contrast " << contrast << "\n";
+        assert(contrast < 10);
+
+        // Without an alpha cutoff the see-through cube casts a full shadow again
+        material->AlphaCutoff = 0.0f;
+        contrast = ShadowContrast();
+        std::cout << "  " << light << ", no cutoff: contrast " << contrast << "\n";
+        assert(contrast > 60);
+
+        material->DiffuseTexture = nullptr;
+    }
+
     void OnLoopClient() override {
         if (checked) return;
         auto& lights = CoreEngine::LightManager::GetInstance();
@@ -373,6 +436,13 @@ public:
         lights.SetShadowSettings(settings);
         CheckShadowed("point PCF, 256 cubemap");
 
+        CheckAlphaCutoff("point");
+        point->SetEnabled(false);
+        directional->SetEnabled(true);
+        CheckAlphaCutoff("directional");
+        directional->SetEnabled(false);
+        point->SetEnabled(true);
+
         // A light without CastShadows lights the point
         point->CastShadows = false;
         const int unshadowed = RenderAndRead(shadowPoint);
@@ -387,6 +457,7 @@ public:
 private:
     CoreEngine::DirectionalLightComponent* directional = nullptr;
     CoreEngine::PointLightComponent* point = nullptr;
+    CoreEngine::ECS::Actor cube;
     const glm::vec3 shadowPoint = glm::vec3(2, 0, 0);
 };
 
