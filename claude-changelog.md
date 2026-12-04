@@ -16,8 +16,8 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 
 | Luật (xếp theo lần thay đổi gần nhất, mới nhất trên cùng) | Thêm ở | Đổi ở |
 |---|---|---|
-| Alpha của material: importer đọc `alphaMode`, blending chỉ cho `Blend`, `Mask` dùng `AlphaCutoff` trong shader (mục "Design principle") | commit này (`bcf8795`) | commit này (`01c8307`) (mô tả: thêm `alpha_modes_mask.gltf`), commit này (hash chờ điền) (thêm: shader độ sâu của bóng cũng discard theo `AlphaCutoff`) |
-| Mô tả Renderer (mục "Core architecture") | `a2f09f9` | commit này (`01c8307`) (mô tả: skybox, bóng, framebuffer tách ba loại, depth không stencil), commit này (hash chờ điền) (mô tả: vật MASK chỉ đổ bóng phần đặc) |
+| Alpha của material: importer đọc `alphaMode`, blending chỉ cho `Blend`, `Mask` dùng `AlphaCutoff` trong shader (mục "Design principle") | commit này (`bcf8795`) | commit này (`01c8307`) (mô tả: thêm `alpha_modes_mask.gltf`), commit này (0b64af1) (thêm: shader độ sâu của bóng cũng discard theo `AlphaCutoff`) |
+| Mô tả Renderer (mục "Core architecture") | `a2f09f9` | commit này (`01c8307`) (mô tả: skybox, bóng, framebuffer tách ba loại, depth không stencil), commit này (0b64af1) (mô tả: vật MASK chỉ đổ bóng phần đặc) |
 | Không dựng lại property grid sau khi một ô combo (`AddEnum`) đổi (mục "Build & test", "Editor") | commit này (`b6e0626`) | chưa có |
 | Mô tả vòng lặp `Application` (mục "Core architecture") | `ffcf4ad` | commit này (`01c8307`) (mô tả: bước FixedUpdate; ghi lỗi đã biết của `dt`), commit này (`37ff1e3`) (mô tả: bỏ lỗi đã biết, `dt` là thời gian thật, thêm `GetFixedRemainder()`) |
 | Sửa code ảnh hưởng test thì viết test tạm `_temp_<WhatItChecks>`, xác nhận rồi mới sửa test gốc | `ec89b12` | commit này (`01c8307`) (tên `_temporary` thành `_temp_<WhatItChecks>`, chạy nhóm bằng bộ lọc `_temp_`) |
@@ -40,7 +40,7 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 
 ---
 
-## `hash chờ điền`: vật MASK đổ bóng đúng hình
+## `0b64af1`: vật MASK đổ bóng đúng hình
 
 Loại: **đổi luật** (1: "Material alpha"), **mô tả** (1: Renderer).
 
@@ -48,13 +48,13 @@ Commit code đi kèm (làm trước, đã build bằng MSVC, `ctest --preset vcp
 
 ### 1. Alpha của material: bóng
 
-| | Trước (`bcf8795`, các lần sửa sau) | Sau (commit này (hash chờ điền)) |
+| | Trước (`bcf8795`, các lần sửa sau) | Sau (commit này (0b64af1)) |
 |---|---|---|
 | Mục "Design principle", "Material alpha" | "`Mask` sets `PhongMaterialData::AlphaCutoff` and the default Phong shader discards the pixels below it; `Opaque` ignores alpha." Kiểm bằng `alpha_modes.gltf` (BLEND) và `alpha_modes_mask.gltf` (MASK). Không nói về bóng; shader độ sâu không thử alpha nên vật MASK đổ bóng hình vuông (lỗi đã biết sau merge). | Thêm: các shader độ sâu của bóng cũng discard (`ShadowRenderer` gọi `IMaterialData::ApplyShadowMaterial` mỗi mesh, `PhongMaterialData` ghi các uniform `SHADER_UNIFORM_SHADOW_ALPHA_*`): vật MASK chỉ đổ bóng phần đặc, không bao giờ hình vuông. Đổi shader độ sâu phải giữ các kiểm tra alpha cutoff của `ShadowApplication` (`test_wx_integration`) và kiểm trong Editor trên `alpha_modes_mask.gltf` với một đèn đổ bóng. |
 
 ### 2. Renderer (mô tả)
 
-| | Trước (`01c8307`) | Sau (commit này (hash chờ điền)) |
+| | Trước (`01c8307`) | Sau (commit này (0b64af1)) |
 |---|---|---|
 | Mục "Core architecture", "Renderer" | "`ShadowRenderer` draws them before the scene (meshes that are opaque and whose `MeshConfigComponent::CastShadows` isn't off)" | Thêm: "a material with an alpha cutoff casts the shadow of its opaque part only". |
 
