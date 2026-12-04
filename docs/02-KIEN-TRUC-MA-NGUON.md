@@ -75,10 +75,12 @@ Ba nguyên tắc dựng nên toàn bộ thiết kế:
 | `Core/Scene/` | `Node` (cây cảnh), `NodeComponent` | `CoreEngine` |
 | `Core/Systems/Transform/` | `TransformComponent` | `CoreEngine` |
 | `Core/Systems/Script/` | `Script`, `ScriptComponent`, `ScriptSystem` | `CoreEngine` |
-| `Core/Systems/Renderer/` | `RendererSystem`, `IRendererPlatform`, `CameraManager`, `LightManager`, `LightData` | `CoreEngine` |
-| `.../Renderer/Components/` | `MeshComponent`, `MeshData`, `MeshMaterialComponent`, `MeshConfigComponent`, `CameraComponent`, 3 loại đèn | `CoreEngine` |
+| `Core/Systems/Renderer/` | `RendererSystem`, `IRendererPlatform`, `CameraManager`, `LightManager`, `LightData`, `ShaderUniforms` | `CoreEngine` |
+| `.../Renderer/Components/` | `MeshComponent`, `MeshData`, `MeshMaterialComponent`, `MeshConfigComponent`, `CameraComponent`, 3 loại đèn, `SkyboxComponent` | `CoreEngine` |
 | `.../Renderer/Material/` | `IMaterialData`, `PhongMaterialData`, tên uniform | `CoreEngine` |
-| `.../Renderer/Resource/` | interface tài nguyên: `IShader`, `ITexture`, `IVertexBuffer`, `IIndexBuffer`, `IUniformBuffer`, `ICubeMap`, `IFrameBuffer`, `BaseResourceManager`, `BaseFrameBufferManager` | `CoreEngine` |
+| `.../Renderer/Resource/` | interface tài nguyên: `IShader`, `ITexture`, `IVertexBuffer`, `IIndexBuffer`, `IUniformBuffer`, `ICubeMap`, framebuffer (`IFrameBuffer` và `IFrameColorBuffer`, `IFrameDepthBuffer`, `IFrameDepthCubeBuffer`, `IFrameTextureAttachment`), `BaseResourceManager`, `BaseFrameBufferManager` | `CoreEngine` |
+| `.../Renderer/Resource/CubeMapLayout/` | nhận dạng bố cục cubemap từ một ảnh (chuỗi trách nhiệm): chữ thập ngang 4:3, chữ thập dọc 3:4, panorama 2:1 | `CoreEngine` |
+| `.../Renderer/Shadow/` | `ShadowRenderer`, `ShadowCaster`, `ShadowSettings`, `ISoftShadowStrategy`; `Opengl/` (lọc Hard, PCF) | `CoreEngine` |
 | `.../Renderer/Opengl/` | cài đặt OpenGL: `OpenglRendererPlatform`, `OpenglResourceManager`, `OpenglShader`, `OpenglTexture`, ..., `OpenglDefaultShaders.hpp` | `CoreEngine` |
 | `Core/Window/` | `IWindow`, `IWindowVisitor`, `WindowPlatformFactory`; `Wx/WxWindow` | `CoreEngine` |
 | `Core/Input/` | `KeyboardInput`, `MouseInput`, `InputState`, `InputCodes`; `Wx/` | `CoreEngine` |
@@ -89,7 +91,7 @@ Ba nguyên tắc dựng nên toàn bộ thiết kế:
 | `Domain/Camera/` | `OrbitCamera` + máy trạng thái, `FreeCamera` (thư viện cũ) | `Domain::Camera` |
 | `Editor/` | `EditorApplication`, `main.cpp` | `Editor` |
 | `Editor/Window/` | `WxEditorWindow`, `WxEditorViewportCanvas`, input của editor | `Editor` |
-| `Editor/Panels/`, `Editor/Inspectors/` | `HierarchyPanel`, `InspectorPanel`, các `*Inspector` | `Editor` |
+| `Editor/Panels/`, `Editor/Inspectors/` | `HierarchyPanel`, `InspectorPanel`, `LightingPanel`, các `*Inspector` | `Editor` |
 | `Editor/Gizmo/`, `Editor/Viewport/` | tay cầm di chuyển/xoay/tỉ lệ, khung chọn, lưới, đèn; chọn bằng tia | `Editor` |
 | `Editor/Scene/`, `Editor/Assets/`, `Editor/Camera/` | primitive, preset, nhập model, thư viện texture, camera editor | `Editor` |
 | `main.cpp` | `DomainDemo`: cảnh mẫu bằng component | |
@@ -122,6 +124,7 @@ sequenceDiagram
     A->>C: OnInitClient() dựng cảnh
     loop mỗi frame cho tới khi đóng cửa sổ
         A->>A: BeginLoop()
+        A->>S: FixedUpdate(FixedDeltaTime), 0..n lần
         A->>C: OnLoopClient()
         A->>S: Update(dt)
         A->>A: EndLoop()
@@ -153,14 +156,19 @@ flowchart TD
 ```mermaid
 flowchart TD
     BL["BeginLoop<br/>chờ tới hạn FPS, cập nhật Time,<br/>xóa bộ nhớ per-frame, PollEvents"]
+    FU["RunFixedUpdates<br/>SystemManager::FixedUpdate(FixedDeltaTime)<br/>0..n lần (Time::StepFixed)"]
     OL["OnLoopClient<br/>(client)"]
     SU["SystemManager::Update(dt)"]
-    SC["ScriptSystem (Medium)<br/>OnCreate lần đầu, rồi OnUpdate"]
+    SC["ScriptSystem (Medium)<br/>OnCreate lần đầu, rồi OnUpdate<br/>(OnFixedUpdate chạy ở bước FU)"]
     RS["RendererSystem (Last)<br/>xóa màn hình rồi vẽ"]
     EL["EndLoop<br/>EndFrame: xóa trạng thái input theo frame<br/>SwapBuffers"]
-    BL --> OL --> SU --> SC --> RS --> EL
+    BL --> FU --> OL --> SU --> SC --> RS --> EL
     EL -->|"lặp"| BL
 ```
+
+**Bước cố định (FixedUpdate)**: `Time::StepFixed` chạy `SystemManager::FixedUpdate(FixedDeltaTime)` mỗi khi thời gian thật đi trước `fixedTime` một bước (`ApplicationConfiguration::FixedDeltaTime`, mặc định 0,02 s, phải > 0), tối đa `MaxFrameDeltaTime` (0,3333 s) được bù mỗi frame. Mọi `ISystem` có `OnFixedUpdate` cạnh `OnUpdate`; `Script` cũng có `OnFixedUpdate`.
+
+**Lỗi đã biết của `Update(dt)`** (có từ `421acf4`, sẽ sửa bằng commit riêng): hiện `dt` mà `Update` và `Script::OnUpdate` nhận là **phần dư** `now - fixedTime` (0 ≤ dt < `FixedDeltaTime`), không phải thời gian thật của frame. Tổng `dt` trong một giây vì thế không bằng 1 s (khoảng `fps × FixedDeltaTime / 2`; ở 50 FPS luôn bằng 0), nên mọi thứ di chuyển theo `dt` (vd camera bay của Editor) chạy sai tốc độ. Bản sửa: `Update` nhận thời gian thật của frame, phần dư tách sang `GetFixedRemainder()` để nội suy.
 
 `PollEvents` là lúc các sự kiện cửa sổ đến: callback được gọi, trạng thái input cập nhật, và (với Editor) các panel wx chạy. Vì vậy mọi thay đổi cảnh từ panel diễn ra **giữa hai frame**, không bao giờ trong lúc đang vẽ.
 
@@ -277,7 +285,7 @@ flowchart TD
 stateDiagram-v2
     [*] --> Added : AddTo / AddScript
     Added --> Created : lần cập nhật đầu tiên được bật → OnCreate
-    Created --> Created : mỗi frame → OnUpdate
+    Created --> Created : mỗi frame → OnFixedUpdate (0..n lần), OnUpdate
     Created --> Destroyed : RemoveScript / hủy actor → OnDestroy
     Added --> Destroyed : bị gỡ trước khi tạo (không gọi OnDestroy)
     Destroyed --> [*]
@@ -310,6 +318,7 @@ classDiagram
         +ApplyConfiguration()
         +ApplyRenderStates()
         +GetDefaultShaderSources()
+        +CreateSoftShadowStrategy(spec)
     }
     class OpenglRendererPlatform
     class BaseRendererCommand {
@@ -321,6 +330,7 @@ classDiagram
         <<abstract>>
         +CreateShader()
         +CreateTexture(file)
+        +CreateCubeMapFromFile(file)
         +CreateVertexBuffer()
         +CreateUniformBuffer()
     }
@@ -331,7 +341,18 @@ classDiagram
     class LightManager {
         +BuildLightBlock()
         +SetAmbient()
+        +SetShadowSettings()
     }
+    class ShadowRenderer {
+        +Render()
+        +BindForShader(shader)
+    }
+    class ISoftShadowStrategy {
+        <<interface>>
+        +GetSampleShadowSource()
+        +ApplyUniforms(shader)
+    }
+    class SkyboxComponent
     class MeshComponent
     class MeshMaterialComponent
     class MeshConfigComponent
@@ -347,6 +368,9 @@ classDiagram
     IRendererPlatform --> BaseResourceManager
     RendererSystem ..> CameraManager
     RendererSystem ..> LightManager
+    RendererSystem *-- ShadowRenderer : sở hữu
+    RendererSystem --> ISoftShadowStrategy
+    RendererSystem ..> SkyboxComponent : vẽ skybox của Node gốc
     RendererSystem ..> MeshComponent : vẽ
     MeshMaterialComponent o-- IMaterialData
     IMaterialData <|.. PhongMaterialData
@@ -361,10 +385,14 @@ Vai trò:
 | `IRendererPlatform` | mọi thứ phụ thuộc API: trạng thái render, clear/viewport, mã nguồn shader dựng sẵn, các manager |
 | `BaseResourceManager` | tạo và **sở hữu** buffer/shader/texture/cubemap; tra theo id; chia sẻ texture theo đường dẫn |
 | `CameraManager` | camera chính (đặt tường minh, hoặc camera bật đầu tiên) |
-| `LightManager` | gom đèn thành `LightBlockData`; đèn mặc định nếu cảnh không có đèn |
+| `LightManager` | gom đèn thành `LightBlockData`; đèn mặc định nếu cảnh không có đèn; cấp ô bóng; giữ ambient và `ShadowSettings` (cấu hình **chung cho cả cảnh**) |
+| `BaseFrameBufferManager` | tạo framebuffer: `IFrameColorBuffer` (texture màu), `IFrameDepthBuffer` (texture độ sâu, **không stencil**: atlas bóng), `IFrameDepthCubeBuffer` (cubemap độ sâu, vẽ từng mặt: bóng đèn Point) |
+| `ShadowRenderer` | vẽ bóng trước cảnh (không phải system; `RendererSystem` sở hữu) |
+| `ISoftShadowStrategy` | cách lọc bóng (Hard, PCF): hàm GLSL chèn vào shader Phong |
+| `SkyboxComponent` | cubemap của bầu trời; chỉ skybox của Node **gốc** được vẽ |
 | `MeshComponent` | `MeshData` phía CPU + vertex/index buffer phía GPU; cờ bẩn để nạp lại |
 | `MeshMaterialComponent` | shader (null = Phong mặc định) + `IMaterialData` |
-| `MeshConfigComponent` | trạng thái render **riêng của mesh này** (depth, stencil, blend, cull) + `RenderOrder` |
+| `MeshConfigComponent` | trạng thái render **riêng của mesh này** (depth, stencil, blend, cull) + `RenderOrder` + `CastShadows` |
 
 Quy ước thuộc tính đỉnh (`MeshData.hpp`): vị trí = location 0, pháp tuyến 1, UV 2, màu 3. Tất cả shader dùng chung quy ước này.
 
@@ -375,12 +403,14 @@ Các đối tượng OpenGL (`OpenglVertexBuffer`, `OpenglShader`, ...) được
 ```mermaid
 flowchart TD
     Start["RendererSystem::OnUpdate"] --> Clear["Clear màu + độ sâu"]
-    Clear --> Any{"Có MeshComponent<br/>được bật?"}
+    Clear --> Any{"Có MeshComponent được bật<br/>hoặc skybox?"}
     Any -- không --> End["xong frame"]
-    Any -- có --> Res["CreateDefaultResources<br/>(UBO đèn, shader VertexColor và Phong)"]
+    Any -- có --> Res["CreateDefaultResources<br/>(UBO đèn, shader VertexColor, Phong,<br/>skybox, ShadowRenderer)"]
     Res --> Cam["Lấy camera chính,<br/>đặt aspect theo viewport"]
-    Cam --> UL["UploadLights: LightBlock lên UBO"]
-    UL --> Loop["Duyệt từng MeshComponent"]
+    Cam --> SS["Chọn chiến lược lọc bóng<br/>(Phong biên dịch sẵn cho Hard / PCF)"]
+    SS --> UL["UploadLights: LightManager dựng LightBlock,<br/>ShadowRenderer vẽ atlas + cubemap bóng,<br/>khôi phục framebuffer, viewport, trạng thái;<br/>LightBlock lên UBO"]
+    UL --> Sky["Skybox của Node gốc<br/>(không depth, không cull)"]
+    Sky --> Loop["Duyệt từng MeshComponent"]
     Loop --> Cfg{"Có MeshConfig<br/>bật blending?"}
     Cfg -- không --> Draw["DrawMesh ngay"]
     Cfg -- có --> Hold["Để sang bên kèm khoảng cách²"]
@@ -400,6 +430,21 @@ flowchart TD
 5. `uModel`/`uNormalMatrix` từ `TransformComponent` (đơn vị nếu không có).
 6. Nếu có `MeshConfigComponent`: áp trạng thái riêng (blending thì độ sâu **chỉ đọc**), vẽ, rồi **khôi phục** trạng thái của renderer.
 7. Bind buffer, `DrawIndex(Triangles, indexCount)`.
+
+### Bóng
+
+- Đèn nào bật `CastShadows` thì được cấp chỗ trong `LightManager::BuildLightBlock`: đèn Directional trước, rồi đèn Spot **gần camera nhất** chia các ô còn lại của **một atlas độ sâu 2×2** (`MAX_SHADOW_MAPS = 4`); đèn Point gần nhất nhận **một cubemap độ sâu** mỗi đèn (`MAX_POINT_SHADOW_MAPS = 2`, lưu khoảng cách / range; Spot cũng lưu như vậy). Đèn thừa vẫn chiếu sáng nhưng không có bóng (log WARN một lần).
+- `ShadowRenderer` vẽ các mesh đục có `CastShadows` (mesh blending không bao giờ đổ bóng) rồi ghi `ShadowMatrices`/`ShadowTiles` vào `LightBlock`. Bias cộng thêm một **normal offset** theo độ rộng bộ lọc để bóng không tách khỏi vật (peter-panning).
+- `ShadowSettings` (bật/tắt, `SoftShadowSpec` Hard/PCF, bán kính PCF, kích thước atlas và cubemap, `DirectionalDistance`) là cấu hình **chung** nằm trong `LightManager` như ambient; Editor chỉnh ở panel Lighting. Riêng từng đèn chỉ có `CastShadows` và `ShadowBias`.
+- Lọc bóng là một `ISoftShadowStrategy` (tạo qua `IRendererPlatform::CreateSoftShadowStrategy`, hoặc `RendererSystem::SetSoftShadowStrategy`); hàm GLSL của nó thay các marker `// @SAMPLE_SHADOW`, `// @SAMPLE_POINT_SHADOW` trong shader Phong, mỗi chiến lược một bản Phong biên dịch sẵn.
+- Texture unit: cubemap bóng Point 13, 14; atlas 15. Texture vật liệu xoay vòng trong unit 0..12 (`OpenglShader`), nên không đè bóng.
+- Chưa có: shader độ sâu chưa áp `AlphaCutoff` (vật `MASK` đổ bóng hình vuông).
+
+### Skybox
+
+- `SkyboxComponent` gắn vào Node nào cũng được, nhưng chỉ skybox của Node **gốc** (`SkyboxComponent::GetSceneSkybox()`) được vẽ, trước mọi mesh, tắt depth.
+- Cubemap từ sáu ảnh (`CreateCubeMap`) hoặc từ **một ảnh** (`CreateCubeMapFromFile`): chuỗi trách nhiệm trong `Resource/CubeMapLayout/` (`ICubeMapLayoutHandler`, mỗi bố cục một handler, dựng trong `CubeMapLayoutChain::CreateDefault`) nhận chữ thập ngang 4:3, chữ thập dọc 3:4 hoặc panorama 2:1; ảnh khác bị từ chối kèm log.
+- Lỗi đã biết (sẽ sửa bằng commit riêng): ảnh chữ thập và sáu ảnh rời hiện **lật gương ngang từng mặt** (quy ước mặt cubemap của OpenGL là tay trái), panorama thì đúng. Ảnh kiểm có nhãn: `tests/assets/skybox/`.
 
 Một component bị tắt (`Disable`) được coi như không có: mesh không material vẽ bằng màu đỉnh; transform bị tắt thì dùng ma trận đơn vị.
 
@@ -526,6 +571,7 @@ flowchart TB
         CV["WxEditorViewportCanvas<br/>wxGLCanvas: nhận chuột/phím,<br/>cấp GL context"]
         HP["HierarchyPanel<br/>wxTreeCtrl"]
         IP["InspectorPanel<br/>wxPropertyGrid + IComponentInspector"]
+        LP["LightingPanel<br/>wxPropertyGrid: ambient, bóng"]
         MN["Menu: File Edit Create Tools View"]
     end
     EA["EditorApplication<br/>(sở hữu cảnh, vùng chọn, camera editor)"]
@@ -542,6 +588,7 @@ flowchart TB
     TL["TextureLibrary<br/>(chỗ duy nhất cùng GridGizmo<br/>với tới RendererSystem)"]
     HP -- "lệnh giữa hai frame" --> EA
     IP -- "lệnh giữa hai frame" --> EA
+    LP -- "Set/GetAmbient, Set/GetShadowSettings" --> EA
     MN --> EA
     CV -- "input" --> EA
     EA --> SR
@@ -555,9 +602,11 @@ flowchart TB
 - **Hai nhóm entity**: *cảnh* (cây `Node` dưới `mSceneRoot`, thứ người dùng chỉnh sửa) và *actor của editor* (camera, gizmo, lưới) nằm ngoài cây, không bao giờ được chọn, lưu hay liệt kê.
 - **Lệnh giữa hai frame**: panel và menu chạy trong `PollEvents`, gọi các lệnh của `EditorApplication` (`CreateNode`, `DeleteNode`, `RenameNode`, `ReparentNode`, `ImportModel`, `Select`, `FocusSelected`, ...). Sau mỗi lệnh, editor báo cửa sổ làm tươi những gì nó hiển thị.
 - **Editor là công cụ**, nên là nơi duy nhất (cùng `GridGizmo`) được tới `SystemManager::GetSystem<RendererSystem>()`: `Assets/TextureLibrary` lấy `GetResourceManager()` từ đó; phần còn lại của Editor (kể cả nhập model) hỏi `TextureLibrary`.
-- Gizmo là mesh màu đỉnh kèm `MeshConfigComponent`: tay cầm di chuyển/xoay/tỉ lệ và tia đèn vẽ chồng lên cảnh (blending bật, kiểm tra độ sâu tắt); hộp bao vùng chọn đặc và **có** kiểm tra độ sâu; lưới dùng `RenderOrder = −1` để nằm dưới các gizmo blending khác.
+- **Panel Lighting** chỉnh cấu hình chung của cả cảnh (ambient, `ShadowSettings`) qua `EditorApplication`, rồi tới `LightManager` (singleton của `Core/`, không phải system). Cấu hình này không gắn với Node gốc (khác Skybox) và `NewScene` không đặt lại nó.
+- **Lỗi đã biết** (có từ `8456413`, sẽ sửa bằng commit riêng): đổi một ô dạng combo của wxPropertyGrid mà kéo theo dựng lại grid (Inspector > Camera > Projection; Lighting > Soft Shadow, Atlas Size, Point Map Size) có thể làm Editor crash: `CallAfter(Rebuild)` gọi `mGrid->Clear()` giải phóng danh sách lựa chọn trong khi control combo chưa bị hủy.
+- Gizmo là mesh màu đỉnh kèm `MeshConfigComponent`: tay cầm di chuyển/xoay/tỉ lệ và tia đèn vẽ chồng lên cảnh (blending bật, kiểm tra độ sâu tắt); hộp bao vùng chọn đặc, **có** kiểm tra độ sâu và tắt `CastShadows`; lưới dùng `RenderOrder = −1` để nằm dưới các gizmo blending khác.
 
-### Mở một model (Ctrl+O)
+### Mở một model (Ctrl+O hoặc kéo thả file)
 
 ```mermaid
 sequenceDiagram
@@ -582,7 +631,7 @@ sequenceDiagram
     E->>W: SetStatusText("Opened ...")
 ```
 
-Model mới được thêm **dưới gốc cảnh** (`mSceneRoot`), với tên không trùng. Thất bại thì node cha không đổi và thanh trạng thái báo lỗi.
+Kéo thả file model vào cửa sổ Editor đi đúng đường này (`wxEVT_DROP_FILES` gọi `ImportModel`). Model mới được thêm **dưới gốc cảnh** (`mSceneRoot`), với tên không trùng. Thất bại thì node cha không đổi và thanh trạng thái báo lỗi.
 
 ### Điều khiển trong viewport
 
@@ -604,11 +653,11 @@ Phím chỉ tới được `EditorApplication` khi viewport đang có tiêu đi�
 
 ### Inspector
 
-`InspectorPanel::SetEditor` đăng ký một `IComponentInspector` cho mỗi loại component: `Transform`, `Mesh`, `Material`, `MeshConfig`, `DirectionalLight`, `PointLight`, `SpotLight`, `Camera`. Panel tạo cho mỗi component của node đang chọn một hạng mục (kèm hộp Enabled) và gọi `Populate` để điền thuộc tính; mỗi thay đổi gửi về `Apply`. Menu "thêm component" liệt kê các inspector mà node chưa có (`Has`).
+`InspectorPanel::SetEditor` đăng ký một `IComponentInspector` cho mỗi loại component: `Transform`, `Mesh` (chỉ đọc: số đỉnh, số chỉ số; thêm Mesh là thêm một khối lập phương), `Material`, `MeshConfig` (hiện tên "Render States", có `Cast Shadows`), `DirectionalLight`, `PointLight`, `SpotLight` (cả ba có `Cast Shadows`, `Shadow Bias`; đèn thêm từ Editor bật sẵn `CastShadows`, đèn đọc từ file thì tắt), `Camera`, `Skybox` (một ảnh hoặc sáu mặt, qua `TextureLibrary`). Panel tạo cho mỗi component của node đang chọn một hạng mục (kèm hộp Enabled) và gọi `Populate` để điền thuộc tính; mỗi thay đổi gửi về `Apply`. Menu "thêm component" liệt kê các inspector mà node chưa có (`Has`).
 
 ### Preset
 
-`NodePreset`: `Empty`, `Cube`, `Plane`, `Sphere`, `Cylinder`, `DirectionalLight`, `PointLight`, `SpotLight`, `Camera`. Mọi preset có `TransformComponent`; hình khối có thêm `MeshComponent` + `PrimitiveShapeComponent` + `MeshMaterialComponent` Phong. `NewScene(true)` thêm cảnh mẫu (mặt đất, khối lập phương, hình cầu, mặt trời).
+`NodePreset`: `Empty`, `Cube`, `Plane`, `Sphere`, `Cylinder`, `DirectionalLight`, `PointLight`, `SpotLight`, `Camera`. Mọi preset có `TransformComponent`; hình khối có thêm `MeshComponent` (lưới từ `MeshPrimitives::Make`) + `MeshMaterialComponent` Phong. `NewScene(true)` thêm cảnh mẫu (mặt đất, khối lập phương, hình cầu, mặt trời).
 
 ## 12. Test
 
@@ -616,12 +665,12 @@ Test **không dùng framework**: mỗi file có `main()` gọi các hàm `TestXx
 
 | Bộ test | Cần cửa sổ/GL? | Bao phủ |
 |---|---|---|
-| `test_core` | không | `EventDispatcher`, Logger, Time, các bộ cấp phát (`Linear/Stack/Pool/MemoryManager/MemoryChunkManager`), input wx (máy trạng thái phím/chuột), vòng lặp `Application` (có renderer/cửa sổ giả), `Node`, `TransformComponent`, `Script`, `SystemManager` |
+| `test_core` | không | `EventDispatcher`, Logger, Time, các bộ cấp phát (`Linear/Stack/Pool/MemoryManager/MemoryChunkManager`), input wx (máy trạng thái phím/chuột), vòng lặp `Application` (có renderer/cửa sổ giả), `Node`, `TransformComponent`, `Script` (kể cả `OnFixedUpdate`), `SystemManager` (kể cả `FixedUpdate`), bố cục cubemap, skybox của Node gốc, cấp ô bóng (`LightBlockShadowSlots`) |
 | `test_engine_logic` | không | camera cũ (`OrbitCamera` và điều khiển), máy trạng thái input wx, nhập model: UV, texture fallback, `alphaMode`, blending, cây node, glTF thật |
 | `test_editor` | không | `MeshPrimitives`, `NodePresets`, `NodeBounds`, `ModelImport`, `ViewportPicker`, các gizmo, `TextureLibrary`, công cụ trên model nhập |
-| `test_wx_integration` | **có** (màn hình + OpenGL 4.1) | wx + GL thật |
+| `test_wx_integration` | **có** (màn hình + OpenGL 4.1) | wx + GL thật: shader, texture nhúng, input wx, framebuffer màu và độ sâu, bóng Directional/Point (Hard, PCF, đổi kích thước map) |
 
-Test nhập model dùng fixture trong `tests/assets` (đường dẫn qua `TEST_ASSET_DIR`), gồm `alpha_modes.gltf`/`.bin` (ba quad: hướng UV, nền đặc, đĩa alpha `BLEND`).
+Test nhập model dùng fixture trong `tests/assets` (đường dẫn qua `TEST_ASSET_DIR`), gồm `alpha_modes.gltf`/`.bin` (ba quad: hướng UV, nền đặc, đĩa alpha `BLEND`) và bản `MASK` `alpha_modes_mask.gltf` (`alphaCutoff` 0,3). `tests/assets/skybox/` là bộ ảnh có nhãn để kiểm skybox bằng mắt (chưa test nào đọc).
 
 Chạy nhanh trên Windows (PowerShell, tại thư mục gốc repo):
 
@@ -629,7 +678,7 @@ Chạy nhanh trên Windows (PowerShell, tại thư mục gốc repo):
 foreach ($t in 'test_core','test_engine_logic','test_editor','test_wx_integration') { & ".\x64\Debug\$t.exe" *> $null; "{0}: {1}" -f $t, $LASTEXITCODE }
 ```
 
-Mã thoát 0 là đạt. Quy trình sửa code đã có test: viết test `_temporary` tương đương trước, thay test thật sau khi người dùng xác nhận, không commit test `_temporary` (xem CLAUDE.md).
+Mã thoát 0 là đạt. Quy trình sửa code đã có test: viết test tạm `TestXxx_temp_<WhatItChecks>` (tên trong bảng `Xxx_temp_<WhatItChecks>`, phần sau `_temp_` nói hành vi mới mà test kiểm) tương đương trước, chạy cả nhóm bằng bộ lọc `_temp_`, thay test thật sau khi người dùng xác nhận, không commit test `_temp_` (xem CLAUDE.md).
 
 ## 13. Công thức mở rộng
 
