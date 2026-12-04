@@ -47,8 +47,10 @@ namespace CoreEngine
             {
                 for (int column = 0; column < size; ++column)
                 {
+                    // The panorama is in world directions: the texel shows the world direction the skybox samples it
+                    // from (GetCubeMapDirection), so a panorama and a cross of the same sky give the same faces.
                     const glm::vec3 direction = GetFaceDirection(static_cast<CubeMapFace>(faceIndex), column, row, size);
-                    Sample(image, direction, face.data() + (static_cast<size_t>(row) * static_cast<size_t>(size) + static_cast<size_t>(column)) * channels);
+                    Sample(image, GetCubeMapDirection(direction), face.data() + (static_cast<size_t>(row) * static_cast<size_t>(size) + static_cast<size_t>(column)) * channels);
                 }
             }
         }

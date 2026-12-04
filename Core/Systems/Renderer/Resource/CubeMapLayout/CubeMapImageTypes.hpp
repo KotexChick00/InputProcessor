@@ -1,5 +1,6 @@
 #pragma once
 #include <pch.h>
+#include <glm/glm.hpp>
 #include <array>
 #include <vector>
 
@@ -17,6 +18,16 @@ namespace CoreEngine
     };
 
     inline constexpr size_t CUBE_MAP_FACE_COUNT = 6;
+
+    // Cubemap images (a cross, six face files) follow the graphics APIs' cubemap convention, which is left-handed:
+    // seen from inside, Right (+X) is on the right of Front (+Z). The engine is right-handed and looks down -Z, so a
+    // world direction samples the cubemap at its mirror through the XY plane: Front shows ahead (-Z), Right on the
+    // right (+X), and neighboring faces join without seams. The skybox shader mirrors the same way
+    // (Opengl/OpenglDefaultShaders.hpp); the mirror is its own inverse (cubemap direction -> world direction too).
+    inline glm::vec3 GetCubeMapDirection(const glm::vec3& worldDirection)
+    {
+        return glm::vec3(worldDirection.x, worldDirection.y, -worldDirection.z);
+    }
 
     // One decoded image (8 bits per channel, rows from the top), borrowed from whoever loaded it.
     struct CORE_API CubeMapSourceImage

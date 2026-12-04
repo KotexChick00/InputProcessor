@@ -394,7 +394,9 @@ uniform samplerCube uSkybox;
 out vec4 FragColor;
 void main()
 {
-    FragColor = vec4(texture(uSkybox, vDirection).rgb, 1.0);
+    // Cubemap images are left-handed, the world right-handed: sample at the mirror through the XY plane
+    // (GetCubeMapDirection in Resource/CubeMapLayout/CubeMapImageTypes.hpp)
+    FragColor = vec4(texture(uSkybox, vec3(vDirection.xy, -vDirection.z)).rgb, 1.0);
 }
 )";
 }

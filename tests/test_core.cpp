@@ -1403,6 +1403,80 @@ static void TestCubeMapLayoutChain()
     }
 }
 
+// A sky whose color is its world direction (each component from -1..1 to 0..255).
+static void WriteSkyColor(const glm::vec3& worldDirection, unsigned char* rgb)
+{
+    const glm::vec3 unit = glm::normalize(worldDirection);
+    for (int channel = 0; channel < 3; ++channel)
+    {
+        rgb[channel] = static_cast<unsigned char>(std::clamp(std::floor((unit[channel] + 1.f) * 127.5f + 0.5f), 0.f, 255.f));
+    }
+}
+
+// The same sky as a panorama and as a horizontal cross gives the same faces: the panorama is in world directions,
+// the cross is drawn from inside with Right on the right of Front, and both meet through GetCubeMapDirection (the
+// world is right-handed and looks down -Z, cubemap images are left-handed).
+static void TestCubeMapLayoutsAgree()
+{
+    // The convention: Front (+Z face) is ahead (-Z), Right (+X face) on the right (+X), the mirror is its own inverse.
+    CHECK(Vec3Near(GetCubeMapDirection(glm::vec3(0, 0, -1)), glm::vec3(0, 0, 1)));
+    CHECK(Vec3Near(GetCubeMapDirection(glm::vec3(1, 0, 0)), glm::vec3(1, 0, 0)));
+    CHECK(Vec3Near(GetCubeMapDirection(GetCubeMapDirection(glm::vec3(0.2f, -0.5f, 0.7f))), glm::vec3(0.2f, -0.5f, 0.7f)));
+
+    const Unique<ICubeMapLayoutHandler> chain = CubeMapLayoutChain::CreateDefault();
+    FakeCubeMapResources resources;
+    const int size = 16;
+
+    // Panorama: the center of each pixel at its longitude (0 at +X, towards +Z) and latitude
+    const int width = 4 * size;
+    const int height = 2 * size;
+    std::vector<unsigned char> panorama(static_cast<size_t>(width * height * 3));
+    for (int y = 0; y < height; ++y)
+    {
+        for (int x = 0; x < width; ++x)
+        {
+            const float longitude = ((static_cast<float>(x) + 0.5f) / static_cast<float>(width) - 0.5f) * glm::two_pi<float>();
+            const float latitude = (0.5f - (static_cast<float>(y) + 0.5f) / static_cast<float>(height)) * glm::pi<float>();
+            const glm::vec3 direction(std::cos(latitude) * std::cos(longitude), std::sin(latitude), std::cos(latitude) * std::sin(longitude));
+            WriteSkyColor(direction, &panorama[static_cast<size_t>((y * width + x) * 3)]);
+        }
+    }
+    CHECK(chain->Handle({panorama.data(), width, height, 3}, resources) == &resources.CubeMap);
+    const CubeMapFaceImages fromPanorama = resources.LastFaces;
+
+    // Horizontal cross: each face's tile (as the cross handler reads them) shows the world direction the skybox
+    // samples it from
+    const int tiles[CUBE_MAP_FACE_COUNT][2] = {{2, 1}, {0, 1}, {1, 0}, {1, 2}, {1, 1}, {3, 1}}; // +X -X +Y -Y +Z -Z
+    std::vector<unsigned char> cross(static_cast<size_t>(4 * size * 3 * size * 3), 0);
+    for (size_t face = 0; face < CUBE_MAP_FACE_COUNT; ++face)
+    {
+        for (int row = 0; row < size; ++row)
+        {
+            for (int column = 0; column < size; ++column)
+            {
+                const glm::vec3 cubeDirection = EquirectangularLayoutHandler::GetFaceDirection(static_cast<CubeMapFace>(face), column, row, size);
+                const int x = tiles[face][0] * size + column;
+                const int y = tiles[face][1] * size + row;
+                WriteSkyColor(GetCubeMapDirection(cubeDirection), &cross[static_cast<size_t>((y * 4 * size + x) * 3)]);
+            }
+        }
+    }
+    CHECK(chain->Handle({cross.data(), 4 * size, 3 * size, 3}, resources) == &resources.CubeMap);
+    const CubeMapFaceImages& fromCross = resources.LastFaces;
+
+    // Same faces, up to the bilinear sampling of the panorama (a mirrored face differs by up to 255)
+    CHECK(fromPanorama.Size == size && fromCross.Size == size);
+    int largestDifference = 0;
+    for (size_t face = 0; face < CUBE_MAP_FACE_COUNT; ++face)
+    {
+        for (size_t index = 0; index < fromCross.Faces[face].size(); ++index)
+        {
+            largestDifference = std::max(largestDifference, std::abs(static_cast<int>(fromPanorama.Faces[face][index]) - static_cast<int>(fromCross.Faces[face][index])));
+        }
+    }
+    CHECK(largestDifference <= 3);
+}
+
 static void TestSceneSkybox()
 {
     FakeCubeMap cubeMap;
@@ -1538,6 +1612,7 @@ int main(int argc, char** argv)
         {"Scripts", TestScripts},
         {"SystemManagerLifecycle", TestSystemManagerLifecycle},
         {"CubeMapLayoutChain", TestCubeMapLayoutChain},
+        {"CubeMapLayoutsAgree", TestCubeMapLayoutsAgree},
         {"SceneSkybox", TestSceneSkybox},
         {"LightBlockShadowSlots", TestLightBlockShadowSlots},
     };

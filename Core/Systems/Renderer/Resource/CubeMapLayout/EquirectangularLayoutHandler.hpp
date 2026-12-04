@@ -4,8 +4,9 @@
 
 namespace CoreEngine
 {
-    // A 2:1 equirectangular (latitude / longitude) panorama: x is the angle around the Y axis (the image center
-    // looks down +X, +Z on its right), y goes from straight up (top row) to straight down. Every face is
+    // A 2:1 equirectangular (latitude / longitude) panorama in world directions: x is the angle around the Y axis (the
+    // image center looks down +X, +Z on its right, so Front (-Z) is at a quarter of the width), y goes from straight
+    // up (top row) to straight down. The faces are made for GetCubeMapDirection, like the ones of a cross. Every face is
     // width / 4 pixels wide and sampled bilinearly from the panorama.
     class CORE_API EquirectangularLayoutHandler : public ICubeMapLayoutHandler
     {
