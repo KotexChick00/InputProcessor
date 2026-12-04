@@ -16,7 +16,7 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 
 | Luật (xếp theo lần thay đổi gần nhất, mới nhất trên cùng) | Thêm ở | Đổi ở |
 |---|---|---|
-| Mô tả Renderer (mục "Core architecture") | `a2f09f9` | commit này (`01c8307`) (mô tả: skybox, bóng, framebuffer tách ba loại, depth không stencil), commit này (0b64af1) (mô tả: vật MASK chỉ đổ bóng phần đặc), commit này (hash chờ điền) (mô tả: framebuffer độ sâu có stencil tùy chọn) |
+| Mô tả Renderer (mục "Core architecture") | `a2f09f9` | commit này (`01c8307`) (mô tả: skybox, bóng, framebuffer tách ba loại, depth không stencil), commit này (0b64af1) (mô tả: vật MASK chỉ đổ bóng phần đặc), commit này (6b665bf) (mô tả: framebuffer độ sâu có stencil tùy chọn) |
 | Mô tả Editor (mục "Build & test") | `8456413` | commit này (`01c8307`) (mô tả: `SkyboxInspector`, panel Lighting, kéo thả file để mở model), commit này (75fa6c3) (mô tả: `ImportModel` đăng ký texture của model vào `TextureLibrary`) |
 | Alpha của material: importer đọc `alphaMode`, blending chỉ cho `Blend`, `Mask` dùng `AlphaCutoff` trong shader (mục "Design principle") | commit này (`bcf8795`) | commit này (`01c8307`) (mô tả: thêm `alpha_modes_mask.gltf`), commit này (0b64af1) (thêm: shader độ sâu của bóng cũng discard theo `AlphaCutoff`) |
 | Không dựng lại property grid sau khi một ô combo (`AddEnum`) đổi (mục "Build & test", "Editor") | commit này (`b6e0626`) | chưa có |
@@ -40,13 +40,13 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 
 ---
 
-## `hash chờ điền`: framebuffer độ sâu có stencil tùy chọn
+## `6b665bf`: framebuffer độ sâu có stencil tùy chọn
 
 Loại: **mô tả** (không đổi luật nào; 1 đoạn của mục "Renderer" cho đúng với code hiện tại).
 
 Commit code đi kèm (làm trước, đã build bằng MSVC, `ctest --preset vcpkg-debug` 4/4): `14feff8` (`CreateDepthFrameBuffer(width, height, withStencil = false)`, `IFrameDepthBuffer::HasStencil()`, texture `DEPTH24_STENCIL8`); docs `9b0967a`.
 
-| | Trước (`01c8307`) | Sau (commit này (hash chờ điền)) |
+| | Trước (`01c8307`) | Sau (commit này (6b665bf)) |
 |---|---|---|
 | Mục "Core architecture", "Renderer" | "`IFrameDepthBuffer`s (depth texture only, no stencil: drivers may reject a separate stencil renderbuffer next to a depth texture; the shadow atlas)" | "depth texture, no stencil by default: ...; `CreateDepthFrameBuffer(width, height, true)` makes one `DEPTH24_STENCIL8` texture holding both, `HasStencil()`; the shadow atlas has none". Lý do giữ mặc định không stencil không đổi: renderbuffer stencil riêng cạnh texture độ sâu có thể bị driver từ chối; bản tùy chọn dùng một texture gộp nên không gặp vấn đề đó. |
 
