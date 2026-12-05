@@ -2,6 +2,8 @@
 #include <Application/Application.hpp>
 #include <ECS/ECS.hpp>
 #include <Scene/Node.hpp>
+#include <Systems/Renderer/RendererPrimitives.hpp>
+#include <Systems/Renderer/Shadow/ShadowSettings.hpp>
 #include <Editor/Assets/TextureLibrary.hpp>
 #include <Editor/Gizmo/GridGizmo.hpp>
 #include <Editor/Gizmo/LightGizmo.hpp>
@@ -67,6 +69,13 @@ namespace Editor
         CORE_FORCE_INLINE void SetGridVisible(bool visible) { mGrid.SetVisible(visible); }
         CORE_FORCE_INLINE bool IsGridVisible() const { return mGrid.IsVisible(); }
         CORE_FORCE_INLINE TextureLibrary& GetTextureLibrary() { return mTextures; }
+
+        // --- Lighting (the Lighting panel; kept across New Scene) ---
+        const CoreEngine::ColorRGBA& GetAmbient() const;
+        void SetAmbient(const CoreEngine::ColorRGBA& ambient);
+        // Stored clamped to the supported values (CoreEngine::LightManager::SetShadowSettings).
+        const CoreEngine::ShadowSettings& GetShadowSettings() const;
+        void SetShadowSettings(const CoreEngine::ShadowSettings& settings);
 
     private:
         void CreateEditorCamera();

@@ -8,6 +8,7 @@
 #include <Systems/Renderer/Resource/IShader.hpp>
 #include <Systems/Renderer/Resource/ICubeMap.hpp>
 #include <Systems/Renderer/Resource/IUniformBuffer.hpp>
+#include <Systems/Renderer/Resource/CubeMapLayout/CubeMapImageTypes.hpp>
 
 namespace CoreEngine
 {
@@ -41,7 +42,13 @@ namespace CoreEngine
         virtual IShader* CreateShaderFromFiles(const std::string& vertexFile, const std::string& fragmentFile) = 0;
         virtual ITexture* CreateTexture(const std::string& file) = 0;
         virtual ITexture* CreateTextureFromMemory(const unsigned char* data, unsigned int size) = 0;
+        // One image file per face (square, all the same size). Null (logged) when a face can't be loaded.
         virtual ICubeMap* CreateCubeMap(const CubemapTextureFiles& textureFiles) = 0;
+        // One image file holding the six faces, its layout recognized by the CubeMapLayoutChain (horizontal cross 4:3,
+        // vertical cross 3:4, equirectangular panorama 2:1). Null (logged) when it can't be loaded or recognized.
+        virtual ICubeMap* CreateCubeMapFromFile(const std::string& file) = 0;
+        // The six faces already decoded (used by the ICubeMapLayoutHandlers). Null when faces isn't valid.
+        virtual ICubeMap* CreateCubeMapFromFaces(const CubeMapFaceImages& faces) = 0;
         virtual IUniformBuffer* CreateUniformBuffer() = 0;
         // Framebuffers are created by BaseFrameBufferManager (RendererSystem::GetFrameBufferManager()).
     };

@@ -6,7 +6,7 @@ namespace Editor
 
     void PointLightInspector::Add(CoreEngine::Node& node)
     {
-        node.AddComponent<PointLightComponent>(CoreEngine::ColorRGBA(1.0f, 1.0f, 1.0f), 3.0f, 8.0f);
+        node.AddComponent<PointLightComponent>(CoreEngine::ColorRGBA(1.0f, 1.0f, 1.0f), 3.0f, 8.0f)->CastShadows = true;
     }
 
     void PointLightInspector::Populate(PropertyBuilder& builder, const CoreEngine::Node& node)
@@ -15,6 +15,8 @@ namespace Editor
         builder.AddColour("Color", light->Color);
         builder.AddFloat("Intensity", light->Intensity, 0.1, 0.0, 1000.0);
         builder.AddFloat("Range", light->Range, 0.5, 0.01, 10000.0);
+        builder.AddBool("Cast Shadows", light->CastShadows);
+        builder.AddFloat("Shadow Bias", light->ShadowBias, 0.001, 0.0, 1.0);
     }
 
     bool PointLightInspector::Apply(CoreEngine::Node& node, const PropertyChange& change)
@@ -32,6 +34,14 @@ namespace Editor
         else if (change.Field == "Range")
         {
             light->Range = PropertyReader::ReadFloat(property);
+        }
+        else if (change.Field == "Cast Shadows")
+        {
+            light->CastShadows = PropertyReader::ReadBool(property);
+        }
+        else if (change.Field == "Shadow Bias")
+        {
+            light->ShadowBias = PropertyReader::ReadFloat(property);
         }
         return false;
     }

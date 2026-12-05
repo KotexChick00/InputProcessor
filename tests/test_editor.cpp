@@ -1,7 +1,7 @@
 // Headless test program for the logic of the Editor (Editor/): the parts that don't need a window or OpenGL.
 //
 // Covers: MeshPrimitives, NodePresets, NodeBounds, ModelImport (File > Open Model), ViewportPicker, TransformGizmo (hover and drag math), SelectionBoundsGizmo,
-// LightGizmo, TextureLibrary, and the editor tools working on a model imported as a Node tree.
+// LightGizmo, TextureLibrary, the textures a model import reports, and the editor tools working on a model imported as a Node tree.
 // The panels and the window (wx) are checked by running the Editor.
 //
 // Usage:
@@ -20,7 +20,6 @@
 #include <Editor/Scene/ModelImport.hpp>
 #include <Editor/Scene/NodeBounds.hpp>
 #include <Editor/Scene/NodePresets.hpp>
-#include <Editor/Scene/PrimitiveShapeComponent.hpp>
 #include <Editor/Viewport/ViewportPicker.hpp>
 #include <ECS/ComponentManager.hpp>
 #include <ECS/ECS.hpp>
@@ -257,7 +256,15 @@ static void TestNodePresets()
             const bool isPrimitive = preset == NodePreset::Cube || preset == NodePreset::Plane || preset == NodePreset::Sphere || preset == NodePreset::Cylinder;
             CHECK(node->HasComponent<MeshComponent>() == isPrimitive);
             CHECK(node->HasComponent<MeshMaterialComponent>() == isPrimitive);
-            CHECK(node->HasComponent<PrimitiveShapeComponent>() == isPrimitive);
+            // The shape is known from the mesh: it is the one MeshPrimitives makes for the preset.
+            if (isPrimitive)
+            {
+                const PrimitiveShape shape = preset == NodePreset::Cube ? PrimitiveShape::Cube : preset == NodePreset::Plane ? PrimitiveShape::Plane : preset == NodePreset::Sphere ? PrimitiveShape::Sphere : PrimitiveShape::Cylinder;
+                const MeshData expected = MeshPrimitives::Make(shape);
+                const MeshComponent* mesh = node->GetComponent<MeshComponent>();
+                CHECK(mesh->GetVertexCount() == expected.GetVertexCount());
+                CHECK(mesh->GetIndexCount() == expected.GetIndexCount());
+            }
             CHECK(node->HasComponent<DirectionalLightComponent>() == (preset == NodePreset::DirectionalLight));
             CHECK(node->HasComponent<PointLightComponent>() == (preset == NodePreset::PointLight));
             CHECK(node->HasComponent<SpotLightComponent>() == (preset == NodePreset::SpotLight));
@@ -265,10 +272,9 @@ static void TestNodePresets()
         }
         CHECK(names.size() == static_cast<size_t>(NodePreset::Count)); // Names are unique
 
-        // A primitive: its own mesh, its shape and an opaque Phong material.
+        // A primitive: its own mesh and an opaque Phong material.
         Node* sphere = root->FindChild("Sphere");
         CHECK(sphere != nullptr);
-        CHECK(sphere->GetComponent<PrimitiveShapeComponent>()->Shape == PrimitiveShape::Sphere);
         CHECK(sphere->GetComponent<MeshComponent>()->GetVertexCount() == MeshPrimitives::MakeSphere().GetVertexCount());
         const PhongMaterialData* material = sphere->GetComponent<MeshMaterialComponent>()->GetMaterialDataAs<PhongMaterialData>();
         CHECK(material != nullptr && NearlyEqual(material->Diffuse.Alpha, 1.0f));
@@ -722,6 +728,135 @@ static void TestTextureLibrary()
     textures.Clear();
 }
 
+// A resource manager that only hands out one texture and remembers what it was asked for (no GL).
+class FakeTexture : public ITexture
+{
+public:
+    void Config(const TextureConfiguration&) override {}
+    TextureID GetTextureId() const override { return 1; }
+};
+
+class FakeResources : public BaseResourceManager
+{
+public:
+    FakeTexture Texture;
+    std::vector<std::string> Files;
+    int FromMemoryCount = 0;
+
+    IVertexBuffer* GetVertexBuffer(VertexBufferID) override { return nullptr; }
+    IIndexBuffer* GetIndexBuffer(IndexBufferID) override { return nullptr; }
+    IShader* GetShader(ShaderID) override { return nullptr; }
+    ITexture* GetTexture(TextureID) override { return nullptr; }
+    ICubeMap* GetCubeMap(CubeMapID) override { return nullptr; }
+    IUniformBuffer* GetUniformBuffer(UniformBufferID) override { return nullptr; }
+    IVertexBuffer* CreateVertexBuffer() override { return nullptr; }
+    IIndexBuffer* CreateIndexBuffer() override { return nullptr; }
+    IShader* CreateShaderFromSources(const std::string&, const std::string&) override { return nullptr; }
+    IShader* CreateShaderFromFiles(const std::string&, const std::string&) override { return nullptr; }
+    ITexture* CreateTexture(const std::string& file) override
+    {
+        Files.push_back(file);
+        return &Texture;
+    }
+    ITexture* CreateTextureFromMemory(const unsigned char*, unsigned int) override
+    {
+        ++FromMemoryCount;
+        return &Texture;
+    }
+    ICubeMap* CreateCubeMap(const CubemapTextureFiles&) override { return nullptr; }
+    ICubeMap* CreateCubeMapFromFile(const std::string&) override { return nullptr; }
+    ICubeMap* CreateCubeMapFromFaces(const CubeMapFaceImages&) override { return nullptr; }
+    IUniformBuffer* CreateUniformBuffer() override { return nullptr; }
+};
+
+// A texture made elsewhere (the model importer asks the resource manager itself) is found by GetPath once registered.
+static void TestTextureLibraryRegister()
+{
+    TextureLibrary textures;
+    FakeTexture first;
+    FakeTexture second;
+
+    CHECK(textures.GetPath(&first).empty());
+    textures.Register(&first, "D:/models/wood.png");
+    CHECK(textures.GetPath(&first) == "D:/models/wood.png");
+    CHECK(textures.GetPath(&second).empty());
+
+    // The source it already knows stays; a null texture or an empty source is ignored
+    textures.Register(&first, "other.png");
+    CHECK(textures.GetPath(&first) == "D:/models/wood.png");
+    textures.Register(nullptr, "none.png");
+    textures.Register(&second, "");
+    CHECK(textures.GetPath(&second).empty());
+
+    textures.Clear();
+    CHECK(textures.GetPath(&first).empty());
+}
+
+// File > Open Model reports the textures of the materials and where each came from (shown by the Inspector).
+static void TestModelImportTextures()
+{
+    const auto asset = [](const char* name) { return (std::filesystem::path(TEST_ASSET_DIR) / name).string(); };
+    {
+        Unique<Node> root = Node::Create("Scene");
+        FakeResources resources;
+
+        // A texture file next to the model: the path it was loaded from
+        const ModelImportResult textured = ModelImport::Load(asset("textured.gltf"), *root, "", &resources, 1000);
+        CHECK(textured.Root != nullptr && textured.Textures.size() == 1);
+        if (textured.Textures.size() == 1)
+        {
+            CHECK(textured.Textures[0].first == &resources.Texture);
+            CHECK(std::filesystem::path(textured.Textures[0].second).filename() == "texture.png");
+            CHECK(std::filesystem::exists(std::filesystem::path(textured.Textures[0].second)));
+            CHECK(resources.Files.size() == 1 && resources.Files[0] == textured.Textures[0].second);
+        }
+
+        // An image embedded in the model: a label ("embedded image 0"), not a file
+        const ModelImportResult embedded = ModelImport::Load(asset("embedded.glb"), *root, "", &resources, 1000);
+        CHECK(embedded.Root != nullptr && embedded.Textures.size() == 1 && resources.FromMemoryCount == 1);
+        if (embedded.Textures.size() == 1)
+        {
+            CHECK(embedded.Textures[0].first == &resources.Texture);
+            const std::string& label = embedded.Textures[0].second;
+            CHECK(label == "embedded image 0");
+            // No character a file name can't have: the file field of the property grid refuses them
+            CHECK(label.find_first_of("\\/:*?\"<>|") == std::string::npos);
+        }
+
+        // Materials sharing a texture list it once
+        const ModelImportResult shared = ModelImport::Load(asset("shared-image.glb"), *root, "", &resources, 1000);
+        CHECK(shared.Root != nullptr && shared.Textures.size() == 1);
+
+        // Nothing to report without textures, or without a resource manager (they are skipped)
+        CHECK(ModelImport::Load(asset("triangle.gltf"), *root, "", &resources, 1000).Textures.empty());
+        const ModelImportResult skipped = ModelImport::Load(asset("textured.gltf"), *root, "", nullptr, 1000);
+        CHECK(skipped.Root != nullptr && skipped.Textures.empty());
+
+        // The registered sources are what the material inspector shows
+        TextureLibrary library;
+        for (const auto& [texture, source] : textured.Textures)
+        {
+            library.Register(texture, source);
+        }
+        Node* meshNode = nullptr;
+        textured.Root->Traverse([&](Node& node)
+        {
+            if (meshNode == nullptr && node.HasComponent<MeshMaterialComponent>())
+            {
+                meshNode = &node;
+            }
+        });
+        CHECK(meshNode != nullptr);
+        if (meshNode != nullptr)
+        {
+            const PhongMaterialData* material = meshNode->GetComponent<MeshMaterialComponent>()->GetMaterialDataAs<PhongMaterialData>();
+            CHECK(material != nullptr && material->DiffuseTexture == &resources.Texture);
+            CHECK(material != nullptr && std::filesystem::path(library.GetPath(material->DiffuseTexture)).filename() == "texture.png");
+        }
+    }
+    ECS::Shutdown();
+}
+
 // -----------------------------------------------------------------------------
 // The editor tools on a model imported as a Node tree
 // -----------------------------------------------------------------------------
@@ -820,6 +955,8 @@ int main(int argc, char** argv)
         {"SelectionBoundsGizmo", TestSelectionBoundsGizmo},
         {"LightGizmo", TestLightGizmo},
         {"TextureLibrary", TestTextureLibrary},
+        {"TextureLibraryRegister", TestTextureLibraryRegister},
+        {"ModelImportTextures", TestModelImportTextures},
         {"EditorToolsOnImportedModel", TestEditorToolsOnImportedModel},
     };
 

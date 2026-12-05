@@ -10,22 +10,26 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 - Thay đổi luật là một commit riêng gồm `CLAUDE.md` và `claude-changelog.md` cùng nhau, tách khỏi commit code của tính năng. Commit code làm trước, sau khi đã build và test; commit luật làm sau.
 - Thay đổi chỉ là mô tả (không đổi luật) vẫn ghi, nhưng đánh dấu là "mô tả".
 - Mục mới nhất nằm trên cùng, trong các mục chi tiết lẫn bảng tra nhanh (bảng xếp theo lần thay đổi gần nhất).
-- Mỗi lần viết "commit này" (trong mục, bảng hay câu; không tính khi chỉ nhắc tới chính cụm từ đó trong dấu ngoặc kép), phải kèm hash ngay sau, dạng `commit này (`abc1234`)`. Một commit không chứa được hash của chính nó, nên lúc viết thì ghi `commit này (`b0eff0d`)`; ngay sau khi commit xong, làm một commit nhỏ chỉ thay `hash chờ điền` bằng hash thật. Commit điền hash không đổi luật, không cần mục riêng và không được viết "commit này".
+- Mỗi lần viết "commit này" (trong mục, bảng hay câu; không tính khi chỉ nhắc tới chính cụm từ đó trong dấu ngoặc kép), phải kèm hash ngay sau, dạng `commit này (`abc1234`)`. Một commit không chứa được hash của chính nó, nên lúc viết thì ghi `commit này (hash chờ điền)`; ngay sau khi commit xong, làm một commit nhỏ chỉ thay `hash chờ điền` bằng hash thật. Commit điền hash không đổi luật, không cần mục riêng và không được viết "commit này".
 
 ## Bảng tra nhanh: luật nào được thêm ở đâu, đổi ở đâu
 
 | Luật (xếp theo lần thay đổi gần nhất, mới nhất trên cùng) | Thêm ở | Đổi ở |
 |---|---|---|
+| Mô tả Renderer (mục "Core architecture") | `a2f09f9` | commit này (`01c8307`) (mô tả: skybox, bóng, framebuffer tách ba loại, depth không stencil), commit này (0b64af1) (mô tả: vật MASK chỉ đổ bóng phần đặc), commit này (6b665bf) (mô tả: framebuffer độ sâu có stencil tùy chọn) |
+| Mô tả Editor (mục "Build & test") | `8456413` | commit này (`01c8307`) (mô tả: `SkyboxInspector`, panel Lighting, kéo thả file để mở model), commit này (75fa6c3) (mô tả: `ImportModel` đăng ký texture của model vào `TextureLibrary`) |
+| Alpha của material: importer đọc `alphaMode`, blending chỉ cho `Blend`, `Mask` dùng `AlphaCutoff` trong shader (mục "Design principle") | commit này (`bcf8795`) | commit này (`01c8307`) (mô tả: thêm `alpha_modes_mask.gltf`), commit này (0b64af1) (thêm: shader độ sâu của bóng cũng discard theo `AlphaCutoff`) |
+| Không dựng lại property grid sau khi một ô combo (`AddEnum`) đổi (mục "Build & test", "Editor") | commit này (`b6e0626`) | chưa có |
+| Mô tả vòng lặp `Application` (mục "Core architecture") | `ffcf4ad` | commit này (`01c8307`) (mô tả: bước FixedUpdate; ghi lỗi đã biết của `dt`), commit này (`37ff1e3`) (mô tả: bỏ lỗi đã biết, `dt` là thời gian thật, thêm `GetFixedRemainder()`) |
+| Sửa code ảnh hưởng test thì viết test tạm `_temp_<WhatItChecks>`, xác nhận rồi mới sửa test gốc | `ec89b12` | commit này (`01c8307`) (tên `_temporary` thành `_temp_<WhatItChecks>`, chạy nhóm bằng bộ lọc `_temp_`) |
+| Commit luật tách riêng khỏi commit code | `013afc2` | commit này (`ec89b12`) (thêm: không commit test `_temporary`), commit này (`01c8307`) (mô tả: `_temporary` thành `_temp_`) |
 | Ghi chú điều kiện chạy `wx_integration`: cần display và OpenGL 4.1 (mục "Build & test") | `ffcf4ad` | commit này (`21ee250`) (mô tả: OpenGL 3.3 thành 4.1) |
 | Ghi chú về target build: không có target `InputProcessor`, các target có thật và test (mục "Build & test") | `ffcf4ad` | commit này (`b0eff0d`) (mô tả: bỏ nói README nhắc target, thêm `Editor` và bốn test) |
 | Ngoại lệ "đường import cũ" cho luật không thêm đường song song | `013afc2` | commit này (`ec89b12`) (bỏ phần nói về code chết), commit này (`b0eff0d`) (mô tả: `DomainDemo` không còn dùng đường cũ) |
-| Alpha của material: importer đọc `alphaMode`, blending chỉ cho `Blend`, `Mask` dùng `AlphaCutoff` trong shader (mục "Design principle") | commit này (`bcf8795`) | chưa có |
 | Importer mới không dùng `FlipUVs`; texture có đường dẫn gãy tìm theo tên file (mục "Design principle") | commit này (`ff57e6d`) | chưa có |
 | Mỗi "commit này" trong changelog phải kèm hash; hash điền bằng commit nhỏ riêng | commit này (`753852b`) | chưa có |
 | Đổi luật phải ghi vào `claude-changelog.md` | `013afc2` | `ec89b12` (thêm thứ tự), commit này (`753852b`) (thêm hash) |
-| Sửa code ảnh hưởng test thì viết test tạm `_temporary`, xác nhận rồi mới sửa test gốc | commit này (`ec89b12`) | chưa có |
 | Cách chạy từng nhóm test (`test_engine_logic` có bộ lọc tên) | có sẵn (comment tạm lời gọi trong `main()`) | commit này (`ec89b12`) |
-| Commit luật tách riêng khỏi commit code | `013afc2` | commit này (`ec89b12`) (thêm: không commit test `_temporary`) |
 | Không mang lại lớp viewer của `master` (`Domain/Scene/*`) | `ba81bb0` | commit này (`ec89b12`) (lớp đó đã bị gỡ khỏi repo) |
 | Tôn trọng thiết kế gốc của nhánh AnTruong-Claude (mục "Design principle") | `ba81bb0` | `013afc2`, commit này (`ec89b12`) |
 | `test_editor` là nơi đặt logic Editor | `b17b4b4` | `013afc2` (mô tả: thêm `ModelImport`, `NodeBounds`) |
@@ -33,6 +37,141 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 | Chỉ Editor (tool) được dùng `SystemManager::GetSystem<T>()` | `ba81bb0` | `013afc2` (giới hạn vào đúng hai chỗ) |
 | Phân tầng `Core/` ← `Domain/` ← `Editor/` | `ba81bb0` (khi đó chỉ có `Core/`, `Domain/`, Editor là tool trên `Core/`) | `013afc2` |
 | Quy ước đặt tên/định dạng/namespace ("Coding rules") | `ffcf4ad` (AnTruong204) | `013afc2` (làm rõ phạm vi theo thư mục) |
+
+---
+
+## `6b665bf`: framebuffer độ sâu có stencil tùy chọn
+
+Loại: **mô tả** (không đổi luật nào; 1 đoạn của mục "Renderer" cho đúng với code hiện tại).
+
+Commit code đi kèm (làm trước, đã build bằng MSVC, `ctest --preset vcpkg-debug` 4/4): `14feff8` (`CreateDepthFrameBuffer(width, height, withStencil = false)`, `IFrameDepthBuffer::HasStencil()`, texture `DEPTH24_STENCIL8`); docs `9b0967a`.
+
+| | Trước (`01c8307`) | Sau (commit này (6b665bf)) |
+|---|---|---|
+| Mục "Core architecture", "Renderer" | "`IFrameDepthBuffer`s (depth texture only, no stencil: drivers may reject a separate stencil renderbuffer next to a depth texture; the shadow atlas)" | "depth texture, no stencil by default: ...; `CreateDepthFrameBuffer(width, height, true)` makes one `DEPTH24_STENCIL8` texture holding both, `HasStencil()`; the shadow atlas has none". Lý do giữ mặc định không stencil không đổi: renderbuffer stencil riêng cạnh texture độ sâu có thể bị driver từ chối; bản tùy chọn dùng một texture gộp nên không gặp vấn đề đó. |
+
+Đối chiếu với luật khác: không mâu thuẫn. Luật "Material alpha", cách ShadowRenderer dùng atlas (không stencil) và bảng framebuffer của `BaseFrameBufferManager` không đổi; stencil chưa có nơi dùng trong engine, chỉ là khả năng của framebuffer.
+
+---
+
+## `75fa6c3`: texture của model nhập hiện ở Inspector
+
+Loại: **mô tả** (không đổi luật nào; 1 đoạn của mục "Editor" cho đúng với code hiện tại).
+
+Commit code đi kèm (làm trước, đã build bằng MSVC, `test_editor Texture` và `ctest --preset vcpkg-debug` 4/4, kiểm bằng cách chạy Editor trên `textured.gltf` và `embedded.glb`): `f32b63e` (`ImportedMaterial::*TextureSource`, `ModelImportResult::Textures`, `TextureLibrary::Register`); docs `a08999b`.
+
+| | Trước (`01c8307`) | Sau (commit này (75fa6c3)) |
+|---|---|---|
+| Mục "Build & test", "Editor" | "(e.g. `EditorApplication::ImportModel` passes it to the model importer for the model's textures) instead of calling the `SystemManager` itself." | Thêm: "then registers the textures the import reports, `ModelImportResult::Textures`, with `TextureLibrary::Register` so the Inspector shows where they came from". |
+
+Đối chiếu với luật khác: không mâu thuẫn. `Domain/` vẫn không biết `TextureLibrary` (importer chỉ ghi nguồn texture vào `ImportedMaterial`); Editor vẫn chỉ tới hệ thống ở `TextureLibrary` và `GridGizmo` (không thêm chỗ mới); luật "Importer conventions" không đổi.
+
+---
+
+## `0b64af1`: vật MASK đổ bóng đúng hình
+
+Loại: **đổi luật** (1: "Material alpha"), **mô tả** (1: Renderer).
+
+Commit code đi kèm (làm trước, đã build bằng MSVC, `ctest --preset vcpkg-debug` 4/4 và kiểm bằng mắt trong Editor trên `alpha_modes_mask.gltf` và `alpha_modes.gltf`): `80e9fa7` (hai shader độ sâu của bóng thử alpha, `IMaterialData::ApplyShadowMaterial`); docs `63b8964`.
+
+### 1. Alpha của material: bóng
+
+| | Trước (`bcf8795`, các lần sửa sau) | Sau (commit này (0b64af1)) |
+|---|---|---|
+| Mục "Design principle", "Material alpha" | "`Mask` sets `PhongMaterialData::AlphaCutoff` and the default Phong shader discards the pixels below it; `Opaque` ignores alpha." Kiểm bằng `alpha_modes.gltf` (BLEND) và `alpha_modes_mask.gltf` (MASK). Không nói về bóng; shader độ sâu không thử alpha nên vật MASK đổ bóng hình vuông (lỗi đã biết sau merge). | Thêm: các shader độ sâu của bóng cũng discard (`ShadowRenderer` gọi `IMaterialData::ApplyShadowMaterial` mỗi mesh, `PhongMaterialData` ghi các uniform `SHADER_UNIFORM_SHADOW_ALPHA_*`): vật MASK chỉ đổ bóng phần đặc, không bao giờ hình vuông. Đổi shader độ sâu phải giữ các kiểm tra alpha cutoff của `ShadowApplication` (`test_wx_integration`) và kiểm trong Editor trên `alpha_modes_mask.gltf` với một đèn đổ bóng. |
+
+### 2. Renderer (mô tả)
+
+| | Trước (`01c8307`) | Sau (commit này (0b64af1)) |
+|---|---|---|
+| Mục "Core architecture", "Renderer" | "`ShadowRenderer` draws them before the scene (meshes that are opaque and whose `MeshConfigComponent::CastShadows` isn't off)" | Thêm: "a material with an alpha cutoff casts the shadow of its opaque part only". |
+
+Đối chiếu với luật khác: không mâu thuẫn. Luật "`Core/` chỉ biết cutoff, không biết `AlphaMode`" vẫn đúng (`ApplyShadowMaterial` chỉ dùng `AlphaCutoff`, `Diffuse.Alpha`, màu đỉnh, texture); luật "một bộ sắp xếp blending" không liên quan (mesh blending vẫn không đổ bóng).
+
+---
+
+## `b6e0626`: không dựng lại property grid sau khi ô combo đổi
+
+Loại: **thêm luật** (1).
+
+Commit code đi kèm (làm trước, đã build bằng MSVC và kiểm bằng cách chạy Editor, như luật hiện có cho panel/inspector): `635d042` (sửa crash khi đổi ô combo: `LightingPanel` cập nhật tại chỗ, `CameraInspector` hiện cả hai ô); docs `56e8a63`.
+
+| | Trước (chưa có luật) | Sau (commit này (`b6e0626`)) |
+|---|---|---|
+| Mục "Build & test", "Editor" | Không nói gì; `InspectorPanel` dựng lại grid khi `Apply` trả `true`, kể cả từ ô combo (Camera > Projection), `LightingPanel` dựng lại sau mọi thay đổi. Hai chỗ này làm Editor crash (có từ `8456413`, ghi ở Resolve 8.6 của merge `18e9147`). | "A change of a choice (`AddEnum`) field never rebuilds a property grid": `IComponentInspector::Apply` trả false cho ô đó (hiện đủ mọi ô thay vì đổi bộ ô), `LightingPanel` cập nhật tại chỗ; kèm lý do (xóa grid khi combo còn sống làm nó vẽ danh sách lựa chọn đã giải phóng). |
+
+Đối chiếu với luật khác: không mâu thuẫn. Luật "inspector cho loại component mới" vẫn giữ (inspector mới tuân thủ luật này nếu có ô `AddEnum`); luật "panel kiểm bằng cách chạy Editor" không đổi, nên luật mới chưa có test tự động (thêm target test có cửa sổ cho panel là việc có thể làm sau).
+
+---
+
+## `37ff1e3`: `dt` của `Update` sau khi sửa lỗi
+
+Loại: **mô tả** (không đổi luật nào; 1 đoạn cho đúng với code hiện tại).
+
+Commit code đi kèm (làm trước, đã build bằng MSVC, `test_core` 20/20, `ctest --preset vcpkg-debug` 4/4): `61fb49d` (`Update` nhận thời gian thật của frame, phần dư sang `Time::GetFixedRemainder()`); docs `24cba58`.
+
+| | Trước (`01c8307`) | Sau (commit này (`37ff1e3`)) |
+|---|---|---|
+| Mục "Core architecture", "Application" | "Known bug (from `421acf4`, ...): `dt` ... is currently the remainder `now - fixedTime` ...; the fix gives `Update` the real frame time and moves the remainder to `GetFixedRemainder()`. Don't write new code that relies on `dt` being the remainder." | "`dt` (`Time::GetDeltaTime()`) is the frame's real time (since the previous frame, at most `MaxFrameDeltaTime`); what is left after the fixed steps (0 ≤ r < `FixedDeltaTime`) is `Time::GetFixedRemainder()`, for interpolating between two fixed states." |
+
+Đối chiếu với luật khác: không mâu thuẫn. Ví dụ tên test tạm `ApplicationLoop_temp_UpdateGetsFrameTime` (mục "Changing code that has tests") chính là bản tạm đã dùng cho commit code này.
+
+---
+
+## `01c8307`: luật sau merge `2252013/AnTruong-Claude`
+
+Loại: **đổi luật** (1: mục 1), **mô tả** (5: mục 2 đến 6), cộng một chỗ sửa trong chính file này (mục 7).
+
+Commit code đi kèm (làm trước, đã build bằng MSVC và chạy `ctest --preset vcpkg-debug`: core, engine_logic, wx_integration, editor đều pass): merge `18e9147` (`2252013/AnTruong-Claude` vào `integration/merge-AnTruong-Claude`, mỗi resolve ghi trong message của nó) và commit docs `a5eb625`.
+
+### 1. Tên test tạm
+
+| | Trước (`ec89b12`) | Sau (commit này (`01c8307`)) |
+|---|---|---|
+| Mục "Build & test", "Changing code that has tests" | Test tạm có hậu tố `_temporary` (hàm `TestXxx_temporary`, tên trong bảng `Xxx_temporary`). | Test tạm tên `_temp_<WhatItChecks>` theo test gốc (hàm `TestXxx_temp_<WhatItChecks>`, bảng `Xxx_temp_<WhatItChecks>`, vd `ApplicationLoop_temp_UpdateGetsFrameTime`): phần sau `_temp_` (PascalCase) nói hành vi mới mà test kiểm, nên chỉ nhìn tên là biết vì sao nó có. Mọi test tạm của một chương trình chạy bằng bộ lọc `_temp_`. |
+| Mục "Design principle", "Commits" | "A code commit never contains a `_temporary` test." | "A code commit never contains a `_temp_` test." (khớp tên mới) |
+
+Lý do: khi merge (resolve 3) có năm test tạm cùng lúc; hậu tố chung `_temporary` không nói test nào kiểm gì, và không chạy riêng được cả nhóm.
+
+### 2. Vòng lặp `Application` (mô tả)
+
+| | Trước (`ffcf4ad`, các lần sửa sau) | Sau (commit này (`01c8307`)) |
+|---|---|---|
+| Mục "Core architecture", "Application" | `BeginLoop` → `OnLoopClient` → `SystemManager::Update(dt)` → `EndLoop`. | Thêm `RunFixedUpdates` sau `BeginLoop` (`Time::StepFixed`, `FixedDeltaTime` mặc định 0.02 s và phải > 0, bù tối đa `MaxFrameDeltaTime` 0.3333 s mỗi frame); `ISystem` và `Script` có `OnFixedUpdate`. Ghi rõ **lỗi đã biết** (từ `421acf4`): `dt` hiện là phần dư `now - fixedTime`, không phải thời gian thật của frame; bản sửa (commit riêng) đưa phần dư sang `GetFixedRemainder()`. Không viết code mới dựa vào việc `dt` là phần dư. |
+
+Bản gộp tự động của `CLAUDE.md` hai nhánh mô tả phần dư như hành vi đúng ("like Unity"); câu đó không được giữ.
+
+### 3. Renderer (mô tả)
+
+| | Trước (`a2f09f9`, các lần sửa sau) | Sau (commit này (`01c8307`)) |
+|---|---|---|
+| Mục "Core architecture", "Renderer" | Vẽ mesh, camera, đèn; `BaseFrameBufferManager` không nói tạo gì; framebuffer tên `OpenglColorFrameBuffer`, `OpenglDepthFrameBuffer` (tên không còn đúng). | Thêm skybox (chỉ của Node gốc, bố cục một ảnh qua `Resource/CubeMapLayout/`), bóng (`Shadow/`, cấp ô atlas/cubemap, `ShadowSettings` chung trong `LightManager`, `ISoftShadowStrategy`, texture unit 13–15), ba loại framebuffer (`IFrameColorBuffer`, `IFrameDepthBuffer` **không stencil**, `IFrameDepthCubeBuffer`), tên lớp đúng `OpenglFrameColorBuffer`, `OpenglFrameDepthBuffer`, `OpenglFrameDepthCubeBuffer`. |
+
+Framebuffer độ sâu không có stencil vì resolve 5 của merge đã bỏ renderbuffer stencil riêng (driver có thể từ chối tổ hợp đó).
+
+### 4. Editor (mô tả)
+
+| | Trước (`8456413`, các lần sửa sau) | Sau (commit này (`01c8307`)) |
+|---|---|---|
+| Mục "Build & test", "Editor" | Inspector mới đăng ký trong `InspectorPanel::SetEditor`. | Thêm ví dụ `SkyboxInspector` (nạp cubemap qua `TextureLibrary`); panel Lighting chỉnh ambient và `ShadowSettings` qua `EditorApplication` tới singleton `LightManager` (không phải system), là cấu hình chung của cả cảnh. |
+
+### 5. Mở model bằng kéo thả (mô tả)
+
+| | Trước (`013afc2`) | Sau (commit này (`01c8307`)) |
+|---|---|---|
+| Mục "Build & test", dòng về `test_editor` | "File > Open Model (`Ctrl+O`) adds a model to the scene as a tree of Nodes" | Thêm: "or a model file dropped on the window" (kéo thả của 2252013, nay đi qua `ImportModel` của integration, resolve 1). |
+
+### 6. Alpha của material (mô tả)
+
+| | Trước (`bcf8795`) | Sau (commit này (`01c8307`)) |
+|---|---|---|
+| Mục "Design principle", "Material alpha" | Kiểm bằng `tests/assets/alpha_modes.gltf` "(BLEND, and a MASK copy)": bản MASK chưa có trong repo. | Kiểm bằng `alpha_modes.gltf` (BLEND) và `tests/assets/alpha_modes_mask.gltf` (MASK, `alphaCutoff` 0.3), thêm ở resolve 1. |
+
+### 7. Sửa trong `claude-changelog.md`
+
+Mục "Cách ghi" ghi chữ giữ chỗ khi viết là `` `commit này (`b0eff0d`)` ``: một commit điền hash trước đây (cho `b0eff0d`) đã thay nhầm cả chữ giữ chỗ trong câu của luật. Trả lại đúng chữ giữ chỗ `hash chờ điền` như luật trong `CLAUDE.md` (mục "Design principle"). Không đổi luật. Từ nay commit điền hash chỉ thay các ô của mục mới và bảng tra nhanh.
+
+Đối chiếu với luật khác: không mâu thuẫn. Luật "chạm hệ thống" không đổi (panel Lighting không gọi `SystemManager`); luật "không thêm đường song song" vẫn giữ (`ShadowRenderer` do `RendererSystem` sở hữu, không phải system riêng); luật phân tầng không đổi.
 
 ---
 

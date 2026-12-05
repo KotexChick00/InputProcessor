@@ -17,6 +17,16 @@ namespace Model {
 			return std::string(text.begin(), text.end());
 		}
 
+		// Nhãn của ảnh nhúng trong file model (ImportedMaterial::DiffuseTextureSource): "embedded image 0" cho "*0" của
+		// glTF/GLB. Không chứa ký tự cấm trong tên file (\ / : * ? " < > |): ô chọn file của Editor từ chối chúng.
+		std::string EmbeddedTextureSource(const std::string& name) {
+			std::string label = !name.empty() && name[0] == '*' ? name.substr(1) : name;
+			for (char& character : label) {
+				if (std::string("\\/:*?\"<>|").find(character) != std::string::npos) character = '_';
+			}
+			return "embedded image " + label;
+		}
+
 		// Đường dẫn texture trong file có thể gãy (FBX hay ghi đường dẫn tuyệt đối trên máy tác giả): thử đường dẫn
 		// gốc (tương đối so với thư mục model), rồi chỉ tên file ngay cạnh model, rồi trong thư mục "textures".
 		// Không file nào tồn tại thì trả về đường dẫn gốc để lời cảnh báo nêu đúng thứ file yêu cầu.
@@ -244,13 +254,14 @@ namespace Model {
 			result.Alpha = AlphaMode::Blend;
 		}
 
-		result.DiffuseTexture = LoadTexture(material, aiTextureType_BASE_COLOR, scene, directory);
-		if (!result.DiffuseTexture) result.DiffuseTexture = LoadTexture(material, aiTextureType_DIFFUSE, scene, directory);
-		result.SpecularTexture = LoadTexture(material, aiTextureType_SPECULAR, scene, directory);
+		result.DiffuseTexture = LoadTexture(material, aiTextureType_BASE_COLOR, scene, directory, result.DiffuseTextureSource);
+		if (!result.DiffuseTexture) result.DiffuseTexture = LoadTexture(material, aiTextureType_DIFFUSE, scene, directory, result.DiffuseTextureSource);
+		result.SpecularTexture = LoadTexture(material, aiTextureType_SPECULAR, scene, directory, result.SpecularTextureSource);
 		return result;
 	}
 
-	CoreEngine::ITexture* AssimpSceneImporter::LoadTexture(const aiMaterial* material, aiTextureType type, const aiScene* scene, const std::string& directory) {
+	CoreEngine::ITexture* AssimpSceneImporter::LoadTexture(const aiMaterial* material, aiTextureType type, const aiScene* scene, const std::string& directory, std::string& source) {
+		source.clear();
 		if (material->GetTextureCount(type) == 0) return nullptr;
 
 		aiString name;
@@ -262,6 +273,7 @@ namespace Model {
 
 		CoreEngine::ITexture* texture = nullptr;
 		std::string texturePath;
+		std::string embeddedSource; // chỉ với ảnh nhúng
 		if (const aiTexture* embedded = scene->GetEmbeddedTexture(name.C_Str())) {
 			if (embedded->mHeight != 0) {
 				IP_ENGINE_WARN("AssimpSceneImporter::LoadTexture: Uncompressed embedded texture '{}' is not supported", name.C_Str());
@@ -271,13 +283,16 @@ namespace Model {
 			if (inserted) entry->second = mResourceManager->CreateTextureFromMemory(reinterpret_cast<const unsigned char*>(embedded->pcData), embedded->mWidth);
 			texture = entry->second;
 			texturePath = name.C_Str();
+			embeddedSource = EmbeddedTextureSource(name.C_Str());
 		} else {
 			texturePath = ResolveTexturePath(directory, name.C_Str());
 			texture = mResourceManager->CreateTexture(texturePath);
 		}
 		if (!texture) {
 			IP_ENGINE_WARN("AssimpSceneImporter::LoadTexture: Failed to load texture '{}'", texturePath);
+			return nullptr;
 		}
+		source = embeddedSource.empty() ? texturePath : embeddedSource;
 		return texture;
 	}
 }

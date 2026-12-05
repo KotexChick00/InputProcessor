@@ -235,7 +235,7 @@ Có **hai** kỹ thuật khác nhau, và code tách bạch chúng theo `alphaMod
 | `AlphaMode` | Kỹ thuật | Cách thực hiện |
 |---|---|---|
 | `Opaque` | không dùng alpha | bỏ qua alpha, vẽ đặc |
-| `Mask` | **alpha test** | shader `discard` pixel có `alpha < AlphaCutoff`; vẫn ghi độ sâu, **không cần blending, không cần sắp xếp** |
+| `Mask` | **alpha test** | shader `discard` pixel có `alpha < AlphaCutoff` (cả shader độ sâu của bóng, nên bóng đúng hình phần đặc); vẫn ghi độ sâu, **không cần blending, không cần sắp xếp** |
 | `Blend` | **alpha blending** | trộn với màu đang có sẵn trong framebuffer |
 
 ### Alpha test

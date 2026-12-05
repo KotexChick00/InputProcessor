@@ -4,14 +4,18 @@
 #include <Systems/Renderer/BaseRendererCommand.hpp>
 #include <Systems/Renderer/Resource/BaseResourceManager.hpp>
 #include <Systems/Renderer/Resource/BaseFrameBufferManager.hpp>
+#include <Systems/Renderer/Shadow/ISoftShadowStrategy.hpp>
 
 namespace CoreEngine
 {
     // Built-in shaders of the RendererSystem; each platform provides their sources in its shading language.
     enum class DefaultShaderType
     {
-        VertexColor, // Meshes without a MeshMaterialComponent
-        Phong        // MeshMaterialComponents without a shader (uniforms in Material/PhongShaderUniforms.hpp)
+        VertexColor,     // Meshes without a MeshMaterialComponent
+        Phong,           // MeshMaterialComponents without a shader (uniforms in Material/PhongShaderUniforms.hpp)
+        Skybox,          // The scene's SkyboxComponent (samplerCube SHADER_UNIFORM_SKYBOX)
+        ShadowDepth,     // Depth pass of a directional/spot shadow map (uLightSpace)
+        PointShadowDepth // Depth pass of a point shadow cubemap face (distance to uLightPosition / uFarPlane)
     };
 
     struct CORE_API ShaderSources
@@ -39,5 +43,7 @@ namespace CoreEngine
 
         // Sources of a built-in shader, valid for the platform's lifetime.
         virtual ShaderSources GetDefaultShaderSources(DefaultShaderType type) const = 0;
+        // The shadow filtering of the spec, written for the platform's built-in lit shader. Null when unsupported.
+        virtual Unique<ISoftShadowStrategy> CreateSoftShadowStrategy(SoftShadowSpec spec) const = 0;
     };
 }

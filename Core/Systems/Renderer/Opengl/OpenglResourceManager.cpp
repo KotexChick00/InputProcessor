@@ -1,5 +1,7 @@
 #include <Systems/Renderer/Opengl/OpenglResourceManager.hpp>
+#include <Systems/Renderer/Resource/CubeMapLayout/CubeMapLayoutChain.hpp>
 #include <Logger/Logger.hpp>
+#include <stb_image.h>
 #include <string>
 #include <fstream>
 #include <new>
@@ -219,6 +221,44 @@ namespace CoreEngine
         cubemapFiles.Right = textureFiles.Right;
 
         return OpenglCubeMap::FromFiles(cubemapFiles);
+    }
+
+    ICubeMap* OpenglResourceManager::CreateCubeMapFromFile(const std::string& file)
+    {
+        stbi_set_flip_vertically_on_load(false); // Cubemap faces keep their rows from the top
+        int width = 0;
+        int height = 0;
+        int channels = 0;
+        unsigned char* pixels = stbi_load(file.c_str(), &width, &height, &channels, 0);
+        if (pixels == nullptr)
+        {
+            IP_ENGINE_ERROR("OpenglResourceManager: failed to load the cubemap image '{}'", file);
+            return nullptr;
+        }
+
+        if (mCubeMapLayoutChain == nullptr)
+        {
+            mCubeMapLayoutChain = CubeMapLayoutChain::CreateDefault();
+        }
+
+        CubeMapSourceImage image;
+        image.Pixels = pixels;
+        image.Width = width;
+        image.Height = height;
+        image.Channels = channels;
+        ICubeMap* cubeMap = mCubeMapLayoutChain->Handle(image, *this);
+        stbi_image_free(pixels);
+
+        if (cubeMap == nullptr)
+        {
+            IP_ENGINE_ERROR("OpenglResourceManager: '{}' ({}x{}) isn't a cubemap layout (horizontal cross 4:3, vertical cross 3:4 or panorama 2:1)", file, width, height);
+        }
+        return cubeMap;
+    }
+
+    ICubeMap* OpenglResourceManager::CreateCubeMapFromFaces(const CubeMapFaceImages& faces)
+    {
+        return OpenglCubeMap::FromFaces(faces);
     }
 
     IUniformBuffer* OpenglResourceManager::CreateUniformBuffer()

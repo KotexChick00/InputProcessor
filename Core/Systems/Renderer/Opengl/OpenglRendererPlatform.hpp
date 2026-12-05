@@ -23,5 +23,6 @@ namespace CoreEngine
         void ApplyRenderStates(const DepthOptions& depthOptions, const StencilOptions& stencilOptions, const BlendOptions& blendOptions, const CullFaceOptions& cullFaceOptions) override;
 
         ShaderSources GetDefaultShaderSources(DefaultShaderType type) const override;
+        Unique<ISoftShadowStrategy> CreateSoftShadowStrategy(SoftShadowSpec spec) const override;
     };
 }

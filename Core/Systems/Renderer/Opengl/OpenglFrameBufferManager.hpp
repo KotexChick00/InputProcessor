@@ -4,7 +4,10 @@
 #include <memory>
 #include <Systems/Renderer/Resource/IFrameBuffer.hpp>
 #include <Systems/Renderer/Resource/BaseFrameBufferManager.hpp>
-#include <Systems/Renderer/Opengl/OpenglFrameBuffer.hpp>
+#include <Systems/Renderer/Opengl/OpenglFrameColorBuffer.hpp>
+#include <Systems/Renderer/Opengl/OpenglFrameDepthBuffer.hpp>
+#include <Systems/Renderer/Opengl/OpenglFrameDepthCubeBuffer.hpp>
+#include <Systems/Renderer/Opengl/OpenglFrameTextureAttachment.hpp>
 #include <Memory/MemoryChunkManager.hpp>
 
 namespace CoreEngine
@@ -22,8 +25,9 @@ namespace CoreEngine
     public:
         static OpenglFrameBufferManager* GetInstance();
         IFrameBuffer* GetFrameBuffer(FrameBufferID frameBufferId) override;
-        IFrameBuffer* CreateColorFrameBuffer(unsigned int width, unsigned int height) override;
-        IFrameBuffer* CreateDepthFrameBuffer(unsigned int width, unsigned int height) override;
+        IFrameColorBuffer* CreateColorFrameBuffer(unsigned int width, unsigned int height) override;
+        IFrameDepthBuffer* CreateDepthFrameBuffer(unsigned int width, unsigned int height, bool withStencil = false) override;
+        IFrameDepthCubeBuffer* CreateDepthCubeFrameBuffer(unsigned int size) override;
 
         void InsertFrameBuffer(IFrameBuffer* frameBuffer);
         void DeleteFrameBuffer(FrameBufferID frameBufferId);
@@ -34,11 +38,14 @@ namespace CoreEngine
         // Allocate*Memory: a block from the MemoryChunkManager of that type, throws std::bad_alloc when it is full.
         // Free*Memory: gives the block back. The manager must still be alive: framebuffers are deleted
         // before (or by) OpenglFrameBufferManager::Free().
-        static void* AllocateColorFrameBufferMemory(size_t size);
-        static void FreeColorFrameBufferMemory(void* memory);
+        static void* AllocateFrameColorBufferMemory(size_t size);
+        static void FreeFrameColorBufferMemory(void* memory);
 
-        static void* AllocateDepthFrameBufferMemory(size_t size);
-        static void FreeDepthFrameBufferMemory(void* memory);
+        static void* AllocateFrameDepthBufferMemory(size_t size);
+        static void FreeFrameDepthBufferMemory(void* memory);
+
+        static void* AllocateFrameDepthCubeBufferMemory(size_t size);
+        static void FreeFrameDepthCubeBufferMemory(void* memory);
 
         static void* AllocateAttachmentMemory(size_t size);
         static void FreeAttachmentMemory(void* memory);
@@ -64,12 +71,13 @@ namespace CoreEngine
 
     private:
         // Declared first so they are destroyed last: the destructor deletes the framebuffers into them.
-        MemoryChunkManager mColorFrameBufferMemory;
-        MemoryChunkManager mDepthFrameBufferMemory;
+        MemoryChunkManager mFrameColorBufferMemory;
+        MemoryChunkManager mFrameDepthBufferMemory;
+        MemoryChunkManager mFrameDepthCubeBufferMemory;
         MemoryChunkManager mAttachmentMemory;
 
         std::unordered_map<FrameBufferID, IFrameBuffer*> mBuffers;
-        bool isOnFree = false;
+        bool mIsOnFree = false;
 
         inline static OpenglFrameBufferManager* sInstance = nullptr;
     };

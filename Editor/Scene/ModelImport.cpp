@@ -34,6 +34,29 @@ namespace Editor
             }
         }
         result.Flattened = scene->Flattened;
+        const auto addTexture = [&result](CoreEngine::ITexture* texture, const std::string& source)
+        {
+            if (texture == nullptr || source.empty())
+            {
+                return;
+            }
+            for (const auto& known : result.Textures)
+            {
+                if (known.first == texture)
+                {
+                    return;
+                }
+            }
+            result.Textures.emplace_back(texture, source);
+        };
+        for (const Model::ImportedNode& node : scene->Nodes)
+        {
+            for (const Model::ImportedMesh& mesh : node.Meshes)
+            {
+                addTexture(mesh.Material.DiffuseTexture, mesh.Material.DiffuseTextureSource);
+                addTexture(mesh.Material.SpecularTexture, mesh.Material.SpecularTextureSource);
+            }
+        }
         root->Traverse([&result](const CoreEngine::Node&) { ++result.NodeCount; });
         return result;
     }

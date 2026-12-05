@@ -9,7 +9,17 @@ namespace CoreEngine
     {
     }
 
+    void ScriptSystem::OnFixedUpdate(float fixedDeltaTime)
+    {
+        RunScripts(&ScriptComponent::FixedUpdateScripts, fixedDeltaTime);
+    }
+
     void ScriptSystem::OnUpdate(float deltaTime)
+    {
+        RunScripts(&ScriptComponent::UpdateScripts, deltaTime);
+    }
+
+    void ScriptSystem::RunScripts(void (ScriptComponent::*run)(float), float deltaTime)
     {
         ECS::ComponentManager& components = ECS::ComponentManager::GetInstance();
 
@@ -26,7 +36,7 @@ namespace CoreEngine
             ScriptComponent* component = components.GetComponentByEntityID<ScriptComponent>(entityID);
             if (component != nullptr && component->IsEnabled())
             {
-                component->UpdateScripts(deltaTime);
+                (component->*run)(deltaTime);
             }
         }
     }

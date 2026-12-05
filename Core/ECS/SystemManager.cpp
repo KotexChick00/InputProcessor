@@ -72,22 +72,14 @@ namespace CoreEngine
             return !mHasDependencyCycle;
         }
 
+        void SystemManager::FixedUpdate(float fixedDeltaTime)
+        {
+            ForEachEnabledSystem([fixedDeltaTime](ISystem& system) { system.OnFixedUpdate(fixedDeltaTime); });
+        }
+
         void SystemManager::Update(float deltaTime)
         {
-            if (mOrderDirty)
-            {
-                BuildExecutionOrder();
-            }
-
-            // Look each system up by id: a system may remove another one while updating.
-            for (SystemTypeID typeID : mExecutionOrder)
-            {
-                ISystem* system = typeID < mSystems.size() ? mSystems[typeID].get() : nullptr;
-                if (system && system->IsEnabled())
-                {
-                    system->OnUpdate(deltaTime);
-                }
-            }
+            ForEachEnabledSystem([deltaTime](ISystem& system) { system.OnUpdate(deltaTime); });
         }
 
         void SystemManager::Shutdown()

@@ -22,7 +22,8 @@ namespace Model {
 		void ProcessNode(const aiNode* node, int parent, const aiScene* scene, const std::string& directory, ImportedScene& result);
 		ImportedMesh ProcessMesh(const aiMesh* mesh, const aiMatrix4x4& transform, const aiScene* scene, const std::string& directory);
 		ImportedMaterial ProcessMaterial(const aiMaterial* material, const aiScene* scene, const std::string& directory);
-		CoreEngine::ITexture* LoadTexture(const aiMaterial* material, aiTextureType type, const aiScene* scene, const std::string& directory);
+		// source: nguồn của texture trả về (file đã tìm được, hoặc tên ảnh nhúng), rỗng khi không có texture.
+		CoreEngine::ITexture* LoadTexture(const aiMaterial* material, aiTextureType type, const aiScene* scene, const std::string& directory, std::string& source);
 		void Flatten(const aiScene* scene, const std::string& directory, ImportedScene& result);
 
 	private:

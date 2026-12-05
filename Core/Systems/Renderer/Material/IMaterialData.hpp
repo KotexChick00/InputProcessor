@@ -14,5 +14,10 @@ namespace CoreEngine
 
         // Sets the material uniforms on a shader that is already in use (IShader::Use()).
         virtual void ApplyMaterial(IShader* shader) const = 0;
+
+        // Sets the alpha test uniforms (SHADER_UNIFORM_SHADOW_ALPHA_* in ShaderUniforms.hpp) on a shadow depth shader
+        // that is in use, so the mesh doesn't cast a shadow where the material is see-through. The ShadowRenderer has
+        // reset the cutoff to 0 (no alpha test) before the call: the default does nothing, an opaque shadow caster.
+        virtual void ApplyShadowMaterial(IShader* shader) const { (void)shader; }
     };
 }

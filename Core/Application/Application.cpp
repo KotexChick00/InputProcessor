@@ -21,7 +21,8 @@ namespace CoreEngine
 
     bool Application::Init()
     {
-        if (!mConfig.Width || !mConfig.Height || !mConfig.MaxFPS || !mConfig.Title)
+        if (!mConfig.Width || !mConfig.Height || !mConfig.MaxFPS || !mConfig.Title || !(mConfig.FixedDeltaTime > 0.f) ||
+            !(mConfig.MaxFrameDeltaTime >= mConfig.FixedDeltaTime))
             throw std::invalid_argument("Invalid application configuration");
         SetupLogger();
         SetupMemory();
@@ -41,7 +42,12 @@ namespace CoreEngine
             return false;
         }
         SetupEvents();
-        GetTime()->SetTimeNow(mWindow->GetCurrentSeconds());
+        Time* time = GetTime();
+        time->SetTimeNow(mWindow->GetCurrentSeconds());
+        time->SetFixedDeltaTime(mConfig.FixedDeltaTime);
+        time->SetFixedTime(time->GetTimeNow());
+        time->SetDeltaTime(0.f);
+        time->SetFixedRemainder(0.f);
         IP_ENGINE_TRACE("Application initialized");
         return true;
     }
@@ -60,6 +66,7 @@ namespace CoreEngine
             {
                 BeginLoop();
                 if (mCloseRequested || mWindow->CheckShouldClose()) break;
+                RunFixedUpdates();
                 OnLoopClient();
                 // The engine's systems: the client scripts (ScriptSystem), then the RendererSystem (ESystemPriority::Last) draws.
                 ECS::SystemManager::GetInstance().Update(GetTime()->GetDeltaTime());
@@ -98,11 +105,19 @@ namespace CoreEngine
             std::this_thread::yield();
             currentTime = mWindow->GetCurrentSeconds();
         }
-        time->SetDeltaTime(currentTime - prevFrameTime);
         time->SetTimeNow(currentTime);
+        // Update gets the real time of the frame; like the fixed steps, it never takes more than MaxFrameDeltaTime
+        // (breakpoint, window drag), so one long frame doesn't make objects jump.
+        time->SetDeltaTime(std::min(currentTime - prevFrameTime, mConfig.MaxFrameDeltaTime));
 
         GetGlobalMemoryManager()->Update(); // Releases last frame's per-frame allocations.
         mWindow->PollEvents();
+    }
+
+    void Application::RunFixedUpdates()
+    {
+        ECS::SystemManager& systems = ECS::SystemManager::GetInstance();
+        GetTime()->StepFixed(mConfig.MaxFrameDeltaTime, [&systems](float fixedDeltaTime) { systems.FixedUpdate(fixedDeltaTime); });
     }
 
     void Application::EndLoop()

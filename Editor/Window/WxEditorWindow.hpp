@@ -23,6 +23,7 @@ namespace Editor
     class WxEditorViewportCanvas;
     class HierarchyPanel;
     class InspectorPanel;
+    class LightingPanel;
 
     // The editor's own platform window, written for the editor (it doesn't use the engine's WxWindow): a wxFrame with
     // a menu bar, the Hierarchy and Inspector panels docked by wxAUI around the OpenGL viewport
@@ -94,6 +95,7 @@ namespace Editor
         WxEditorViewportCanvas* mCanvas = nullptr;
         HierarchyPanel* mHierarchy = nullptr;
         InspectorPanel* mInspector = nullptr;
+        LightingPanel* mLighting = nullptr;
         std::array<wxToggleButton*, 3> mToolButtons{}; // Move, Rotate, Scale (GizmoMode order)
         wxGLContext* mGLContext = nullptr;
         Unique<wxAuiManager> mAui;

@@ -34,7 +34,17 @@ namespace CoreEngine
         return std::count_if(mScripts.begin(), mScripts.end(), [](const Unique<Script>& script) { return !script->mDestroyed; });
     }
 
+    void ScriptComponent::FixedUpdateScripts(float fixedDeltaTime)
+    {
+        RunScripts(&Script::OnFixedUpdate, fixedDeltaTime);
+    }
+
     void ScriptComponent::UpdateScripts(float deltaTime)
+    {
+        RunScripts(&Script::OnUpdate, deltaTime);
+    }
+
+    void ScriptComponent::RunScripts(void (Script::*callback)(float), float deltaTime)
     {
         mUpdating = true;
 
@@ -58,7 +68,7 @@ namespace CoreEngine
                 }
             }
 
-            script->OnUpdate(deltaTime);
+            (script->*callback)(deltaTime);
         }
 
         mUpdating = false;

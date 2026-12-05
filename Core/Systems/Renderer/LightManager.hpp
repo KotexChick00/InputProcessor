@@ -6,12 +6,14 @@
 #include <Systems/Renderer/Components/DirectionalLightComponent.hpp>
 #include <Systems/Renderer/Components/PointLightComponent.hpp>
 #include <Systems/Renderer/Components/SpotLightComponent.hpp>
+#include <Systems/Renderer/Shadow/ShadowCaster.hpp>
+#include <Systems/Renderer/Shadow/ShadowSettings.hpp>
 
 namespace CoreEngine
 {
     // Gathers the enabled DirectionalLightComponents, PointLightComponents and SpotLightComponents into the LightBlock
     // the RendererSystem uploads every frame, and holds the scene settings that aren't a light of their own (the
-    // ambient). The lights themselves live in the ComponentManager.
+    // ambient, the shadow settings). The lights themselves live in the ComponentManager.
     class CORE_API LightManager
     {
     public:
@@ -31,6 +33,11 @@ namespace CoreEngine
         void SetDefaultLight(const DirectionalLightComponent& light, const glm::vec3& direction);
         CORE_FORCE_INLINE const DirectionalLightComponent& GetDefaultLight() const { return mDefaultLight; }
 
+        // Shadows of the lights with CastShadows, read by the RendererSystem every frame. The values are clamped to
+        // the supported ones (sizes rounded down to a power of two in their range, PcfKernelRadius 0..3).
+        void SetShadowSettings(const ShadowSettings& settings);
+        CORE_FORCE_INLINE const ShadowSettings& GetShadowSettings() const { return mShadowSettings; }
+
         // Every enabled light of each type.
         ECS::ComponentView<DirectionalLightComponent> GetDirectionalLights() const;
         ECS::ComponentView<PointLightComponent> GetPointLights() const;
@@ -38,7 +45,12 @@ namespace CoreEngine
 
         // Fills the LightBlock from the enabled lights, placed by their entity's TransformComponent.
         // The lights beyond MAX_*_LIGHTS are dropped (logged once per type).
-        void BuildLightBlock(LightBlockData& lightBlock);
+        // When the shadows are enabled, the lights with CastShadows get a shadow map (their Shadow.x slot, listed in
+        // casters): the directional lights first, then the spot lights nearest to viewPosition share the
+        // MAX_SHADOW_MAPS atlas tiles; the point lights nearest to viewPosition get the MAX_POINT_SHADOW_MAPS cubemaps.
+        // The others are lit without a shadow (logged once). The default light never casts a shadow.
+        // The ShadowRenderer fills ShadowMatrices/ShadowTiles and Counts.w afterwards.
+        void BuildLightBlock(LightBlockData& lightBlock, ShadowCasterList& casters, const glm::vec3& viewPosition);
 
         // Back to the default settings (Application::Shutdown).
         void Clear();
@@ -47,10 +59,22 @@ namespace CoreEngine
         LightManager();
         ~LightManager() = default;
 
-        // direction: where the light travels (normalized when it is uploaded).
-        void AddDirectionalLight(LightBlockData& lightBlock, const DirectionalLightComponent& light, const glm::vec3& direction);
-        void AddPointLight(LightBlockData& lightBlock, const PointLightComponent& light, const glm::vec3& position);
-        void AddSpotLight(LightBlockData& lightBlock, const SpotLightComponent& light, const glm::vec3& position, const glm::vec3& direction);
+        // A light waiting for a shadow map: its index in the LightBlock and its squared distance to the camera.
+        struct ShadowCandidate
+        {
+            int Index;
+            float DistanceSquared;
+        };
+
+        // direction: where the light travels (normalized when it is uploaded). Each returns the light's index in the
+        // LightBlock, or -1 when there is no room (its Shadow starts without a slot).
+        int AddDirectionalLight(LightBlockData& lightBlock, const DirectionalLightComponent& light, const glm::vec3& direction);
+        int AddPointLight(LightBlockData& lightBlock, const PointLightComponent& light, const glm::vec3& position);
+        int AddSpotLight(LightBlockData& lightBlock, const SpotLightComponent& light, const glm::vec3& position, const glm::vec3& direction);
+        // Sorts the candidates from the nearest and gives them the free slots through assign(index, slot); the others
+        // are logged once through overflowLogged.
+        template <typename AssignSlot>
+        static void AssignNearestSlots(ShadowCandidate* candidates, int candidateCount, int& slotCount, int maxSlotCount, bool& overflowLogged, const char* typeName, AssignSlot assign);
         // False when count already reached maxCount (logged once through overflowLogged).
         static bool HasRoom(int count, int maxCount, bool& overflowLogged, const char* typeName);
 
@@ -62,5 +86,8 @@ namespace CoreEngine
         bool mDirectionalOverflowLogged = false;
         bool mPointOverflowLogged = false;
         bool mSpotOverflowLogged = false;
+        ShadowSettings mShadowSettings;
+        bool mShadowOverflowLogged = false;
+        bool mPointShadowOverflowLogged = false;
     };
 }

@@ -51,6 +51,9 @@
     <ClCompile Include="$(IPRoot)Editor\Inspectors\PropertyHelpers.cpp">
       <Filter></Filter>
     </ClCompile>
+    <ClCompile Include="$(IPRoot)Editor\Inspectors\SkyboxInspector.cpp">
+      <Filter></Filter>
+    </ClCompile>
     <ClCompile Include="$(IPRoot)Editor\Inspectors\SpotLightInspector.cpp">
       <Filter></Filter>
     </ClCompile>
@@ -61,6 +64,9 @@
       <Filter></Filter>
     </ClCompile>
     <ClCompile Include="$(IPRoot)Editor\Panels\InspectorPanel.cpp">
+      <Filter></Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Editor\Panels\LightingPanel.cpp">
       <Filter></Filter>
     </ClCompile>
     <ClCompile Include="$(IPRoot)Editor\Scene\MeshPrimitives.cpp">
@@ -146,6 +152,9 @@
     <ClInclude Include="$(IPRoot)Editor\Inspectors\PropertyHelpers.hpp">
       <Filter></Filter>
     </ClInclude>
+    <ClInclude Include="$(IPRoot)Editor\Inspectors\SkyboxInspector.hpp">
+      <Filter></Filter>
+    </ClInclude>
     <ClInclude Include="$(IPRoot)Editor\Inspectors\SpotLightInspector.hpp">
       <Filter></Filter>
     </ClInclude>
@@ -158,6 +167,9 @@
     <ClInclude Include="$(IPRoot)Editor\Panels\InspectorPanel.hpp">
       <Filter></Filter>
     </ClInclude>
+    <ClInclude Include="$(IPRoot)Editor\Panels\LightingPanel.hpp">
+      <Filter></Filter>
+    </ClInclude>
     <ClInclude Include="$(IPRoot)Editor\Scene\MeshPrimitives.hpp">
       <Filter></Filter>
     </ClInclude>
@@ -168,9 +180,6 @@
       <Filter></Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Editor\Scene\NodePresets.hpp">
-      <Filter></Filter>
-    </ClInclude>
-    <ClInclude Include="$(IPRoot)Editor\Scene\PrimitiveShapeComponent.hpp">
       <Filter></Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Editor\Viewport\ViewportPicker.hpp">
