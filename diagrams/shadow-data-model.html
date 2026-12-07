@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Light and shadow data model</title>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&family=Noto+Serif:ital@0;1&family=Noto+Sans+KR:wght@400;500;600&family=Noto+Serif+KR:wght@400&family=Noto+Sans+TC:wght@400;500;600&family=Noto+Serif+TC:wght@400&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --color-paper: #f5f5f5; --color-ink: #2d3142; --color-muted: #4f5d75; --color-accent: #bf4520;
+      --font-sans: 'Geist', system-ui, sans-serif;
+      --font-serif: 'Instrument Serif', 'Noto Serif', 'Noto Serif KR', serif;
+      --font-mono: 'Geist Mono', ui-monospace, monospace;
+    }
+    body { font-family: var(--font-sans); background: var(--color-paper); color: var(--color-ink);
+           min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 3rem 2rem; }
+    .frame { max-width: 1320px; width: 100%; }
+    .diagram-container { width: 100%; overflow-x: auto; }
+    .eyebrow { font-family: var(--font-mono); font-size: 0.66rem; font-weight: 500; letter-spacing: 0.18em;
+               text-transform: uppercase; color: var(--color-muted); margin-bottom: 0.5rem; }
+    h1 { font-family: var(--font-serif); font-size: clamp(1.5rem, 2.4vw + 0.75rem, 2rem); font-weight: 400;
+         letter-spacing: -0.02em; line-height: 1.15; margin-bottom: 1.5rem; }
+    svg { width: 100%; min-width: 1280px; display: block; }
+    .cards { display: grid; grid-template-columns: 1.1fr 1fr 1fr; gap: 1rem; margin-top: 1.5rem; }
+    .card { background: #fff; border: 1px solid rgba(45,49,66,0.22); border-radius: 6px; padding: 1.25rem; }
+    .card .eyebrow { margin-bottom: 0.6rem; }
+    .card h3 { font-size: 0.95rem; font-weight: 600; margin-bottom: 0.5rem; display: flex; align-items: center; gap: 0.5rem; }
+    .dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
+    .dot.coral { background: var(--color-accent); } .dot.ink { background: var(--color-ink); } .dot.muted { background: var(--color-muted); }
+    .card ul { margin-left: 1.1rem; font-size: 0.85rem; line-height: 1.55; color: var(--color-ink); }
+    .card li { margin-bottom: 0.35rem; }
+    code { font-family: var(--font-mono); font-size: 0.78rem; color: var(--color-muted); }
+    table { width: 100%; border-collapse: collapse; font-size: 0.82rem; margin-top: 0.5rem; }
+    th, td { text-align: left; padding: 0.4rem 0.5rem; border-bottom: 1px solid rgba(45,49,66,0.12); vertical-align: top; }
+    th { font-family: var(--font-mono); font-size: 0.64rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--color-muted); font-weight: 500; }
+    @media print { .diagram-container { overflow-x: visible; } svg { min-width: 0; } }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <p class="eyebrow">ER · Data model · Core/Systems/Renderer</p>
+    <h1>Dữ liệu ánh sáng và bóng: ai giữ khóa, ai bị ràng buộc</h1>
+    <div class="diagram-container">
+      <svg viewBox="0 0 1280 700" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="shadow-data-model-title shadow-data-model-desc">
+      <title id="shadow-data-model-title">Light and shadow data model</title>
+      <desc id="shadow-data-model-desc">Entity diagram of how a light component becomes a ShadowCaster slot, a LightData row and a shadow map, with the constraints that tie them together.</desc>
+      <defs>
+          <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/></marker>
+          <marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#bf4520"/></marker>
+          <marker id="arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2e5aa8"/></marker>
+          
+        </defs>
+        <rect width="100%" height="100%" fill="#f5f5f5"/>
+      <!-- Relationships -->
+        <path d="M 336,192 H 488" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <path d="M 788,144 H 940" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <path d="M 640,288 V 380" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <path d="M 188,288 V 380" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <path d="M 492,468 H 340" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <path d="M 788,520 H 940" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <path d="M 1092,248 V 380" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <path d="M 788,452 H 858 Q 866,452 866,444 V 216 Q 866,208 874,208 H 940" fill="none" stroke="#bf4520" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arrow-accent)"/>
+      <!-- Labels and cardinality -->
+        <rect x="390" y="172" width="48" height="12" rx="2" fill="#f5f5f5"/><text x="414" y="181" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">GATES</text>
+        <rect x="342" y="170" width="12" height="12" rx="2" fill="#f5f5f5"/><text x="348" y="180" fill="#4f5d75" font-size="10" font-family="'Geist Mono', monospace" text-anchor="middle" font-weight="600">1</text>
+        <rect x="462" y="170" width="16" height="12" rx="2" fill="#f5f5f5"/><text x="470" y="180" fill="#4f5d75" font-size="10" font-family="'Geist Mono', monospace" text-anchor="middle" font-weight="600">N</text>
+        <rect x="838" y="124" width="56" height="12" rx="2" fill="#f5f5f5"/><text x="866" y="133" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">PACKED</text>
+        <rect x="796" y="122" width="12" height="12" rx="2" fill="#f5f5f5"/><text x="802" y="132" fill="#4f5d75" font-size="10" font-family="'Geist Mono', monospace" text-anchor="middle" font-weight="600">1</text>
+        <rect x="906" y="122" width="28" height="12" rx="2" fill="#f5f5f5"/><text x="920" y="132" fill="#4f5d75" font-size="10" font-family="'Geist Mono', monospace" text-anchor="middle" font-weight="600">0..1</text>
+        <rect x="650" y="330" width="60" height="12" rx="2" fill="#f5f5f5"/><text x="680" y="339" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">IF CASTS</text>
+        <rect x="648" y="292" width="12" height="12" rx="2" fill="#f5f5f5"/><text x="654" y="302" fill="#4f5d75" font-size="10" font-family="'Geist Mono', monospace" text-anchor="middle" font-weight="600">1</text>
+        <rect x="648" y="360" width="28" height="12" rx="2" fill="#f5f5f5"/><text x="662" y="370" fill="#4f5d75" font-size="10" font-family="'Geist Mono', monospace" text-anchor="middle" font-weight="600">0..1</text>
+        <rect x="198" y="330" width="44" height="12" rx="2" fill="#f5f5f5"/><text x="220" y="339" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">SIZES</text>
+        <rect x="196" y="292" width="12" height="12" rx="2" fill="#f5f5f5"/><text x="202" y="302" fill="#4f5d75" font-size="10" font-family="'Geist Mono', monospace" text-anchor="middle" font-weight="600">1</text>
+        <rect x="196" y="360" width="12" height="12" rx="2" fill="#f5f5f5"/><text x="202" y="370" fill="#4f5d75" font-size="10" font-family="'Geist Mono', monospace" text-anchor="middle" font-weight="600">1</text>
+        <rect x="382" y="448" width="64" height="12" rx="2" fill="#f5f5f5"/><text x="414" y="457" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">SLOT → MAP</text>
+        <rect x="462" y="446" width="16" height="12" rx="2" fill="#f5f5f5"/><text x="470" y="456" fill="#4f5d75" font-size="10" font-family="'Geist Mono', monospace" text-anchor="middle" font-weight="600">N</text>
+        <rect x="344" y="446" width="12" height="12" rx="2" fill="#f5f5f5"/><text x="350" y="456" fill="#4f5d75" font-size="10" font-family="'Geist Mono', monospace" text-anchor="middle" font-weight="600">1</text>
+        <rect x="824" y="500" width="84" height="12" rx="2" fill="#f5f5f5"/><text x="866" y="509" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">MATRIX + TILE</text>
+        <rect x="796" y="498" width="16" height="12" rx="2" fill="#f5f5f5"/><text x="804" y="508" fill="#4f5d75" font-size="10" font-family="'Geist Mono', monospace" text-anchor="middle" font-weight="600">N</text>
+        <rect x="920" y="498" width="12" height="12" rx="2" fill="#f5f5f5"/><text x="926" y="508" fill="#4f5d75" font-size="10" font-family="'Geist Mono', monospace" text-anchor="middle" font-weight="600">1</text>
+        <rect x="1102" y="310" width="52" height="12" rx="2" fill="#f5f5f5"/><text x="1128" y="319" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">ROW OF</text>
+        <rect x="1100" y="254" width="16" height="12" rx="2" fill="#f5f5f5"/><text x="1108" y="264" fill="#4f5d75" font-size="10" font-family="'Geist Mono', monospace" text-anchor="middle" font-weight="600">N</text>
+        <rect x="1100" y="360" width="12" height="12" rx="2" fill="#f5f5f5"/><text x="1106" y="370" fill="#4f5d75" font-size="10" font-family="'Geist Mono', monospace" text-anchor="middle" font-weight="600">1</text>
+        <rect x="876" y="324" width="92" height="12" rx="2" fill="#f5f5f5"/><text x="922" y="333" fill="#bf4520" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">SLOT = SHADOW.X</text>
+        <rect x="796" y="430" width="12" height="12" rx="2" fill="#f5f5f5"/><text x="802" y="440" fill="#4f5d75" font-size="10" font-family="'Geist Mono', monospace" text-anchor="middle" font-weight="600">1</text>
+        <rect x="912" y="186" width="12" height="12" rx="2" fill="#f5f5f5"/><text x="918" y="196" fill="#4f5d75" font-size="10" font-family="'Geist Mono', monospace" text-anchor="middle" font-weight="600">1</text>
+      <!-- Entities -->
+        <rect x="40" y="96" width="296" height="192" rx="6" fill="#f5f5f5"/>
+        <rect x="40" y="96" width="296" height="192" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="40" y="96" width="296" height="40" rx="6" fill="rgba(45,49,66,0.04)" stroke="none"/>
+        <rect x="40" y="128" width="296" height="8" fill="rgba(45,49,66,0.04)"/>
+        <line x1="40" y1="136" x2="336" y2="136" stroke="rgba(45,49,66,0.22)" stroke-width="1"/>
+        <text x="56" y="112" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.14em">ENTITY · SCENE-WIDE · LIGHTMANAGER</text>
+        <text x="56" y="128" fill="#2d3142" font-size="14" font-family="'Geist', sans-serif" font-weight="600">ShadowSettings</text>
+        <text x="56" y="156" fill="#2d3142" font-size="10" font-family="'Geist Mono', monospace">Enabled</text>
+        <text x="320" y="156" fill="#4f5d75" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">bool</text>
+        <text x="56" y="176" fill="#2d3142" font-size="10" font-family="'Geist Mono', monospace">SoftShadow</text>
+        <text x="320" y="176" fill="#4f5d75" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">Hard | PCF</text>
+        <text x="56" y="196" fill="#2d3142" font-size="10" font-family="'Geist Mono', monospace">PcfKernelRadius</text>
+        <text x="320" y="196" fill="#4f5d75" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">int · 0..3</text>
+        <text x="56" y="216" fill="#2d3142" font-size="10" font-family="'Geist Mono', monospace">PointPcfDiskRadius</text>
+        <text x="320" y="216" fill="#4f5d75" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">float · 0..1</text>
+        <text x="56" y="236" fill="#2d3142" font-size="10" font-family="'Geist Mono', monospace">AtlasSize</text>
+        <text x="320" y="236" fill="#4f5d75" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">pow2 · 1024..8192</text>
+        <text x="56" y="256" fill="#2d3142" font-size="10" font-family="'Geist Mono', monospace">PointMapSize</text>
+        <text x="320" y="256" fill="#4f5d75" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">pow2 · 256..2048</text>
+        <text x="56" y="276" fill="#2d3142" font-size="10" font-family="'Geist Mono', monospace">DirectionalDistance</text>
+        <text x="320" y="276" fill="#4f5d75" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">float · ≥ 1</text>
+        <rect x="492" y="96" width="296" height="192" rx="6" fill="#f5f5f5"/>
+        <rect x="492" y="96" width="296" height="192" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="492" y="96" width="296" height="40" rx="6" fill="rgba(45,49,66,0.04)" stroke="none"/>
+        <rect x="492" y="128" width="296" height="8" fill="rgba(45,49,66,0.04)"/>
+        <line x1="492" y1="136" x2="788" y2="136" stroke="rgba(45,49,66,0.22)" stroke-width="1"/>
+        <text x="508" y="112" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.14em">COMPONENT · DIRECTIONAL | POINT | SPOT</text>
+        <text x="508" y="128" fill="#2d3142" font-size="14" font-family="'Geist', sans-serif" font-weight="600">LightComponent</text>
+        <text x="508" y="156" fill="#2d3142" font-size="10" font-family="'Geist Mono', monospace">→ owner</text>
+        <text x="772" y="156" fill="#4f5d75" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">EntityID</text>
+        <text x="508" y="176" fill="#2d3142" font-size="10" font-family="'Geist Mono', monospace">Enabled</text>
+        <text x="772" y="176" fill="#4f5d75" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">bool</text>
+        <text x="508" y="196" fill="#2d3142" font-size="10" font-family="'Geist Mono', monospace">CastShadows</text>
+        <text x="772" y="196" fill="#4f5d75" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">bool</text>
+        <text x="508" y="216" fill="#2d3142" font-size="10" font-family="'Geist Mono', monospace">ShadowBias</text>
+        <text x="772" y="216" fill="#4f5d75" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">float</text>
+        <text x="508" y="236" fill="#2d3142" font-size="10" font-family="'Geist Mono', monospace">Range</text>
+        <text x="772" y="236" fill="#4f5d75" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">float · point, spot</text>
+        <text x="508" y="256" fill="#2d3142" font-size="10" font-family="'Geist Mono', monospace">OuterConeAngle</text>
+        <text x="772" y="256" fill="#4f5d75" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">float · spot</text>
+        <text x="508" y="276" fill="#2d3142" font-size="10" font-family="'Geist Mono', monospace">→ pose</text>
+        <text x="772" y="276" fill="#4f5d75" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">TransformComponent</text>
+        <rect x="944" y="96" width="296" height="152" rx="6" fill="#f5f5f5"/>
+        <rect x="944" y="96" width="296" height="152" rx="6" fill="rgba(45,49,66,0.04)" stroke="#4f5d75" stroke-width="1" stroke-dasharray="4,3"/>
+        <rect x="944" y="96" width="296" height="40" rx="6" fill="rgba(45,49,66,0.06)" stroke="none"/>
+        <rect x="944" y="128" width="296" height="8" fill="rgba(45,49,66,0.06)"/>
+        <line x1="944" y1="136" x2="1240" y2="136" stroke="rgba(45,49,66,0.22)" stroke-width="1"/>
+        <text x="960" y="112" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.14em">UBO ROW · STD140</text>
+        <text x="960" y="128" fill="#2d3142" font-size="14" font-family="'Geist', sans-serif" font-weight="600">LightData</text>
+        <text x="960" y="156" fill="#2d3142" font-size="10" font-family="'Geist Mono', monospace">Direction / PositionRange</text>
+        <text x="1224" y="156" fill="#4f5d75" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">vec4</text>
+        <text x="960" y="176" fill="#2d3142" font-size="10" font-family="'Geist Mono', monospace">Color</text>
+        <text x="1224" y="176" fill="#4f5d75" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">vec4 · rgb × intensity</text>
+        <text x="960" y="196" fill="#2d3142" font-size="10" font-family="'Geist Mono', monospace" font-weight="600">Shadow.x</text>
+        <text x="1224" y="196" fill="#4f5d75" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">float · slot or -1</text>
+        <text x="960" y="216" fill="#2d3142" font-size="10" font-family="'Geist Mono', monospace">Shadow.y</text>
+        <text x="1224" y="216" fill="#4f5d75" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">float · bias</text>
+        <text x="960" y="236" fill="#2d3142" font-size="10" font-family="'Geist Mono', monospace">size</text>
+        <text x="1224" y="236" fill="#4f5d75" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">48 B · spot 64 B</text>
+        <rect x="40" y="384" width="296" height="152" rx="6" fill="#f5f5f5"/>
+        <rect x="40" y="384" width="296" height="152" rx="6" fill="rgba(45,49,66,0.04)" stroke="#4f5d75" stroke-width="1" stroke-dasharray="4,3"/>
+        <rect x="40" y="384" width="296" height="40" rx="6" fill="rgba(45,49,66,0.06)" stroke="none"/>
+        <rect x="40" y="416" width="296" height="8" fill="rgba(45,49,66,0.06)"/>
+        <line x1="40" y1="424" x2="336" y2="424" stroke="rgba(45,49,66,0.22)" stroke-width="1"/>
+        <text x="56" y="400" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.14em">GPU · OWNED BY SHADOWRENDERER</text>
+        <text x="56" y="416" fill="#2d3142" font-size="14" font-family="'Geist', sans-serif" font-weight="600">ShadowMaps</text>
+        <text x="56" y="444" fill="#2d3142" font-size="10" font-family="'Geist Mono', monospace">Atlas</text>
+        <text x="320" y="444" fill="#4f5d75" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">depth 2D · AtlasSize²</text>
+        <text x="56" y="464" fill="#2d3142" font-size="10" font-family="'Geist Mono', monospace">tile (col,row)</text>
+        <text x="320" y="464" fill="#4f5d75" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">Slot % 2 , Slot / 2</text>
+        <text x="56" y="484" fill="#2d3142" font-size="10" font-family="'Geist Mono', monospace">Atlas unit</text>
+        <text x="320" y="484" fill="#4f5d75" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">15</text>
+        <text x="56" y="504" fill="#2d3142" font-size="10" font-family="'Geist Mono', monospace">PointCube[2]</text>
+        <text x="320" y="504" fill="#4f5d75" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">depth cube · PointMapSize</text>
+        <text x="56" y="524" fill="#2d3142" font-size="10" font-family="'Geist Mono', monospace">Cube unit</text>
+        <text x="320" y="524" fill="#4f5d75" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">13 + Slot</text>
+        <rect x="492" y="384" width="296" height="212" rx="6" fill="#f5f5f5"/>
+        <rect x="492" y="384" width="296" height="212" rx="6" fill="rgba(191,69,32,0.04)" stroke="#bf4520" stroke-width="1"/>
+        <rect x="492" y="384" width="296" height="40" rx="6" fill="rgba(191,69,32,0.10)" stroke="none"/>
+        <rect x="492" y="416" width="296" height="8" fill="rgba(191,69,32,0.10)"/>
+        <line x1="492" y1="424" x2="788" y2="424" stroke="rgba(191,69,32,0.40)" stroke-width="1"/>
+        <text x="508" y="400" fill="#bf4520" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.14em">PER FRAME · LIST OF 4 + 2</text>
+        <text x="508" y="416" fill="#2d3142" font-size="14" font-family="'Geist', sans-serif" font-weight="600">ShadowCaster</text>
+        <text x="508" y="444" fill="#2d3142" font-size="10" font-family="'Geist Mono', monospace">Type</text>
+        <text x="772" y="444" fill="#4f5d75" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">Directional | Spot | Point</text>
+        <text x="508" y="464" fill="#2d3142" font-size="10" font-family="'Geist Mono', monospace" font-weight="600"># Slot</text>
+        <text x="772" y="464" fill="#4f5d75" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">atlas 0..3 · cube 0..1</text>
+        <text x="508" y="484" fill="#2d3142" font-size="10" font-family="'Geist Mono', monospace">Position</text>
+        <text x="772" y="484" fill="#4f5d75" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">vec3 · spot, point</text>
+        <text x="508" y="504" fill="#2d3142" font-size="10" font-family="'Geist Mono', monospace">Direction</text>
+        <text x="772" y="504" fill="#4f5d75" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">vec3 · normalized</text>
+        <text x="508" y="524" fill="#2d3142" font-size="10" font-family="'Geist Mono', monospace">OuterConeAngle</text>
+        <text x="772" y="524" fill="#4f5d75" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">float · spot, rad</text>
+        <text x="508" y="544" fill="#2d3142" font-size="10" font-family="'Geist Mono', monospace">Range</text>
+        <text x="772" y="544" fill="#4f5d75" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">float · ≥ 0.1</text>
+        <text x="508" y="564" fill="#2d3142" font-size="10" font-family="'Geist Mono', monospace">MapCount</text>
+        <text x="772" y="564" fill="#4f5d75" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">int · 0..4</text>
+        <text x="508" y="584" fill="#2d3142" font-size="10" font-family="'Geist Mono', monospace">PointMapCount</text>
+        <text x="772" y="584" fill="#4f5d75" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">int · 0..2</text>
+        <rect x="944" y="384" width="296" height="192" rx="6" fill="#f5f5f5"/>
+        <rect x="944" y="384" width="296" height="192" rx="6" fill="rgba(45,49,66,0.04)" stroke="#4f5d75" stroke-width="1" stroke-dasharray="4,3"/>
+        <rect x="944" y="384" width="296" height="40" rx="6" fill="rgba(45,49,66,0.06)" stroke="none"/>
+        <rect x="944" y="416" width="296" height="8" fill="rgba(45,49,66,0.06)"/>
+        <line x1="944" y1="424" x2="1240" y2="424" stroke="rgba(45,49,66,0.22)" stroke-width="1"/>
+        <text x="960" y="400" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.14em">UBO · LIGHT_BLOCK_BINDING_POINT</text>
+        <text x="960" y="416" fill="#2d3142" font-size="14" font-family="'Geist', sans-serif" font-weight="600">LightBlockData</text>
+        <text x="960" y="444" fill="#2d3142" font-size="10" font-family="'Geist Mono', monospace">Ambient</text>
+        <text x="1224" y="444" fill="#4f5d75" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">vec4</text>
+        <text x="960" y="464" fill="#2d3142" font-size="10" font-family="'Geist Mono', monospace" font-weight="600">Counts</text>
+        <text x="1224" y="464" fill="#4f5d75" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">ivec4 · x≤4 y≤16 z≤8 w≤4</text>
+        <text x="960" y="484" fill="#2d3142" font-size="10" font-family="'Geist Mono', monospace">Directional[4]</text>
+        <text x="1224" y="484" fill="#4f5d75" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">≤ 4 lights</text>
+        <text x="960" y="504" fill="#2d3142" font-size="10" font-family="'Geist Mono', monospace">Point[16]</text>
+        <text x="1224" y="504" fill="#4f5d75" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">≤ 16 lights</text>
+        <text x="960" y="524" fill="#2d3142" font-size="10" font-family="'Geist Mono', monospace">Spot[8]</text>
+        <text x="1224" y="524" fill="#4f5d75" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">≤ 8 lights</text>
+        <text x="960" y="544" fill="#2d3142" font-size="10" font-family="'Geist Mono', monospace">ShadowMatrices[4]</text>
+        <text x="1224" y="544" fill="#4f5d75" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">mat4 · by Slot</text>
+        <text x="960" y="564" fill="#2d3142" font-size="10" font-family="'Geist Mono', monospace">ShadowTiles[4]</text>
+        <text x="1224" y="564" fill="#4f5d75" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">vec4 · by Slot</text>
+      <!-- Legend -->
+        <line x1="40" y1="628" x2="1240" y2="628" stroke="rgba(45,49,66,0.10)" stroke-width="0.8"/>
+        <text x="40" y="644" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.18em">LEGEND</text>
+        <rect x="40" y="658" width="14" height="10" rx="2" fill="#ffffff" stroke="#2d3142"/>
+        <text x="60" y="667" fill="#4f5d75" font-size="8.5" font-family="'Geist', sans-serif">CPU data</text>
+        <rect x="164" y="658" width="14" height="10" rx="2" fill="rgba(45,49,66,0.04)" stroke="#4f5d75" stroke-dasharray="3,2"/>
+        <text x="184" y="667" fill="#4f5d75" font-size="8.5" font-family="'Geist', sans-serif">GPU-bound (UBO, textures)</text>
+        <rect x="372" y="658" width="14" height="10" rx="2" fill="rgba(191,69,32,0.04)" stroke="#bf4520"/>
+        <text x="392" y="667" fill="#4f5d75" font-size="8.5" font-family="'Geist', sans-serif">Where Slot is born</text>
+        <line x1="520" y1="663" x2="548" y2="663" stroke="#bf4520" stroke-width="1.2" stroke-dasharray="5,4"/>
+        <text x="556" y="667" fill="#4f5d75" font-size="8.5" font-family="'Geist', sans-serif">Invariant: value copied, must stay equal</text>
+        <text x="808" y="667" fill="#2d3142" font-size="10" font-family="'Geist Mono', monospace" font-weight="600">#</text>
+        <text x="820" y="667" fill="#4f5d75" font-size="8.5" font-family="'Geist', sans-serif">key</text>
+        <text x="864" y="667" fill="#2d3142" font-size="10" font-family="'Geist Mono', monospace" font-weight="600">→</text>
+        <text x="878" y="667" fill="#4f5d75" font-size="8.5" font-family="'Geist', sans-serif">reference</text>
+        <text x="944" y="667" fill="#4f5d75" font-size="10" font-family="'Geist Mono', monospace" font-weight="600">1 / N / 0..1</text>
+        <text x="1024" y="667" fill="#4f5d75" font-size="8.5" font-family="'Geist', sans-serif">cardinality</text>
+        <text x="1100" y="667" fill="#4f5d75" font-size="8.5" font-family="'Geist', sans-serif">bold = constrained</text>
+      </svg>
+    </div>
+    <div class="cards">
+      <div class="card">
+        <p class="eyebrow">Ràng buộc 1 · Slot</p>
+        <h3><span class="dot coral"></span>Slot là khóa nối mọi thứ</h3>
+        <ul>
+          <li><code>LightData.Shadow.x == ShadowCaster.Slot</code>, hoặc <code>NO_SHADOW_SLOT = -1</code> khi đèn không có bản đồ bóng.</li>
+          <li>Directional/spot: <code>Slot ∈ [0, 4)</code>, một ô của atlas 2×2 (<code>col = Slot % 2</code>, <code>row = Slot / 2</code>). Point: <code>Slot ∈ [0, 2)</code>, mỗi slot một cubemap.</li>
+          <li><code>ShadowMatrices[Slot]</code> và <code>ShadowTiles[Slot]</code> được ghi bởi ShadowRenderer, nên chỉ hợp lệ sau <code>Render()</code>.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <p class="eyebrow">Ràng buộc 2 · Số lượng</p>
+        <h3><span class="dot ink"></span>Trần cứng, phải khớp shader</h3>
+        <ul>
+          <li>Đèn: ≤ 4 directional, ≤ 16 point, ≤ 8 spot. Vượt trần thì đèn thừa bị bỏ và chỉ log một lần.</li>
+          <li><code>Counts.w == ShadowCasterList.MapCount</code> sau khi vẽ bóng; về 0 khi không có caster hoặc bóng bị thả (<code>DropShadows</code>).</li>
+          <li>Hằng số phải khớp mảng trong <code>OpenglDefaultShaders.hpp</code>; <code>CORE_STATIC_ASSERT</code> khóa kích thước std140 (48/48/64 byte, chỉ vec4/ivec4/mat4).</li>
+        </ul>
+      </div>
+      <div class="card">
+        <p class="eyebrow">Ràng buộc 3 · Điều kiện sinh bóng</p>
+        <h3><span class="dot muted"></span>Một đèn đổ bóng khi cả ba đúng</h3>
+        <ul>
+          <li><code>ShadowSettings.Enabled</code> bật <b>và</b> <code>CastShadows</code> của đèn bật <b>và</b> component đang enabled.</li>
+          <li>Thứ tự cấp ô: directional theo thứ tự component, rồi spot gần camera nhất lấp các ô còn lại. Point gần camera nhất nhận cubemap.</li>
+          <li>Kích thước bị kẹp và làm tròn xuống lũy thừa 2 trong <code>LightManager::SetShadowSettings</code>; texture unit 13..15 dành riêng, texture vật liệu phải dưới 13.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</body>
+</html>
