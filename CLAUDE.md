@@ -107,3 +107,17 @@ clang-format does **not** reformat the bodies of lambdas passed as arguments (e.
 - Backend implementations go in a subfolder named after the backend (`Systems/Renderer/Opengl/`, `Window/Wx/`, `Input/Wx/`); interfaces and shared types sit at the module root. Objects are created through a `*Factory` keyed by a `*Spec` enum.
 - Use `enum class`. Mark types exposed to clients with `CORE_API`. Use `Unique<T>`/`Shared<T>` for ownership; a raw pointer means borrowed, unless the API explicitly takes ownership (e.g. `InjectedWindow`).
 - Keep wxWidgets/GL headers in `.cpp` files or backend headers; forward-declare in shared headers (see `IWindowVisitor.hpp`).
+
+## Agent skills
+
+### Issue tracker
+
+Issues live in GitHub Issues of `KotexChick00/InputProcessor` (via `gh`). See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Default five labels: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: one `CONTEXT.md` + `docs/adr/` at repo root. See `docs/agents/domain.md`.
