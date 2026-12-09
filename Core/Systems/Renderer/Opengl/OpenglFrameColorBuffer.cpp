@@ -37,17 +37,13 @@ namespace CoreEngine
         glBindRenderbuffer(GL_RENDERBUFFER, 0);
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
 
-        mAttachment = new OpenglFrameTextureAttachment(mTexture, GL_TEXTURE_2D);
+        mAttachment.reset(new OpenglFrameTextureAttachment(mTexture, GL_TEXTURE_2D));
     }
 
     OpenglFrameColorBuffer::~OpenglFrameColorBuffer()
     {
         OpenglFrameBufferManager::GetInstance()->DeleteFrameBuffer(GetFrameBufferId());
-        if (mAttachment != nullptr)
-        {
-            delete mAttachment;
-            mAttachment = nullptr;
-        }
+        mAttachment.reset(); // Before the texture it wraps goes away
         if (mTexture != 0)
         {
             glDeleteTextures(1, &mTexture);
@@ -87,7 +83,7 @@ namespace CoreEngine
 
     IFrameTextureAttachment* OpenglFrameColorBuffer::GetColorAttachment()
     {
-        return mAttachment;
+        return mAttachment.get();
     }
 
     void* OpenglFrameColorBuffer::operator new(size_t size)

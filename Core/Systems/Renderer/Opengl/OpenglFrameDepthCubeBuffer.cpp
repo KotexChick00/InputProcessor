@@ -35,17 +35,13 @@ namespace CoreEngine
         }
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
 
-        mAttachment = new OpenglFrameTextureAttachment(mDepthCubeMap, GL_TEXTURE_CUBE_MAP);
+        mAttachment.reset(new OpenglFrameTextureAttachment(mDepthCubeMap, GL_TEXTURE_CUBE_MAP));
     }
 
     OpenglFrameDepthCubeBuffer::~OpenglFrameDepthCubeBuffer()
     {
         OpenglFrameBufferManager::GetInstance()->DeleteFrameBuffer(GetFrameBufferId());
-        if (mAttachment != nullptr)
-        {
-            delete mAttachment;
-            mAttachment = nullptr;
-        }
+        mAttachment.reset(); // Before the texture it wraps goes away
         if (mDepthCubeMap != 0)
         {
             glDeleteTextures(1, &mDepthCubeMap);
@@ -91,7 +87,7 @@ namespace CoreEngine
 
     IFrameTextureAttachment* OpenglFrameDepthCubeBuffer::GetDepthAttachment()
     {
-        return mAttachment;
+        return mAttachment.get();
     }
 
     void* OpenglFrameDepthCubeBuffer::operator new(size_t size)
