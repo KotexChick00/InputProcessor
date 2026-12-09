@@ -33,7 +33,7 @@ namespace CoreEngine
         GLuint mRbo{0};
         unsigned int mWidth{0};
         unsigned int mHeight{0};
-        OpenglFrameTextureAttachment* mAttachment{nullptr};
+        Unique<OpenglFrameTextureAttachment> mAttachment;
 
         friend class OpenglFrameBufferManager; // Only the manager creates framebuffers
     };

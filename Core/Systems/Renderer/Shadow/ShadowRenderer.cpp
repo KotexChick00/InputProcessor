@@ -49,11 +49,10 @@ namespace CoreEngine
     ShadowRenderer::~ShadowRenderer()
     {
         // The framebuffer manager is still alive: the RendererSystem is destroyed before the platform
-        delete mAtlas;
-        for (IFrameDepthCubeBuffer*& pointMap : mPointMaps)
+        mAtlas.reset();
+        for (Unique<IFrameDepthCubeBuffer>& pointMap : mPointMaps)
         {
-            delete pointMap;
-            pointMap = nullptr;
+            pointMap.reset();
         }
     }
 
@@ -284,35 +283,33 @@ namespace CoreEngine
     {
         if (mAtlas != nullptr && mAtlas->GetViewPortSize().Width == size)
         {
-            return mAtlas;
+            return mAtlas.get();
         }
 
-        delete mAtlas;
-        mAtlas = mPlatform->GetFrameBufferManager()->CreateDepthFrameBuffer(size, size);
+        mAtlas.reset(mPlatform->GetFrameBufferManager()->CreateDepthFrameBuffer(size, size));
         if (mAtlas == nullptr && !mFailureLogged)
         {
             IP_ENGINE_ERROR("ShadowRenderer: failed to create the {}x{} shadow atlas", size, size);
             mFailureLogged = true;
         }
-        return mAtlas;
+        return mAtlas.get();
     }
 
     IFrameDepthCubeBuffer* ShadowRenderer::GetPointMap(int slot, unsigned int size)
     {
-        IFrameDepthCubeBuffer*& pointMap = mPointMaps[slot];
+        Unique<IFrameDepthCubeBuffer>& pointMap = mPointMaps[slot];
         if (pointMap != nullptr && pointMap->GetViewPortSize().Width == size)
         {
-            return pointMap;
+            return pointMap.get();
         }
 
-        delete pointMap;
-        pointMap = mPlatform->GetFrameBufferManager()->CreateDepthCubeFrameBuffer(size);
+        pointMap.reset(mPlatform->GetFrameBufferManager()->CreateDepthCubeFrameBuffer(size));
         if (pointMap == nullptr && !mFailureLogged)
         {
             IP_ENGINE_ERROR("ShadowRenderer: failed to create a {}x{} point shadow cubemap", size, size);
             mFailureLogged = true;
         }
-        return pointMap;
+        return pointMap.get();
     }
 
     void ShadowRenderer::BindForShader(IShader* shader)

@@ -45,17 +45,13 @@ namespace CoreEngine
         glBindTexture(GL_TEXTURE_2D, 0);
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
 
-        mAttachment = new OpenglFrameTextureAttachment(mDepthTexture, GL_TEXTURE_2D);
+        mAttachment.reset(new OpenglFrameTextureAttachment(mDepthTexture, GL_TEXTURE_2D));
     }
 
     OpenglFrameDepthBuffer::~OpenglFrameDepthBuffer()
     {
         OpenglFrameBufferManager::GetInstance()->DeleteFrameBuffer(GetFrameBufferId());
-        if (mAttachment != nullptr)
-        {
-            delete mAttachment;
-            mAttachment = nullptr;
-        }
+        mAttachment.reset(); // Before the texture it wraps goes away
         if (mDepthTexture != 0)
         {
             glDeleteTextures(1, &mDepthTexture);
@@ -90,7 +86,7 @@ namespace CoreEngine
 
     IFrameTextureAttachment* OpenglFrameDepthBuffer::GetDepthAttachment()
     {
-        return mAttachment;
+        return mAttachment.get();
     }
 
     bool OpenglFrameDepthBuffer::HasStencil() const

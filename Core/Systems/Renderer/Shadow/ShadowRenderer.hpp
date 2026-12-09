@@ -66,8 +66,8 @@ namespace CoreEngine
         IRendererPlatform* mPlatform;         // Borrowed
         IShader* mDepthShader = nullptr;      // Owned by the resource manager
         IShader* mPointDepthShader = nullptr; // Owned by the resource manager
-        IFrameDepthBuffer* mAtlas = nullptr;  // Deleted by the destructor (or when resized)
-        IFrameDepthCubeBuffer* mPointMaps[MAX_POINT_SHADOW_MAPS] = {};
+        Unique<IFrameDepthBuffer> mAtlas; // Replaced when the size changes
+        Unique<IFrameDepthCubeBuffer> mPointMaps[MAX_POINT_SHADOW_MAPS];
         bool mFailureLogged = false;
     };
 }
