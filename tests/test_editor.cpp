@@ -420,6 +420,9 @@ static void TestModelImportFormats()
     // Counts of the node tree the importer builds for each file; a change here means the import of that format changed.
     const Sample samples[] = {
         {"glb/TestCharacter.glb", 18, 15, 384, 192},
+        {"gltf/Wolf-Blender-2.82a.gltf", 58, 6, 3158, 2876},
+        {"glb/Wolf-Blender-2.82a.glb", 58, 6, 3158, 2876},
+        {"fbx/Wolf_One_fbx7.4_binary.fbx", 71, 5, 23552, 11776},
         {"fbx/spider.fbx", 22, 19, 4104, 1368},
         {"fbx/cubes_with_mirroring_and_pivot.fbx", 12, 4, 840, 420},
         {"obj/spider.obj", 20, 19, 4104, 1368},
