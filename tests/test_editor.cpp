@@ -403,6 +403,65 @@ static void TestModelImport()
 }
 
 // -----------------------------------------------------------------------------
+// ModelImport: one sample file per format (tests/assets/models/<format>/)
+// -----------------------------------------------------------------------------
+
+static void TestModelImportFormats()
+{
+    struct Sample
+    {
+        const char* File;
+        size_t Nodes;
+        size_t Meshes;
+        size_t Vertices;
+        size_t Triangles;
+    };
+
+    // Counts of the node tree the importer builds for each file; a change here means the import of that format changed.
+    const Sample samples[] = {
+        {"fbx/spider.fbx", 22, 19, 4104, 1368},
+        {"fbx/cubes_with_mirroring_and_pivot.fbx", 12, 4, 840, 420},
+        {"obj/spider.obj", 20, 19, 4104, 1368},
+        {"dae/cube_with_2UVs.DAE", 3, 1, 36, 12},
+        {"3ds/fels.3ds", 2, 1, 2304, 768},
+        {"3ds/cube_with_diffuse_texture.3DS", 2, 1, 36, 12},
+        {"stl/Spider_binary.stl", 2, 1, 4104, 1368},
+        {"ply/cube_uv.ply", 1, 1, 24, 12},
+    };
+
+    Unique<Node> root = Node::Create("Scene");
+    const size_t alive = ECS::EntityManager::GetInstance().GetAliveCount();
+    for (const Sample& sample : samples)
+    {
+        const std::string path = (std::filesystem::path(TEST_ASSET_DIR) / "models" / sample.File).string();
+        const ModelImportResult result = ModelImport::Load(path, *root, "", nullptr, 100000);
+        CHECK(result.Root != nullptr);
+        CHECK(!result.Flattened);
+        CHECK(result.NodeCount == sample.Nodes);
+        CHECK(result.MeshCount == sample.Meshes);
+        CHECK(result.VertexCount == sample.Vertices);
+        CHECK(result.TriangleCount == sample.Triangles);
+    }
+
+    // The same spider in three formats has the same geometry (OBJ and FBX keep its 19 meshes, STL has no materials).
+    const auto spider = [&root](const char* file)
+    {
+        return ModelImport::Load((std::filesystem::path(TEST_ASSET_DIR) / "models" / file).string(), *root, "", nullptr, 100000);
+    };
+    const ModelImportResult fbx = spider("fbx/spider.fbx");
+    const ModelImportResult obj = spider("obj/spider.obj");
+    const ModelImportResult stl = spider("stl/Spider_binary.stl");
+    CHECK(fbx.VertexCount == obj.VertexCount && obj.VertexCount == stl.VertexCount);
+    CHECK(fbx.TriangleCount == obj.TriangleCount && obj.TriangleCount == stl.TriangleCount);
+    CHECK(fbx.MeshCount == obj.MeshCount && stl.MeshCount == 1);
+
+    CHECK(root->GetChildCount() == std::size(samples) + 3);
+    CHECK(ECS::EntityManager::GetInstance().GetAliveCount() > alive);
+    root.reset();
+    ECS::Shutdown();
+}
+
+// -----------------------------------------------------------------------------
 // ViewportPicker
 // -----------------------------------------------------------------------------
 
@@ -950,6 +1009,7 @@ int main(int argc, char** argv)
         {"NodePresets", TestNodePresets},
         {"NodeBounds", TestNodeBounds},
         {"ModelImport", TestModelImport},
+        {"ModelImportFormats", TestModelImportFormats},
         {"ViewportPicker", TestViewportPicker},
         {"TransformGizmo", TestTransformGizmo},
         {"SelectionBoundsGizmo", TestSelectionBoundsGizmo},
