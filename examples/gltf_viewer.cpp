@@ -114,7 +114,7 @@ private:
 }
 
 #ifndef INPUTPROCESSOR_SAMPLE_MODEL
-#define INPUTPROCESSOR_SAMPLE_MODEL "tests/assets/textured.gltf"
+#define INPUTPROCESSOR_SAMPLE_MODEL "tests/assets/models/gltf/textured.gltf"
 #endif
 
 int main(int argc, char** argv) {
