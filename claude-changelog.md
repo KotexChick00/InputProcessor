@@ -41,6 +41,19 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 
 ---
 
+## commit này (hash chờ điền): fixture glTF/GLB thuộc nhóm tính năng
+
+Loại: **mô tả** (không đổi luật; sửa lại mô tả của `0215165` vì glTF/GLB cũ là fixture kiểm tính năng, không phải model để xem).
+
+Commit code đi kèm (làm trước, đã build bằng MSVC, bốn bộ test đạt): `976513a` (chuyển `models/gltf`, `models/glb` sang `features/gltf`, `features/glb`; thêm `models/glb/TestCharacter.glb`); docs `a59d825`.
+
+| | Trước (`d6e6966`) | Sau (commit này (hash chờ điền)) |
+|---|---|---|
+| Mục "Build & test" | "`models/<format>/` (every file that is a model to view: `gltf`, `glb`, ...) and `features/` (`textures/`, `skybox/`)" | "`models/<format>/` (sample models to view ... `glb`, `fbx`, ...) and `features/` (files that test the other features: `gltf/` and `glb/` fixtures, `textures/`, `skybox/`); a glTF fixture's URIs start with `../textures/`" |
+| Mục "Design principle", "Material alpha" | `tests/assets/models/gltf/alpha_modes.gltf` | `tests/assets/features/gltf/alpha_modes.gltf` |
+
+---
+
 ## `0215165`: fixture test chia hai nhóm models và features
 
 Loại: **mô tả** (không đổi luật; đường dẫn fixture trong mục "Build & test" và "Design principle" cho đúng với thư mục mới).
