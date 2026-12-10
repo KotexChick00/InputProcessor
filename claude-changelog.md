@@ -16,6 +16,7 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 
 | Luật (xếp theo lần thay đổi gần nhất, mới nhất trên cùng) | Thêm ở | Đổi ở |
 |---|---|---|
+| Mô tả vị trí fixture test: hai nhóm `models/<định dạng>/` và `features/` (mục "Build & test", "Design principle") | commit này (hash chờ điền) | chưa có |
 | Mô tả Renderer (mục "Core architecture") | `a2f09f9` | commit này (`01c8307`) (mô tả: skybox, bóng, framebuffer tách ba loại, depth không stencil), commit này (0b64af1) (mô tả: vật MASK chỉ đổ bóng phần đặc), commit này (6b665bf) (mô tả: framebuffer độ sâu có stencil tùy chọn) |
 | Mô tả Editor (mục "Build & test") | `8456413` | commit này (`01c8307`) (mô tả: `SkyboxInspector`, panel Lighting, kéo thả file để mở model), commit này (75fa6c3) (mô tả: `ImportModel` đăng ký texture của model vào `TextureLibrary`) |
 | Alpha của material: importer đọc `alphaMode`, blending chỉ cho `Blend`, `Mask` dùng `AlphaCutoff` trong shader (mục "Design principle") | commit này (`bcf8795`) | commit này (`01c8307`) (mô tả: thêm `alpha_modes_mask.gltf`), commit này (0b64af1) (thêm: shader độ sâu của bóng cũng discard theo `AlphaCutoff`) |
@@ -37,6 +38,19 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 | Chỉ Editor (tool) được dùng `SystemManager::GetSystem<T>()` | `ba81bb0` | `013afc2` (giới hạn vào đúng hai chỗ) |
 | Phân tầng `Core/` ← `Domain/` ← `Editor/` | `ba81bb0` (khi đó chỉ có `Core/`, `Domain/`, Editor là tool trên `Core/`) | `013afc2` |
 | Quy ước đặt tên/định dạng/namespace ("Coding rules") | `ffcf4ad` (AnTruong204) | `013afc2` (làm rõ phạm vi theo thư mục) |
+
+---
+
+## commit này (hash chờ điền): fixture test chia hai nhóm models và features
+
+Loại: **mô tả** (không đổi luật; đường dẫn fixture trong mục "Build & test" và "Design principle" cho đúng với thư mục mới).
+
+Commit code đi kèm (làm trước, đã build bằng MSVC, bốn bộ test `test_core`, `test_engine_logic`, `test_editor`, `test_wx_integration` đạt): `c64e8e6` (chuyển tệp, sửa đường dẫn và URI trong glTF); docs `67ebd0a`.
+
+| | Trước (`b2274c2`) | Sau (commit này (hash chờ điền)) |
+|---|---|---|
+| Mục "Build & test" | "Fixtures live in `tests/assets` (`TEST_ASSET_DIR`)." | "... in two groups: `models/<format>/` (every file that is a model to view ...) and `features/` (`textures/`, `skybox/`); the images a glTF file points to are in `features/textures/`." |
+| Mục "Design principle", "Material alpha" | `tests/assets/alpha_modes.gltf`, `tests/assets/alpha_modes_mask.gltf` | `tests/assets/models/gltf/alpha_modes.gltf`, `tests/assets/models/gltf/alpha_modes_mask.gltf` |
 
 ---
 
