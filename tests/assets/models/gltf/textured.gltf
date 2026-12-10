@@ -109,7 +109,7 @@
   ],
   "images": [
     {
-      "uri": "texture.png"
+      "uri": "../../features/textures/texture.png"
     }
   ],
   "textures": [

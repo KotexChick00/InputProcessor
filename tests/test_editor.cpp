@@ -352,8 +352,8 @@ static void TestNodeBounds()
 
 static void TestModelImport()
 {
-    const std::string file = (std::filesystem::path(TEST_ASSET_DIR) / "triangle.gltf").string();
-    const std::string lights = (std::filesystem::path(TEST_ASSET_DIR) / "lights.gltf").string();
+    const std::string file = (std::filesystem::path(TEST_ASSET_DIR) / "models/gltf/triangle.gltf").string();
+    const std::string lights = (std::filesystem::path(TEST_ASSET_DIR) / "models/gltf/lights.gltf").string();
 
     // The name of a model comes from its file name, also with non-ASCII characters.
     CHECK(ModelImport::GetModelName("D:/models/hero.glb") == "hero");
@@ -390,8 +390,8 @@ static void TestModelImport()
         // Files that can't be read leave the scene as it was.
         const size_t children = root->GetChildCount();
         const size_t entities = ECS::EntityManager::GetInstance().GetAliveCount();
-        CHECK(ModelImport::Load((std::filesystem::path(TEST_ASSET_DIR) / "missing.glb").string(), *root, "x", nullptr, 1000).Root == nullptr);
-        CHECK(ModelImport::Load((std::filesystem::path(TEST_ASSET_DIR) / "invalid.gltf").string(), *root, "x", nullptr, 1000).Root == nullptr);
+        CHECK(ModelImport::Load((std::filesystem::path(TEST_ASSET_DIR) / "models/glb/missing.glb").string(), *root, "x", nullptr, 1000).Root == nullptr);
+        CHECK(ModelImport::Load((std::filesystem::path(TEST_ASSET_DIR) / "models/gltf/invalid.gltf").string(), *root, "x", nullptr, 1000).Root == nullptr);
         CHECK(ModelImport::Load("", *root, "x", nullptr, 1000).Root == nullptr);
         CHECK(root->GetChildCount() == children && ECS::EntityManager::GetInstance().GetAliveCount() == entities);
 
@@ -860,7 +860,7 @@ static void TestModelImportTextures()
         FakeResources resources;
 
         // A texture file next to the model: the path it was loaded from
-        const ModelImportResult textured = ModelImport::Load(asset("textured.gltf"), *root, "", &resources, 1000);
+        const ModelImportResult textured = ModelImport::Load(asset("models/gltf/textured.gltf"), *root, "", &resources, 1000);
         CHECK(textured.Root != nullptr && textured.Textures.size() == 1);
         if (textured.Textures.size() == 1)
         {
@@ -871,7 +871,7 @@ static void TestModelImportTextures()
         }
 
         // An image embedded in the model: a label ("embedded image 0"), not a file
-        const ModelImportResult embedded = ModelImport::Load(asset("embedded.glb"), *root, "", &resources, 1000);
+        const ModelImportResult embedded = ModelImport::Load(asset("models/glb/embedded.glb"), *root, "", &resources, 1000);
         CHECK(embedded.Root != nullptr && embedded.Textures.size() == 1 && resources.FromMemoryCount == 1);
         if (embedded.Textures.size() == 1)
         {
@@ -883,12 +883,12 @@ static void TestModelImportTextures()
         }
 
         // Materials sharing a texture list it once
-        const ModelImportResult shared = ModelImport::Load(asset("shared-image.glb"), *root, "", &resources, 1000);
+        const ModelImportResult shared = ModelImport::Load(asset("models/glb/shared-image.glb"), *root, "", &resources, 1000);
         CHECK(shared.Root != nullptr && shared.Textures.size() == 1);
 
         // Nothing to report without textures, or without a resource manager (they are skipped)
-        CHECK(ModelImport::Load(asset("triangle.gltf"), *root, "", &resources, 1000).Textures.empty());
-        const ModelImportResult skipped = ModelImport::Load(asset("textured.gltf"), *root, "", nullptr, 1000);
+        CHECK(ModelImport::Load(asset("models/gltf/triangle.gltf"), *root, "", &resources, 1000).Textures.empty());
+        const ModelImportResult skipped = ModelImport::Load(asset("models/gltf/textured.gltf"), *root, "", nullptr, 1000);
         CHECK(skipped.Root != nullptr && skipped.Textures.empty());
 
         // The registered sources are what the material inspector shows
@@ -923,7 +923,7 @@ static void TestModelImportTextures()
 static void TestEditorToolsOnImportedModel()
 {
     const glm::vec2 viewport(800.0f, 800.0f);
-    const std::string file = (std::filesystem::path(TEST_ASSET_DIR) / "triangle.gltf").string();
+    const std::string file = (std::filesystem::path(TEST_ASSET_DIR) / "models/gltf/triangle.gltf").string();
     Model::AssimpSceneImporter importer(nullptr);
     std::unique_ptr<Model::ImportedScene> scene = importer.ImportScene(file.c_str(), 1000);
     CHECK(scene != nullptr);
