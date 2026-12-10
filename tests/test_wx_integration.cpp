@@ -147,7 +147,7 @@ public:
         assert(glGetError() == GL_NO_ERROR);
 
         Model::AssimpModelImporter importer(GetRenderer()->GetResourceManager());
-        model = importer.Import(TEST_ASSET_DIR "/models/glb/embedded.glb");
+        model = importer.Import(TEST_ASSET_DIR "/features/glb/embedded.glb");
         assert(model && glGetError() == GL_NO_ERROR); // Decode and upload the actual embedded PNG.
         shader = GetRenderer()->GetResourceManager()->CreateShaderFromSources(R"(#version 330 core
             layout(location=0) in vec3 position;

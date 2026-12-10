@@ -362,7 +362,7 @@ void TestRealGltfImports() {
     auto load = [&](const char* name) {
         return importer.Import((std::filesystem::path(TEST_ASSET_DIR) / name).string().c_str());
     };
-    for (const char* name : {"models/gltf/triangle.gltf", "models/gltf/textured.gltf", "models/glb/embedded.glb"}) {
+    for (const char* name : {"features/gltf/triangle.gltf", "features/gltf/textured.gltf", "features/glb/embedded.glb"}) {
         auto model = load(name);
         assert(model && model->GetMeshes().size() == 1);
         const auto& mesh = model->GetMeshes().front();
@@ -384,13 +384,13 @@ void TestRealGltfImports() {
     }
     assert(resources.externalCount == 1 && resources.embeddedCount == 1);
     resources.embeddedCount = 0;
-    auto shared = load("models/glb/shared-image.glb");
+    auto shared = load("features/glb/shared-image.glb");
     assert(shared && shared->GetMeshes().size() == 2);
     assert(resources.embeddedCount == 1); // Shared images must be uploaded once per import.
-    shared = load("models/glb/shared-image.glb");
+    shared = load("features/glb/shared-image.glb");
     assert(shared && resources.embeddedCount == 2); // Cache keys must not outlive an Assimp scene.
-    assert(!load("models/gltf/invalid.gltf"));
-    assert(!load("models/glb/missing.glb"));
+    assert(!load("features/gltf/invalid.gltf"));
+    assert(!load("features/glb/missing.glb"));
     // .obj fallback is now handled by Assimp directly (no chain); an unknown
     // .obj file is reported as a load failure rather than forwarded to a
     // chain-of-responsibility next handler.
@@ -409,7 +409,7 @@ void TestSceneImportBuildsNodeTree() {
 
     // lights.gltf: gốc + Triangle, Sun, Bulb, Rig, Spot; đèn nằm ngay trên node của nó.
     {
-        auto scene = importer.ImportScene(path("models/gltf/lights.gltf").c_str(), 1000);
+        auto scene = importer.ImportScene(path("features/gltf/lights.gltf").c_str(), 1000);
         assert(scene && !scene->Flattened && scene->Nodes.size() == 6 && scene->CountMeshes() == 1);
         assert(scene->Nodes[0].Parent == -1 && scene->Nodes[1].Parent == 0);
 
@@ -448,7 +448,7 @@ void TestSceneImportBuildsNodeTree() {
 
     // Quá giới hạn entity: gộp thành 1 node, đỉnh và đèn theo toạ độ thế giới.
     {
-        auto scene = importer.ImportScene(path("models/gltf/lights.gltf").c_str(), 2);
+        auto scene = importer.ImportScene(path("features/gltf/lights.gltf").c_str(), 2);
         assert(scene && scene->Flattened && scene->Nodes.size() == 1 && scene->CountMeshes() == 1);
         assert(scene->Nodes[0].Lights.size() == 3);
 
@@ -465,7 +465,7 @@ void TestSceneImportBuildsNodeTree() {
 
     // shear.gltf: node gốc có shear (bị bỏ khi đổi sang TRS), node con thì không.
     {
-        auto scene = importer.ImportScene(path("models/gltf/shear.gltf").c_str(), 1000);
+        auto scene = importer.ImportScene(path("features/gltf/shear.gltf").c_str(), 1000);
         assert(scene && scene->Nodes.size() == 2);
         assert(scene->Nodes[0].HasShear && !scene->Nodes[1].HasShear);
     }
@@ -473,7 +473,7 @@ void TestSceneImportBuildsNodeTree() {
     // Texture của vật liệu đi qua resource manager.
     {
         resources.externalCount = 0;
-        auto scene = importer.ImportScene(path("models/gltf/textured.gltf").c_str(), 1000);
+        auto scene = importer.ImportScene(path("features/gltf/textured.gltf").c_str(), 1000);
         assert(scene && scene->CountMeshes() == 1 && resources.externalCount == 1);
         Unique<Node> root = Node::Create("Scene");
         assert(Model::ModelNodeBuilder::Build(*scene, *root));
@@ -488,8 +488,8 @@ void TestSceneImportBuildsNodeTree() {
     }
 
     // Không đọc được file, hoặc scene rỗng.
-    assert(!importer.ImportScene(path("models/glb/missing.glb").c_str(), 1000));
-    assert(!importer.ImportScene(path("models/gltf/invalid.gltf").c_str(), 1000));
+    assert(!importer.ImportScene(path("features/glb/missing.glb").c_str(), 1000));
+    assert(!importer.ImportScene(path("features/gltf/invalid.gltf").c_str(), 1000));
     assert(!importer.ImportScene(nullptr, 1000));
     assert(!importer.ImportScene("", 1000));
     {
@@ -511,8 +511,8 @@ void TestSceneImportKeepsGeometry() {
     const std::filesystem::path assets(TEST_ASSET_DIR);
     const std::string cube = (assets / "../../assets/models/Cube/Cube.fbx").string();
     // shear.gltf không có mặt ở đây: TRS bỏ shear nên hình học khác bản phẳng (xem TestSceneImportBuildsNodeTree).
-    const std::string files[] = { (assets / "models/gltf/textured.gltf").string(), (assets / "models/glb/embedded.glb").string(),
-        (assets / "models/glb/shared-image.glb").string(), (assets / "models/gltf/lights.gltf").string(), cube };
+    const std::string files[] = { (assets / "features/gltf/textured.gltf").string(), (assets / "features/glb/embedded.glb").string(),
+        (assets / "features/glb/shared-image.glb").string(), (assets / "features/gltf/lights.gltf").string(), cube };
 
     for (const std::string& file : files) {
         auto flat = reference.Import(file.c_str());
@@ -563,7 +563,7 @@ void TestSceneImportTextureCoordinates() {
     std::cout << "[RUN] Importing texture coordinates in the Assimp convention...\n";
     TestResources resources;
     Model::AssimpSceneImporter importer(&resources);
-    const std::string file = (std::filesystem::path(TEST_ASSET_DIR) / "models/gltf/triangle.gltf").string();
+    const std::string file = (std::filesystem::path(TEST_ASSET_DIR) / "features/gltf/triangle.gltf").string();
     auto scene = importer.ImportScene(file.c_str(), 1000);
     assert(scene && scene->CountMeshes() == 1);
 
@@ -594,11 +594,11 @@ void TestSceneImportTextureFallback() {
     for (const char* sub : { "", "textures" }) {
         fs::remove_all(root);
         fs::create_directories(root / sub);
-        fs::copy_file(assets / "models/gltf/triangle.bin", root / "triangle.bin");
+        fs::copy_file(assets / "features/gltf/triangle.bin", root / "triangle.bin");
         fs::copy_file(assets / "features/textures/texture.png", root / sub / "texture.png");
-        std::ifstream in(assets / "models/gltf/textured.gltf");
+        std::ifstream in(assets / "features/gltf/textured.gltf");
         std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-        const std::string original = "\"../../features/textures/texture.png\"";
+        const std::string original = "\"../textures/texture.png\"";
         const size_t at = text.find(original);
         assert(at != std::string::npos);
         text.replace(at, original.size(), "\"Nowhere/Deep/texture.png\"");
@@ -633,7 +633,7 @@ void TestSceneImportAlphaMode() {
     };
 
     Model::AssimpSceneImporter importer(nullptr);
-    const std::string blendFile = (assets / "models/gltf/alpha_modes.gltf").string();
+    const std::string blendFile = (assets / "features/gltf/alpha_modes.gltf").string();
     auto blend = importer.ImportScene(blendFile.c_str(), 1000);
     assert(blend && blend->CountMeshes() == 3);
     assert(alphaOf(*blend, "orientation_quad").Alpha == Model::AlphaMode::Opaque);
@@ -643,8 +643,8 @@ void TestSceneImportAlphaMode() {
     const fs::path root = fs::temp_directory_path() / "ip_alpha_mask";
     fs::remove_all(root);
     fs::create_directories(root);
-    fs::copy_file(assets / "models/gltf/alpha_modes.bin", root / "alpha_modes.bin");
-    std::ifstream in(assets / "models/gltf/alpha_modes.gltf");
+    fs::copy_file(assets / "features/gltf/alpha_modes.bin", root / "alpha_modes.bin");
+    std::ifstream in(assets / "features/gltf/alpha_modes.gltf");
     std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
     const std::string blendMode = "\"alphaMode\": \"BLEND\"";
     const size_t at = text.find(blendMode);
@@ -691,7 +691,7 @@ void TestSceneImportAlphaBlending() {
         return node->GetComponent<MeshMaterialComponent>()->GetMaterialDataAs<PhongMaterialData>()->AlphaCutoff;
     };
 
-    const std::string blendFile = (assets / "models/gltf/alpha_modes.gltf").string();
+    const std::string blendFile = (assets / "features/gltf/alpha_modes.gltf").string();
     assert(cutoffOf(blendFile, "alpha_disc_quad") == 0.0f); // Blend không alpha test
     const auto disc = blendingOf(blendFile, "alpha_disc_quad");
     assert(disc.first && !disc.second); // blending bật, không ghi depth
@@ -701,8 +701,8 @@ void TestSceneImportAlphaBlending() {
     const fs::path root = fs::temp_directory_path() / "ip_alpha_blending_mask";
     fs::remove_all(root);
     fs::create_directories(root);
-    fs::copy_file(assets / "models/gltf/alpha_modes.bin", root / "alpha_modes.bin");
-    std::ifstream in(assets / "models/gltf/alpha_modes.gltf");
+    fs::copy_file(assets / "features/gltf/alpha_modes.bin", root / "alpha_modes.bin");
+    std::ifstream in(assets / "features/gltf/alpha_modes.gltf");
     std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
     const std::string blendMode = "\"alphaMode\": \"BLEND\"";
     const size_t at = text.find(blendMode);

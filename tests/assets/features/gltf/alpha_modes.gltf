@@ -99,7 +99,7 @@
   },
   {
    "name": "alpha_disc",
-   "alphaMode": "MASK", "alphaCutoff": 0.3,
+   "alphaMode": "BLEND",
    "doubleSided": true,
    "pbrMetallicRoughness": {
     "baseColorTexture": {
@@ -120,10 +120,10 @@
  ],
  "images": [
   {
-   "uri": "../../features/textures/orientation.png"
+   "uri": "../textures/orientation.png"
   },
   {
-   "uri": "../../features/textures/alpha_disc.png"
+   "uri": "../textures/alpha_disc.png"
   }
  ],
  "buffers": [
