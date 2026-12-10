@@ -72,6 +72,8 @@ namespace Editor
         // Checks the tool of the mode in the toolbar and the Tools menu.
         void ShowGizmoMode(GizmoMode mode);
         void SetStatusText(const std::string& text);
+        // The right field of the status bar: frames per second and frame time.
+        void SetFrameStatisticsText(const std::string& text);
         // Size of the viewport in logical pixels (the mouse coordinates).
         glm::vec2 GetViewportSize() const;
 

@@ -14,6 +14,7 @@
 #include <Systems/Script/ScriptComponent.hpp>
 #include <Systems/Transform/TransformComponent.hpp>
 #include <algorithm>
+#include <chrono>
 #include <exception>
 #include <format>
 
@@ -55,6 +56,23 @@ namespace Editor
     void EditorApplication::OnLoopClient()
     {
         HandleViewportInput();
+        UpdateFrameStatistics();
+    }
+
+    void EditorApplication::UpdateFrameStatistics()
+    {
+        constexpr float StatisticsInterval = 0.5f; // Seconds of frames averaged per update
+        mStatisticsFrames++;
+        mStatisticsTime += GetTime()->GetDeltaTime();
+        if (mStatisticsTime < StatisticsInterval)
+        {
+            return;
+        }
+
+        const float milliseconds = mStatisticsTime * 1000.0f / static_cast<float>(mStatisticsFrames);
+        mWindow->SetFrameStatisticsText(std::format("{:.1f} FPS ({:.2f} ms)", 1000.0f / milliseconds, milliseconds));
+        mStatisticsFrames = 0;
+        mStatisticsTime = 0.0f;
     }
 
     // The panels stop using the scene before it is destroyed; the camera actor goes with the ECS shutdown.
@@ -219,6 +237,7 @@ namespace Editor
         CoreEngine::BaseResourceManager* resources = mTextures.GetResourceManager();
 
         ModelImportResult result;
+        const auto loadStart = std::chrono::steady_clock::now();
         try
         {
             const std::string name = MakeUniqueChildName(*mSceneRoot, ModelImport::GetModelName(path));
@@ -228,6 +247,9 @@ namespace Editor
         {
             IP_CLIENT_ERROR("Importing '{}' failed: {}", path, error.what());
         }
+
+        // Load time covers reading the file, building the node tree and loading the textures (not the first draw)
+        const double loadMilliseconds = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - loadStart).count();
 
         if (result.Root == nullptr)
         {
@@ -244,7 +266,7 @@ namespace Editor
         mSelected = result.Root;
         mWindow->RefreshScene();
         FocusSelected();
-        mWindow->SetStatusText(std::format("Opened '{}': {} nodes, {} meshes, {} vertices, {} triangles{}", result.Root->GetName(), result.NodeCount, result.MeshCount, result.VertexCount, result.TriangleCount, result.Flattened ? " (merged into one node: too many nodes)" : ""));
+        mWindow->SetStatusText(std::format("Opened '{}' in {:.1f} ms: {} nodes, {} meshes, {} vertices, {} triangles{}", result.Root->GetName(), loadMilliseconds, result.NodeCount, result.MeshCount, result.VertexCount, result.TriangleCount, result.Flattened ? " (merged into one node: too many nodes)" : ""));
         return true;
     }
 

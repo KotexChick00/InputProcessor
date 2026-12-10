@@ -137,7 +137,10 @@ namespace Editor
         // Under the Inspector, shown / hidden by View > Lighting
         mAui->AddPane(mLighting, wxAuiPaneInfo().Name("Lighting").Caption("Lighting").Right().Position(1).BestSize(360, 260).MinSize(260, 120).CloseButton(false));
         CreateMenuBar();
-        mFrame->CreateStatusBar();
+        // Two fields: the message, and the frame statistics (EditorApplication::UpdateFrameStatistics)
+        mFrame->CreateStatusBar(2);
+        const int statusWidths[] = { -1, 200 };
+        mFrame->SetStatusWidths(2, statusWidths);
         mFrame->SetStatusText(ControlsHelp);
         mAui->Update();
 
@@ -481,6 +484,14 @@ namespace Editor
         if (mFrame)
         {
             mFrame->SetStatusText(wxString::FromUTF8(text.c_str()));
+        }
+    }
+
+    void WxEditorWindow::SetFrameStatisticsText(const std::string& text)
+    {
+        if (mFrame)
+        {
+            mFrame->SetStatusText(wxString::FromUTF8(text.c_str()), 1);
         }
     }
 
