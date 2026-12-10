@@ -673,7 +673,7 @@ Test **không dùng framework**: mỗi file có `main()` gọi các hàm `TestXx
 | `test_editor` | không | `MeshPrimitives`, `NodePresets`, `NodeBounds`, `ModelImport` (kể cả texture và nguồn của chúng), `ViewportPicker`, các gizmo, `TextureLibrary` (kể cả `Register`), công cụ trên model nhập |
 | `test_wx_integration` | **có** (màn hình + OpenGL 4.1) | wx + GL thật: shader, texture nhúng, input wx, framebuffer màu và độ sâu, bóng Directional/Point (Hard, PCF, đổi kích thước map) |
 
-Test nhập model dùng fixture trong `tests/assets` (đường dẫn qua `TEST_ASSET_DIR`), chia hai nhóm: `models/<định dạng>/` (mọi tệp là model để xem: `gltf`, `glb`, `fbx`, `obj`, `dae`, `3ds`, `stl`, `ply`) và `features/` (tệp cho tính năng khác: `textures/`, `skybox/`). Nhóm model có `models/gltf/alpha_modes.gltf`/`.bin` (ba quad: hướng UV, nền đặc, đĩa alpha `BLEND`) và bản `MASK` `models/gltf/alpha_modes_mask.gltf` (`alphaCutoff` 0,3). `tests/assets/features/skybox/` là bộ ảnh có nhãn để kiểm skybox bằng mắt (chưa test nào đọc).
+Test nhập model dùng fixture trong `tests/assets` (đường dẫn qua `TEST_ASSET_DIR`), chia hai nhóm: `models/<định dạng>/` (model mẫu để xem, mỗi định dạng một thư mục) và `features/` (tệp kiểm tính năng khác, không phải để xem model: `gltf/`, `glb/`, `textures/`, `skybox/`). Nhóm tính năng có `features/gltf/alpha_modes.gltf`/`.bin` (ba quad: hướng UV, nền đặc, đĩa alpha `BLEND`) và bản `MASK` `features/gltf/alpha_modes_mask.gltf` (`alphaCutoff` 0,3). `tests/assets/features/skybox/` là bộ ảnh có nhãn để kiểm skybox bằng mắt (chưa test nào đọc).
 
 Chạy nhanh trên Windows (PowerShell, tại thư mục gốc repo):
 

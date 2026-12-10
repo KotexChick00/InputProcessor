@@ -133,6 +133,6 @@ Bộ kiểm thử bao gồm:
 - Tích hợp wx: event input qua cửa sổ thật, resize, mất focus, upload texture nhúng, yêu cầu đóng qua API, nút đóng cửa sổ và mở lại ứng dụng; input ổn định cho controller và framebuffer màu của nhóm. Menu File: item Open/Exit tồn tại, menu event Open đi hết đường dialog (giả lập) → callback → `EventDispatcher`.
 - Importer và cây node: hình học tương đương giữa cây và bản gộp phẳng, quy ước UV, tìm lại texture có đường dẫn gãy, `alphaMode` và blending (`test_engine_logic`); logic Editor và công cụ trên model nạp từ file (`test_editor`, chạy không cần display).
 
-Các fixture nhỏ trong `tests/assets` chia hai nhóm: `models/<định dạng>/` (model để xem, mỗi định dạng một thư mục) và `features/` (ảnh và skybox cho tính năng khác). Chúng được tạo cho dự án hoặc lấy từ `test/models` của Assimp (giấy phép từng tệp chưa kiểm), không phụ thuộc tải model khi build.
+Các fixture nhỏ trong `tests/assets` chia hai nhóm: `models/<định dạng>/` (model mẫu để xem, mỗi định dạng một thư mục) và `features/` (tệp kiểm tính năng khác: glTF/GLB cho alpha, đèn, shear, texture; ảnh; skybox). Một phần lấy từ `test/models` của Assimp (giấy phép từng tệp chưa kiểm); không cần tải model khi build.
 
 Đã kiểm tra thực thi trên Linux; chạy build/test trên Windows vẫn cần thực hiện trên máy Windows. Các cấu hình IDE không chứa đường dẫn riêng của máy phát triển.
