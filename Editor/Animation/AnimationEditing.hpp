@@ -2,6 +2,7 @@
 #include <pch.h>
 #include <Scene/Node.hpp>
 #include <Systems/Animation/AnimatorComponent.hpp>
+#include <Systems/Animation/StateMachine/Condition/IAnimatorCondition.hpp>
 #include <string>
 #include <vector>
 
@@ -29,5 +30,12 @@ namespace Editor
         static const std::vector<std::string>& GetWrapModeNames();       // AnimationWrapMode
         static const std::vector<std::string>& GetConditionSpecNames();  // AnimatorConditionSpec
         static const std::vector<std::string>& GetParameterSpecNames();  // AnimatorParameterSpec
+
+        // The condition modes that make sense for a parameter type; the first one is the default for a new condition.
+        static std::vector<CoreEngine::AnimatorConditionSpec> GetAllowedConditionSpecs(CoreEngine::AnimatorParameterSpec type);
+        // Float and Int parameters are compared with a threshold; Bool and Trigger are not.
+        static bool IsNumericParameter(CoreEngine::AnimatorParameterSpec type);
+        // "Speed Greater 0.5" for a numeric condition, "Grounded If" for the others.
+        static std::string DescribeCondition(const CoreEngine::IAnimatorCondition& condition);
     };
 }

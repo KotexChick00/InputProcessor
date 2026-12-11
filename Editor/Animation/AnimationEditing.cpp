@@ -1,4 +1,5 @@
 #include <Editor/Animation/AnimationEditing.hpp>
+#include <format>
 
 namespace Editor
 {
@@ -107,5 +108,36 @@ namespace Editor
     {
         static const std::vector<std::string> sNames = {"Float", "Int", "Bool", "Trigger"};
         return sNames;
+    }
+
+    std::vector<CoreEngine::AnimatorConditionSpec> AnimationEditing::GetAllowedConditionSpecs(CoreEngine::AnimatorParameterSpec type)
+    {
+        using CoreEngine::AnimatorConditionSpec;
+        using CoreEngine::AnimatorParameterSpec;
+        switch (type)
+        {
+        case AnimatorParameterSpec::Float:
+            return {AnimatorConditionSpec::Greater, AnimatorConditionSpec::Less};
+        case AnimatorParameterSpec::Int:
+            return {AnimatorConditionSpec::Greater, AnimatorConditionSpec::Less, AnimatorConditionSpec::Equals, AnimatorConditionSpec::NotEqual};
+        case AnimatorParameterSpec::Bool:
+            return {AnimatorConditionSpec::If, AnimatorConditionSpec::IfNot};
+        case AnimatorParameterSpec::Trigger:
+            return {AnimatorConditionSpec::If};
+        }
+        return {};
+    }
+
+    bool AnimationEditing::IsNumericParameter(CoreEngine::AnimatorParameterSpec type)
+    {
+        return type == CoreEngine::AnimatorParameterSpec::Float || type == CoreEngine::AnimatorParameterSpec::Int;
+    }
+
+    std::string AnimationEditing::DescribeCondition(const CoreEngine::IAnimatorCondition& condition)
+    {
+        using CoreEngine::AnimatorConditionSpec;
+        const std::string& spec = GetConditionSpecNames()[static_cast<size_t>(condition.GetSpec())];
+        const bool numeric = condition.GetSpec() != AnimatorConditionSpec::If && condition.GetSpec() != AnimatorConditionSpec::IfNot;
+        return condition.GetParameter() + " " + spec + (numeric ? std::format(" {:g}", condition.GetThreshold()) : std::string());
     }
 }
