@@ -330,18 +330,10 @@ namespace Editor
             {
                 const AnimatorParameterValue value = bound ? animator->GetParameterValues()[i] : parameters[i].DefaultValue;
                 const char* label = parameters[i].Name.c_str();
-                switch (parameters[i].DefaultValue.Type)
+                wxPGProperty* property = builder.AddParameter(label, value);
+                if (parameters[i].DefaultValue.Type == AnimatorParameterSpec::Trigger)
                 {
-                case AnimatorParameterSpec::Float:
-                    builder.AddFloat(label, value.Float);
-                    break;
-                case AnimatorParameterSpec::Int:
-                    builder.AddFloat(label, value.Int, 1.0);
-                    break;
-                case AnimatorParameterSpec::Bool:
-                case AnimatorParameterSpec::Trigger:
-                    builder.AddBool(label, value.Bool)->SetHelpString(parameters[i].DefaultValue.Type == AnimatorParameterSpec::Trigger ? "Trigger: reset when a transition using it fires" : "");
-                    break;
+                    property->SetHelpString("Trigger: reset when a transition using it fires");
                 }
             }
             if (parameters.empty())
@@ -390,20 +382,13 @@ namespace Editor
             PropertyBuilder defaultBuilder(*mSelectionGrid, defaults, DefaultsGroup);
             for (const AnimatorParameter& parameter : mSelection.GetController()->GetParameters())
             {
-                switch (parameter.DefaultValue.Type)
+                if (parameter.DefaultValue.Type == AnimatorParameterSpec::Trigger)
                 {
-                case AnimatorParameterSpec::Float:
-                    defaultBuilder.AddFloat(parameter.Name.c_str(), parameter.DefaultValue.Float);
-                    break;
-                case AnimatorParameterSpec::Int:
-                    defaultBuilder.AddFloat(parameter.Name.c_str(), parameter.DefaultValue.Int, 1.0);
-                    break;
-                case AnimatorParameterSpec::Bool:
-                    defaultBuilder.AddBool(parameter.Name.c_str(), parameter.DefaultValue.Bool);
-                    break;
-                case AnimatorParameterSpec::Trigger:
                     defaultBuilder.AddReadOnly(parameter.Name.c_str(), "Trigger (starts unset)");
-                    break;
+                }
+                else
+                {
+                    defaultBuilder.AddParameter(parameter.Name.c_str(), parameter.DefaultValue);
                 }
             }
             break;
@@ -622,28 +607,7 @@ namespace Editor
         {
             return;
         }
-        switch (mSelection.GetController()->GetParameters()[index].DefaultValue.Type)
-        {
-        case AnimatorParameterSpec::Float:
-            animator->SetFloat(name, PropertyReader::ReadFloat(*property));
-            break;
-        case AnimatorParameterSpec::Int:
-            animator->SetInt(name, static_cast<int>(std::lround(PropertyReader::ReadFloat(*property))));
-            break;
-        case AnimatorParameterSpec::Bool:
-            animator->SetBool(name, PropertyReader::ReadBool(*property));
-            break;
-        case AnimatorParameterSpec::Trigger:
-            if (PropertyReader::ReadBool(*property))
-            {
-                animator->SetTrigger(name);
-            }
-            else
-            {
-                animator->ResetTrigger(name);
-            }
-            break;
-        }
+        animator->SetParameter(name, PropertyReader::ReadParameter(*property, mSelection.GetController()->GetParameters()[index].DefaultValue.Type));
     }
 
     void AnimatorPanel::OnSelectionPropertyChanged(wxPropertyGridEvent& event)
@@ -678,19 +642,9 @@ namespace Editor
             if (index != AnimatorController::NoIndex)
             {
                 AnimatorParameterValue value = mSelection.GetController()->GetParameters()[index].DefaultValue;
-                switch (value.Type)
+                if (value.Type != AnimatorParameterSpec::Trigger) // A trigger default is not editable
                 {
-                case AnimatorParameterSpec::Float:
-                    value.Float = PropertyReader::ReadFloat(*property);
-                    break;
-                case AnimatorParameterSpec::Int:
-                    value.Int = static_cast<int>(std::lround(PropertyReader::ReadFloat(*property)));
-                    break;
-                case AnimatorParameterSpec::Bool:
-                    value.Bool = PropertyReader::ReadBool(*property);
-                    break;
-                case AnimatorParameterSpec::Trigger:
-                    break;
+                    value = PropertyReader::ReadParameter(*property, value.Type);
                 }
                 mSelection.GetController()->SetParameterDefault(index, value);
             }

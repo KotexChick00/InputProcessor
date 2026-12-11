@@ -139,6 +139,16 @@ namespace CoreEngine
         return parameter != nullptr;
     }
 
+    bool AnimatorComponent::SetParameter(std::string_view name, const AnimatorParameterValue& value)
+    {
+        AnimatorParameterValue* parameter = FindParameterValue(name, value.Type);
+        if (parameter != nullptr)
+        {
+            *parameter = value;
+        }
+        return parameter != nullptr;
+    }
+
     float AnimatorComponent::GetFloat(std::string_view name) const
     {
         const AnimatorParameterValue* parameter = FindParameterValue(name, AnimatorParameterSpec::Float);

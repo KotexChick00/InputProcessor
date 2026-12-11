@@ -56,6 +56,9 @@ namespace CoreEngine
         // Sets a Trigger; it stays set until a transition using it fires (or ResetTrigger).
         bool SetTrigger(std::string_view name);
         bool ResetTrigger(std::string_view name);
+        // Sets the parameter called name to value (of the same type): SetFloat, SetInt, SetBool, or, for a Trigger,
+        // SetTrigger when value.Bool is true and ResetTrigger when it is false.
+        bool SetParameter(std::string_view name, const AnimatorParameterValue& value);
         float GetFloat(std::string_view name) const;
         int GetInt(std::string_view name) const;
         // Also reads a Trigger.
