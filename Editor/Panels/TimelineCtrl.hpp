@@ -27,6 +27,8 @@ namespace Editor
 
         // The playhead was dragged to a time.
         void SetScrubCallback(std::function<void(float)> callback) { mScrubCallback = std::move(callback); }
+        // Called once when a scrub drag ends (mouse released or capture lost), not on every mouse move.
+        void SetScrubEndCallback(std::function<void()> callback) { mScrubEndCallback = std::move(callback); }
         // A key was clicked (NoKey: none).
         void SetSelectKeyCallback(std::function<void(size_t)> callback) { mSelectKeyCallback = std::move(callback); }
         // A key is dragged to a time: returns its new index (keys stay sorted).
@@ -60,6 +62,7 @@ namespace Editor
         DragMode mDrag = DragMode::None;
 
         std::function<void(float)> mScrubCallback;
+        std::function<void()> mScrubEndCallback;
         std::function<void(size_t)> mSelectKeyCallback;
         std::function<size_t(size_t, float)> mMoveKeyCallback;
     };
