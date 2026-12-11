@@ -42,35 +42,6 @@ namespace Editor
         constexpr const char* TransitionGroup = "Transition";
         constexpr const char* ConditionGroup = "Condition"; // + index
 
-        // The condition modes that make sense for a parameter type.
-        std::vector<AnimatorConditionSpec> GetAllowedSpecs(AnimatorParameterSpec type)
-        {
-            switch (type)
-            {
-            case AnimatorParameterSpec::Float:
-                return {AnimatorConditionSpec::Greater, AnimatorConditionSpec::Less};
-            case AnimatorParameterSpec::Int:
-                return {AnimatorConditionSpec::Greater, AnimatorConditionSpec::Less, AnimatorConditionSpec::Equals, AnimatorConditionSpec::NotEqual};
-            case AnimatorParameterSpec::Bool:
-                return {AnimatorConditionSpec::If, AnimatorConditionSpec::IfNot};
-            case AnimatorParameterSpec::Trigger:
-                return {AnimatorConditionSpec::If};
-            }
-            return {};
-        }
-
-        bool IsNumeric(AnimatorParameterSpec type)
-        {
-            return type == AnimatorParameterSpec::Float || type == AnimatorParameterSpec::Int;
-        }
-
-        std::string GetConditionLabel(const IAnimatorCondition& condition)
-        {
-            const std::string& spec = AnimationEditing::GetConditionSpecNames()[static_cast<size_t>(condition.GetSpec())];
-            const bool numeric = condition.GetSpec() != AnimatorConditionSpec::If && condition.GetSpec() != AnimatorConditionSpec::IfNot;
-            return condition.GetParameter() + " " + spec + (numeric ? std::format(" {:g}", condition.GetThreshold()) : std::string());
-        }
-
         // Splits a property name "Group.Field" (Field may hold dots: parameter names).
         bool SplitName(const wxString& name, std::string& group, std::string& field)
         {
@@ -525,7 +496,7 @@ namespace Editor
                 }
 
                 const AnimatorParameterSpec type = mController->GetParameters()[parameterIndex].DefaultValue.Type;
-                const std::vector<AnimatorConditionSpec> allowed = GetAllowedSpecs(type);
+                const std::vector<AnimatorConditionSpec> allowed = AnimationEditing::GetAllowedConditionSpecs(type);
                 std::vector<std::string> modes;
                 int modeIndex = -1;
                 for (size_t m = 0; m < allowed.size(); ++m)
@@ -537,7 +508,7 @@ namespace Editor
                     }
                 }
                 conditionBuilder.AddEnum("Mode", modes, modeIndex);
-                if (IsNumeric(type))
+                if (AnimationEditing::IsNumericParameter(type))
                 {
                     conditionBuilder.AddFloat("Threshold", condition.GetThreshold(), type == AnimatorParameterSpec::Int ? 1.0 : 0.1);
                 }
@@ -827,7 +798,7 @@ namespace Editor
                     return; // The "(missing)" entry
                 }
                 const AnimatorParameter& parameter = parameters[choice];
-                const std::vector<AnimatorConditionSpec> allowed = GetAllowedSpecs(parameter.DefaultValue.Type);
+                const std::vector<AnimatorConditionSpec> allowed = AnimationEditing::GetAllowedConditionSpecs(parameter.DefaultValue.Type);
                 // Keep the mode when it fits the new parameter's type, else take the first that does.
                 const bool fits = std::find(allowed.begin(), allowed.end(), condition.GetSpec()) != allowed.end();
                 transition->SetCondition(index, AnimatorConditionFactory::Create(fits ? condition.GetSpec() : allowed.front(), parameter.Name, condition.GetThreshold()));
@@ -840,7 +811,7 @@ namespace Editor
                 {
                     return;
                 }
-                const std::vector<AnimatorConditionSpec> allowed = GetAllowedSpecs(parameters[parameterIndex].DefaultValue.Type);
+                const std::vector<AnimatorConditionSpec> allowed = AnimationEditing::GetAllowedConditionSpecs(parameters[parameterIndex].DefaultValue.Type);
                 if (choice < static_cast<int>(allowed.size()))
                 {
                     transition->SetCondition(index, AnimatorConditionFactory::Create(allowed[choice], condition.GetParameter(), condition.GetThreshold()));
@@ -972,7 +943,7 @@ namespace Editor
             return;
         }
         const AnimatorParameter& parameter = parameters.front();
-        transition->AddCondition(GetAllowedSpecs(parameter.DefaultValue.Type).front(), parameter.Name);
+        transition->AddCondition(AnimationEditing::GetAllowedConditionSpecs(parameter.DefaultValue.Type).front(), parameter.Name);
         mController->MarkChanged();
         NotifyStructureChanged();
     }
@@ -991,7 +962,7 @@ namespace Editor
             wxMenu menu;
             for (size_t i = 0; i < conditions.size(); ++i)
             {
-                menu.Append(static_cast<int>(i) + 1, wxString::FromUTF8(std::to_string(i + 1) + ": " + GetConditionLabel(*conditions[i])));
+                menu.Append(static_cast<int>(i) + 1, wxString::FromUTF8(std::to_string(i + 1) + ": " + AnimationEditing::DescribeCondition(*conditions[i])));
             }
             const int choice = GetPopupMenuSelectionFromUser(menu);
             if (choice < 1 || choice > static_cast<int>(conditions.size()))
