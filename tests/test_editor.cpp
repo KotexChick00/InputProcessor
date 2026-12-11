@@ -1,6 +1,6 @@
 // Headless test program for the logic of the Editor (Editor/): the parts that don't need a window or OpenGL.
 //
-// Covers: MeshPrimitives, NodePresets, NodeBounds, ModelImport (File > Open Model), ViewportPicker, TransformGizmo (hover and drag math), SelectionBoundsGizmo,
+// Covers: AnimationEditing, AnimatorSelection, MeshPrimitives, NodePresets, NodeBounds, ModelImport (File > Open Model), FrameStatistics, ViewportPicker, TransformGizmo (hover and drag math), SelectionBoundsGizmo,
 // LightGizmo, TextureLibrary, the textures a model import reports, and the editor tools working on a model imported as a Node tree.
 // The panels and the window (wx) are checked by running the Editor.
 //
@@ -12,6 +12,9 @@
     #undef NDEBUG
 #endif
 
+#include <Editor/Animation/AnimationEditing.hpp>
+#include <Editor/Animation/AnimatorSelection.hpp>
+#include <Systems/Animation/StateMachine/AnimatorTransition.hpp>
 #include <Editor/Assets/TextureLibrary.hpp>
 #include <Editor/Gizmo/LightGizmo.hpp>
 #include <Editor/Gizmo/SelectionBoundsGizmo.hpp>
@@ -20,6 +23,7 @@
 #include <Editor/Scene/ModelImport.hpp>
 #include <Editor/Scene/NodeBounds.hpp>
 #include <Editor/Scene/NodePresets.hpp>
+#include <Editor/Viewport/FrameStatistics.hpp>
 #include <Editor/Viewport/ViewportPicker.hpp>
 #include <ECS/ComponentManager.hpp>
 #include <ECS/ECS.hpp>
@@ -310,6 +314,99 @@ static void TestNodePresets()
 }
 
 // -----------------------------------------------------------------------------
+// AnimationEditing (the wx-free helpers of the Animator and Animation panels)
+// -----------------------------------------------------------------------------
+
+static void TestAnimationEditing()
+{
+    {
+        Unique<Node> root = Node::Create("Scene");
+        Node* character = root->CreateChild("Character");
+        Node* arm = character->CreateChild("Arm")->CreateChild("Hand");
+        Node* other = root->CreateChild("Other");
+        character->AddComponent<CoreEngine::AnimatorComponent>();
+
+        // The node itself or its nearest ancestor with an animator
+        CHECK(AnimationEditing::FindAnimatorNode(character) == character);
+        CHECK(AnimationEditing::FindAnimatorNode(arm) == character);
+        CHECK(AnimationEditing::FindAnimatorNode(other) == nullptr);
+        CHECK(AnimationEditing::FindAnimatorNode(nullptr) == nullptr);
+
+        // Track target paths: child names from the animator node, empty for itself or outside its subtree
+        CHECK(AnimationEditing::MakeTargetPath(*character, *arm) == "Arm/Hand");
+        CHECK(AnimationEditing::MakeTargetPath(*character, *character).empty());
+        CHECK(AnimationEditing::MakeTargetPath(*character, *other).empty());
+    }
+    ECS::Shutdown();
+
+    CHECK(AnimationEditing::MakeUniqueName("Idle", {}) == "Idle");
+    CHECK(AnimationEditing::MakeUniqueName("Idle", {"Idle"}) == "Idle 1");
+    CHECK(AnimationEditing::MakeUniqueName("Idle", {"Idle", "Idle 1", "Walk"}) == "Idle 2");
+
+    // Which condition modes a parameter type offers (the first is the default of a new condition)
+    using CoreEngine::AnimatorConditionSpec;
+    using CoreEngine::AnimatorParameterSpec;
+    const auto allowed = [](AnimatorParameterSpec type) { return AnimationEditing::GetAllowedConditionSpecs(type); };
+    CHECK(allowed(AnimatorParameterSpec::Float) == std::vector<AnimatorConditionSpec>({AnimatorConditionSpec::Greater, AnimatorConditionSpec::Less}));
+    CHECK(allowed(AnimatorParameterSpec::Int).size() == 4);
+    CHECK(allowed(AnimatorParameterSpec::Bool) == std::vector<AnimatorConditionSpec>({AnimatorConditionSpec::If, AnimatorConditionSpec::IfNot}));
+    CHECK(allowed(AnimatorParameterSpec::Trigger) == std::vector<AnimatorConditionSpec>({AnimatorConditionSpec::If}));
+    CHECK(AnimationEditing::IsNumericParameter(AnimatorParameterSpec::Float) && AnimationEditing::IsNumericParameter(AnimatorParameterSpec::Int));
+    CHECK(!AnimationEditing::IsNumericParameter(AnimatorParameterSpec::Bool) && !AnimationEditing::IsNumericParameter(AnimatorParameterSpec::Trigger));
+
+    // Labels: a threshold only for the numeric modes
+    CoreEngine::AnimatorTransition transition;
+    const CoreEngine::IAnimatorCondition* greater = transition.AddCondition(AnimatorConditionSpec::Greater, "Speed", 0.5f);
+    const CoreEngine::IAnimatorCondition* ifNot = transition.AddCondition(AnimatorConditionSpec::IfNot, "Grounded");
+    CHECK(AnimationEditing::DescribeCondition(*greater) == "Speed Greater 0.5");
+    CHECK(AnimationEditing::DescribeCondition(*ifNot) == "Grounded If Not");
+
+    // Every enum value has a label
+    CHECK(AnimationEditing::GetConditionSpecNames().size() == 6);
+    CHECK(AnimationEditing::GetParameterSpecNames().size() == 4);
+}
+
+static void TestAnimatorSelection()
+{
+    {
+        Unique<Node> root = Node::Create("Scene");
+        Node* character = root->CreateChild("Character");
+        Node* hand = character->CreateChild("Arm")->CreateChild("Hand");
+        Node* other = root->CreateChild("Other");
+        AnimationEditing::AddDefaultAnimator(*character);
+
+        AnimatorSelection selection;
+        CHECK(selection.GetNode() == nullptr && selection.GetAnimator() == nullptr && selection.GetController() == nullptr);
+
+        // Selecting a child of the animated node follows its animator; the same selection again changes nothing
+        CHECK(selection.Follow(hand));
+        CHECK(selection.GetNode() == character);
+        CHECK(selection.GetAnimator() != nullptr && selection.GetController() != nullptr);
+        CHECK(!selection.Follow(character));
+        CHECK(selection.Follow(other));
+        CHECK(selection.GetNode() == nullptr);
+        CHECK(selection.Follow(hand));
+
+        // Removing an unrelated node keeps the selection; removing the animator node or an ancestor clears it
+        CHECK(!selection.NodeRemoving(*other));
+        CHECK(!selection.NodeRemoving(*hand));
+        CHECK(selection.GetNode() == character);
+        CHECK(selection.NodeRemoving(*character));
+        CHECK(selection.GetNode() == nullptr && selection.GetController() == nullptr);
+
+        CHECK(selection.Follow(hand));
+        CHECK(selection.NodeRemoving(*root)); // The whole scene goes (File > New)
+        CHECK(selection.GetAnimator() == nullptr);
+
+        // The node can now be destroyed without the selection ever touching it
+        root->DestroyChild(character);
+        CHECK(!selection.Follow(nullptr));
+    }
+    ECS::Shutdown();
+}
+
+
+// -----------------------------------------------------------------------------
 // NodeBounds / ModelImport (File > Open Model)
 // -----------------------------------------------------------------------------
 
@@ -444,6 +541,7 @@ static void TestModelImportFormats()
         CHECK(result.MeshCount == sample.Meshes);
         CHECK(result.VertexCount == sample.Vertices);
         CHECK(result.TriangleCount == sample.Triangles);
+        CHECK(result.LoadMilliseconds > 0.0);
     }
 
     // The same spider in three formats has the same geometry (OBJ and FBX keep its 19 meshes, STL has no materials).
@@ -1005,14 +1103,50 @@ struct TestCase
     void (*Run)();
 };
 
+static void TestFrameStatistics()
+{
+    FrameStatistics statistics(0.5f);
+
+    // Nothing is reported before the interval is covered.
+    CHECK(!statistics.AddFrame(0.1f));
+    CHECK(statistics.GetFramesPerSecond() == 0.0f);
+    CHECK(!statistics.AddFrame(0.1f));
+    CHECK(!statistics.AddFrame(0.1f));
+    CHECK(!statistics.AddFrame(0.1f));
+
+    // 5 frames of 0.1 s: 10 FPS, 100 ms.
+    CHECK(statistics.AddFrame(0.1f));
+    CHECK(NearlyEqual(statistics.GetFramesPerSecond(), 10.0f, 0.01f));
+    CHECK(NearlyEqual(statistics.GetFrameMilliseconds(), 100.0f, 0.01f));
+    CHECK(statistics.Format() == "10.0 FPS (100.00 ms)");
+
+    // The next report starts from zero; frames of different length are averaged by total time.
+    CHECK(!statistics.AddFrame(0.25f));
+    CHECK(statistics.AddFrame(0.25f));
+    CHECK(NearlyEqual(statistics.GetFramesPerSecond(), 4.0f, 0.01f));
+
+    // A long frame alone covers the interval; a negative one is ignored.
+    CHECK(!statistics.AddFrame(-1.0f));
+    CHECK(statistics.AddFrame(2.0f));
+    CHECK(NearlyEqual(statistics.GetFrameMilliseconds(), 2000.0f, 0.01f));
+
+    // Zero-length frames never divide by zero.
+    FrameStatistics idle(0.0f);
+    CHECK(!idle.AddFrame(0.0f));
+    CHECK(idle.GetFramesPerSecond() == 0.0f);
+}
+
 int main(int argc, char** argv)
 {
     const TestCase tests[] = {
         {"MeshPrimitives", TestMeshPrimitives},
         {"NodePresets", TestNodePresets},
+        {"AnimationEditing", TestAnimationEditing},
+        {"AnimatorSelection", TestAnimatorSelection},
         {"NodeBounds", TestNodeBounds},
         {"ModelImport", TestModelImport},
         {"ModelImportFormats", TestModelImportFormats},
+        {"FrameStatistics", TestFrameStatistics},
         {"ViewportPicker", TestViewportPicker},
         {"TransformGizmo", TestTransformGizmo},
         {"SelectionBoundsGizmo", TestSelectionBoundsGizmo},

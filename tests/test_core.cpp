@@ -35,6 +35,8 @@
 #include <Systems/Renderer/Resource/CubeMapLayout/CubeMapLayoutChain.hpp>
 #include <Systems/Renderer/Resource/CubeMapLayout/EquirectangularLayoutHandler.hpp>
 #include <Systems/Renderer/Resource/CubeMapLayout/HorizontalCrossLayoutHandler.hpp>
+#include <Systems/Renderer/Components/PointLightComponent.hpp>
+#include <Systems/Renderer/Components/MeshMaterialComponent.hpp>
 #include <algorithm>
 #include <functional>
 #include <glm/gtc/constants.hpp>

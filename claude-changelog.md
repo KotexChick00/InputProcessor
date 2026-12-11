@@ -16,6 +16,11 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 
 | Luật (xếp theo lần thay đổi gần nhất, mới nhất trên cùng) | Thêm ở | Đổi ở |
 |---|---|---|
+| `AnimatorComponent::SetParameter(name, value)` (mục "Core architecture", Animation) | commit này (ff1b04b) | chưa có |
+| Node phải báo `NodeRemoving` trước khi bị hủy; panel Animation giữ animator bằng `AnimatorSelection` (mục "Editor") | commit này (38bdf37) | chưa có |
+| `AnimationEditing` là nguồn Editor của `test_editor` (mục "Build & test") | commit này (a47d4fb) | chưa có |
+| Test Animation có executable riêng `test_animation` (mục "Build & test") | commit này (78d4f9b) | chưa có |
+| Animation (`Systems/Animation/`), thứ tự `AnimationSystem` sau `ScriptSystem`, ô thống kê khung hình của Editor (mục "Core architecture", "Editor") | commit này (72c1881) | chưa có |
 | Mô tả vị trí fixture test: hai nhóm `models/<định dạng>/` và `features/` (mục "Build & test", "Design principle") | commit này (0215165) | chưa có |
 | Mô tả Renderer (mục "Core architecture") | `a2f09f9` | commit này (`01c8307`) (mô tả: skybox, bóng, framebuffer tách ba loại, depth không stencil), commit này (0b64af1) (mô tả: vật MASK chỉ đổ bóng phần đặc), commit này (6b665bf) (mô tả: framebuffer độ sâu có stencil tùy chọn) |
 | Mô tả Editor (mục "Build & test") | `8456413` | commit này (`01c8307`) (mô tả: `SkyboxInspector`, panel Lighting, kéo thả file để mở model), commit này (75fa6c3) (mô tả: `ImportModel` đăng ký texture của model vào `TextureLibrary`) |
@@ -38,6 +43,83 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 | Chỉ Editor (tool) được dùng `SystemManager::GetSystem<T>()` | `ba81bb0` | `013afc2` (giới hạn vào đúng hai chỗ) |
 | Phân tầng `Core/` ← `Domain/` ← `Editor/` | `ba81bb0` (khi đó chỉ có `Core/`, `Domain/`, Editor là tool trên `Core/`) | `013afc2` |
 | Quy ước đặt tên/định dạng/namespace ("Coding rules") | `ffcf4ad` (AnTruong204) | `013afc2` (làm rõ phạm vi theo thư mục) |
+
+---
+
+## commit này (ff1b04b): AnimatorComponent::SetParameter
+
+Loại: **mô tả** (mục "Core architecture", Animation): thêm `SetParameter(name, value)` vào các hàm đặt tham số.
+
+Commit code đi kèm (làm trước, đã build bằng MSVC, `core`, `animation`, `engine_logic`, `editor` đạt): `2c94d18`.
+
+| | Trước (`cf852e4`) | Sau (commit này (ff1b04b)) |
+|---|---|---|
+| Mục "Core architecture", `AnimatorComponent` | "`SetFloat/SetInt/SetBool/SetTrigger`" | thêm "`SetParameter(name, value)` for any type" |
+
+---
+
+## commit này (38bdf37): panel Animation giữ animator bằng AnimatorSelection, node báo trước khi bị hủy
+
+Loại: **thêm** (mục "Editor"): luật `NodeRemoving`; **mô tả** (mục "Build & test": nguồn Editor của `test_editor`).
+
+Commit code đi kèm (làm trước, đã build bằng MSVC, `core`, `animation`, `engine_logic`, `editor` đạt): `4f0654b`.
+
+| | Trước (`6489833`) | Sau (commit này (38bdf37)) |
+|---|---|---|
+| Mục "Editor", panel Animator/Animation | mỗi panel giữ `mAnimatorNode`/`mController` và kiểm tra `ContainsNode` mỗi khung hình | animator là `AnimatorSelection`; ai hủy node phải gọi `WxEditorWindow::NodeRemoving(node)` trước (`DeleteNode`, `NewScene`); panel không giữ node đã giải phóng và không kiểm tra mỗi khung hình |
+| Mục "Build & test": nguồn Editor của `test_editor` | `AnimationEditing.cpp` | thêm `AnimatorSelection.cpp` |
+
+---
+
+## commit này (a47d4fb): AnimationEditing nằm trong test_editor
+
+Loại: **mô tả** (mục "Build & test"): `Editor/Animation/AnimationEditing.cpp` thuộc nhóm nguồn Editor không cần wx, được `test_editor` biên dịch.
+
+Commit code đi kèm (làm trước, đã build bằng MSVC, `core`, `animation`, `engine_logic`, `editor` đạt): `c197c1d`.
+
+| | Trước (`199c09f`) | Sau (commit này (a47d4fb)) |
+|---|---|---|
+| Mục "Build & test": nguồn Editor của `test_editor` | "`Editor/Gizmo`, `Editor/Scene` ..." | thêm `Editor/Animation/AnimationEditing.cpp` |
+
+---
+
+## commit này (78d4f9b): thêm test_animation, tách khỏi test_core
+
+Loại: **thêm** (mục "Build & test"): test Animation có executable riêng.
+
+Commit code đi kèm (làm trước, đã build bằng MSVC, `core`, `animation`, `engine_logic`, `editor` đạt): `a3371c8`.
+
+| | Trước (`c5d562d`) | Sau (commit này (78d4f9b)) |
+|---|---|---|
+| Mục "Build & test": lệnh ctest | không có nhóm Animation | thêm `ctest --preset vcpkg-debug -R animation` (`test_animation`, headless) |
+| Mục "Build & test": danh sách project `msvc/` | "`test_core`, `test_engine_logic`, ..." | thêm `test_animation` |
+| Mục "Build & test": target | "the four tests" | "the five tests" (thêm `test_animation`) |
+
+---
+
+## commit này (de2e302): panel Animation dùng thời gian khung hình của Application
+
+Loại: **mô tả** (mục "Editor"; không đổi luật khác).
+
+Commit code đi kèm (làm trước, đã build bằng MSVC, `core`, `engine_logic`, `editor` đạt): `4128742`.
+
+| | Trước (`e010833`) | Sau (commit này (de2e302)) |
+|---|---|---|
+| Mục "Editor", panel Animator/Animation | "ticked every frame (`WxEditorWindow::TickAnimationPanels`)" | "ticked every frame with `Time::GetDeltaTime()` (`WxEditorWindow::TickAnimationPanels(frameTime)`, no clock of their own)" |
+
+---
+
+## commit này (72c1881): gộp nhánh AnTruong-Claude (Animation) và nhánh đo hiệu năng Editor
+
+Loại: **thêm** (mục Animation của AnTruong-Claude) và **mô tả** (thứ tự system, thanh trạng thái của Editor).
+
+Commit code đi kèm (làm trước, đã build bằng MSVC, `core`, `engine_logic`, `editor` đạt): `d4f693c` (gộp `2252013/AnTruong-Claude`), `79f8af9` (gộp `claude/editor-perf-metrics`, thêm `FrameStatistics` và `ModelImportResult::LoadMilliseconds`).
+
+| | Trước (`3bb4f0d`) | Sau (commit này (72c1881)) |
+|---|---|---|
+| Mục "Core architecture", Animation | chưa có | thêm mục Animation (`Systems/Animation/`: `AnimationSystem`, property registry, clip, state machine, `AnimatorComponent`), nguồn `0ed94ce` |
+| Mục "Core architecture", Application | "`ScriptSystem`, then `RendererSystem`" | "`ScriptSystem`, then `AnimationSystem`, then `RendererSystem`"; `AnimationSystem` chạy sau `ScriptSystem` cùng mức `Medium` |
+| Mục "Editor" | không nhắc panel Animation, thanh trạng thái | thêm panel Animator/Animation (`TickAnimationPanels` mỗi khung hình) và ô thống kê khung hình: `FrameStatistics` (logic thuần, test được) và `ModelImportResult::LoadMilliseconds` do `ModelImport::Load` đo |
 
 ---
 

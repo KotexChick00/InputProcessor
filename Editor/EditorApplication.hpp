@@ -10,6 +10,7 @@
 #include <Editor/Gizmo/SelectionBoundsGizmo.hpp>
 #include <Editor/Gizmo/TransformGizmo.hpp>
 #include <Editor/Scene/NodePresets.hpp>
+#include <Editor/Viewport/FrameStatistics.hpp>
 #include <glm/glm.hpp>
 #include <string>
 
@@ -97,5 +98,8 @@ namespace Editor
         // Left click selection: a press and release without dragging
         bool mClickPending = false;
         glm::vec2 mClickStart = glm::vec2(0.0f);
+
+        // Averages the frame time for the right field of the status bar
+        FrameStatistics mFrameStatistics;
     };
 }

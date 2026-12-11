@@ -19,6 +19,8 @@ def g(*pats):
 src = g('Core/Application/*.cpp', 'Core/Input/Wx/*.cpp', 'Core/Window/Wx/*.cpp',
         'Core/Systems/Renderer/Opengl/*.cpp', 'Core/Systems/Renderer/Components/*.cpp',
         'Core/Systems/Renderer/Material/*.cpp', 'Core/Systems/Renderer/Resource/CubeMapLayout/*.cpp', 'Core/Systems/Renderer/Shadow/*.cpp', 'Core/Systems/Renderer/Shadow/Opengl/*.cpp', 'Core/Systems/Transform/*.cpp', 'Core/Systems/Script/*.cpp',
+        'Core/Systems/Animation/*.cpp', 'Core/Systems/Animation/Interpolation/*.cpp', 'Core/Systems/Animation/Property/*.cpp',
+        'Core/Systems/Animation/StateMachine/*.cpp', 'Core/Systems/Animation/StateMachine/Condition/*.cpp',
         'Core/Logger/*.cpp', 'Core/Logger/SpdLog/*.cpp', 'Core/Memory/*.cpp', 'Core/ECS/*.cpp', 'Core/Scene/*.cpp',
         'Domain/Camera/OrbitCamera/*.cpp', 'Domain/Camera/OrbitCamera/States/*.cpp',
         'Domain/Model/Importers/AssimpModelImporter/*.cpp',
@@ -139,15 +141,15 @@ test_extra = demo_extra + '''  <ItemDefinitionGroup>
     </ClCompile>
   </ItemDefinitionGroup>
 '''
-tests = ['test_core', 'test_engine_logic', 'test_wx_integration']
+tests = ['test_core', 'test_animation', 'test_engine_logic', 'test_wx_integration']
 for t in tests:
     write(os.path.join(OUT, f'{t}.vcxproj'), project(t, 'Application', [f'tests\\{t}.cpp'], refs=['engine'], extra=test_extra))
 
 # test_editor: Editor logic without a window or GL, built from these Editor sources (same list as CMakeLists.txt).
 editor_test_src = ['tests\\test_editor.cpp'] + [
-    'Editor\\Assets\\TextureLibrary.cpp', 'Editor\\Gizmo\\GizmoMeshes.cpp', 'Editor\\Gizmo\\LightGizmo.cpp',
+    'Editor\\Animation\\AnimationEditing.cpp', 'Editor\\Animation\\AnimatorSelection.cpp', 'Editor\\Assets\\TextureLibrary.cpp', 'Editor\\Gizmo\\GizmoMeshes.cpp', 'Editor\\Gizmo\\LightGizmo.cpp',
     'Editor\\Gizmo\\SelectionBoundsGizmo.cpp', 'Editor\\Gizmo\\TransformGizmo.cpp', 'Editor\\Scene\\MeshPrimitives.cpp',
-    'Editor\\Scene\\ModelImport.cpp', 'Editor\\Scene\\NodeBounds.cpp', 'Editor\\Scene\\NodePresets.cpp', 'Editor\\Viewport\\ViewportPicker.cpp']
+    'Editor\\Scene\\ModelImport.cpp', 'Editor\\Scene\\NodeBounds.cpp', 'Editor\\Scene\\NodePresets.cpp', 'Editor\\Viewport\\FrameStatistics.cpp', 'Editor\\Viewport\\ViewportPicker.cpp']
 test_editor_extra = test_extra + '''  <ItemDefinitionGroup>
     <ClCompile>
       <!-- Editor headers are included as <Editor/...>. -->

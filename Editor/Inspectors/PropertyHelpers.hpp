@@ -1,8 +1,10 @@
 #pragma once
+#include <Systems/Animation/StateMachine/AnimatorParameter.hpp>
 #include <Systems/Renderer/RendererPrimitives.hpp>
 #include <glm/glm.hpp>
 #include <initializer_list>
 #include <string>
+#include <vector>
 #include <wx/string.h>
 
 class wxPropertyGrid;
@@ -22,9 +24,15 @@ namespace Editor
         wxPGProperty* AddVec3(const char* label, const glm::vec3& value, double step = 0.1);
         wxPGProperty* AddFloat(const char* label, double value, double step = 0.1, double minimum = -1e9, double maximum = 1e9);
         wxPGProperty* AddBool(const char* label, bool value);
+        // The property that edits an animator parameter: a number field (steps of 1 for an Int) or a checkbox (Bool, Trigger).
+        wxPGProperty* AddParameter(const char* label, const CoreEngine::AnimatorParameterValue& value);
         // RGB only; the alpha is edited apart where it matters.
         wxPGProperty* AddColour(const char* label, const CoreEngine::ColorRGBA& value);
         wxPGProperty* AddEnum(const char* label, std::initializer_list<const char*> choices, int index);
+        // Choices known at run time (names of states, parameters, clips).
+        wxPGProperty* AddEnum(const char* label, const std::vector<std::string>& choices, int index);
+        // An editable text field.
+        wxPGProperty* AddString(const char* label, const std::string& value);
         wxPGProperty* AddReadOnly(const char* label, const wxString& value);
         // A file path with a "..." browse button; wildcard as in wxFileDialog. Empty text means no file.
         wxPGProperty* AddFile(const char* label, const std::string& path, const wxString& wildcard);
@@ -53,6 +61,8 @@ namespace Editor
         static glm::vec3 ReadVec3(const wxPGProperty& property);
         static float ReadFloat(const wxPGProperty& property);
         static bool ReadBool(const wxPGProperty& property);
+        // The value of an animator parameter of the given type: a number (an Int rounded), or a bool for a Bool or Trigger.
+        static CoreEngine::AnimatorParameterValue ReadParameter(const wxPGProperty& property, CoreEngine::AnimatorParameterSpec type);
         static int ReadEnum(const wxPGProperty& property);
         // UTF-8, trimmed.
         static std::string ReadString(const wxPGProperty& property);

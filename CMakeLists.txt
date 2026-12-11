@@ -41,7 +41,7 @@ find_path(STB_INCLUDE_DIR stb_image.h PATH_SUFFIXES stb REQUIRED)
 
 file(GLOB ENGINE_SOURCES CONFIGURE_DEPENDS
     Core/Application/*.cpp Core/Input/Wx/*.cpp Core/Window/Wx/*.cpp
-    Core/Systems/Renderer/Opengl/*.cpp Core/Systems/Renderer/Components/*.cpp Core/Systems/Renderer/Material/*.cpp Core/Systems/Renderer/Resource/CubeMapLayout/*.cpp Core/Systems/Renderer/Shadow/*.cpp Core/Systems/Renderer/Shadow/Opengl/*.cpp Core/Systems/Transform/*.cpp Core/Systems/Script/*.cpp Core/Logger/*.cpp Core/Logger/SpdLog/*.cpp Core/Memory/*.cpp Core/ECS/*.cpp Core/Scene/*.cpp
+    Core/Systems/Renderer/Opengl/*.cpp Core/Systems/Renderer/Components/*.cpp Core/Systems/Renderer/Material/*.cpp Core/Systems/Renderer/Resource/CubeMapLayout/*.cpp Core/Systems/Renderer/Shadow/*.cpp Core/Systems/Renderer/Shadow/Opengl/*.cpp Core/Systems/Transform/*.cpp Core/Systems/Script/*.cpp Core/Systems/Animation/*.cpp Core/Systems/Animation/Interpolation/*.cpp Core/Systems/Animation/Property/*.cpp Core/Systems/Animation/StateMachine/*.cpp Core/Systems/Animation/StateMachine/Condition/*.cpp Core/Logger/*.cpp Core/Logger/SpdLog/*.cpp Core/Memory/*.cpp Core/ECS/*.cpp Core/Scene/*.cpp
     Domain/Camera/OrbitCamera/*.cpp Domain/Camera/OrbitCamera/States/*.cpp
     Domain/Model/Importers/AssimpModelImporter/*.cpp)
 add_library(engine STATIC ${ENGINE_SOURCES} Core/Window/WindowPlatformFactory.cpp
@@ -68,7 +68,7 @@ if(INPUTPROCESSOR_BUILD_EDITOR)
 endif()
 
 enable_testing()
-foreach(test_name IN ITEMS test_core test_engine_logic test_wx_integration)
+foreach(test_name IN ITEMS test_core test_animation test_engine_logic test_wx_integration)
     add_executable(${test_name} tests/${test_name}.cpp)
     target_link_libraries(${test_name} PRIVATE engine)
     target_compile_definitions(${test_name} PRIVATE TEST_ASSET_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/assets")
@@ -80,9 +80,9 @@ foreach(test_name IN ITEMS test_core test_engine_logic test_wx_integration)
 endforeach()
 # Editor logic that needs no window or GL (primitives, presets, picking, gizmo math), built from the Editor sources.
 add_executable(test_editor tests/test_editor.cpp
-    Editor/Assets/TextureLibrary.cpp Editor/Gizmo/GizmoMeshes.cpp Editor/Gizmo/LightGizmo.cpp Editor/Gizmo/SelectionBoundsGizmo.cpp
+    Editor/Animation/AnimationEditing.cpp Editor/Animation/AnimatorSelection.cpp Editor/Assets/TextureLibrary.cpp Editor/Gizmo/GizmoMeshes.cpp Editor/Gizmo/LightGizmo.cpp Editor/Gizmo/SelectionBoundsGizmo.cpp
     Editor/Gizmo/TransformGizmo.cpp Editor/Scene/MeshPrimitives.cpp Editor/Scene/ModelImport.cpp Editor/Scene/NodeBounds.cpp Editor/Scene/NodePresets.cpp
-    Editor/Viewport/ViewportPicker.cpp)
+    Editor/Viewport/FrameStatistics.cpp Editor/Viewport/ViewportPicker.cpp)
 target_include_directories(test_editor PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(test_editor PRIVATE engine)
 target_compile_definitions(test_editor PRIVATE TEST_ASSET_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/assets")
@@ -92,6 +92,7 @@ else()
     target_compile_options(test_editor PRIVATE -UNDEBUG)
 endif()
 add_test(NAME core COMMAND test_core)
+add_test(NAME animation COMMAND test_animation)
 add_test(NAME engine_logic COMMAND test_engine_logic)
 add_test(NAME wx_integration COMMAND test_wx_integration)
 add_test(NAME editor COMMAND test_editor)

@@ -1,0 +1,79 @@
+#include <Systems/Animation/Property/BuiltInAnimatableProperties.hpp>
+#include <Systems/Animation/Property/AnimatablePropertyRegistry.hpp>
+#include <Systems/Transform/TransformComponent.hpp>
+#include <Systems/Renderer/Components/DirectionalLightComponent.hpp>
+#include <Systems/Renderer/Components/PointLightComponent.hpp>
+#include <Systems/Renderer/Components/SpotLightComponent.hpp>
+#include <Systems/Renderer/Components/MeshMaterialComponent.hpp>
+#include <Systems/Renderer/Components/CameraComponent.hpp>
+
+namespace CoreEngine
+{
+    namespace
+    {
+        // A Phong color of the MeshMaterialComponent; reads black and ignores writes when the material isn't Phong.
+        template <ColorRGBA PhongMaterialData::* TField>
+        void RegisterPhongColor(AnimatablePropertyRegistry& registry, std::string name)
+        {
+            registry.Register<MeshMaterialComponent, ColorRGBA>(
+                std::move(name),
+                [](const MeshMaterialComponent& material) {
+                    const PhongMaterialData* phong = material.GetMaterialDataAs<PhongMaterialData>();
+                    return phong != nullptr ? phong->*TField : ColorRGBA();
+                },
+                [](MeshMaterialComponent& material, const ColorRGBA& value) {
+                    if (PhongMaterialData* phong = material.GetMaterialDataAs<PhongMaterialData>())
+                    {
+                        phong->*TField = value;
+                    }
+                });
+        }
+
+        // Color and Intensity, shared by the three light components.
+        template <typename TLight>
+        void RegisterLightColor(AnimatablePropertyRegistry& registry, const std::string& prefix)
+        {
+            registry.Register<TLight, ColorRGBA>(prefix + ".Color", [](const TLight& light) { return light.Color; }, [](TLight& light, const ColorRGBA& value) { light.Color = value; });
+            registry.Register<TLight, float>(prefix + ".Intensity", [](const TLight& light) { return light.Intensity; }, [](TLight& light, float value) { light.Intensity = value; });
+        }
+    }
+
+    void BuiltInAnimatableProperties::Register(AnimatablePropertyRegistry& registry)
+    {
+        // --- Transform (local space) ---
+        registry.Register<TransformComponent, glm::vec3>("Transform.Position", [](const TransformComponent& transform) { return transform.GetPosition(); }, [](TransformComponent& transform, const glm::vec3& value) { transform.SetPosition(value); });
+        registry.Register<TransformComponent, glm::quat>("Transform.Rotation", [](const TransformComponent& transform) { return transform.GetRotation(); }, [](TransformComponent& transform, const glm::quat& value) { transform.SetRotation(value); });
+        // Euler angles in radians: unlike Rotation, keys can turn more than half a turn (0 -> 2*pi spins once).
+        registry.Register<TransformComponent, glm::vec3>("Transform.RotationEuler", [](const TransformComponent& transform) { return transform.GetRotationEuler(); }, [](TransformComponent& transform, const glm::vec3& value) { transform.SetRotationEuler(value); });
+        registry.Register<TransformComponent, glm::vec3>("Transform.Scale", [](const TransformComponent& transform) { return transform.GetScale(); }, [](TransformComponent& transform, const glm::vec3& value) { transform.SetScale(value); });
+
+        // --- Lights ---
+        RegisterLightColor<DirectionalLightComponent>(registry, "DirectionalLight");
+        RegisterLightColor<PointLightComponent>(registry, "PointLight");
+        registry.Register<PointLightComponent, float>("PointLight.Range", [](const PointLightComponent& light) { return light.Range; }, [](PointLightComponent& light, float value) { light.Range = value; });
+        RegisterLightColor<SpotLightComponent>(registry, "SpotLight");
+        registry.Register<SpotLightComponent, float>("SpotLight.Range", [](const SpotLightComponent& light) { return light.Range; }, [](SpotLightComponent& light, float value) { light.Range = value; });
+        registry.Register<SpotLightComponent, float>("SpotLight.InnerConeAngle", [](const SpotLightComponent& light) { return light.InnerConeAngle; }, [](SpotLightComponent& light, float value) { light.InnerConeAngle = value; });
+        registry.Register<SpotLightComponent, float>("SpotLight.OuterConeAngle", [](const SpotLightComponent& light) { return light.OuterConeAngle; }, [](SpotLightComponent& light, float value) { light.OuterConeAngle = value; });
+
+        // --- Material (PhongMaterialData) ---
+        RegisterPhongColor<&PhongMaterialData::Ambient>(registry, "Material.Ambient");
+        RegisterPhongColor<&PhongMaterialData::Diffuse>(registry, "Material.Diffuse");
+        RegisterPhongColor<&PhongMaterialData::Specular>(registry, "Material.Specular");
+        registry.Register<MeshMaterialComponent, float>(
+            "Material.Shininess",
+            [](const MeshMaterialComponent& material) {
+                const PhongMaterialData* phong = material.GetMaterialDataAs<PhongMaterialData>();
+                return phong != nullptr ? phong->Shininess : 0.f;
+            },
+            [](MeshMaterialComponent& material, float value) {
+                if (PhongMaterialData* phong = material.GetMaterialDataAs<PhongMaterialData>())
+                {
+                    phong->Shininess = value;
+                }
+            });
+
+        // --- Camera ---
+        registry.Register<CameraComponent, float>("Camera.FovY", [](const CameraComponent& camera) { return camera.GetFovY(); }, [](CameraComponent& camera, float value) { camera.SetPerspective(value, camera.GetNearClip(), camera.GetFarClip()); });
+    }
+}

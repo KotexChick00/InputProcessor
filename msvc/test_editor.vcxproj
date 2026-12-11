@@ -56,6 +56,8 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="$(IPRoot)tests\test_editor.cpp" />
+    <ClCompile Include="$(IPRoot)Editor\Animation\AnimationEditing.cpp" />
+    <ClCompile Include="$(IPRoot)Editor\Animation\AnimatorSelection.cpp" />
     <ClCompile Include="$(IPRoot)Editor\Assets\TextureLibrary.cpp" />
     <ClCompile Include="$(IPRoot)Editor\Gizmo\GizmoMeshes.cpp" />
     <ClCompile Include="$(IPRoot)Editor\Gizmo\LightGizmo.cpp" />
@@ -65,6 +67,7 @@
     <ClCompile Include="$(IPRoot)Editor\Scene\ModelImport.cpp" />
     <ClCompile Include="$(IPRoot)Editor\Scene\NodeBounds.cpp" />
     <ClCompile Include="$(IPRoot)Editor\Scene\NodePresets.cpp" />
+    <ClCompile Include="$(IPRoot)Editor\Viewport\FrameStatistics.cpp" />
     <ClCompile Include="$(IPRoot)Editor\Viewport\ViewportPicker.cpp" />
   </ItemGroup>
   <ItemGroup>
