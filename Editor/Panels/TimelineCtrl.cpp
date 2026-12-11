@@ -213,15 +213,20 @@ namespace Editor
 
     void TimelineCtrl::OnCaptureLost(wxMouseCaptureLostEvent&)
     {
-        mDrag = DragMode::None;
+        EndDrag();
     }
 
     void TimelineCtrl::EndDrag()
     {
+        const bool wasScrubbing = mDrag == DragMode::Scrub;
         mDrag = DragMode::None;
         if (HasCapture())
         {
             ReleaseMouse();
+        }
+        if (wasScrubbing && mScrubEndCallback)
+        {
+            mScrubEndCallback();
         }
     }
 }

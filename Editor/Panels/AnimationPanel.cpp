@@ -214,6 +214,7 @@ namespace Editor
         addTrackButton->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { OnAddTrack(); });
         mRemoveTrackButton->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { OnRemoveTrack(); });
 
+        // While dragging only the preview follows the mouse; the inspector (a rebuild of three panels) is refreshed once at the end
         mTimeline->SetScrubCallback([this](float time)
         {
             if (mPreviewing)
@@ -221,8 +222,8 @@ namespace Editor
                 StopPreview();
             }
             SetPreviewTime(time);
-            NotifyChanged();
         });
+        mTimeline->SetScrubEndCallback([this]() { NotifyChanged(); });
         mTimeline->SetSelectKeyCallback([this](size_t key)
         {
             mKeyIndex = key;
