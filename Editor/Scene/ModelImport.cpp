@@ -1,6 +1,7 @@
 #include <Editor/Scene/ModelImport.hpp>
 #include <Model/Importers/AssimpModelImporter/AssimpSceneImporter.hpp>
 #include <Model/ModelNodeBuilder.hpp>
+#include <chrono>
 #include <filesystem>
 #include <memory>
 
@@ -9,6 +10,7 @@ namespace Editor
     ModelImportResult ModelImport::Load(const std::string& path, CoreEngine::Node& parent, const std::string& name, CoreEngine::BaseResourceManager* resources, size_t maxEntities)
     {
         ModelImportResult result;
+        const auto loadStart = std::chrono::steady_clock::now();
 
         Model::AssimpSceneImporter importer(resources);
         const std::unique_ptr<Model::ImportedScene> scene = importer.ImportScene(path.c_str(), maxEntities);
@@ -58,6 +60,7 @@ namespace Editor
             }
         }
         root->Traverse([&result](const CoreEngine::Node&) { ++result.NodeCount; });
+        result.LoadMilliseconds = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - loadStart).count();
         return result;
     }
 

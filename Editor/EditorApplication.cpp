@@ -2,6 +2,7 @@
 #include <Editor/Camera/EditorCameraScript.hpp>
 #include <Editor/Scene/ModelImport.hpp>
 #include <Editor/Scene/NodeBounds.hpp>
+#include <Editor/Viewport/FrameStatistics.hpp>
 #include <Editor/Viewport/ViewportPicker.hpp>
 #include <Editor/Window/WxEditorWindow.hpp>
 #include <ECS/ComponentContainer.hpp>
@@ -56,6 +57,10 @@ namespace Editor
     {
         HandleViewportInput();
         mWindow->TickAnimationPanels();
+        if (mFrameStatistics.AddFrame(GetTime()->GetDeltaTime()))
+        {
+            mWindow->SetFrameStatisticsText(mFrameStatistics.Format());
+        }
     }
 
     // The panels stop using the scene before it is destroyed; the camera actor goes with the ECS shutdown.
@@ -245,7 +250,7 @@ namespace Editor
         mSelected = result.Root;
         mWindow->RefreshScene();
         FocusSelected();
-        mWindow->SetStatusText(std::format("Opened '{}': {} nodes, {} meshes, {} vertices, {} triangles{}", result.Root->GetName(), result.NodeCount, result.MeshCount, result.VertexCount, result.TriangleCount, result.Flattened ? " (merged into one node: too many nodes)" : ""));
+        mWindow->SetStatusText(std::format("Opened '{}' in {:.1f} ms: {} nodes, {} meshes, {} vertices, {} triangles{}", result.Root->GetName(), result.LoadMilliseconds, result.NodeCount, result.MeshCount, result.VertexCount, result.TriangleCount, result.Flattened ? " (merged into one node: too many nodes)" : ""));
         return true;
     }
 

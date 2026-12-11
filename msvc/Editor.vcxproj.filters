@@ -129,6 +129,9 @@
     <ClCompile Include="$(IPRoot)Editor\Scene\NodePresets.cpp">
       <Filter>Editor\Scene</Filter>
     </ClCompile>
+    <ClCompile Include="$(IPRoot)Editor\Viewport\FrameStatistics.cpp">
+      <Filter>Editor\Viewport</Filter>
+    </ClCompile>
     <ClCompile Include="$(IPRoot)Editor\Viewport\ViewportPicker.cpp">
       <Filter>Editor\Viewport</Filter>
     </ClCompile>
@@ -250,6 +253,9 @@
     </ClInclude>
     <ClInclude Include="$(IPRoot)Editor\Scene\NodePresets.hpp">
       <Filter>Editor\Scene</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Editor\Viewport\FrameStatistics.hpp">
+      <Filter>Editor\Viewport</Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Editor\Viewport\ViewportPicker.hpp">
       <Filter>Editor\Viewport</Filter>

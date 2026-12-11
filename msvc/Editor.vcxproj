@@ -80,6 +80,7 @@
     <ClCompile Include="$(IPRoot)Editor\Scene\ModelImport.cpp" />
     <ClCompile Include="$(IPRoot)Editor\Scene\NodeBounds.cpp" />
     <ClCompile Include="$(IPRoot)Editor\Scene\NodePresets.cpp" />
+    <ClCompile Include="$(IPRoot)Editor\Viewport\FrameStatistics.cpp" />
     <ClCompile Include="$(IPRoot)Editor\Viewport\ViewportPicker.cpp" />
     <ClCompile Include="$(IPRoot)Editor\Window\WxEditorKeyboardInput.cpp" />
     <ClCompile Include="$(IPRoot)Editor\Window\WxEditorMouseInput.cpp" />
@@ -122,6 +123,7 @@
     <ClInclude Include="$(IPRoot)Editor\Scene\ModelImport.hpp" />
     <ClInclude Include="$(IPRoot)Editor\Scene\NodeBounds.hpp" />
     <ClInclude Include="$(IPRoot)Editor\Scene\NodePresets.hpp" />
+    <ClInclude Include="$(IPRoot)Editor\Viewport\FrameStatistics.hpp" />
     <ClInclude Include="$(IPRoot)Editor\Viewport\ViewportPicker.hpp" />
     <ClInclude Include="$(IPRoot)Editor\Window\WxEditorKeyboardInput.hpp" />
     <ClInclude Include="$(IPRoot)Editor\Window\WxEditorMouseInput.hpp" />
