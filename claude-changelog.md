@@ -42,13 +42,13 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 
 ---
 
-## commit này (hash chờ điền): panel Animation dùng thời gian khung hình của Application
+## commit này (de2e302): panel Animation dùng thời gian khung hình của Application
 
 Loại: **mô tả** (mục "Editor"; không đổi luật khác).
 
 Commit code đi kèm (làm trước, đã build bằng MSVC, `core`, `engine_logic`, `editor` đạt): `4128742`.
 
-| | Trước (`e010833`) | Sau (commit này (hash chờ điền)) |
+| | Trước (`e010833`) | Sau (commit này (de2e302)) |
 |---|---|---|
 | Mục "Editor", panel Animator/Animation | "ticked every frame (`WxEditorWindow::TickAnimationPanels`)" | "ticked every frame with `Time::GetDeltaTime()` (`WxEditorWindow::TickAnimationPanels(frameTime)`, no clock of their own)" |
 
