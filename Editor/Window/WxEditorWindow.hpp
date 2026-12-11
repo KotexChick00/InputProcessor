@@ -72,8 +72,8 @@ namespace Editor
         void RefreshSelection();
         // Rebuilds the inspector only (components added, removed or changed outside it).
         void RefreshInspector();
-        // Every frame: the Animator and Animation panels follow the playing animators.
-        void TickAnimationPanels();
+        // Every frame (frameTime: seconds since the previous one): the Animator and Animation panels follow the playing animators.
+        void TickAnimationPanels(float frameTime);
         // Checks the tool of the mode in the toolbar and the Tools menu.
         void ShowGizmoMode(GizmoMode mode);
         void SetStatusText(const std::string& text);

@@ -2,7 +2,6 @@
 #include <pch.h>
 #include <Systems/Animation/AnimatorComponent.hpp>
 #include <wx/panel.h>
-#include <chrono>
 
 class wxButton;
 class wxChoice;
@@ -36,8 +35,8 @@ namespace Editor
         // Follows the editor's selection and the animator's controller; keeps the clip, track and key shown when
         // they still exist.
         void Rebuild();
-        // Every frame: the clip preview and the playhead while the state machine plays.
-        void Tick();
+        // Every frame (frameTime: seconds since the previous one): the clip preview and the playhead while the state machine plays.
+        void Tick(float frameTime);
         // Shows a clip of the current controller (double click on a state of the Animator panel).
         void ShowClip(const Shared<CoreEngine::AnimationClip>& clip);
 
@@ -77,7 +76,6 @@ namespace Editor
         float mTime = 0.f;           // Playhead (seconds in the clip)
         float mPreviewClock = 0.f;   // Unwrapped preview time
         bool mPreviewing = false;
-        std::chrono::steady_clock::time_point mLastTick;
 
         wxPanel* mEmpty = nullptr;
         wxStaticText* mEmptyText = nullptr;
