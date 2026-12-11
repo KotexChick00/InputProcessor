@@ -517,6 +517,15 @@ namespace Editor
         });
     }
 
+    void WxEditorWindow::NodeRemoving(const CoreEngine::Node& node)
+    {
+        if (mAnimator != nullptr)
+        {
+            mAnimator->NodeRemoving(node);
+            mAnimation->NodeRemoving(node);
+        }
+    }
+
     void WxEditorWindow::TickAnimationPanels(float frameTime)
     {
         if (mAnimator == nullptr || !mAui->GetPane("Animation").IsShown())

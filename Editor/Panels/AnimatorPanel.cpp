@@ -181,7 +181,7 @@ namespace Editor
         mGraph->SetStructureChangedCallback([this]() { NotifyStructureChanged(); });
         mGraph->SetOpenStateCallback([this](size_t index)
         {
-            const AnimatorState* state = mController != nullptr ? mController->GetState(index) : nullptr;
+            const AnimatorState* state = mSelection.GetController() != nullptr ? mSelection.GetController()->GetState(index) : nullptr;
             if (state != nullptr && state->Clip != nullptr && mOpenClip)
             {
                 mOpenClip(state->Clip);
@@ -196,8 +196,7 @@ namespace Editor
     void AnimatorPanel::SetEditor(EditorApplication* editor)
     {
         mEditor = editor;
-        mAnimatorNode = nullptr;
-        mController = nullptr;
+        mSelection.Clear();
         mGraph->SetController(nullptr, nullptr);
         // Now: attach/detach doesn't come from a grid event.
         mRebuildPending = false;
@@ -209,21 +208,25 @@ namespace Editor
 
     AnimatorComponent* AnimatorPanel::GetAnimator() const
     {
-        if (mEditor == nullptr || mAnimatorNode == nullptr || !mEditor->ContainsNode(mAnimatorNode))
+        return mSelection.GetAnimator();
+    }
+
+    void AnimatorPanel::NodeRemoving(const Node& removed)
+    {
+        if (mSelection.NodeRemoving(removed))
         {
-            return nullptr;
+            mGraph->SetController(nullptr, nullptr); // Rebuild() follows with the new selection
         }
-        return mAnimatorNode->GetComponent<AnimatorComponent>();
     }
 
     AnimatorTransition* AnimatorPanel::GetSelectedTransition() const
     {
         const AnimatorGraphSelection& selection = mGraph->GetSelection();
-        if (mController == nullptr || selection.Kind != AnimatorGraphSelectionKind::Transition)
+        if (mSelection.GetController() == nullptr || selection.Kind != AnimatorGraphSelectionKind::Transition)
         {
             return nullptr;
         }
-        std::vector<AnimatorTransition>* transitions = mController->GetTransitions(selection.State);
+        std::vector<AnimatorTransition>* transitions = mSelection.GetController()->GetTransitions(selection.State);
         return transitions != nullptr && selection.Transition < transitions->size() ? &(*transitions)[selection.Transition] : nullptr;
     }
 
@@ -234,26 +237,21 @@ namespace Editor
     void AnimatorPanel::Rebuild()
     {
         Node* selected = mEditor != nullptr ? mEditor->GetSelected() : nullptr;
-        Node* animatorNode = AnimationEditing::FindAnimatorNode(selected);
-        AnimatorComponent* animator = animatorNode != nullptr ? animatorNode->GetComponent<AnimatorComponent>() : nullptr;
-        Shared<AnimatorController> controller = animator != nullptr ? animator->GetController() : nullptr;
 
-        if (animatorNode != mAnimatorNode || controller != mController)
+        if (mSelection.Follow(selected))
         {
-            mAnimatorNode = animatorNode;
-            mController = controller;
-            mGraph->SetController(controller, [this]() -> const AnimatorComponent* { return GetAnimator(); });
+            mGraph->SetController(mSelection.GetController(), [this]() -> const AnimatorComponent* { return GetAnimator(); });
         }
 
         // The selected state or transition may have been removed meanwhile (e.g. by the Animation panel).
         const AnimatorGraphSelection& selection = mGraph->GetSelection();
-        const bool stateGone = selection.Kind == AnimatorGraphSelectionKind::State && (mController == nullptr || mController->GetState(selection.State) == nullptr);
+        const bool stateGone = selection.Kind == AnimatorGraphSelectionKind::State && (mSelection.GetController() == nullptr || mSelection.GetController()->GetState(selection.State) == nullptr);
         if (stateGone || (selection.Kind == AnimatorGraphSelectionKind::Transition && GetSelectedTransition() == nullptr))
         {
             mGraph->SetSelection(AnimatorGraphSelection());
         }
 
-        const bool hasController = mController != nullptr;
+        const bool hasController = mSelection.GetController() != nullptr;
         if (!hasController)
         {
             mEmptyText->SetLabel(selected != nullptr ? wxString::FromUTF8(selected->GetName() + " and its parents have no Animator.") : wxString("Select a node to animate it."));
@@ -321,12 +319,12 @@ namespace Editor
     {
         mParameterGrid->Freeze();
         mParameterGrid->Clear();
-        if (mController != nullptr)
+        if (mSelection.GetController() != nullptr)
         {
             wxPGProperty* category = mParameterGrid->Append(new wxPropertyCategory("Parameters", "Category.Parameters"));
             PropertyBuilder builder(*mParameterGrid, category, ParameterGroup);
             const AnimatorComponent* animator = GetAnimator();
-            const auto& parameters = mController->GetParameters();
+            const auto& parameters = mSelection.GetController()->GetParameters();
             const bool bound = animator != nullptr && animator->GetParameterValues().size() == parameters.size();
             for (size_t i = 0; i < parameters.size(); ++i)
             {
@@ -358,13 +356,13 @@ namespace Editor
     {
         mSelectionGrid->Freeze();
         mSelectionGrid->Clear();
-        if (mController == nullptr)
+        if (mSelection.GetController() == nullptr)
         {
             mSelectionGrid->Thaw();
             return;
         }
 
-        const auto& states = mController->GetStates();
+        const auto& states = mSelection.GetController()->GetStates();
         const auto stateName = [&states](size_t index) -> std::string
         {
             return index < states.size() ? states[index].Name : std::string("Any State");
@@ -377,20 +375,20 @@ namespace Editor
         {
             wxPGProperty* category = mSelectionGrid->Append(new wxPropertyCategory("Controller", "Category.Controller"));
             PropertyBuilder builder(*mSelectionGrid, category, ControllerGroup);
-            builder.AddString("Name", mController->GetName());
+            builder.AddString("Name", mSelection.GetController()->GetName());
             std::vector<std::string> names;
             for (const AnimatorState& state : states)
             {
                 names.push_back(state.Name);
             }
-            const size_t defaultState = mController->GetDefaultState();
+            const size_t defaultState = mSelection.GetController()->GetDefaultState();
             builder.AddEnum("Default State", names, defaultState < names.size() ? static_cast<int>(defaultState) : -1);
             builder.AddReadOnly("States", wxString::Format("%zu", states.size()));
-            builder.AddReadOnly("Clips", wxString::Format("%zu", mController->GetClips().size()));
+            builder.AddReadOnly("Clips", wxString::Format("%zu", mSelection.GetController()->GetClips().size()));
 
             wxPGProperty* defaults = mSelectionGrid->Append(new wxPropertyCategory("Parameter Defaults", "Category.Defaults"));
             PropertyBuilder defaultBuilder(*mSelectionGrid, defaults, DefaultsGroup);
-            for (const AnimatorParameter& parameter : mController->GetParameters())
+            for (const AnimatorParameter& parameter : mSelection.GetController()->GetParameters())
             {
                 switch (parameter.DefaultValue.Type)
                 {
@@ -412,7 +410,7 @@ namespace Editor
         }
         case AnimatorGraphSelectionKind::State:
         {
-            const AnimatorState* state = mController->GetState(selection.State);
+            const AnimatorState* state = mSelection.GetController()->GetState(selection.State);
             if (state == nullptr)
             {
                 break;
@@ -422,7 +420,7 @@ namespace Editor
             builder.AddString("Name", state->Name);
             std::vector<std::string> clips = {"(None)"};
             int clipIndex = 0;
-            const auto& library = mController->GetClips();
+            const auto& library = mSelection.GetController()->GetClips();
             for (size_t i = 0; i < library.size(); ++i)
             {
                 clips.push_back(library[i]->GetName());
@@ -439,7 +437,7 @@ namespace Editor
                 builder.AddEnum("Wrap Mode", AnimationEditing::GetWrapModeNames(), static_cast<int>(state->Clip->GetWrapMode()));
                 builder.AddReadOnly("Clip Duration", wxString::Format("%.2f s", state->Clip->GetDuration()));
             }
-            builder.AddReadOnly("Default", selection.State == mController->GetDefaultState() ? "Yes" : "No");
+            builder.AddReadOnly("Default", selection.State == mSelection.GetController()->GetDefaultState() ? "Yes" : "No");
             builder.AddReadOnly("Transitions", wxString::Format("%zu", state->Transitions.size()));
             break;
         }
@@ -447,7 +445,7 @@ namespace Editor
         {
             wxPGProperty* category = mSelectionGrid->Append(new wxPropertyCategory("Any State", "Category.AnyState"));
             PropertyBuilder builder(*mSelectionGrid, category, "AnyState");
-            builder.AddReadOnly("Transitions", wxString::Format("%zu", mController->GetAnyStateTransitions().size()));
+            builder.AddReadOnly("Transitions", wxString::Format("%zu", mSelection.GetController()->GetAnyStateTransitions().size()));
             builder.AddReadOnly("Note", "Its transitions are checked first, from any state");
             break;
         }
@@ -471,7 +469,7 @@ namespace Editor
             }
 
             std::vector<std::string> parameterNames;
-            for (const AnimatorParameter& parameter : mController->GetParameters())
+            for (const AnimatorParameter& parameter : mSelection.GetController()->GetParameters())
             {
                 parameterNames.push_back(parameter.Name);
             }
@@ -483,7 +481,7 @@ namespace Editor
                 wxPGProperty* conditionCategory = mSelectionGrid->Append(new wxPropertyCategory(wxString::Format("Condition %zu", i + 1), "Category." + group));
                 PropertyBuilder conditionBuilder(*mSelectionGrid, conditionCategory, group);
 
-                const size_t parameterIndex = mController->FindParameter(condition.GetParameter());
+                const size_t parameterIndex = mSelection.GetController()->FindParameter(condition.GetParameter());
                 std::vector<std::string> choices = parameterNames;
                 if (parameterIndex == AnimatorController::NoIndex)
                 {
@@ -495,7 +493,7 @@ namespace Editor
                     continue;
                 }
 
-                const AnimatorParameterSpec type = mController->GetParameters()[parameterIndex].DefaultValue.Type;
+                const AnimatorParameterSpec type = mSelection.GetController()->GetParameters()[parameterIndex].DefaultValue.Type;
                 const std::vector<AnimatorConditionSpec> allowed = AnimationEditing::GetAllowedConditionSpecs(type);
                 std::vector<std::string> modes;
                 int modeIndex = -1;
@@ -530,15 +528,6 @@ namespace Editor
         {
             return;
         }
-        if (mAnimatorNode != nullptr && !mEditor->ContainsNode(mAnimatorNode))
-        {
-            // The animated node was deleted (or a new scene made)
-            mAnimatorNode = nullptr;
-            mController = nullptr;
-            mGraph->SetController(nullptr, nullptr);
-            Rebuild();
-            return;
-        }
         const AnimatorComponent* animator = GetAnimator();
         if (animator == nullptr || !animator->IsPlaying())
         {
@@ -552,11 +541,11 @@ namespace Editor
     void AnimatorPanel::UpdateParameterValues()
     {
         const AnimatorComponent* animator = GetAnimator();
-        if (animator == nullptr || mController == nullptr || mRebuildPending)
+        if (animator == nullptr || mSelection.GetController() == nullptr || mRebuildPending)
         {
             return;
         }
-        const auto& parameters = mController->GetParameters();
+        const auto& parameters = mSelection.GetController()->GetParameters();
         const auto& values = animator->GetParameterValues();
         if (values.size() != parameters.size())
         {
@@ -591,7 +580,7 @@ namespace Editor
     void AnimatorPanel::UpdateStatus()
     {
         const AnimatorComponent* animator = GetAnimator();
-        if (animator == nullptr || mController == nullptr)
+        if (animator == nullptr || mSelection.GetController() == nullptr)
         {
             mStatus->SetLabel(wxEmptyString);
             return;
@@ -604,7 +593,7 @@ namespace Editor
         }
         if (animator->IsInTransition())
         {
-            const AnimatorState* next = mController->GetState(animator->GetNextState());
+            const AnimatorState* next = mSelection.GetController()->GetState(animator->GetNextState());
             text += std::format(" -> {} ({:.0f}%)", next != nullptr ? next->Name : std::string("?"), animator->GetTransitionProgress() * 100.f);
         }
         text += animator->IsPlaying() ? "  [playing]" : "  [paused]";
@@ -624,16 +613,16 @@ namespace Editor
         AnimatorComponent* animator = GetAnimator();
         wxPGProperty* property = event.GetProperty();
         std::string group, name;
-        if (animator == nullptr || mController == nullptr || property == nullptr || !SplitName(property->GetName(), group, name) || group != ParameterGroup)
+        if (animator == nullptr || mSelection.GetController() == nullptr || property == nullptr || !SplitName(property->GetName(), group, name) || group != ParameterGroup)
         {
             return;
         }
-        const size_t index = mController->FindParameter(name);
+        const size_t index = mSelection.GetController()->FindParameter(name);
         if (index == AnimatorController::NoIndex)
         {
             return;
         }
-        switch (mController->GetParameters()[index].DefaultValue.Type)
+        switch (mSelection.GetController()->GetParameters()[index].DefaultValue.Type)
         {
         case AnimatorParameterSpec::Float:
             animator->SetFloat(name, PropertyReader::ReadFloat(*property));
@@ -661,7 +650,7 @@ namespace Editor
     {
         wxPGProperty* property = event.GetProperty();
         std::string group, field;
-        if (mController == nullptr || property == nullptr || !SplitName(property->GetName(), group, field))
+        if (mSelection.GetController() == nullptr || property == nullptr || !SplitName(property->GetName(), group, field))
         {
             return;
         }
@@ -675,20 +664,20 @@ namespace Editor
                 const std::string name = PropertyReader::ReadString(*property);
                 if (!name.empty())
                 {
-                    mController->SetName(name);
+                    mSelection.GetController()->SetName(name);
                 }
             }
             else if (field == "Default State")
             {
-                mController->SetDefaultState(static_cast<size_t>(std::max(PropertyReader::ReadEnum(*property), 0)));
+                mSelection.GetController()->SetDefaultState(static_cast<size_t>(std::max(PropertyReader::ReadEnum(*property), 0)));
             }
         }
         else if (group == DefaultsGroup)
         {
-            const size_t index = mController->FindParameter(field);
+            const size_t index = mSelection.GetController()->FindParameter(field);
             if (index != AnimatorController::NoIndex)
             {
-                AnimatorParameterValue value = mController->GetParameters()[index].DefaultValue;
+                AnimatorParameterValue value = mSelection.GetController()->GetParameters()[index].DefaultValue;
                 switch (value.Type)
                 {
                 case AnimatorParameterSpec::Float:
@@ -703,12 +692,12 @@ namespace Editor
                 case AnimatorParameterSpec::Trigger:
                     break;
                 }
-                mController->SetParameterDefault(index, value);
+                mSelection.GetController()->SetParameterDefault(index, value);
             }
         }
         else if (group == StateGroup)
         {
-            AnimatorState* state = selection.Kind == AnimatorGraphSelectionKind::State ? mController->GetState(selection.State) : nullptr;
+            AnimatorState* state = selection.Kind == AnimatorGraphSelectionKind::State ? mSelection.GetController()->GetState(selection.State) : nullptr;
             if (state == nullptr)
             {
                 return;
@@ -717,7 +706,7 @@ namespace Editor
             {
                 // Names identify the states (Play(name), CrossFade): keep them unique and non-empty.
                 const std::string name = PropertyReader::ReadString(*property);
-                const size_t existing = mController->FindState(name);
+                const size_t existing = mSelection.GetController()->FindState(name);
                 if (!name.empty() && (existing == AnimatorController::NoIndex || existing == selection.State))
                 {
                     state->Name = name;
@@ -730,7 +719,7 @@ namespace Editor
             else if (field == "Clip")
             {
                 const int choice = PropertyReader::ReadEnum(*property);
-                const auto& clips = mController->GetClips();
+                const auto& clips = mSelection.GetController()->GetClips();
                 if (choice <= 0)
                 {
                     state->Clip = nullptr;
@@ -747,7 +736,7 @@ namespace Editor
                         names.push_back(clip->GetName());
                     }
                     const std::string name = AnimationEditing::MakeUniqueName(state->Name, names);
-                    state->Clip = mController->CreateClip(name);
+                    state->Clip = mSelection.GetController()->CreateClip(name);
                 }
                 structure = true;
             }
@@ -789,7 +778,7 @@ namespace Editor
                 return;
             }
             const IAnimatorCondition& condition = *transition->GetConditions()[index];
-            const auto& parameters = mController->GetParameters();
+            const auto& parameters = mSelection.GetController()->GetParameters();
             if (field == "Parameter")
             {
                 const int choice = PropertyReader::ReadEnum(*property);
@@ -805,7 +794,7 @@ namespace Editor
             }
             else if (field == "Mode")
             {
-                const size_t parameterIndex = mController->FindParameter(condition.GetParameter());
+                const size_t parameterIndex = mSelection.GetController()->FindParameter(condition.GetParameter());
                 const int choice = PropertyReader::ReadEnum(*property);
                 if (parameterIndex == AnimatorController::NoIndex || choice < 0)
                 {
@@ -839,7 +828,7 @@ namespace Editor
 
     void AnimatorPanel::OnAddParameter()
     {
-        if (mController == nullptr)
+        if (mSelection.GetController() == nullptr)
         {
             return;
         }
@@ -857,7 +846,7 @@ namespace Editor
         const auto type = static_cast<AnimatorParameterSpec>(choice - 1);
 
         std::vector<std::string> names;
-        for (const AnimatorParameter& parameter : mController->GetParameters())
+        for (const AnimatorParameter& parameter : mSelection.GetController()->GetParameters())
         {
             names.push_back(parameter.Name);
         }
@@ -866,7 +855,7 @@ namespace Editor
         {
             return;
         }
-        if (!mController->AddParameter(AnimationEditing::MakeUniqueName(name.utf8_string(), names), type))
+        if (!mSelection.GetController()->AddParameter(AnimationEditing::MakeUniqueName(name.utf8_string(), names), type))
         {
             return;
         }
@@ -875,12 +864,12 @@ namespace Editor
 
     void AnimatorPanel::OnRemoveParameter()
     {
-        if (mController == nullptr || mController->GetParameters().empty())
+        if (mSelection.GetController() == nullptr || mSelection.GetController()->GetParameters().empty())
         {
             return;
         }
         wxMenu menu;
-        const auto& parameters = mController->GetParameters();
+        const auto& parameters = mSelection.GetController()->GetParameters();
         for (size_t i = 0; i < parameters.size(); ++i)
         {
             menu.Append(static_cast<int>(i) + 1, wxString::FromUTF8(parameters[i].Name));
@@ -892,7 +881,7 @@ namespace Editor
         }
         const std::string name = parameters[choice - 1].Name;
         const wxString message = wxString::FromUTF8("Remove the parameter '" + name + "'? The conditions using it will never pass.");
-        if (wxMessageBox(message, "Remove Parameter", wxYES_NO | wxICON_QUESTION, this) == wxYES && mController->RemoveParameter(name))
+        if (wxMessageBox(message, "Remove Parameter", wxYES_NO | wxICON_QUESTION, this) == wxYES && mSelection.GetController()->RemoveParameter(name))
         {
             NotifyStructureChanged();
         }
@@ -900,12 +889,12 @@ namespace Editor
 
     void AnimatorPanel::OnRenameParameter()
     {
-        if (mController == nullptr || mController->GetParameters().empty())
+        if (mSelection.GetController() == nullptr || mSelection.GetController()->GetParameters().empty())
         {
             return;
         }
         wxMenu menu;
-        const auto& parameters = mController->GetParameters();
+        const auto& parameters = mSelection.GetController()->GetParameters();
         for (size_t i = 0; i < parameters.size(); ++i)
         {
             menu.Append(static_cast<int>(i) + 1, wxString::FromUTF8(parameters[i].Name));
@@ -917,11 +906,11 @@ namespace Editor
         }
         const size_t index = static_cast<size_t>(choice - 1);
         const wxString name = wxGetTextFromUser("New name of the parameter:", "Rename Parameter", wxString::FromUTF8(parameters[index].Name), this);
-        if (name.IsEmpty() || name.utf8_string() == mController->GetParameters()[index].Name)
+        if (name.IsEmpty() || name.utf8_string() == mSelection.GetController()->GetParameters()[index].Name)
         {
             return;
         }
-        if (!mController->RenameParameter(index, name.utf8_string()))
+        if (!mSelection.GetController()->RenameParameter(index, name.utf8_string()))
         {
             wxMessageBox("Another parameter already has this name.", "Rename Parameter", wxOK | wxICON_WARNING, this);
             return;
@@ -936,7 +925,7 @@ namespace Editor
         {
             return;
         }
-        const auto& parameters = mController->GetParameters();
+        const auto& parameters = mSelection.GetController()->GetParameters();
         if (parameters.empty())
         {
             wxMessageBox("Add a parameter first (left column).", "Add Condition", wxOK | wxICON_INFORMATION, this);
@@ -944,7 +933,7 @@ namespace Editor
         }
         const AnimatorParameter& parameter = parameters.front();
         transition->AddCondition(AnimationEditing::GetAllowedConditionSpecs(parameter.DefaultValue.Type).front(), parameter.Name);
-        mController->MarkChanged();
+        mSelection.GetController()->MarkChanged();
         NotifyStructureChanged();
     }
 
@@ -972,7 +961,7 @@ namespace Editor
             index = static_cast<size_t>(choice - 1);
         }
         transition->RemoveCondition(index);
-        mController->MarkChanged();
+        mSelection.GetController()->MarkChanged();
         NotifyStructureChanged();
     }
 

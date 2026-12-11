@@ -1,5 +1,6 @@
 #pragma once
 #include <pch.h>
+#include <Editor/Animation/AnimatorSelection.hpp>
 #include <Systems/Animation/AnimatorComponent.hpp>
 #include <wx/panel.h>
 
@@ -37,6 +38,8 @@ namespace Editor
         void Rebuild();
         // Every frame (frameTime: seconds since the previous one): the clip preview and the playhead while the state machine plays.
         void Tick(float frameTime);
+        // Called before removed (and its descendants) is destroyed: stop using it.
+        void NodeRemoving(const CoreEngine::Node& removed);
         // Shows a clip of the current controller (double click on a state of the Animator panel).
         void ShowClip(const Shared<CoreEngine::AnimationClip>& clip);
 
@@ -68,8 +71,7 @@ namespace Editor
 
     private:
         EditorApplication* mEditor = nullptr;         // Borrowed
-        CoreEngine::Node* mAnimatorNode = nullptr;    // Checked with EditorApplication::ContainsNode before use
-        Shared<CoreEngine::AnimatorController> mController;
+        AnimatorSelection mSelection; // The animator being edited
         Shared<CoreEngine::AnimationClip> mClip;
         int mTrackIndex = -1;
         size_t mKeyIndex = CoreEngine::IAnimationTrack::NoKey;
