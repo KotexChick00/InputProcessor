@@ -141,7 +141,7 @@ test_extra = demo_extra + '''  <ItemDefinitionGroup>
     </ClCompile>
   </ItemDefinitionGroup>
 '''
-tests = ['test_core', 'test_engine_logic', 'test_wx_integration']
+tests = ['test_core', 'test_animation', 'test_engine_logic', 'test_wx_integration']
 for t in tests:
     write(os.path.join(OUT, f'{t}.vcxproj'), project(t, 'Application', [f'tests\\{t}.cpp'], refs=['engine'], extra=test_extra))
 
