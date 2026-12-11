@@ -3,6 +3,7 @@
 #include <wx/propgrid/props.h>
 #include <wx/propgrid/advprops.h>
 #include <algorithm>
+#include <cmath>
 
 namespace Editor
 {
@@ -47,6 +48,21 @@ namespace Editor
         property->SetAttribute(wxPG_ATTR_MIN, minimum);
         property->SetAttribute(wxPG_ATTR_MAX, maximum);
         return property;
+    }
+
+    wxPGProperty* PropertyBuilder::AddParameter(const char* label, const CoreEngine::AnimatorParameterValue& value)
+    {
+        switch (value.Type)
+        {
+        case CoreEngine::AnimatorParameterSpec::Float:
+            return AddFloat(label, value.Float);
+        case CoreEngine::AnimatorParameterSpec::Int:
+            return AddFloat(label, value.Int, 1.0);
+        case CoreEngine::AnimatorParameterSpec::Bool:
+        case CoreEngine::AnimatorParameterSpec::Trigger:
+            break;
+        }
+        return AddBool(label, value.Bool);
     }
 
     wxPGProperty* PropertyBuilder::AddBool(const char* label, bool value)
@@ -126,6 +142,24 @@ namespace Editor
     bool PropertyReader::ReadBool(const wxPGProperty& property)
     {
         return property.GetValue().GetBool();
+    }
+
+    CoreEngine::AnimatorParameterValue PropertyReader::ReadParameter(const wxPGProperty& property, CoreEngine::AnimatorParameterSpec type)
+    {
+        switch (type)
+        {
+        case CoreEngine::AnimatorParameterSpec::Float:
+            return CoreEngine::AnimatorParameterValue::MakeFloat(ReadFloat(property));
+        case CoreEngine::AnimatorParameterSpec::Int:
+            return CoreEngine::AnimatorParameterValue::MakeInt(static_cast<int>(std::lround(ReadFloat(property))));
+        case CoreEngine::AnimatorParameterSpec::Bool:
+            return CoreEngine::AnimatorParameterValue::MakeBool(ReadBool(property));
+        case CoreEngine::AnimatorParameterSpec::Trigger:
+            break;
+        }
+        CoreEngine::AnimatorParameterValue trigger = CoreEngine::AnimatorParameterValue::MakeTrigger();
+        trigger.Bool = ReadBool(property);
+        return trigger;
     }
 
     int PropertyReader::ReadEnum(const wxPGProperty& property)

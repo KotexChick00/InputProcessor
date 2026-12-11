@@ -471,6 +471,43 @@ static void TestAnimatorStateMachine()
     ECS::Shutdown();
 }
 
+static void TestAnimatorSetParameter()
+{
+    {
+        Unique<Node> root = Node::Create("Hero");
+        root->AddComponent<TransformComponent>();
+        Shared<AnimatorController> controller = MakeLocomotionController();
+        controller->AddParameter("Count", AnimatorParameterSpec::Int);
+        controller->AddParameter("Grounded", AnimatorParameterSpec::Bool);
+        AnimatorComponent* animator = root->AddComponent<AnimatorComponent>(controller);
+        AnimationSystem system;
+        system.OnUpdate(0.f); // Binds the controller: the animator now holds its parameter values
+
+        // One call for every type, as the Animator panel edits a parameter
+        CHECK(animator->SetParameter("Speed", AnimatorParameterValue::MakeFloat(2.5f)));
+        CHECK(NearlyEqual(animator->GetFloat("Speed"), 2.5f));
+        CHECK(animator->SetParameter("Count", AnimatorParameterValue::MakeInt(7)));
+        CHECK(animator->GetInt("Count") == 7);
+        CHECK(animator->SetParameter("Grounded", AnimatorParameterValue::MakeBool(true)));
+        CHECK(animator->GetBool("Grounded"));
+
+        // A trigger is set when Bool is true, reset when it is false
+        AnimatorParameterValue trigger = AnimatorParameterValue::MakeTrigger();
+        trigger.Bool = true;
+        CHECK(animator->SetParameter("Jump", trigger));
+        CHECK(animator->GetBool("Jump"));
+        trigger.Bool = false;
+        CHECK(animator->SetParameter("Jump", trigger));
+        CHECK(!animator->GetBool("Jump"));
+
+        // Unknown name or another type
+        CHECK(!animator->SetParameter("Nope", AnimatorParameterValue::MakeFloat(1.f)));
+        CHECK(!animator->SetParameter("Speed", AnimatorParameterValue::MakeBool(true)));
+        CHECK(NearlyEqual(animator->GetFloat("Speed"), 2.5f));
+    }
+    ECS::Shutdown();
+}
+
 static void TestAnimatorCrossFade()
 {
     {
@@ -594,6 +631,7 @@ int main(int argc, char** argv)
         {"AnimationClip", TestAnimationClip},
         {"AnimatorConditions", TestAnimatorConditions},
         {"AnimatorStateMachine", TestAnimatorStateMachine},
+        {"AnimatorSetParameter", TestAnimatorSetParameter},
         {"AnimatorCrossFade", TestAnimatorCrossFade},
         {"AnimationSystem", TestAnimationSystem},
     };
