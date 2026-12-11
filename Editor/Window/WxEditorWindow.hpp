@@ -18,6 +18,11 @@ class wxNotebook;
 class wxToggleButton;
 class wxWindow;
 
+namespace CoreEngine
+{
+    class Node;
+}
+
 namespace Editor
 {
     class EditorApplication;
@@ -74,6 +79,8 @@ namespace Editor
         void RefreshInspector();
         // Every frame (frameTime: seconds since the previous one): the Animator and Animation panels follow the playing animators.
         void TickAnimationPanels(float frameTime);
+        // Called before node (and its descendants) is destroyed: the panels that keep nodes stop using them.
+        void NodeRemoving(const CoreEngine::Node& node);
         // Checks the tool of the mode in the toolbar and the Tools menu.
         void ShowGizmoMode(GizmoMode mode);
         void SetStatusText(const std::string& text);

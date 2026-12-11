@@ -1,6 +1,6 @@
 // Headless test program for the logic of the Editor (Editor/): the parts that don't need a window or OpenGL.
 //
-// Covers: AnimationEditing, MeshPrimitives, NodePresets, NodeBounds, ModelImport (File > Open Model), FrameStatistics, ViewportPicker, TransformGizmo (hover and drag math), SelectionBoundsGizmo,
+// Covers: AnimationEditing, AnimatorSelection, MeshPrimitives, NodePresets, NodeBounds, ModelImport (File > Open Model), FrameStatistics, ViewportPicker, TransformGizmo (hover and drag math), SelectionBoundsGizmo,
 // LightGizmo, TextureLibrary, the textures a model import reports, and the editor tools working on a model imported as a Node tree.
 // The panels and the window (wx) are checked by running the Editor.
 //
@@ -13,6 +13,7 @@
 #endif
 
 #include <Editor/Animation/AnimationEditing.hpp>
+#include <Editor/Animation/AnimatorSelection.hpp>
 #include <Systems/Animation/StateMachine/AnimatorTransition.hpp>
 #include <Editor/Assets/TextureLibrary.hpp>
 #include <Editor/Gizmo/LightGizmo.hpp>
@@ -364,6 +365,46 @@ static void TestAnimationEditing()
     CHECK(AnimationEditing::GetConditionSpecNames().size() == 6);
     CHECK(AnimationEditing::GetParameterSpecNames().size() == 4);
 }
+
+static void TestAnimatorSelection()
+{
+    {
+        Unique<Node> root = Node::Create("Scene");
+        Node* character = root->CreateChild("Character");
+        Node* hand = character->CreateChild("Arm")->CreateChild("Hand");
+        Node* other = root->CreateChild("Other");
+        AnimationEditing::AddDefaultAnimator(*character);
+
+        AnimatorSelection selection;
+        CHECK(selection.GetNode() == nullptr && selection.GetAnimator() == nullptr && selection.GetController() == nullptr);
+
+        // Selecting a child of the animated node follows its animator; the same selection again changes nothing
+        CHECK(selection.Follow(hand));
+        CHECK(selection.GetNode() == character);
+        CHECK(selection.GetAnimator() != nullptr && selection.GetController() != nullptr);
+        CHECK(!selection.Follow(character));
+        CHECK(selection.Follow(other));
+        CHECK(selection.GetNode() == nullptr);
+        CHECK(selection.Follow(hand));
+
+        // Removing an unrelated node keeps the selection; removing the animator node or an ancestor clears it
+        CHECK(!selection.NodeRemoving(*other));
+        CHECK(!selection.NodeRemoving(*hand));
+        CHECK(selection.GetNode() == character);
+        CHECK(selection.NodeRemoving(*character));
+        CHECK(selection.GetNode() == nullptr && selection.GetController() == nullptr);
+
+        CHECK(selection.Follow(hand));
+        CHECK(selection.NodeRemoving(*root)); // The whole scene goes (File > New)
+        CHECK(selection.GetAnimator() == nullptr);
+
+        // The node can now be destroyed without the selection ever touching it
+        root->DestroyChild(character);
+        CHECK(!selection.Follow(nullptr));
+    }
+    ECS::Shutdown();
+}
+
 
 // -----------------------------------------------------------------------------
 // NodeBounds / ModelImport (File > Open Model)
@@ -1101,6 +1142,7 @@ int main(int argc, char** argv)
         {"MeshPrimitives", TestMeshPrimitives},
         {"NodePresets", TestNodePresets},
         {"AnimationEditing", TestAnimationEditing},
+        {"AnimatorSelection", TestAnimatorSelection},
         {"NodeBounds", TestNodeBounds},
         {"ModelImport", TestModelImport},
         {"ModelImportFormats", TestModelImportFormats},

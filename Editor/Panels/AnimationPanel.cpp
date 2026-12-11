@@ -142,9 +142,9 @@ namespace Editor
         mClipChoice->Bind(wxEVT_CHOICE, [this](wxCommandEvent& event)
         {
             const int index = event.GetSelection();
-            if (mController != nullptr && index >= 0 && index < static_cast<int>(mController->GetClips().size()))
+            if (mSelection.GetController() != nullptr && index >= 0 && index < static_cast<int>(mSelection.GetController()->GetClips().size()))
             {
-                ShowClip(mController->GetClips()[index]);
+                ShowClip(mSelection.GetController()->GetClips()[index]);
             }
         });
         newClipButton->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { OnNewClip(); });
@@ -259,8 +259,7 @@ namespace Editor
     void AnimationPanel::SetEditor(EditorApplication* editor)
     {
         mEditor = editor;
-        mAnimatorNode = nullptr;
-        mController = nullptr;
+        mSelection.Clear();
         mClip = nullptr;
         mPreviewing = false;
         Rebuild();
@@ -268,11 +267,16 @@ namespace Editor
 
     AnimatorComponent* AnimationPanel::GetAnimator() const
     {
-        if (mEditor == nullptr || mAnimatorNode == nullptr || !mEditor->ContainsNode(mAnimatorNode))
+        return mSelection.GetAnimator();
+    }
+
+    void AnimationPanel::NodeRemoving(const Node& removed)
+    {
+        if (mSelection.NodeRemoving(removed))
         {
-            return nullptr;
+            mClip = nullptr;
+            mPreviewing = false; // Rebuild() follows with the new selection
         }
-        return mAnimatorNode->GetComponent<AnimatorComponent>();
     }
 
     IAnimationTrack* AnimationPanel::GetTrack() const
@@ -290,7 +294,7 @@ namespace Editor
         {
             return nullptr;
         }
-        return AnimationClip::ResolveTarget(*mAnimatorNode, track.GetTargetPath());
+        return AnimationClip::ResolveTarget(*mSelection.GetNode(), track.GetTargetPath());
     }
 
     KeyInterpolationSpec AnimationPanel::GetChosenInterpolation() const
@@ -302,31 +306,27 @@ namespace Editor
     void AnimationPanel::Rebuild()
     {
         Node* selected = mEditor != nullptr ? mEditor->GetSelected() : nullptr;
-        Node* animatorNode = AnimationEditing::FindAnimatorNode(selected);
-        AnimatorComponent* animator = animatorNode != nullptr ? animatorNode->GetComponent<AnimatorComponent>() : nullptr;
-        Shared<AnimatorController> controller = animator != nullptr ? animator->GetController() : nullptr;
 
-        if (animatorNode != mAnimatorNode || controller != mController)
+        if (mSelection.Follow(selected))
         {
-            mAnimatorNode = animatorNode;
-            mController = controller;
             mPreviewing = false;
             mTrackIndex = -1;
             mKeyIndex = IAnimationTrack::NoKey;
             mTime = 0.f;
             mClip = nullptr;
+            const Shared<AnimatorController>& controller = mSelection.GetController();
             if (controller != nullptr)
             {
                 // The clip of the state the animator is in, else the first one.
-                const CoreEngine::AnimatorState* state = controller->GetState(animator->GetCurrentState());
+                const CoreEngine::AnimatorState* state = controller->GetState(mSelection.GetAnimator()->GetCurrentState());
                 mClip = state != nullptr && state->Clip != nullptr ? state->Clip : (controller->GetClips().empty() ? nullptr : controller->GetClips().front());
             }
         }
 
         // The clip, track and key may have been removed meanwhile.
-        if (mController != nullptr && mClip != nullptr)
+        if (mSelection.GetController() != nullptr && mClip != nullptr)
         {
-            const auto& clips = mController->GetClips();
+            const auto& clips = mSelection.GetController()->GetClips();
             if (std::find(clips.begin(), clips.end(), mClip) == clips.end())
             {
                 mClip = clips.empty() ? nullptr : clips.front();
@@ -344,7 +344,7 @@ namespace Editor
             mKeyIndex = IAnimationTrack::NoKey;
         }
 
-        const bool hasController = mController != nullptr;
+        const bool hasController = mSelection.GetController() != nullptr;
         if (!hasController)
         {
             mEmptyText->SetLabel(selected != nullptr ? wxString::FromUTF8(selected->GetName() + " and its parents have no Animator.") : wxString("Select a node to animate it."));
@@ -381,7 +381,7 @@ namespace Editor
     {
         mClipChoice->Clear();
         int selection = wxNOT_FOUND;
-        const auto& clips = mController->GetClips();
+        const auto& clips = mSelection.GetController()->GetClips();
         for (size_t i = 0; i < clips.size(); ++i)
         {
             mClipChoice->Append(wxString::FromUTF8(clips[i]->GetName()));
@@ -490,14 +490,6 @@ namespace Editor
         {
             return;
         }
-        if (mAnimatorNode != nullptr && !mEditor->ContainsNode(mAnimatorNode))
-        {
-            // The animated node was deleted (or a new scene made)
-            mAnimatorNode = nullptr;
-            mController = nullptr;
-            Rebuild();
-            return;
-        }
 
         AnimatorComponent* animator = GetAnimator();
         if (animator == nullptr || mClip == nullptr)
@@ -542,12 +534,12 @@ namespace Editor
 
     void AnimationPanel::OnNewClip()
     {
-        if (mController == nullptr)
+        if (mSelection.GetController() == nullptr)
         {
             return;
         }
         std::vector<std::string> names;
-        for (const Shared<AnimationClip>& clip : mController->GetClips())
+        for (const Shared<AnimationClip>& clip : mSelection.GetController()->GetClips())
         {
             names.push_back(clip->GetName());
         }
@@ -556,7 +548,7 @@ namespace Editor
         {
             return;
         }
-        ShowClip(mController->CreateClip(AnimationEditing::MakeUniqueName(name.utf8_string(), names)));
+        ShowClip(mSelection.GetController()->CreateClip(AnimationEditing::MakeUniqueName(name.utf8_string(), names)));
         NotifyChanged();
     }
 
@@ -577,7 +569,7 @@ namespace Editor
 
     void AnimationPanel::OnDeleteClip()
     {
-        if (mClip == nullptr || mController == nullptr)
+        if (mClip == nullptr || mSelection.GetController() == nullptr)
         {
             return;
         }
@@ -587,7 +579,7 @@ namespace Editor
             return;
         }
         StopPreview();
-        mController->RemoveClip(mClip.get());
+        mSelection.GetController()->RemoveClip(mClip.get());
         mClip = nullptr;
         Rebuild();
         NotifyChanged();
@@ -623,7 +615,7 @@ namespace Editor
             return;
         }
 
-        const std::string path = AnimationEditing::MakeTargetPath(*mAnimatorNode, *selected);
+        const std::string path = AnimationEditing::MakeTargetPath(*mSelection.GetNode(), *selected);
         IAnimationTrack* track = mClip->AddTrack(path, properties[choice - 1]->GetName());
         if (track == nullptr)
         {

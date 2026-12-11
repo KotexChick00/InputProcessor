@@ -197,6 +197,10 @@ namespace Editor
     void EditorApplication::NewScene(bool withDefaultContent)
     {
         mSelected = nullptr;
+        if (mSceneRoot)
+        {
+            mWindow->NodeRemoving(*mSceneRoot);
+        }
         mSceneRoot.reset();
         mSceneRoot = Node::Create("Scene");
         if (withDefaultContent)
@@ -297,6 +301,7 @@ namespace Editor
             mSelected = parent != mSceneRoot.get() ? parent : nullptr;
         }
         const std::string name = node->GetName();
+        mWindow->NodeRemoving(*node);
         parent->DestroyChild(node);
         mWindow->RefreshScene();
         mWindow->SetStatusText(std::format("Deleted '{}'", name));

@@ -147,7 +147,7 @@ for t in tests:
 
 # test_editor: Editor logic without a window or GL, built from these Editor sources (same list as CMakeLists.txt).
 editor_test_src = ['tests\\test_editor.cpp'] + [
-    'Editor\\Animation\\AnimationEditing.cpp', 'Editor\\Assets\\TextureLibrary.cpp', 'Editor\\Gizmo\\GizmoMeshes.cpp', 'Editor\\Gizmo\\LightGizmo.cpp',
+    'Editor\\Animation\\AnimationEditing.cpp', 'Editor\\Animation\\AnimatorSelection.cpp', 'Editor\\Assets\\TextureLibrary.cpp', 'Editor\\Gizmo\\GizmoMeshes.cpp', 'Editor\\Gizmo\\LightGizmo.cpp',
     'Editor\\Gizmo\\SelectionBoundsGizmo.cpp', 'Editor\\Gizmo\\TransformGizmo.cpp', 'Editor\\Scene\\MeshPrimitives.cpp',
     'Editor\\Scene\\ModelImport.cpp', 'Editor\\Scene\\NodeBounds.cpp', 'Editor\\Scene\\NodePresets.cpp', 'Editor\\Viewport\\FrameStatistics.cpp', 'Editor\\Viewport\\ViewportPicker.cpp']
 test_editor_extra = test_extra + '''  <ItemDefinitionGroup>

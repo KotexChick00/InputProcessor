@@ -1,5 +1,6 @@
 #pragma once
 #include <pch.h>
+#include <Editor/Animation/AnimatorSelection.hpp>
 #include <Systems/Animation/AnimatorComponent.hpp>
 #include <wx/panel.h>
 #include <functional>
@@ -40,6 +41,8 @@ namespace Editor
         void Rebuild();
         // Every frame: the highlight of the graph, the parameter values and the state label while it plays.
         void Tick();
+        // Called before removed (and its descendants) is destroyed: stop using it.
+        void NodeRemoving(const CoreEngine::Node& removed);
         // Double click on a state: show its clip (the window opens it in the Animation panel).
         void SetOpenClipCallback(std::function<void(const Shared<CoreEngine::AnimationClip>&)> callback) { mOpenClip = std::move(callback); }
 
@@ -72,8 +75,7 @@ namespace Editor
 
     private:
         EditorApplication* mEditor = nullptr;      // Borrowed
-        CoreEngine::Node* mAnimatorNode = nullptr; // Checked with EditorApplication::ContainsNode before use
-        Shared<CoreEngine::AnimatorController> mController;
+        AnimatorSelection mSelection; // The animator being edited
         bool mRebuildPending = false;
         int mIdlePassesToWait = 0;
         std::function<void(const Shared<CoreEngine::AnimationClip>&)> mOpenClip;

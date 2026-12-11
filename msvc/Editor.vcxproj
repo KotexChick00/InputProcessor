@@ -50,6 +50,7 @@
   <ItemGroup>
     <ClCompile Include="$(IPRoot)Editor\Animation\AnimationEditing.cpp" />
     <ClCompile Include="$(IPRoot)Editor\Animation\AnimatorGraphLayout.cpp" />
+    <ClCompile Include="$(IPRoot)Editor\Animation\AnimatorSelection.cpp" />
     <ClCompile Include="$(IPRoot)Editor\Assets\TextureLibrary.cpp" />
     <ClCompile Include="$(IPRoot)Editor\Camera\EditorCameraScript.cpp" />
     <ClCompile Include="$(IPRoot)Editor\EditorApplication.cpp" />
@@ -91,6 +92,7 @@
   <ItemGroup>
     <ClInclude Include="$(IPRoot)Editor\Animation\AnimationEditing.hpp" />
     <ClInclude Include="$(IPRoot)Editor\Animation\AnimatorGraphLayout.hpp" />
+    <ClInclude Include="$(IPRoot)Editor\Animation\AnimatorSelection.hpp" />
     <ClInclude Include="$(IPRoot)Editor\Assets\TextureLibrary.hpp" />
     <ClInclude Include="$(IPRoot)Editor\Camera\EditorCameraScript.hpp" />
     <ClInclude Include="$(IPRoot)Editor\EditorApplication.hpp" />
