@@ -45,6 +45,18 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 
 ---
 
+## commit này (hash chờ điền): AnimatorComponent::SetParameter
+
+Loại: **mô tả** (mục "Core architecture", Animation): thêm `SetParameter(name, value)` vào các hàm đặt tham số.
+
+Commit code đi kèm (làm trước, đã build bằng MSVC, `core`, `animation`, `engine_logic`, `editor` đạt): `2c94d18`.
+
+| | Trước (`cf852e4`) | Sau (commit này (hash chờ điền)) |
+|---|---|---|
+| Mục "Core architecture", `AnimatorComponent` | "`SetFloat/SetInt/SetBool/SetTrigger`" | thêm "`SetParameter(name, value)` for any type" |
+
+---
+
 ## commit này (38bdf37): panel Animation giữ animator bằng AnimatorSelection, node báo trước khi bị hủy
 
 Loại: **thêm** (mục "Editor"): luật `NodeRemoving`; **mô tả** (mục "Build & test": nguồn Editor của `test_editor`).
