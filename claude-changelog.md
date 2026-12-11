@@ -16,7 +16,7 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 
 | Luật (xếp theo lần thay đổi gần nhất, mới nhất trên cùng) | Thêm ở | Đổi ở |
 |---|---|---|
-| Node phải báo `NodeRemoving` trước khi bị hủy; panel Animation giữ animator bằng `AnimatorSelection` (mục "Editor") | commit này (hash chờ điền) | chưa có |
+| Node phải báo `NodeRemoving` trước khi bị hủy; panel Animation giữ animator bằng `AnimatorSelection` (mục "Editor") | commit này (38bdf37) | chưa có |
 | `AnimationEditing` là nguồn Editor của `test_editor` (mục "Build & test") | commit này (a47d4fb) | chưa có |
 | Test Animation có executable riêng `test_animation` (mục "Build & test") | commit này (78d4f9b) | chưa có |
 | Animation (`Systems/Animation/`), thứ tự `AnimationSystem` sau `ScriptSystem`, ô thống kê khung hình của Editor (mục "Core architecture", "Editor") | commit này (72c1881) | chưa có |
@@ -45,13 +45,13 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 
 ---
 
-## commit này (hash chờ điền): panel Animation giữ animator bằng AnimatorSelection, node báo trước khi bị hủy
+## commit này (38bdf37): panel Animation giữ animator bằng AnimatorSelection, node báo trước khi bị hủy
 
 Loại: **thêm** (mục "Editor"): luật `NodeRemoving`; **mô tả** (mục "Build & test": nguồn Editor của `test_editor`).
 
 Commit code đi kèm (làm trước, đã build bằng MSVC, `core`, `animation`, `engine_logic`, `editor` đạt): `4f0654b`.
 
-| | Trước (`6489833`) | Sau (commit này (hash chờ điền)) |
+| | Trước (`6489833`) | Sau (commit này (38bdf37)) |
 |---|---|---|
 | Mục "Editor", panel Animator/Animation | mỗi panel giữ `mAnimatorNode`/`mController` và kiểm tra `ContainsNode` mỗi khung hình | animator là `AnimatorSelection`; ai hủy node phải gọi `WxEditorWindow::NodeRemoving(node)` trước (`DeleteNode`, `NewScene`); panel không giữ node đã giải phóng và không kiểm tra mỗi khung hình |
 | Mục "Build & test": nguồn Editor của `test_editor` | `AnimationEditing.cpp` | thêm `AnimatorSelection.cpp` |
