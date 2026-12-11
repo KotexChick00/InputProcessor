@@ -16,7 +16,7 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 
 | Luật (xếp theo lần thay đổi gần nhất, mới nhất trên cùng) | Thêm ở | Đổi ở |
 |---|---|---|
-| Animation (`Systems/Animation/`), thứ tự `AnimationSystem` sau `ScriptSystem`, ô thống kê khung hình của Editor (mục "Core architecture", "Editor") | commit này (hash chờ điền) | chưa có |
+| Animation (`Systems/Animation/`), thứ tự `AnimationSystem` sau `ScriptSystem`, ô thống kê khung hình của Editor (mục "Core architecture", "Editor") | commit này (72c1881) | chưa có |
 | Mô tả vị trí fixture test: hai nhóm `models/<định dạng>/` và `features/` (mục "Build & test", "Design principle") | commit này (0215165) | chưa có |
 | Mô tả Renderer (mục "Core architecture") | `a2f09f9` | commit này (`01c8307`) (mô tả: skybox, bóng, framebuffer tách ba loại, depth không stencil), commit này (0b64af1) (mô tả: vật MASK chỉ đổ bóng phần đặc), commit này (6b665bf) (mô tả: framebuffer độ sâu có stencil tùy chọn) |
 | Mô tả Editor (mục "Build & test") | `8456413` | commit này (`01c8307`) (mô tả: `SkyboxInspector`, panel Lighting, kéo thả file để mở model), commit này (75fa6c3) (mô tả: `ImportModel` đăng ký texture của model vào `TextureLibrary`) |
@@ -42,13 +42,13 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 
 ---
 
-## commit này (hash chờ điền): gộp nhánh AnTruong-Claude (Animation) và nhánh đo hiệu năng Editor
+## commit này (72c1881): gộp nhánh AnTruong-Claude (Animation) và nhánh đo hiệu năng Editor
 
 Loại: **thêm** (mục Animation của AnTruong-Claude) và **mô tả** (thứ tự system, thanh trạng thái của Editor).
 
 Commit code đi kèm (làm trước, đã build bằng MSVC, `core`, `engine_logic`, `editor` đạt): `d4f693c` (gộp `2252013/AnTruong-Claude`), `79f8af9` (gộp `claude/editor-perf-metrics`, thêm `FrameStatistics` và `ModelImportResult::LoadMilliseconds`).
 
-| | Trước (`3bb4f0d`) | Sau (commit này (hash chờ điền)) |
+| | Trước (`3bb4f0d`) | Sau (commit này (72c1881)) |
 |---|---|---|
 | Mục "Core architecture", Animation | chưa có | thêm mục Animation (`Systems/Animation/`: `AnimationSystem`, property registry, clip, state machine, `AnimatorComponent`), nguồn `0ed94ce` |
 | Mục "Core architecture", Application | "`ScriptSystem`, then `RendererSystem`" | "`ScriptSystem`, then `AnimationSystem`, then `RendererSystem`"; `AnimationSystem` chạy sau `ScriptSystem` cùng mức `Medium` |
