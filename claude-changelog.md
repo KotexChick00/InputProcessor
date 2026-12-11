@@ -45,13 +45,13 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 
 ---
 
-## commit này (hash chờ điền): AnimatorComponent::SetParameter
+## commit này (ff1b04b): AnimatorComponent::SetParameter
 
 Loại: **mô tả** (mục "Core architecture", Animation): thêm `SetParameter(name, value)` vào các hàm đặt tham số.
 
 Commit code đi kèm (làm trước, đã build bằng MSVC, `core`, `animation`, `engine_logic`, `editor` đạt): `2c94d18`.
 
-| | Trước (`cf852e4`) | Sau (commit này (hash chờ điền)) |
+| | Trước (`cf852e4`) | Sau (commit này (ff1b04b)) |
 |---|---|---|
 | Mục "Core architecture", `AnimatorComponent` | "`SetFloat/SetInt/SetBool/SetTrigger`" | thêm "`SetParameter(name, value)` for any type" |
 
