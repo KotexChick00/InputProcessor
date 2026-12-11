@@ -16,6 +16,7 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 
 | Luật (xếp theo lần thay đổi gần nhất, mới nhất trên cùng) | Thêm ở | Đổi ở |
 |---|---|---|
+| `AnimatorComponent::SetParameter(name, value)` (mục "Core architecture", Animation) | commit này (ff1b04b) | chưa có |
 | Node phải báo `NodeRemoving` trước khi bị hủy; panel Animation giữ animator bằng `AnimatorSelection` (mục "Editor") | commit này (38bdf37) | chưa có |
 | `AnimationEditing` là nguồn Editor của `test_editor` (mục "Build & test") | commit này (a47d4fb) | chưa có |
 | Test Animation có executable riêng `test_animation` (mục "Build & test") | commit này (78d4f9b) | chưa có |
