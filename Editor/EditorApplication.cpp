@@ -55,6 +55,7 @@ namespace Editor
     void EditorApplication::OnLoopClient()
     {
         HandleViewportInput();
+        mWindow->TickAnimationPanels();
     }
 
     // The panels stop using the scene before it is destroyed; the camera actor goes with the ECS shutdown.

@@ -3,6 +3,7 @@
 #include <glm/glm.hpp>
 #include <initializer_list>
 #include <string>
+#include <vector>
 #include <wx/string.h>
 
 class wxPropertyGrid;
@@ -25,6 +26,10 @@ namespace Editor
         // RGB only; the alpha is edited apart where it matters.
         wxPGProperty* AddColour(const char* label, const CoreEngine::ColorRGBA& value);
         wxPGProperty* AddEnum(const char* label, std::initializer_list<const char*> choices, int index);
+        // Choices known at run time (names of states, parameters, clips).
+        wxPGProperty* AddEnum(const char* label, const std::vector<std::string>& choices, int index);
+        // An editable text field.
+        wxPGProperty* AddString(const char* label, const std::string& value);
         wxPGProperty* AddReadOnly(const char* label, const wxString& value);
         // A file path with a "..." browse button; wildcard as in wxFileDialog. Empty text means no file.
         wxPGProperty* AddFile(const char* label, const std::string& path, const wxString& wildcard);

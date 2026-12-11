@@ -77,6 +77,22 @@ namespace Editor
         return Append(new wxEnumProperty(label, mPrefix + "." + label, values, index));
     }
 
+    wxPGProperty* PropertyBuilder::AddEnum(const char* label, const std::vector<std::string>& choices, int index)
+    {
+        wxPGChoices values;
+        int value = 0;
+        for (const std::string& choice : choices)
+        {
+            values.Add(wxString::FromUTF8(choice), value++);
+        }
+        return Append(new wxEnumProperty(label, mPrefix + "." + label, values, index));
+    }
+
+    wxPGProperty* PropertyBuilder::AddString(const char* label, const std::string& value)
+    {
+        return Append(new wxStringProperty(label, mPrefix + "." + label, wxString::FromUTF8(value)));
+    }
+
     wxPGProperty* PropertyBuilder::AddReadOnly(const char* label, const wxString& value)
     {
         wxPGProperty* property = Append(new wxStringProperty(label, mPrefix + "." + label, value));

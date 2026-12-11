@@ -48,6 +48,8 @@
     </ClCompile>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClCompile Include="$(IPRoot)Editor\Animation\AnimationEditing.cpp" />
+    <ClCompile Include="$(IPRoot)Editor\Animation\AnimatorGraphLayout.cpp" />
     <ClCompile Include="$(IPRoot)Editor\Assets\TextureLibrary.cpp" />
     <ClCompile Include="$(IPRoot)Editor\Camera\EditorCameraScript.cpp" />
     <ClCompile Include="$(IPRoot)Editor\EditorApplication.cpp" />
@@ -56,6 +58,7 @@
     <ClCompile Include="$(IPRoot)Editor\Gizmo\LightGizmo.cpp" />
     <ClCompile Include="$(IPRoot)Editor\Gizmo\SelectionBoundsGizmo.cpp" />
     <ClCompile Include="$(IPRoot)Editor\Gizmo\TransformGizmo.cpp" />
+    <ClCompile Include="$(IPRoot)Editor\Inspectors\AnimatorInspector.cpp" />
     <ClCompile Include="$(IPRoot)Editor\Inspectors\CameraInspector.cpp" />
     <ClCompile Include="$(IPRoot)Editor\Inspectors\DirectionalLightInspector.cpp" />
     <ClCompile Include="$(IPRoot)Editor\Inspectors\MaterialInspector.cpp" />
@@ -66,9 +69,13 @@
     <ClCompile Include="$(IPRoot)Editor\Inspectors\SkyboxInspector.cpp" />
     <ClCompile Include="$(IPRoot)Editor\Inspectors\SpotLightInspector.cpp" />
     <ClCompile Include="$(IPRoot)Editor\Inspectors\TransformInspector.cpp" />
+    <ClCompile Include="$(IPRoot)Editor\Panels\AnimationPanel.cpp" />
+    <ClCompile Include="$(IPRoot)Editor\Panels\AnimatorGraphCtrl.cpp" />
+    <ClCompile Include="$(IPRoot)Editor\Panels\AnimatorPanel.cpp" />
     <ClCompile Include="$(IPRoot)Editor\Panels\HierarchyPanel.cpp" />
     <ClCompile Include="$(IPRoot)Editor\Panels\InspectorPanel.cpp" />
     <ClCompile Include="$(IPRoot)Editor\Panels\LightingPanel.cpp" />
+    <ClCompile Include="$(IPRoot)Editor\Panels\TimelineCtrl.cpp" />
     <ClCompile Include="$(IPRoot)Editor\Scene\MeshPrimitives.cpp" />
     <ClCompile Include="$(IPRoot)Editor\Scene\ModelImport.cpp" />
     <ClCompile Include="$(IPRoot)Editor\Scene\NodeBounds.cpp" />
@@ -81,6 +88,8 @@
     <ClCompile Include="$(IPRoot)Editor\main.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="$(IPRoot)Editor\Animation\AnimationEditing.hpp" />
+    <ClInclude Include="$(IPRoot)Editor\Animation\AnimatorGraphLayout.hpp" />
     <ClInclude Include="$(IPRoot)Editor\Assets\TextureLibrary.hpp" />
     <ClInclude Include="$(IPRoot)Editor\Camera\EditorCameraScript.hpp" />
     <ClInclude Include="$(IPRoot)Editor\EditorApplication.hpp" />
@@ -90,6 +99,7 @@
     <ClInclude Include="$(IPRoot)Editor\Gizmo\LightGizmo.hpp" />
     <ClInclude Include="$(IPRoot)Editor\Gizmo\SelectionBoundsGizmo.hpp" />
     <ClInclude Include="$(IPRoot)Editor\Gizmo\TransformGizmo.hpp" />
+    <ClInclude Include="$(IPRoot)Editor\Inspectors\AnimatorInspector.hpp" />
     <ClInclude Include="$(IPRoot)Editor\Inspectors\CameraInspector.hpp" />
     <ClInclude Include="$(IPRoot)Editor\Inspectors\DirectionalLightInspector.hpp" />
     <ClInclude Include="$(IPRoot)Editor\Inspectors\IComponentInspector.hpp" />
@@ -101,9 +111,13 @@
     <ClInclude Include="$(IPRoot)Editor\Inspectors\SkyboxInspector.hpp" />
     <ClInclude Include="$(IPRoot)Editor\Inspectors\SpotLightInspector.hpp" />
     <ClInclude Include="$(IPRoot)Editor\Inspectors\TransformInspector.hpp" />
+    <ClInclude Include="$(IPRoot)Editor\Panels\AnimationPanel.hpp" />
+    <ClInclude Include="$(IPRoot)Editor\Panels\AnimatorGraphCtrl.hpp" />
+    <ClInclude Include="$(IPRoot)Editor\Panels\AnimatorPanel.hpp" />
     <ClInclude Include="$(IPRoot)Editor\Panels\HierarchyPanel.hpp" />
     <ClInclude Include="$(IPRoot)Editor\Panels\InspectorPanel.hpp" />
     <ClInclude Include="$(IPRoot)Editor\Panels\LightingPanel.hpp" />
+    <ClInclude Include="$(IPRoot)Editor\Panels\TimelineCtrl.hpp" />
     <ClInclude Include="$(IPRoot)Editor\Scene\MeshPrimitives.hpp" />
     <ClInclude Include="$(IPRoot)Editor\Scene\ModelImport.hpp" />
     <ClInclude Include="$(IPRoot)Editor\Scene\NodeBounds.hpp" />

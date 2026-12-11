@@ -19,6 +19,8 @@ def g(*pats):
 src = g('Core/Application/*.cpp', 'Core/Input/Wx/*.cpp', 'Core/Window/Wx/*.cpp',
         'Core/Systems/Renderer/Opengl/*.cpp', 'Core/Systems/Renderer/Components/*.cpp',
         'Core/Systems/Renderer/Material/*.cpp', 'Core/Systems/Renderer/Resource/CubeMapLayout/*.cpp', 'Core/Systems/Renderer/Shadow/*.cpp', 'Core/Systems/Renderer/Shadow/Opengl/*.cpp', 'Core/Systems/Transform/*.cpp', 'Core/Systems/Script/*.cpp',
+        'Core/Systems/Animation/*.cpp', 'Core/Systems/Animation/Interpolation/*.cpp', 'Core/Systems/Animation/Property/*.cpp',
+        'Core/Systems/Animation/StateMachine/*.cpp', 'Core/Systems/Animation/StateMachine/Condition/*.cpp',
         'Core/Logger/*.cpp', 'Core/Logger/SpdLog/*.cpp', 'Core/Memory/*.cpp', 'Core/ECS/*.cpp', 'Core/Scene/*.cpp',
         'Domain/Camera/OrbitCamera/*.cpp', 'Domain/Camera/OrbitCamera/States/*.cpp',
         'Domain/Model/Importers/AssimpModelImporter/*.cpp',

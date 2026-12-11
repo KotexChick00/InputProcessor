@@ -1,0 +1,705 @@
+#include <Editor/Panels/AnimationPanel.hpp>
+#include <Editor/Panels/TimelineCtrl.hpp>
+#include <Editor/Animation/AnimationEditing.hpp>
+#include <Editor/EditorApplication.hpp>
+#include <Systems/Animation/Property/AnimatablePropertyRegistry.hpp>
+#include <wx/button.h>
+#include <wx/choice.h>
+#include <wx/listbox.h>
+#include <wx/menu.h>
+#include <wx/msgdlg.h>
+#include <wx/sizer.h>
+#include <wx/spinctrl.h>
+#include <wx/stattext.h>
+#include <wx/textdlg.h>
+#include <algorithm>
+
+namespace Editor
+{
+    using CoreEngine::AnimationClip;
+    using CoreEngine::AnimationWrapMode;
+    using CoreEngine::AnimatorComponent;
+    using CoreEngine::AnimatorController;
+    using CoreEngine::IAnimationTrack;
+    using CoreEngine::KeyInterpolationSpec;
+    using CoreEngine::Node;
+
+    namespace
+    {
+        wxArrayString ToChoices(const std::vector<std::string>& names)
+        {
+            wxArrayString choices;
+            for (const std::string& name : names)
+            {
+                choices.Add(wxString::FromUTF8(name));
+            }
+            return choices;
+        }
+
+        std::string GetTrackLabel(const IAnimationTrack& track)
+        {
+            const std::string& property = track.GetProperty()->GetName();
+            const std::string label = track.GetTargetPath().empty() ? property : track.GetTargetPath() + " : " + property;
+            return label + "  (" + std::to_string(track.GetKeyCount()) + (track.GetKeyCount() == 1 ? " key)" : " keys)");
+        }
+    }
+
+    AnimationPanel::AnimationPanel(wxWindow* parent)
+        : wxPanel(parent, wxID_ANY)
+    {
+        // --- Shown when the selection has no animator ---
+        mEmpty = new wxPanel(this);
+        mEmptyText = new wxStaticText(mEmpty, wxID_ANY, "Select a node to animate it.");
+        mAddAnimatorButton = new wxButton(mEmpty, wxID_ANY, "Add Animator");
+        auto* emptySizer = new wxBoxSizer(wxVERTICAL);
+        emptySizer->AddStretchSpacer();
+        emptySizer->Add(mEmptyText, 0, wxALIGN_CENTER | wxALL, 6);
+        emptySizer->Add(mAddAnimatorButton, 0, wxALIGN_CENTER | wxALL, 6);
+        emptySizer->AddStretchSpacer();
+        mEmpty->SetSizer(emptySizer);
+
+        // --- Clip editing ---
+        mContent = new wxPanel(this);
+        mClipChoice = new wxChoice(mContent, wxID_ANY, wxDefaultPosition, wxSize(150, -1));
+        auto* newClipButton = new wxButton(mContent, wxID_ANY, "New", wxDefaultPosition, wxDefaultSize, wxBU_EXACTFIT);
+        auto* renameClipButton = new wxButton(mContent, wxID_ANY, "Rename", wxDefaultPosition, wxDefaultSize, wxBU_EXACTFIT);
+        auto* deleteClipButton = new wxButton(mContent, wxID_ANY, "Delete", wxDefaultPosition, wxDefaultSize, wxBU_EXACTFIT);
+        mWrapChoice = new wxChoice(mContent, wxID_ANY, wxDefaultPosition, wxDefaultSize, ToChoices(AnimationEditing::GetWrapModeNames()));
+        mLengthSpin = new wxSpinCtrlDouble(mContent, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(80, -1), wxSP_ARROW_KEYS, 0.0, 600.0, 0.0, 0.1);
+        mLengthSpin->SetDigits(2);
+        mLengthSpin->SetToolTip("Length of the clip in seconds; 0 = up to its last key");
+
+        auto* clipRow = new wxBoxSizer(wxHORIZONTAL);
+        clipRow->Add(new wxStaticText(mContent, wxID_ANY, "Clip"), 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, 4);
+        clipRow->Add(mClipChoice, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, 4);
+        clipRow->Add(newClipButton, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, 2);
+        clipRow->Add(renameClipButton, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, 2);
+        clipRow->Add(deleteClipButton, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, 12);
+        clipRow->Add(new wxStaticText(mContent, wxID_ANY, "Wrap"), 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, 4);
+        clipRow->Add(mWrapChoice, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, 12);
+        clipRow->Add(new wxStaticText(mContent, wxID_ANY, "Length"), 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, 4);
+        clipRow->Add(mLengthSpin, 0, wxALIGN_CENTER_VERTICAL);
+
+        mPlayButton = new wxButton(mContent, wxID_ANY, "Preview");
+        auto* stopButton = new wxButton(mContent, wxID_ANY, "Stop", wxDefaultPosition, wxDefaultSize, wxBU_EXACTFIT);
+        mTimeSpin = new wxSpinCtrlDouble(mContent, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(80, -1), wxSP_ARROW_KEYS, 0.0, 600.0, 0.0, 0.05);
+        mTimeSpin->SetDigits(2);
+        mInterpolationChoice = new wxChoice(mContent, wxID_ANY, wxDefaultPosition, wxDefaultSize, ToChoices(AnimationEditing::GetInterpolationNames()));
+        mInterpolationChoice->SetSelection(static_cast<int>(KeyInterpolationSpec::Linear));
+        mInterpolationChoice->SetToolTip("How the value moves from the selected key (or a new key) to the next one");
+        mAddKeyButton = new wxButton(mContent, wxID_ANY, "Add Key");
+        mAddKeyButton->SetToolTip("Record the current value of the track's property at the playhead");
+        mDeleteKeyButton = new wxButton(mContent, wxID_ANY, "Delete Key");
+
+        auto* keyRow = new wxBoxSizer(wxHORIZONTAL);
+        keyRow->Add(mPlayButton, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, 2);
+        keyRow->Add(stopButton, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, 12);
+        keyRow->Add(new wxStaticText(mContent, wxID_ANY, "Time"), 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, 4);
+        keyRow->Add(mTimeSpin, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, 12);
+        keyRow->Add(new wxStaticText(mContent, wxID_ANY, "Interpolation"), 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, 4);
+        keyRow->Add(mInterpolationChoice, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, 4);
+        keyRow->Add(mAddKeyButton, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, 2);
+        keyRow->Add(mDeleteKeyButton, 0, wxALIGN_CENTER_VERTICAL);
+
+        mTrackList = new wxListBox(mContent, wxID_ANY, wxDefaultPosition, wxSize(280, -1));
+        auto* addTrackButton = new wxButton(mContent, wxID_ANY, "Add Track");
+        addTrackButton->SetToolTip("Animate a property of the selected node");
+        mRemoveTrackButton = new wxButton(mContent, wxID_ANY, "Remove Track");
+        auto* trackButtons = new wxBoxSizer(wxHORIZONTAL);
+        trackButtons->Add(addTrackButton, 1, wxRIGHT, 2);
+        trackButtons->Add(mRemoveTrackButton, 1);
+        auto* trackColumn = new wxBoxSizer(wxVERTICAL);
+        trackColumn->Add(mTrackList, 1, wxEXPAND | wxBOTTOM, 2);
+        trackColumn->Add(trackButtons, 0, wxEXPAND);
+
+        mTimeline = new TimelineCtrl(mContent);
+        auto* body = new wxBoxSizer(wxHORIZONTAL);
+        body->Add(trackColumn, 0, wxEXPAND | wxRIGHT, 4);
+        body->Add(mTimeline, 1, wxEXPAND);
+
+        auto* contentSizer = new wxBoxSizer(wxVERTICAL);
+        contentSizer->Add(clipRow, 0, wxEXPAND | wxALL, 4);
+        contentSizer->Add(keyRow, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, 4);
+        contentSizer->Add(body, 1, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, 4);
+        mContent->SetSizer(contentSizer);
+
+        auto* sizer = new wxBoxSizer(wxVERTICAL);
+        sizer->Add(mEmpty, 1, wxEXPAND);
+        sizer->Add(mContent, 1, wxEXPAND);
+        SetSizer(sizer);
+
+        // --- Events ---
+        mAddAnimatorButton->Bind(wxEVT_BUTTON, [this](wxCommandEvent&)
+        {
+            Node* selected = mEditor != nullptr ? mEditor->GetSelected() : nullptr;
+            if (selected == nullptr)
+            {
+                return;
+            }
+            AnimationEditing::EnsureAnimator(*selected);
+            mEditor->NotifyComponentsChanged();
+        });
+        mClipChoice->Bind(wxEVT_CHOICE, [this](wxCommandEvent& event)
+        {
+            const int index = event.GetSelection();
+            if (mController != nullptr && index >= 0 && index < static_cast<int>(mController->GetClips().size()))
+            {
+                ShowClip(mController->GetClips()[index]);
+            }
+        });
+        newClipButton->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { OnNewClip(); });
+        renameClipButton->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { OnRenameClip(); });
+        deleteClipButton->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { OnDeleteClip(); });
+        mWrapChoice->Bind(wxEVT_CHOICE, [this](wxCommandEvent& event)
+        {
+            if (mClip != nullptr)
+            {
+                mClip->SetWrapMode(static_cast<AnimationWrapMode>(event.GetSelection()));
+                NotifyChanged();
+            }
+        });
+        mLengthSpin->Bind(wxEVT_SPINCTRLDOUBLE, [this](wxSpinDoubleEvent& event)
+        {
+            if (mClip != nullptr)
+            {
+                mClip->SetLength(static_cast<float>(event.GetValue()));
+                UpdateTimeline();
+            }
+        });
+        mPlayButton->Bind(wxEVT_BUTTON, [this](wxCommandEvent&)
+        {
+            AnimatorComponent* animator = GetAnimator();
+            if (mPreviewing)
+            {
+                StopPreview();
+            }
+            else if (animator != nullptr && mClip != nullptr)
+            {
+                animator->Pause(); // The preview plays the clip alone, not the state machine
+                mPreviewing = true;
+                mPreviewClock = mTime >= mClip->GetDuration() && !mClip->IsLooping() ? 0.f : mTime;
+                mLastTick = std::chrono::steady_clock::now();
+                mPlayButton->SetLabel("Pause");
+            }
+        });
+        stopButton->Bind(wxEVT_BUTTON, [this](wxCommandEvent&)
+        {
+            mPreviewing = false;
+            mPlayButton->SetLabel("Preview");
+            SetPreviewTime(0.f);
+            NotifyChanged();
+        });
+        mTimeSpin->Bind(wxEVT_SPINCTRLDOUBLE, [this](wxSpinDoubleEvent& event)
+        {
+            SetPreviewTime(static_cast<float>(event.GetValue()));
+            NotifyChanged();
+        });
+        mInterpolationChoice->Bind(wxEVT_CHOICE, [this](wxCommandEvent&)
+        {
+            IAnimationTrack* track = GetTrack();
+            if (track != nullptr && mKeyIndex < track->GetKeyCount())
+            {
+                track->SetKeyInterpolation(mKeyIndex, GetChosenInterpolation());
+                NotifyChanged();
+            }
+        });
+        mAddKeyButton->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { OnAddKey(); });
+        mDeleteKeyButton->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { OnDeleteKey(); });
+        mTrackList->Bind(wxEVT_LISTBOX, [this](wxCommandEvent& event)
+        {
+            mTrackIndex = event.GetSelection();
+            mKeyIndex = IAnimationTrack::NoKey;
+            UpdateKeyControls();
+            UpdateTimeline();
+        });
+        addTrackButton->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { OnAddTrack(); });
+        mRemoveTrackButton->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { OnRemoveTrack(); });
+
+        mTimeline->SetScrubCallback([this](float time)
+        {
+            if (mPreviewing)
+            {
+                StopPreview();
+            }
+            SetPreviewTime(time);
+            NotifyChanged();
+        });
+        mTimeline->SetSelectKeyCallback([this](size_t key)
+        {
+            mKeyIndex = key;
+            UpdateKeyControls();
+            // Move the playhead onto the key: the node shows the key's value, and Add Key then overwrites this key
+            IAnimationTrack* track = GetTrack();
+            if (track != nullptr && key < track->GetKeyCount())
+            {
+                StopPreview();
+                SetPreviewTime(track->GetKeyTime(key));
+                NotifyChanged();
+            }
+        });
+        mTimeline->SetMoveKeyCallback([this](size_t key, float time)
+        {
+            IAnimationTrack* track = GetTrack();
+            if (track == nullptr || key >= track->GetKeyCount())
+            {
+                return key;
+            }
+            mKeyIndex = track->SetKeyTime(key, time);
+            UpdateTimeline();
+            UpdateKeyControls();
+            SetPreviewTime(track->GetKeyTime(mKeyIndex)); // The playhead follows the moved key
+            return mKeyIndex;
+        });
+
+        Rebuild();
+    }
+
+    AnimationPanel::~AnimationPanel() = default;
+
+    void AnimationPanel::SetEditor(EditorApplication* editor)
+    {
+        mEditor = editor;
+        mAnimatorNode = nullptr;
+        mController = nullptr;
+        mClip = nullptr;
+        mPreviewing = false;
+        Rebuild();
+    }
+
+    AnimatorComponent* AnimationPanel::GetAnimator() const
+    {
+        if (mEditor == nullptr || mAnimatorNode == nullptr || !mEditor->ContainsNode(mAnimatorNode))
+        {
+            return nullptr;
+        }
+        return mAnimatorNode->GetComponent<AnimatorComponent>();
+    }
+
+    IAnimationTrack* AnimationPanel::GetTrack() const
+    {
+        if (mClip == nullptr || mTrackIndex < 0 || mTrackIndex >= static_cast<int>(mClip->GetTracks().size()))
+        {
+            return nullptr;
+        }
+        return mClip->GetTracks()[mTrackIndex].get();
+    }
+
+    Node* AnimationPanel::GetTrackTarget(const IAnimationTrack& track) const
+    {
+        if (GetAnimator() == nullptr)
+        {
+            return nullptr;
+        }
+        return AnimationClip::ResolveTarget(*mAnimatorNode, track.GetTargetPath());
+    }
+
+    KeyInterpolationSpec AnimationPanel::GetChosenInterpolation() const
+    {
+        const int selection = mInterpolationChoice->GetSelection();
+        return selection >= 0 ? static_cast<KeyInterpolationSpec>(selection) : KeyInterpolationSpec::Linear;
+    }
+
+    void AnimationPanel::Rebuild()
+    {
+        Node* selected = mEditor != nullptr ? mEditor->GetSelected() : nullptr;
+        Node* animatorNode = AnimationEditing::FindAnimatorNode(selected);
+        AnimatorComponent* animator = animatorNode != nullptr ? animatorNode->GetComponent<AnimatorComponent>() : nullptr;
+        Shared<AnimatorController> controller = animator != nullptr ? animator->GetController() : nullptr;
+
+        if (animatorNode != mAnimatorNode || controller != mController)
+        {
+            mAnimatorNode = animatorNode;
+            mController = controller;
+            mPreviewing = false;
+            mTrackIndex = -1;
+            mKeyIndex = IAnimationTrack::NoKey;
+            mTime = 0.f;
+            mClip = nullptr;
+            if (controller != nullptr)
+            {
+                // The clip of the state the animator is in, else the first one.
+                const CoreEngine::AnimatorState* state = controller->GetState(animator->GetCurrentState());
+                mClip = state != nullptr && state->Clip != nullptr ? state->Clip : (controller->GetClips().empty() ? nullptr : controller->GetClips().front());
+            }
+        }
+
+        // The clip, track and key may have been removed meanwhile.
+        if (mController != nullptr && mClip != nullptr)
+        {
+            const auto& clips = mController->GetClips();
+            if (std::find(clips.begin(), clips.end(), mClip) == clips.end())
+            {
+                mClip = clips.empty() ? nullptr : clips.front();
+                mTrackIndex = -1;
+            }
+        }
+        if (mClip == nullptr || mTrackIndex >= static_cast<int>(mClip->GetTracks().size()) || mTrackIndex < 0)
+        {
+            mTrackIndex = mClip != nullptr && !mClip->GetTracks().empty() ? 0 : -1;
+            mKeyIndex = IAnimationTrack::NoKey;
+        }
+        IAnimationTrack* track = GetTrack();
+        if (track == nullptr || mKeyIndex >= track->GetKeyCount())
+        {
+            mKeyIndex = IAnimationTrack::NoKey;
+        }
+
+        const bool hasController = mController != nullptr;
+        if (!hasController)
+        {
+            mEmptyText->SetLabel(selected != nullptr ? wxString::FromUTF8(selected->GetName() + " and its parents have no Animator.") : wxString("Select a node to animate it."));
+            mAddAnimatorButton->Enable(selected != nullptr);
+        }
+        mEmpty->Show(!hasController);
+        mContent->Show(hasController);
+        if (hasController)
+        {
+            RebuildClipChoice();
+            RebuildTrackList();
+            UpdateClipControls();
+            UpdateKeyControls();
+            UpdateTimeline();
+        }
+        Layout();
+    }
+
+    void AnimationPanel::ShowClip(const Shared<AnimationClip>& clip)
+    {
+        if (clip == nullptr || clip == mClip)
+        {
+            return;
+        }
+        StopPreview();
+        mClip = clip;
+        mTrackIndex = -1;
+        mKeyIndex = IAnimationTrack::NoKey;
+        mTime = 0.f;
+        Rebuild();
+    }
+
+    void AnimationPanel::RebuildClipChoice()
+    {
+        mClipChoice->Clear();
+        int selection = wxNOT_FOUND;
+        const auto& clips = mController->GetClips();
+        for (size_t i = 0; i < clips.size(); ++i)
+        {
+            mClipChoice->Append(wxString::FromUTF8(clips[i]->GetName()));
+            if (clips[i] == mClip)
+            {
+                selection = static_cast<int>(i);
+            }
+        }
+        mClipChoice->SetSelection(selection);
+    }
+
+    void AnimationPanel::RebuildTrackList()
+    {
+        mTrackList->Clear();
+        if (mClip != nullptr)
+        {
+            for (const Unique<IAnimationTrack>& track : mClip->GetTracks())
+            {
+                mTrackList->Append(wxString::FromUTF8(GetTrackLabel(*track)));
+            }
+        }
+        if (mTrackIndex >= 0)
+        {
+            mTrackList->SetSelection(mTrackIndex);
+        }
+        mRemoveTrackButton->Enable(mTrackIndex >= 0);
+    }
+
+    void AnimationPanel::UpdateClipControls()
+    {
+        const bool hasClip = mClip != nullptr;
+        mWrapChoice->Enable(hasClip);
+        mLengthSpin->Enable(hasClip);
+        mPlayButton->Enable(hasClip);
+        mPlayButton->SetLabel(mPreviewing ? "Pause" : "Preview");
+        if (hasClip)
+        {
+            mWrapChoice->SetSelection(static_cast<int>(mClip->GetWrapMode()));
+            mLengthSpin->SetValue(mClip->GetLength());
+        }
+        mTimeSpin->SetValue(mTime);
+    }
+
+    void AnimationPanel::UpdateKeyControls()
+    {
+        IAnimationTrack* track = GetTrack();
+        mAddKeyButton->Enable(track != nullptr);
+        const bool hasKey = track != nullptr && mKeyIndex < track->GetKeyCount();
+        mDeleteKeyButton->Enable(hasKey);
+        if (hasKey)
+        {
+            mInterpolationChoice->SetSelection(static_cast<int>(track->GetKeyInterpolation(mKeyIndex)));
+        }
+    }
+
+    void AnimationPanel::UpdateTimeline()
+    {
+        std::vector<float> keys;
+        if (IAnimationTrack* track = GetTrack())
+        {
+            for (size_t i = 0; i < track->GetKeyCount(); ++i)
+            {
+                keys.push_back(track->GetKeyTime(i));
+            }
+        }
+        mTimeline->SetLength(mClip != nullptr ? mClip->GetDuration() : 1.f);
+        mTimeline->SetKeys(std::move(keys), mKeyIndex);
+        mTimeline->SetTime(mTime);
+    }
+
+    void AnimationPanel::SetPreviewTime(float time)
+    {
+        mTime = std::max(time, 0.f);
+        AnimatorComponent* animator = GetAnimator();
+        if (animator != nullptr && mClip != nullptr)
+        {
+            animator->PreviewClip(*mClip, mTime);
+        }
+        mTimeSpin->SetValue(mTime);
+        mTimeline->SetTime(mTime);
+    }
+
+    void AnimationPanel::StopPreview()
+    {
+        if (!mPreviewing)
+        {
+            return;
+        }
+        mPreviewing = false;
+        mPlayButton->SetLabel("Preview");
+        NotifyChanged(); // The inspector shows the values where the preview stopped
+    }
+
+    void AnimationPanel::NotifyChanged()
+    {
+        if (mEditor != nullptr)
+        {
+            mEditor->NotifyComponentsChanged();
+        }
+    }
+
+    void AnimationPanel::Tick()
+    {
+        const auto now = std::chrono::steady_clock::now();
+        const float deltaTime = std::min(std::chrono::duration<float>(now - mLastTick).count(), 0.1f);
+        mLastTick = now;
+        if (mEditor == nullptr)
+        {
+            return;
+        }
+        if (mAnimatorNode != nullptr && !mEditor->ContainsNode(mAnimatorNode))
+        {
+            // The animated node was deleted (or a new scene made)
+            mAnimatorNode = nullptr;
+            mController = nullptr;
+            Rebuild();
+            return;
+        }
+
+        AnimatorComponent* animator = GetAnimator();
+        if (animator == nullptr || mClip == nullptr)
+        {
+            mPreviewing = false;
+            return;
+        }
+
+        if (animator->IsPlaying())
+        {
+            // The state machine plays: follow it when it is in this clip's state.
+            if (mPreviewing)
+            {
+                mPreviewing = false;
+                mPlayButton->SetLabel("Preview");
+            }
+            const CoreEngine::AnimatorState* state = animator->GetController()->GetState(animator->GetCurrentState());
+            if (state != nullptr && state->Clip == mClip)
+            {
+                mTime = mClip->WrapTime(animator->GetCurrentStateTime());
+                mTimeline->SetTime(mTime);
+                mTimeSpin->SetValue(mTime);
+            }
+            return;
+        }
+
+        if (mPreviewing)
+        {
+            mPreviewClock += deltaTime;
+            const float duration = mClip->GetDuration();
+            if (!mClip->IsLooping() && mPreviewClock >= duration)
+            {
+                SetPreviewTime(duration);
+                StopPreview();
+            }
+            else
+            {
+                SetPreviewTime(mClip->WrapTime(mPreviewClock));
+            }
+        }
+    }
+
+    void AnimationPanel::OnNewClip()
+    {
+        if (mController == nullptr)
+        {
+            return;
+        }
+        std::vector<std::string> names;
+        for (const Shared<AnimationClip>& clip : mController->GetClips())
+        {
+            names.push_back(clip->GetName());
+        }
+        const wxString name = wxGetTextFromUser("Name of the new clip:", "New Clip", wxString::FromUTF8(AnimationEditing::MakeUniqueName("Clip", names)), this);
+        if (name.IsEmpty())
+        {
+            return;
+        }
+        ShowClip(mController->CreateClip(AnimationEditing::MakeUniqueName(name.utf8_string(), names)));
+        NotifyChanged();
+    }
+
+    void AnimationPanel::OnRenameClip()
+    {
+        if (mClip == nullptr)
+        {
+            return;
+        }
+        const wxString name = wxGetTextFromUser("New name of the clip:", "Rename Clip", wxString::FromUTF8(mClip->GetName()), this);
+        if (!name.IsEmpty())
+        {
+            mClip->SetName(name.utf8_string());
+            RebuildClipChoice();
+            NotifyChanged();
+        }
+    }
+
+    void AnimationPanel::OnDeleteClip()
+    {
+        if (mClip == nullptr || mController == nullptr)
+        {
+            return;
+        }
+        const wxString message = wxString::FromUTF8("Delete the clip '" + mClip->GetName() + "'? The states playing it will play nothing.");
+        if (wxMessageBox(message, "Delete Clip", wxYES_NO | wxICON_QUESTION, this) != wxYES)
+        {
+            return;
+        }
+        StopPreview();
+        mController->RemoveClip(mClip.get());
+        mClip = nullptr;
+        Rebuild();
+        NotifyChanged();
+    }
+
+    void AnimationPanel::OnAddTrack()
+    {
+        Node* selected = mEditor != nullptr ? mEditor->GetSelected() : nullptr;
+        if (selected == nullptr || mClip == nullptr || GetAnimator() == nullptr)
+        {
+            return;
+        }
+
+        // The properties of the selected node's components.
+        std::vector<const CoreEngine::IAnimatableProperty*> properties;
+        wxMenu menu;
+        for (const Unique<CoreEngine::IAnimatableProperty>& property : CoreEngine::AnimatablePropertyRegistry::GetInstance().GetAll())
+        {
+            if (property->IsAvailableOn(*selected))
+            {
+                menu.Append(static_cast<int>(properties.size()) + 1, wxString::FromUTF8(property->GetName()));
+                properties.push_back(property.get());
+            }
+        }
+        if (properties.empty())
+        {
+            menu.Append(wxID_ANY, wxString::FromUTF8(selected->GetName() + " has no animatable component"))->Enable(false);
+        }
+
+        const int choice = GetPopupMenuSelectionFromUser(menu);
+        if (choice < 1 || choice > static_cast<int>(properties.size()))
+        {
+            return;
+        }
+
+        const std::string path = AnimationEditing::MakeTargetPath(*mAnimatorNode, *selected);
+        IAnimationTrack* track = mClip->AddTrack(path, properties[choice - 1]->GetName());
+        if (track == nullptr)
+        {
+            return;
+        }
+        // Starts with the current value at the playhead.
+        track->RecordKey(*selected, mTime, GetChosenInterpolation());
+        const auto& tracks = mClip->GetTracks();
+        for (size_t i = 0; i < tracks.size(); ++i)
+        {
+            if (tracks[i].get() == track)
+            {
+                mTrackIndex = static_cast<int>(i);
+            }
+        }
+        mKeyIndex = track->FindKey(mTime);
+        RebuildTrackList();
+        UpdateKeyControls();
+        UpdateTimeline();
+        NotifyChanged();
+    }
+
+    void AnimationPanel::OnRemoveTrack()
+    {
+        IAnimationTrack* track = GetTrack();
+        if (track == nullptr)
+        {
+            return;
+        }
+        mClip->RemoveTrack(track);
+        mTrackIndex = mClip->GetTracks().empty() ? -1 : 0;
+        mKeyIndex = IAnimationTrack::NoKey;
+        RebuildTrackList();
+        UpdateKeyControls();
+        UpdateTimeline();
+        NotifyChanged();
+    }
+
+    void AnimationPanel::OnAddKey()
+    {
+        IAnimationTrack* track = GetTrack();
+        Node* target = track != nullptr ? GetTrackTarget(*track) : nullptr;
+        if (target == nullptr)
+        {
+            if (track != nullptr)
+            {
+                wxMessageBox(wxString::FromUTF8("The node '" + track->GetTargetPath() + "' of this track or its component is missing."), "Add Key", wxOK | wxICON_WARNING, this);
+            }
+            return;
+        }
+        if (!track->RecordKey(*target, mTime, GetChosenInterpolation()))
+        {
+            wxMessageBox("The node of this track doesn't have the property's component any more.", "Add Key", wxOK | wxICON_WARNING, this);
+            return;
+        }
+        mKeyIndex = track->FindKey(mTime);
+        RebuildTrackList();
+        UpdateKeyControls();
+        UpdateTimeline();
+        NotifyChanged();
+    }
+
+    void AnimationPanel::OnDeleteKey()
+    {
+        IAnimationTrack* track = GetTrack();
+        if (track == nullptr || mKeyIndex >= track->GetKeyCount())
+        {
+            return;
+        }
+        track->RemoveKey(mKeyIndex);
+        mKeyIndex = IAnimationTrack::NoKey;
+        RebuildTrackList();
+        UpdateKeyControls();
+        UpdateTimeline();
+        NotifyChanged();
+    }
+}
