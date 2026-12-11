@@ -16,7 +16,7 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 
 | Luật (xếp theo lần thay đổi gần nhất, mới nhất trên cùng) | Thêm ở | Đổi ở |
 |---|---|---|
-| `AnimationEditing` là nguồn Editor của `test_editor` (mục "Build & test") | commit này (hash chờ điền) | chưa có |
+| `AnimationEditing` là nguồn Editor của `test_editor` (mục "Build & test") | commit này (a47d4fb) | chưa có |
 | Test Animation có executable riêng `test_animation` (mục "Build & test") | commit này (78d4f9b) | chưa có |
 | Animation (`Systems/Animation/`), thứ tự `AnimationSystem` sau `ScriptSystem`, ô thống kê khung hình của Editor (mục "Core architecture", "Editor") | commit này (72c1881) | chưa có |
 | Mô tả vị trí fixture test: hai nhóm `models/<định dạng>/` và `features/` (mục "Build & test", "Design principle") | commit này (0215165) | chưa có |
@@ -44,13 +44,13 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 
 ---
 
-## commit này (hash chờ điền): AnimationEditing nằm trong test_editor
+## commit này (a47d4fb): AnimationEditing nằm trong test_editor
 
 Loại: **mô tả** (mục "Build & test"): `Editor/Animation/AnimationEditing.cpp` thuộc nhóm nguồn Editor không cần wx, được `test_editor` biên dịch.
 
 Commit code đi kèm (làm trước, đã build bằng MSVC, `core`, `animation`, `engine_logic`, `editor` đạt): `c197c1d`.
 
-| | Trước (`199c09f`) | Sau (commit này (hash chờ điền)) |
+| | Trước (`199c09f`) | Sau (commit này (a47d4fb)) |
 |---|---|---|
 | Mục "Build & test": nguồn Editor của `test_editor` | "`Editor/Gizmo`, `Editor/Scene` ..." | thêm `Editor/Animation/AnimationEditing.cpp` |
 
