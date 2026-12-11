@@ -16,6 +16,7 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 
 | Luật (xếp theo lần thay đổi gần nhất, mới nhất trên cùng) | Thêm ở | Đổi ở |
 |---|---|---|
+| Test Animation có executable riêng `test_animation` (mục "Build & test") | commit này (hash chờ điền) | chưa có |
 | Animation (`Systems/Animation/`), thứ tự `AnimationSystem` sau `ScriptSystem`, ô thống kê khung hình của Editor (mục "Core architecture", "Editor") | commit này (72c1881) | chưa có |
 | Mô tả vị trí fixture test: hai nhóm `models/<định dạng>/` và `features/` (mục "Build & test", "Design principle") | commit này (0215165) | chưa có |
 | Mô tả Renderer (mục "Core architecture") | `a2f09f9` | commit này (`01c8307`) (mô tả: skybox, bóng, framebuffer tách ba loại, depth không stencil), commit này (0b64af1) (mô tả: vật MASK chỉ đổ bóng phần đặc), commit này (6b665bf) (mô tả: framebuffer độ sâu có stencil tùy chọn) |
@@ -39,6 +40,20 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 | Chỉ Editor (tool) được dùng `SystemManager::GetSystem<T>()` | `ba81bb0` | `013afc2` (giới hạn vào đúng hai chỗ) |
 | Phân tầng `Core/` ← `Domain/` ← `Editor/` | `ba81bb0` (khi đó chỉ có `Core/`, `Domain/`, Editor là tool trên `Core/`) | `013afc2` |
 | Quy ước đặt tên/định dạng/namespace ("Coding rules") | `ffcf4ad` (AnTruong204) | `013afc2` (làm rõ phạm vi theo thư mục) |
+
+---
+
+## commit này (hash chờ điền): thêm test_animation, tách khỏi test_core
+
+Loại: **thêm** (mục "Build & test"): test Animation có executable riêng.
+
+Commit code đi kèm (làm trước, đã build bằng MSVC, `core`, `animation`, `engine_logic`, `editor` đạt): `a3371c8`.
+
+| | Trước (`c5d562d`) | Sau (commit này (hash chờ điền)) |
+|---|---|---|
+| Mục "Build & test": lệnh ctest | không có nhóm Animation | thêm `ctest --preset vcpkg-debug -R animation` (`test_animation`, headless) |
+| Mục "Build & test": danh sách project `msvc/` | "`test_core`, `test_engine_logic`, ..." | thêm `test_animation` |
+| Mục "Build & test": target | "the four tests" | "the five tests" (thêm `test_animation`) |
 
 ---
 
