@@ -523,14 +523,14 @@ namespace Editor
         });
     }
 
-    void WxEditorWindow::TickAnimationPanels()
+    void WxEditorWindow::TickAnimationPanels(float frameTime)
     {
         if (mAnimator == nullptr || !mAui->GetPane("Animation").IsShown())
         {
             return;
         }
         mAnimator->Tick();
-        mAnimation->Tick();
+        mAnimation->Tick(frameTime);
     }
 
     void WxEditorWindow::SetStatusText(const std::string& text)

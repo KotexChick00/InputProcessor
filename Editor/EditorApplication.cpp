@@ -56,7 +56,7 @@ namespace Editor
     void EditorApplication::OnLoopClient()
     {
         HandleViewportInput();
-        mWindow->TickAnimationPanels();
+        mWindow->TickAnimationPanels(GetTime()->GetDeltaTime());
         if (mFrameStatistics.AddFrame(GetTime()->GetDeltaTime()))
         {
             mWindow->SetFrameStatisticsText(mFrameStatistics.Format());

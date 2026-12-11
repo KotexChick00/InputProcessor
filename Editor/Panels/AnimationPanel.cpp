@@ -178,7 +178,6 @@ namespace Editor
                 animator->Pause(); // The preview plays the clip alone, not the state machine
                 mPreviewing = true;
                 mPreviewClock = mTime >= mClip->GetDuration() && !mClip->IsLooping() ? 0.f : mTime;
-                mLastTick = std::chrono::steady_clock::now();
                 mPlayButton->SetLabel("Pause");
             }
         });
@@ -483,11 +482,9 @@ namespace Editor
         }
     }
 
-    void AnimationPanel::Tick()
+    void AnimationPanel::Tick(float frameTime)
     {
-        const auto now = std::chrono::steady_clock::now();
-        const float deltaTime = std::min(std::chrono::duration<float>(now - mLastTick).count(), 0.1f);
-        mLastTick = now;
+        const float deltaTime = std::min(frameTime, 0.1f); // A stall must not make the preview jump
         if (mEditor == nullptr)
         {
             return;
