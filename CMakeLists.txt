@@ -82,7 +82,7 @@ endforeach()
 add_executable(test_editor tests/test_editor.cpp
     Editor/Assets/TextureLibrary.cpp Editor/Gizmo/GizmoMeshes.cpp Editor/Gizmo/LightGizmo.cpp Editor/Gizmo/SelectionBoundsGizmo.cpp
     Editor/Gizmo/TransformGizmo.cpp Editor/Scene/MeshPrimitives.cpp Editor/Scene/ModelImport.cpp Editor/Scene/NodeBounds.cpp Editor/Scene/NodePresets.cpp
-    Editor/Viewport/ViewportPicker.cpp)
+    Editor/Viewport/FrameStatistics.cpp Editor/Viewport/ViewportPicker.cpp)
 target_include_directories(test_editor PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(test_editor PRIVATE engine)
 target_compile_definitions(test_editor PRIVATE TEST_ASSET_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/assets")
