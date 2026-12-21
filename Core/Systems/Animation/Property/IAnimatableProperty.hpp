@@ -1,0 +1,35 @@
+#pragma once
+#include <pch.h>
+#include <string>
+
+namespace CoreEngine
+{
+    class Node;
+    class IAnimationTrack;
+
+    // A value of a component that animations can drive, known by a unique name "Component.Field"
+    // (e.g. "Transform.Position"). Registered in the AnimatablePropertyRegistry, which owns it for the whole
+    // program; TypedAnimatableProperty<T> adds the typed Get/Set.
+    class CORE_API IAnimatableProperty
+    {
+    public:
+        virtual ~IAnimatableProperty() = default;
+
+        CORE_FORCE_INLINE const std::string& GetName() const { return mName; }
+
+        // True when node has the component holding this property.
+        virtual bool IsAvailableOn(const Node& node) const = 0;
+        // Factory method: an empty track of the right value type (AnimationTrack<T>) for this property on the
+        // node at targetPath, so callers don't need to know the type.
+        virtual Unique<IAnimationTrack> CreateTrack(std::string targetPath) const = 0;
+
+    protected:
+        explicit IAnimatableProperty(std::string name)
+            : mName(std::move(name))
+        {
+        }
+
+    private:
+        std::string mName;
+    };
+}

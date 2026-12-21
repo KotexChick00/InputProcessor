@@ -16,6 +16,9 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 
 | Luật (xếp theo lần thay đổi gần nhất, mới nhất trên cùng) | Thêm ở | Đổi ở |
 |---|---|---|
+| Animation (`Systems/Animation/`), `AnimationSystem` chạy sau `ScriptSystem`, `AnimatorComponent::SetParameter` (mục "Core architecture") | commit này (b038bbf) | chưa có |
+| Panel Animator/Animation; node phải báo `NodeRemoving` trước khi bị hủy, panel giữ animator bằng `AnimatorSelection` (mục "Editor") | commit này (b038bbf) | chưa có |
+| Test Animation có executable riêng `test_animation`; `AnimationEditing`, `AnimatorSelection` là nguồn Editor của `test_editor` (mục "Build & test") | commit này (b038bbf) | chưa có |
 | Ô thống kê khung hình và thời gian nạp model của Editor (mục "Build & test", "Editor") | commit này (b5c91cd) | chưa có |
 | Mô tả vị trí fixture test: hai nhóm `models/<định dạng>/` và `features/` (mục "Build & test", "Design principle") | commit này (0215165) | chưa có |
 | Mô tả Renderer (mục "Core architecture") | `a2f09f9` | commit này (`01c8307`) (mô tả: skybox, bóng, framebuffer tách ba loại, depth không stencil), commit này (0b64af1) (mô tả: vật MASK chỉ đổ bóng phần đặc), commit này (6b665bf) (mô tả: framebuffer độ sâu có stencil tùy chọn) |
@@ -39,6 +42,22 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 | Chỉ Editor (tool) được dùng `SystemManager::GetSystem<T>()` | `ba81bb0` | `013afc2` (giới hạn vào đúng hai chỗ) |
 | Phân tầng `Core/` ← `Domain/` ← `Editor/` | `ba81bb0` (khi đó chỉ có `Core/`, `Domain/`, Editor là tool trên `Core/`) | `013afc2` |
 | Quy ước đặt tên/định dạng/namespace ("Coding rules") | `ffcf4ad` (AnTruong204) | `013afc2` (làm rõ phạm vi theo thư mục) |
+
+---
+
+## commit này (b038bbf): hệ thống Animation và panel Animator/Animation
+
+Loại: **thêm** (mục Animation, luật `NodeRemoving`, executable `test_animation`) và **mô tả** (thứ tự system, nguồn Editor của `test_editor`).
+
+Commit code đi kèm (làm trước, đã build bằng MSVC, năm bộ test đạt): `d4f693c` (gộp `2252013/AnTruong-Claude`, nguồn `0ed94ce`), `69ea0c3`, `e56c952`, `7ac5509`, `98ea0cb`, `6277361`, `f89eec7`.
+
+| | Trước (`2c72710`) | Sau (commit này (b038bbf)) |
+|---|---|---|
+| Mục "Core architecture", Animation | chưa có | thêm mục Animation (`Systems/Animation/`: `AnimationSystem`, property registry, clip, state machine, `AnimatorComponent` với `SetParameter(name, value)` cho mọi kiểu tham số) |
+| Mục "Core architecture", Application | "`ScriptSystem`, then `RendererSystem`" | "`ScriptSystem`, then `AnimationSystem`, then `RendererSystem`"; `AnimationSystem` chạy sau `ScriptSystem` cùng mức `Medium` |
+| Mục "Editor" | không nhắc panel Animation | thêm panel Animator/Animation, chạy mỗi khung hình bằng `Time::GetDeltaTime()` (`TickAnimationPanels(frameTime)`); animator là `AnimatorSelection`; ai hủy node phải gọi `WxEditorWindow::NodeRemoving(node)` trước (`DeleteNode`, `NewScene`) |
+| Mục "Build & test": test | bốn test | năm test (thêm `test_animation`, `ctest --preset vcpkg-debug -R animation`, headless) |
+| Mục "Build & test": nguồn Editor của `test_editor` | "`Editor/Gizmo`, `Editor/Scene` ..." | thêm `Editor/Animation/AnimationEditing.cpp`, `AnimatorSelection.cpp` |
 
 ---
 
