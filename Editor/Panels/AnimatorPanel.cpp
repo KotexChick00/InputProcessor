@@ -539,11 +539,12 @@ namespace Editor
         for (size_t i = 0; i < parameters.size(); ++i)
         {
             wxPGProperty* property = mParameterGrid->GetPropertyByName(wxString(ParameterGroup) + "." + wxString::FromUTF8(parameters[i].Name));
-            if (property == nullptr || property == mParameterGrid->GetSelection())
+            if (property == nullptr)
             {
-                continue; // Being edited
+                continue;
             }
             const AnimatorParameterValue& value = values[i];
+            // A check box has no half-typed value: it follows the animator even when selected (a trigger resets itself).
             if (value.Type == AnimatorParameterSpec::Bool || value.Type == AnimatorParameterSpec::Trigger)
             {
                 if (property->GetValue().GetBool() != value.Bool)
@@ -553,6 +554,10 @@ namespace Editor
             }
             else
             {
+                if (property == mParameterGrid->GetSelection())
+                {
+                    continue; // Being typed
+                }
                 const double number = value.AsNumber();
                 if (property->GetValue().GetDouble() != number)
                 {
