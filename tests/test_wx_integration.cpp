@@ -571,7 +571,7 @@ public:
             const int bothFront = RenderAndRead(both, true), bothBack = RenderAndRead(both, false);
             const int mirroredFront = RenderAndRead(mirrored, true), mirroredBack = RenderAndRead(mirrored, false);
             std::cout << "  single-sided: front " << singleFront << ", back " << singleBack << "; double-sided: front " << bothFront << ", back " << bothBack
-                      << "; mirrored single-sided: front " << mirroredFront << ", back " << mirroredBack << std::endl;
+                      << "; mirrored single-sided: front " << mirroredFront << ", back " << mirroredBack << "\n";
             assert(singleFront > 300 && singleBack == 0);
             assert(mirroredFront > 300 && mirroredBack == 0);
             assert(bothFront > 300 && std::abs(bothFront - bothBack) < 10);
