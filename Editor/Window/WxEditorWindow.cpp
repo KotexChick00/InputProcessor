@@ -40,6 +40,9 @@ namespace Editor
             ID_CreateFirst, // One ID per NodePreset from here
         };
 
+        // Width in pixels of the right status bar field (FPS and frame time); the message field takes the rest
+        constexpr int FrameStatisticsFieldWidth = 200;
+
         const char* const ControlsHelp = "Viewport: RMB + mouse look, WASD move, Q/E down/up, Shift faster | MMB orbit, Shift + MMB pan, "
                                          "wheel zoom | LMB select / drag handles (Ctrl snaps) | W move, E rotate, R scale, F focus, Del delete";
         const char* const ModelWildcard = "3D models (*.gltf;*.glb;*.fbx;*.obj;*.dae;*.3ds;*.stl;*.ply)|*.gltf;*.glb;*.fbx;*.obj;*.dae;*.3ds;*.stl;*.ply|All files (*.*)|*.*";
@@ -137,9 +140,9 @@ namespace Editor
         // Under the Inspector, shown / hidden by View > Lighting
         mAui->AddPane(mLighting, wxAuiPaneInfo().Name("Lighting").Caption("Lighting").Right().Position(1).BestSize(360, 260).MinSize(260, 120).CloseButton(false));
         CreateMenuBar();
-        // Two fields: the message, and the frame statistics (EditorApplication::UpdateFrameStatistics)
+        // Two fields: the message, and the frame statistics (EditorApplication::OnLoopClient)
         mFrame->CreateStatusBar(2);
-        const int statusWidths[] = { -1, 200 };
+        const int statusWidths[] = { -1, FrameStatisticsFieldWidth };
         mFrame->SetStatusWidths(2, statusWidths);
         mFrame->SetStatusText(ControlsHelp);
         mAui->Update();

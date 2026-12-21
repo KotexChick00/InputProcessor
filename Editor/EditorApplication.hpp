@@ -10,6 +10,7 @@
 #include <Editor/Gizmo/SelectionBoundsGizmo.hpp>
 #include <Editor/Gizmo/TransformGizmo.hpp>
 #include <Editor/Scene/NodePresets.hpp>
+#include <Editor/Viewport/FrameStatistics.hpp>
 #include <glm/glm.hpp>
 #include <string>
 
@@ -80,8 +81,6 @@ namespace Editor
     private:
         void CreateEditorCamera();
         void HandleViewportInput();
-        // Averages the frame time over half a second and shows FPS and ms per frame in the status bar.
-        void UpdateFrameStatistics();
         static std::string MakeUniqueChildName(const CoreEngine::Node& parent, const std::string& name);
 
     private:
@@ -100,8 +99,7 @@ namespace Editor
         bool mClickPending = false;
         glm::vec2 mClickStart = glm::vec2(0.0f);
 
-        // Frame statistics: frames and real time since the last update of the status bar
-        unsigned int mStatisticsFrames = 0;
-        float mStatisticsTime = 0.0f;
+        // Averages the frame time for the right field of the status bar
+        FrameStatistics mFrameStatistics;
     };
 }

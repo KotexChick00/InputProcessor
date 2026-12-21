@@ -20,6 +20,9 @@ namespace Editor
         size_t VertexCount = 0;   // Vertices of all the meshes
         size_t TriangleCount = 0; // Triangles of all the meshes (the importer triangulates)
         bool Flattened = false; // Too many nodes: merged into one node (see Model::ISceneImporter)
+        // Time of the whole load: reading the file, building the node tree and loading the textures (not the first
+        // draw). Set when Root is not null.
+        double LoadMilliseconds = 0.0;
         // The textures the materials use and where each came from (a file path, or the name of an image embedded in
         // the model), once per texture. Borrowed from the resource manager; the caller can tell the TextureLibrary.
         std::vector<std::pair<CoreEngine::ITexture*, std::string>> Textures;

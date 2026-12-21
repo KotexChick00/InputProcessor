@@ -1,6 +1,6 @@
 // Headless test program for the logic of the Editor (Editor/): the parts that don't need a window or OpenGL.
 //
-// Covers: MeshPrimitives, NodePresets, NodeBounds, ModelImport (File > Open Model), ViewportPicker, TransformGizmo (hover and drag math), SelectionBoundsGizmo,
+// Covers: MeshPrimitives, NodePresets, NodeBounds, ModelImport (File > Open Model), FrameStatistics, ViewportPicker, TransformGizmo (hover and drag math), SelectionBoundsGizmo,
 // LightGizmo, TextureLibrary, the textures a model import reports, and the editor tools working on a model imported as a Node tree.
 // The panels and the window (wx) are checked by running the Editor.
 //
@@ -20,6 +20,7 @@
 #include <Editor/Scene/ModelImport.hpp>
 #include <Editor/Scene/NodeBounds.hpp>
 #include <Editor/Scene/NodePresets.hpp>
+#include <Editor/Viewport/FrameStatistics.hpp>
 #include <Editor/Viewport/ViewportPicker.hpp>
 #include <ECS/ComponentManager.hpp>
 #include <ECS/ECS.hpp>
@@ -444,6 +445,7 @@ static void TestModelImportFormats()
         CHECK(result.MeshCount == sample.Meshes);
         CHECK(result.VertexCount == sample.Vertices);
         CHECK(result.TriangleCount == sample.Triangles);
+        CHECK(result.LoadMilliseconds > 0.0);
     }
 
     // The same spider in three formats has the same geometry (OBJ and FBX keep its 19 meshes, STL has no materials).
@@ -1005,6 +1007,39 @@ struct TestCase
     void (*Run)();
 };
 
+static void TestFrameStatistics()
+{
+    FrameStatistics statistics(0.5f);
+
+    // Nothing is reported before the interval is covered.
+    CHECK(!statistics.AddFrame(0.1f));
+    CHECK(statistics.GetFramesPerSecond() == 0.0f);
+    CHECK(!statistics.AddFrame(0.1f));
+    CHECK(!statistics.AddFrame(0.1f));
+    CHECK(!statistics.AddFrame(0.1f));
+
+    // 5 frames of 0.1 s: 10 FPS, 100 ms.
+    CHECK(statistics.AddFrame(0.1f));
+    CHECK(NearlyEqual(statistics.GetFramesPerSecond(), 10.0f, 0.01f));
+    CHECK(NearlyEqual(statistics.GetFrameMilliseconds(), 100.0f, 0.01f));
+    CHECK(statistics.Format() == "10.0 FPS (100.00 ms)");
+
+    // The next report starts from zero; frames of different length are averaged by total time.
+    CHECK(!statistics.AddFrame(0.25f));
+    CHECK(statistics.AddFrame(0.25f));
+    CHECK(NearlyEqual(statistics.GetFramesPerSecond(), 4.0f, 0.01f));
+
+    // A long frame alone covers the interval; a negative one is ignored.
+    CHECK(!statistics.AddFrame(-1.0f));
+    CHECK(statistics.AddFrame(2.0f));
+    CHECK(NearlyEqual(statistics.GetFrameMilliseconds(), 2000.0f, 0.01f));
+
+    // Zero-length frames never divide by zero.
+    FrameStatistics idle(0.0f);
+    CHECK(!idle.AddFrame(0.0f));
+    CHECK(idle.GetFramesPerSecond() == 0.0f);
+}
+
 int main(int argc, char** argv)
 {
     const TestCase tests[] = {
@@ -1013,6 +1048,7 @@ int main(int argc, char** argv)
         {"NodeBounds", TestNodeBounds},
         {"ModelImport", TestModelImport},
         {"ModelImportFormats", TestModelImportFormats},
+        {"FrameStatistics", TestFrameStatistics},
         {"ViewportPicker", TestViewportPicker},
         {"TransformGizmo", TestTransformGizmo},
         {"SelectionBoundsGizmo", TestSelectionBoundsGizmo},
