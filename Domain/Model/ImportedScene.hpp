@@ -18,12 +18,20 @@ namespace Model {
 		Blend   // blending theo alpha
 	};
 
+	// Mặt nào của tam giác được vẽ (theo doubleSided của glTF).
+	enum class FaceSides {
+		Unspecified, // định dạng không nêu (FBX, OBJ...): vẽ cả hai mặt, chiếu sáng theo normal của file
+		Single,      // bỏ mặt sau
+		Double       // vẽ cả hai mặt, mặt sau được chiếu sáng với normal lật lại
+	};
+
 	// Vật liệu của một mesh trong file model (tương ứng PhongMaterialData của ECS).
 	struct ImportedMaterial {
 		glm::vec4 BaseColor{ 1.0f };
 		// glTF: lấy từ alphaMode. Định dạng khác (FBX, OBJ...) không có khoá này: Blend nếu opacity < 1, ngược lại Opaque.
 		AlphaMode Alpha = AlphaMode::Opaque;
 		float AlphaCutoff = 0.5f; // chỉ dùng khi Alpha == Mask
+		FaceSides Sides = FaceSides::Unspecified;
 		glm::vec3 Specular{ 0.3f };
 		float Shininess = 32.0f;
 		// Texture thuộc resource manager của renderer (mượn, không sở hữu). nullptr nếu không có.

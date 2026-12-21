@@ -68,6 +68,7 @@ struct Material
     vec4 Specular;
     float Shininess;
     float AlphaCutoff;
+    bool DoubleSided;
     bool UseVertexColor;
     bool HasDiffuseTexture;
     bool HasSpecularTexture;
@@ -252,6 +253,10 @@ float Attenuation(float lightDistance, float range)
 
 void main()
 {
+    // Points to the side of the face the camera sees, whatever the winding or a mirrored model matrix. Taken before
+    // the discard: derivatives are undefined after it.
+    vec3 seenSide = cross(dFdx(vFragPosition), dFdy(vFragPosition));
+
     vec4 baseColor = uMaterial.Diffuse;
     if (uMaterial.UseVertexColor)
     {
@@ -282,6 +287,10 @@ void main()
     }
 
     vec3 normal = normalize(vNormal);
+    if (uMaterial.DoubleSided && dot(normal, seenSide) < 0.0)
+    {
+        normal = -normal; // The back of a double-sided face
+    }
     vec3 viewDirection = normalize(uViewPosition - vFragPosition);
     vec3 color = uAmbient.rgb * uMaterial.Ambient.rgb * baseColor.rgb;
 

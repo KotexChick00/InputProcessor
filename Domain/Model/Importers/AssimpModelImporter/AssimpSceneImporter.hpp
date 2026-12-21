@@ -5,8 +5,9 @@
 #include <Model/ImportedScene.hpp>
 #include <Systems/Renderer/Resource/BaseResourceManager.hpp>
 
+#include <map>
 #include <string>
-#include <unordered_map>
+#include <tuple>
 
 namespace Model {
 	// Đọc file model bằng Assimp thành ImportedScene (cây node, mesh dạng MeshData, vật liệu Phong, đèn).
@@ -28,6 +29,9 @@ namespace Model {
 
 	private:
 		CoreEngine::BaseResourceManager* mResourceManager;
-		std::unordered_map<const aiTexture*, CoreEngine::ITexture*> mEmbeddedTextures;
+		// Texture tạo từ bộ nhớ trong lần đọc này: ảnh nhúng, và ảnh ngoài (theo đường dẫn) có wrap khác Repeat.
+		// Wrap thuộc về texture chứ không thuộc ảnh: một ảnh dùng với hai cách wrap cần hai texture.
+		using TextureKey = std::tuple<const aiTexture*, std::string, CoreEngine::WrapMethod, CoreEngine::WrapMethod>;
+		std::map<TextureKey, CoreEngine::ITexture*> mSampledTextures;
 	};
 }

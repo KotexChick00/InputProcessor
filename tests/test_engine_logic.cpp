@@ -717,6 +717,111 @@ void TestSceneImportAlphaBlending() {
     std::cout << "  -> Alpha blending PASS!\n";
 }
 
+// Texture nhớ cấu hình được đặt, mỗi lần nạp trả về một texture riêng: để biết importer đặt wrap nào cho texture nào.
+class ConfiguredTexture : public CoreEngine::ITexture {
+public:
+    CoreEngine::TextureConfiguration Applied;
+    void Config(const CoreEngine::TextureConfiguration& config) override { Applied = config; }
+    CoreEngine::TextureID GetTextureId() const override { return 1; }
+};
+
+class ConfiguredResources : public TestResources {
+public:
+    std::vector<std::unique_ptr<ConfiguredTexture>> Created;
+    CoreEngine::ITexture* CreateTexture(const std::string& path) override {
+        TestResources::CreateTexture(path);
+        return Created.emplace_back(std::make_unique<ConfiguredTexture>()).get();
+    }
+    CoreEngine::ITexture* CreateTextureFromMemory(const unsigned char* data, unsigned int size) override {
+        TestResources::CreateTextureFromMemory(data, size);
+        return Created.emplace_back(std::make_unique<ConfiguredTexture>()).get();
+    }
+};
+
+// wrapS/wrapT của sampler glTF được đặt cho texture. Trong texture_wrap.gltf một ảnh dùng nhiều sampler: mỗi cách wrap
+// là một texture riêng, cùng ảnh và cùng wrap thì dùng chung. Ảnh là file ngoài ("file_*") hoặc nhúng ("embedded_*").
+void TestSceneImportTextureWrap() {
+    std::cout << "[RUN] Importing the wrap modes of glTF samplers...\n";
+    ConfiguredResources resources;
+    Model::AssimpSceneImporter importer(&resources);
+    const std::string file = (std::filesystem::path(TEST_ASSET_DIR) / "features/gltf/texture_wrap.gltf").string();
+    auto scene = importer.ImportScene(file.c_str(), 1000);
+    assert(scene && scene->CountMeshes() == 7);
+
+    auto materialOf = [&](const std::string& nodeName) {
+        for (const auto& node : scene->Nodes) {
+            if (node.Name == nodeName) return node.Meshes.at(0).Material;
+        }
+        assert(false && "node not found");
+        return Model::ImportedMaterial();
+    };
+    auto hasWrap = [&](const std::string& nodeName, WrapMethod wrapS, WrapMethod wrapT) {
+        const auto* texture = static_cast<const ConfiguredTexture*>(materialOf(nodeName).DiffuseTexture);
+        assert(texture);
+        return texture->Applied.WrapSMethod == wrapS && texture->Applied.WrapTMethod == wrapT;
+    };
+    for (const std::string image : { "file", "embedded" }) {
+        assert(hasWrap(image + "_repeat", WrapMethod::Repeat, WrapMethod::Repeat)); // không có sampler
+        assert(hasWrap(image + "_clamp_s", WrapMethod::ClampToEdge, WrapMethod::Repeat));
+        assert(hasWrap(image + "_mirror_t", WrapMethod::Repeat, WrapMethod::MirroedRepeat));
+    }
+    assert(materialOf("file_clamp_s").DiffuseTexture == materialOf("file_clamp_s_again").DiffuseTexture);
+    assert(resources.Created.size() == 6);
+    // Editor vẫn biết texture đến từ file nào, dù wrap khác nhau.
+    assert(!materialOf("file_repeat").DiffuseTextureSource.empty());
+    assert(materialOf("file_clamp_s").DiffuseTextureSource == materialOf("file_repeat").DiffuseTextureSource);
+    std::cout << "  -> Texture wrap PASS!\n";
+}
+
+// doubleSided của glTF: false (mặc định) thì bỏ mặt sau, vẫn đọc/ghi depth như mesh đặc; true thì vẽ cả hai mặt.
+// Định dạng khác không nêu mặt nào được vẽ: giữ như cũ, vẽ cả hai mặt.
+void TestSceneImportDoubleSided() {
+    std::cout << "[RUN] Building Node tree with culling only for single-sided glTF materials...\n";
+    const std::filesystem::path assets = TEST_ASSET_DIR;
+    Model::AssimpSceneImporter importer(nullptr);
+    const std::string file = (assets / "features/gltf/double_sided.gltf").string();
+    {
+        auto scene = importer.ImportScene(file.c_str(), 1000);
+        assert(scene && scene->CountMeshes() == 3);
+        Unique<Node> root = Node::Create("Scene");
+        Model::ModelNodeBuilder::Build(*scene, *root, "sides");
+        for (const char* name : { "single_sided", "mirrored" }) {
+            const MeshConfigComponent* config = root->FindChild(name, true)->GetComponent<MeshConfigComponent>();
+            assert(config && config->CullFaceOptions.Enabled && config->CullFaceOptions.CullFaceMode == CullFaceMode::Back);
+            assert(!config->BlendOptions.Enabled && config->DepthOptions.Enabled);
+            assert(config->DepthOptions.Operation == DepthOperation::ReadAndWrite && config->DepthOptions.PassFunc == DepthPassFunc::Less);
+        }
+        const MeshConfigComponent* both = root->FindChild("double_sided", true)->GetComponent<MeshConfigComponent>();
+        assert(!both || !both->CullFaceOptions.Enabled);
+
+        auto obj = importer.ImportScene((assets / "models/obj/spider.obj").string().c_str(), 1000);
+        assert(obj);
+        Unique<Node> objRoot = Node::Create("Scene");
+        Model::ModelNodeBuilder::Build(*obj, *objRoot, "spider");
+        objRoot->Traverse([](Node& node) { assert(!node.HasComponent<MeshConfigComponent>()); });
+    }
+    ECS::Shutdown();
+    std::cout << "  -> Double-sided materials PASS!\n";
+}
+
+// Gộp thành một node thì transform được áp vào đỉnh: node có scale âm phải đảo thứ tự đỉnh, nếu không mặt trước của
+// tam giác quay ngược với normal và bị bỏ khi cull.
+void TestSceneImportFlattenMirroredWinding() {
+    std::cout << "[RUN] Flattening a mirrored node keeps its triangles facing their normals...\n";
+    Model::AssimpSceneImporter importer(nullptr);
+    const std::string file = (std::filesystem::path(TEST_ASSET_DIR) / "features/gltf/double_sided.gltf").string();
+    auto scene = importer.ImportScene(file.c_str(), 1);
+    assert(scene && scene->Flattened && scene->CountMeshes() == 3);
+    for (const auto& mesh : scene->Nodes.at(0).Meshes) {
+        const auto& data = mesh.Data;
+        assert(data.Indices.size() == 3 && data.Normals.size() == 3);
+        const glm::vec3 first = data.Positions[data.Indices[0]];
+        const glm::vec3 facing = glm::cross(data.Positions[data.Indices[1]] - first, data.Positions[data.Indices[2]] - first);
+        assert(glm::dot(facing, data.Normals[data.Indices[0]]) > 0.0f);
+    }
+    std::cout << "  -> Mirrored winding PASS!\n";
+}
+
 void TestCameraBoundariesAndKeyboard() {
     OrbitCamera camera(glm::vec3(0), 5);
     auto projection = camera.GetProjectionMatrix();
@@ -853,6 +958,9 @@ int main(int argc, char** argv) {
         { "SceneImportTextureFallback", TestSceneImportTextureFallback },
         { "SceneImportAlphaMode", TestSceneImportAlphaMode },
         { "SceneImportAlphaBlending", TestSceneImportAlphaBlending },
+        { "SceneImportTextureWrap", TestSceneImportTextureWrap },
+        { "SceneImportDoubleSided", TestSceneImportDoubleSided },
+        { "SceneImportFlattenMirroredWinding", TestSceneImportFlattenMirroredWinding },
         { "SceneImportBuildsNodeTree", TestSceneImportBuildsNodeTree },
         { "CameraBoundariesAndKeyboard", TestCameraBoundariesAndKeyboard },
         { "CameraBindingsAndGestures", TestCameraBindingsAndGestures },

@@ -18,6 +18,7 @@ namespace CoreEngine
         ColorRGBA Specular = ColorRGBA(.5f, .5f, .5f);
         float Shininess = 32.f;
         float AlphaCutoff = 0.f;             // 0 = no alpha test; > 0 discards the pixels with alpha < AlphaCutoff
+        bool DoubleSided = false;            // The back of a face is lit with its normal turned around (it doesn't turn culling off)
         bool UseVertexColor = false;         // Only for meshes with colors (a missing color attribute reads black)
         ITexture* DiffuseTexture = nullptr;  // Borrowed, owned by the resource manager
         ITexture* SpecularTexture = nullptr; // Borrowed, owned by the resource manager

@@ -93,6 +93,8 @@ namespace CoreEngine
         TransparentDraw* AllocateTransparentDraws(size_t count);
         // Squared distance from the camera (or the default view position) to the mesh's bounds center in world space.
         static float GetDistanceSquared(const MeshComponent& mesh, const glm::vec3& viewPosition);
+        // Whether the mesh's model matrix mirrors it (an odd number of negative scales), which turns its winding around.
+        static bool IsMirrored(const MeshComponent& mesh);
 
         // Uses the shader when it isn't bound yet; the first time this frame, also sets the camera uniforms
         // and binds the LightBlock on it.

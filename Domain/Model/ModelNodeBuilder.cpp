@@ -31,15 +31,23 @@ namespace Model {
 			material->Shininess = mesh.Material.Shininess;
 			material->UseVertexColor = mesh.HasVertexColors;
 			if (mesh.Material.Alpha == AlphaMode::Mask) material->AlphaCutoff = mesh.Material.AlphaCutoff;
+			material->DoubleSided = mesh.Material.Sides == FaceSides::Double;
 			material->DiffuseTexture = mesh.Material.DiffuseTexture;
 			material->SpecularTexture = mesh.Material.SpecularTexture;
 			Unique<CoreEngine::IMaterialData> materialData = std::move(material);
 			node.AddComponent<CoreEngine::MeshMaterialComponent>(std::move(materialData));
 
+			// Mesh không cần trạng thái riêng thì vẽ với trạng thái của renderer.
+			const bool blend = mesh.Material.Alpha == AlphaMode::Blend;
+			const bool cullBackFaces = mesh.Material.Sides == FaceSides::Single;
+			if (!blend && !cullBackFaces) return;
+
+			CoreEngine::MeshConfigComponent* config = node.AddComponent<CoreEngine::MeshConfigComponent>(CoreEngine::RendererConfiguration());
+			config->DepthOptions.Enabled = true;
+			config->DepthOptions.Operation = blend ? CoreEngine::DepthOperation::ReadOnly : CoreEngine::DepthOperation::ReadAndWrite;
+			config->CullFaceOptions.Enabled = cullBackFaces;
 			// Chỉ Blend mới blending; Opaque bỏ qua alpha, Mask do shader bỏ pixel (không cần blending).
-			if (mesh.Material.Alpha == AlphaMode::Blend) {
-				CoreEngine::MeshConfigComponent* config = node.AddComponent<CoreEngine::MeshConfigComponent>(CoreEngine::RendererConfiguration());
-				config->DepthOptions.Enabled = true;
+			if (blend) {
 				config->BlendOptions.Enabled = true;
 				config->BlendOptions.SourceFactorRGBFunc = CoreEngine::BlendRGBFactorFunc::SourceAlpha;
 				config->BlendOptions.DestinationFactorRGBFunc = CoreEngine::BlendRGBFactorFunc::OneMinusSourceAlpha;

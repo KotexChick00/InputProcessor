@@ -20,6 +20,9 @@
 #include <ECS/ECS.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 #include <Model/Importers/AssimpModelImporter/AssimpModelImporter.hpp>
+#include <Model/Importers/AssimpModelImporter/AssimpSceneImporter.hpp>
+#include <Model/ModelNodeBuilder.hpp>
+#include <Scene/Node.hpp>
 #include <Camera/OrbitCamera/OrbitCameraController.hpp>
 #include <wx/wx.h>
 #include <wx/glcanvas.h>
@@ -505,6 +508,91 @@ private:
     const glm::vec3 shadowPoint = glm::vec3(2, 0, 0);
 };
 
+// glTF materials drawn by the real renderer: the sampler's wrap modes reach the GL textures, a single-sided face is
+// only seen from its front (also under a mirrored node), a double-sided one is lit alike from both sides.
+class GltfMaterialApplication : public CoreEngine::Application {
+public:
+    explicit GltfMaterialApplication(CoreEngine::ApplicationConfiguration& config) : Application(config) {}
+    bool checked = false;
+
+    static CoreEngine::RendererSystem* GetRenderer() { return CoreEngine::ECS::SystemManager::GetInstance().GetSystem<CoreEngine::RendererSystem>(); }
+
+    static std::unique_ptr<CoreEngine::Node> Load(const char* name) {
+        Model::AssimpSceneImporter importer(GetRenderer()->GetResourceManager());
+        const auto scene = importer.ImportScene((std::filesystem::path(TEST_ASSET_DIR) / "features/gltf" / name).string().c_str(), 1000);
+        assert(scene);
+        auto root = CoreEngine::Node::Create("Scene");
+        assert(Model::ModelNodeBuilder::Build(*scene, *root, "model"));
+        return root;
+    }
+
+    void OnInitClient() override {
+        CoreEngine::ECS::Actor camera = CoreEngine::ECS::CreateActor();
+        cameraTransform = camera.AddComponent<CoreEngine::TransformComponent>();
+        camera.AddComponent<CoreEngine::CameraComponent>()->SetOrthographic(1.0f, 0.1f, 20.0f);
+        CoreEngine::ECS::Actor sun = CoreEngine::ECS::CreateActor();
+        sunTransform = sun.AddComponent<CoreEngine::TransformComponent>();
+        sun.AddComponent<CoreEngine::DirectionalLightComponent>();
+    }
+
+    // Brightness (r + g + b) of the point seen from the front (+Z) or the back, lit from the camera.
+    int RenderAndRead(const glm::vec3& point, bool front) {
+        const glm::vec3 forward(0, 0, front ? -1 : 1);
+        cameraTransform->SetPosition(point - forward * 5.0f);
+        cameraTransform->LookAt(point, glm::vec3(0, 1, 0));
+        sunTransform->SetForward(forward, glm::vec3(0, 1, 0));
+        GetRenderer()->OnUpdate(0.0f);
+        const auto viewport = GetRenderer()->GetConfig().ViewPortOptions;
+        unsigned char pixel[4] = {};
+        glReadPixels(static_cast<GLint>(viewport.Width / 2), static_cast<GLint>(viewport.Height / 2), 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, pixel);
+        assert(glGetError() == GL_NO_ERROR);
+        return pixel[0] + pixel[1] + pixel[2];
+    }
+
+    static glm::ivec2 WrapOf(CoreEngine::Node& root, const std::string& node) {
+        const auto* material = root.FindChild(node, true)->GetComponent<CoreEngine::MeshMaterialComponent>()->GetMaterialDataAs<CoreEngine::PhongMaterialData>();
+        assert(material && material->DiffuseTexture);
+        glm::ivec2 wrap(0);
+        glBindTexture(GL_TEXTURE_2D, material->DiffuseTexture->GetTextureId());
+        glGetTexParameteriv(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, &wrap.x);
+        glGetTexParameteriv(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, &wrap.y);
+        glBindTexture(GL_TEXTURE_2D, 0);
+        assert(glGetError() == GL_NO_ERROR);
+        return wrap;
+    }
+
+    void OnLoopClient() override {
+        if (checked) return;
+        {
+            const auto sides = Load("double_sided.gltf");
+            // The triangle is (0,0) (1,0) (0,1) facing +Z; the mirrored one spans x 19..20
+            const glm::vec3 single(0.25f, 0.25f, 0), both(10.25f, 0.25f, 0), mirrored(19.75f, 0.25f, 0);
+            const int singleFront = RenderAndRead(single, true), singleBack = RenderAndRead(single, false);
+            const int bothFront = RenderAndRead(both, true), bothBack = RenderAndRead(both, false);
+            const int mirroredFront = RenderAndRead(mirrored, true), mirroredBack = RenderAndRead(mirrored, false);
+            std::cout << "  single-sided: front " << singleFront << ", back " << singleBack << "; double-sided: front " << bothFront << ", back " << bothBack
+                      << "; mirrored single-sided: front " << mirroredFront << ", back " << mirroredBack << std::endl;
+            assert(singleFront > 300 && singleBack == 0);
+            assert(mirroredFront > 300 && mirroredBack == 0);
+            assert(bothFront > 300 && std::abs(bothFront - bothBack) < 10);
+        }
+        {
+            const auto wraps = Load("texture_wrap.gltf");
+            for (const std::string image : {"file", "embedded"}) {
+                assert(WrapOf(*wraps, image + "_repeat") == glm::ivec2(GL_REPEAT, GL_REPEAT));
+                assert(WrapOf(*wraps, image + "_clamp_s") == glm::ivec2(GL_CLAMP_TO_EDGE, GL_REPEAT));
+                assert(WrapOf(*wraps, image + "_mirror_t") == glm::ivec2(GL_REPEAT, GL_MIRRORED_REPEAT));
+            }
+        }
+        checked = true;
+        RequestClose();
+    }
+
+private:
+    CoreEngine::TransformComponent* cameraTransform = nullptr;
+    CoreEngine::TransformComponent* sunTransform = nullptr;
+};
+
 int main() {
     // Recreating the application exercises wxApp, renderer and GL resource lifetimes.
     for (int run = 0; run < 2; ++run) {
@@ -527,5 +615,15 @@ int main() {
         app.Run();
         assert(app.checked);
     }
-    std::cout << "wx application/input/resize/embedded texture/close/shadow integration PASS\n";
+    {
+        CoreEngine::ApplicationConfiguration config{320, 240, "wx glTF material check"};
+        config.RendererConfig.ClearBufferColor = {0, 0, 0, 1};
+        config.RendererConfig.DepthOptions.Enabled = true;
+        config.RendererConfig.DepthOptions.PassFunc = CoreEngine::DepthPassFunc::Less;
+        config.RendererConfig.DepthOptions.Operation = CoreEngine::DepthOperation::ReadAndWrite;
+        GltfMaterialApplication app(config);
+        app.Run();
+        assert(app.checked);
+    }
+    std::cout << "wx application/input/resize/embedded texture/close/shadow/glTF material integration PASS\n";
 }

@@ -4,6 +4,9 @@
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <vector>
 
 namespace Model {
 	namespace {
@@ -42,6 +45,20 @@ namespace Model {
 				if (std::filesystem::exists(candidate, error)) return PathToUtf8(candidate);
 			}
 			return PathToUtf8(original);
+		}
+
+		CoreEngine::WrapMethod ToWrapMethod(aiTextureMapMode mode) {
+			switch (mode) {
+			case aiTextureMapMode_Clamp:  return CoreEngine::WrapMethod::ClampToEdge;
+			case aiTextureMapMode_Mirror: return CoreEngine::WrapMethod::MirroedRepeat;
+			default:                      return CoreEngine::WrapMethod::Repeat;
+			}
+		}
+
+		// Rỗng nếu không đọc được.
+		std::vector<unsigned char> ReadFileBytes(const std::string& path) {
+			std::ifstream file(PathFromUtf8(path), std::ios::binary);
+			return std::vector<unsigned char>(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
 		}
 
 		size_t CountNodes(const aiNode* node) {
@@ -87,7 +104,7 @@ namespace Model {
 		: mResourceManager(resourceManager) {}
 
 	std::unique_ptr<ImportedScene> AssimpSceneImporter::ImportScene(const char* file, size_t maxEntities) {
-		mEmbeddedTextures.clear(); // Con trỏ texture của Assimp thuộc scene của lần đọc này.
+		mSampledTextures.clear(); // Con trỏ texture của Assimp thuộc scene của lần đọc này.
 		if (!file || !*file) return nullptr;
 
 		Assimp::Importer importer;
@@ -220,9 +237,11 @@ namespace Model {
 			}
 		}
 
+		// transform có scale âm lật mặt tam giác: đảo thứ tự đỉnh để mặt trước vẫn là mặt trước.
+		const bool mirrored = aiMatrix3x3(transform).Determinant() < 0.0f;
 		for (unsigned int i = 0; i < mesh->mNumFaces; i++) {
 			const aiFace& face = mesh->mFaces[i];
-			for (unsigned int j = 0; j < face.mNumIndices; j++) data.Indices.push_back(face.mIndices[j]);
+			for (unsigned int j = 0; j < face.mNumIndices; j++) data.Indices.push_back(face.mIndices[mirrored ? face.mNumIndices - 1 - j : j]);
 		}
 
 		result.Material = ProcessMaterial(scene->mMaterials[mesh->mMaterialIndex], scene, directory);
@@ -241,7 +260,10 @@ namespace Model {
 		result.BaseColor = glm::vec4(color.r, color.g, color.b, color.a);
 
 		aiString alphaMode;
-		if (material->Get(AI_MATKEY_GLTF_ALPHAMODE, alphaMode) == AI_SUCCESS) {
+		if (material->Get(AI_MATKEY_GLTF_ALPHAMODE, alphaMode) == AI_SUCCESS) { // chỉ glTF có khoá này
+			bool doubleSided = false;
+			material->Get(AI_MATKEY_TWOSIDED, doubleSided);
+			result.Sides = doubleSided ? FaceSides::Double : FaceSides::Single;
 			const std::string mode = alphaMode.C_Str();
 			if (mode == "BLEND") {
 				result.Alpha = AlphaMode::Blend;
@@ -265,11 +287,25 @@ namespace Model {
 		if (material->GetTextureCount(type) == 0) return nullptr;
 
 		aiString name;
-		if (material->GetTexture(type, 0, &name) != AI_SUCCESS) return nullptr;
+		aiTextureMapMode wrap[3] = { aiTextureMapMode_Wrap, aiTextureMapMode_Wrap, aiTextureMapMode_Wrap }; // file không nêu thì lặp
+		if (material->GetTexture(type, 0, &name, nullptr, nullptr, nullptr, nullptr, wrap) != AI_SUCCESS) return nullptr;
 		if (!mResourceManager) {
 			IP_ENGINE_WARN("AssimpSceneImporter::LoadTexture: No resource manager, texture '{}' skipped", name.C_Str());
 			return nullptr;
 		}
+
+		CoreEngine::TextureConfiguration configuration;
+		configuration.WrapSMethod = ToWrapMethod(wrap[0]);
+		configuration.WrapTMethod = ToWrapMethod(wrap[1]);
+		// create chỉ được gọi khi cặp (ảnh, wrap) này chưa có texture.
+		const auto getSampled = [&](const aiTexture* embedded, const std::string& path, const auto& create) {
+			auto [entry, inserted] = mSampledTextures.try_emplace({ embedded, path, configuration.WrapSMethod, configuration.WrapTMethod }, nullptr);
+			if (inserted) {
+				entry->second = create();
+				if (entry->second) entry->second->Config(configuration);
+			}
+			return entry->second;
+		};
 
 		CoreEngine::ITexture* texture = nullptr;
 		std::string texturePath;
@@ -279,14 +315,22 @@ namespace Model {
 				IP_ENGINE_WARN("AssimpSceneImporter::LoadTexture: Uncompressed embedded texture '{}' is not supported", name.C_Str());
 				return nullptr;
 			}
-			auto [entry, inserted] = mEmbeddedTextures.try_emplace(embedded, nullptr);
-			if (inserted) entry->second = mResourceManager->CreateTextureFromMemory(reinterpret_cast<const unsigned char*>(embedded->pcData), embedded->mWidth);
-			texture = entry->second;
 			texturePath = name.C_Str();
+			texture = getSampled(embedded, std::string(), [&] {
+				return mResourceManager->CreateTextureFromMemory(reinterpret_cast<const unsigned char*>(embedded->pcData), embedded->mWidth);
+			});
 			embeddedSource = EmbeddedTextureSource(name.C_Str());
 		} else {
 			texturePath = ResolveTexturePath(directory, name.C_Str());
-			texture = mResourceManager->CreateTexture(texturePath);
+			if (configuration.WrapSMethod == CoreEngine::WrapMethod::Repeat && configuration.WrapTMethod == CoreEngine::WrapMethod::Repeat) {
+				texture = mResourceManager->CreateTexture(texturePath);
+			} else {
+				// CreateTexture dùng chung một texture cho mỗi đường dẫn (cả với Editor): đổi wrap của nó sẽ đổi mọi nơi khác.
+				texture = getSampled(nullptr, texturePath, [&] {
+					const std::vector<unsigned char> bytes = ReadFileBytes(texturePath);
+					return mResourceManager->CreateTextureFromMemory(bytes.data(), static_cast<unsigned int>(bytes.size()));
+				});
+			}
 		}
 		if (!texture) {
 			IP_ENGINE_WARN("AssimpSceneImporter::LoadTexture: Failed to load texture '{}'", texturePath);

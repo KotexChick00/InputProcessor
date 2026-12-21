@@ -153,7 +153,13 @@ namespace CoreEngine
             {
                 depthOptions.Operation = DepthOperation::ReadOnly;
             }
-            mPlatform->ApplyRenderStates(depthOptions, config->StencilOptions, config->BlendOptions, config->CullFaceOptions);
+            CullFaceOptions cullFaceOptions = config->CullFaceOptions;
+            if (cullFaceOptions.Enabled && IsMirrored(mesh))
+            {
+                // The model matrix turns the winding around: what was the front must stay the front
+                cullFaceOptions.CullFaceDirection = cullFaceOptions.CullFaceDirection == CullFaceDirection::ClockWise ? CullFaceDirection::CounterClockWise : CullFaceDirection::ClockWise;
+            }
+            mPlatform->ApplyRenderStates(depthOptions, config->StencilOptions, config->BlendOptions, cullFaceOptions);
         }
 
         mesh.GetVertexBuffer()->Bind();
@@ -288,6 +294,12 @@ namespace CoreEngine
         }
         const glm::vec3 offset = center - viewPosition;
         return glm::dot(offset, offset);
+    }
+
+    bool RendererSystem::IsMirrored(const MeshComponent& mesh)
+    {
+        const TransformComponent* transform = GetEnabledComponent<TransformComponent>(mesh.GetOwner());
+        return transform != nullptr && glm::determinant(glm::mat3(transform->GetModelMatrix())) < 0.f;
     }
 
     void RendererSystem::ApplyLightBlock(IShader* shader)
