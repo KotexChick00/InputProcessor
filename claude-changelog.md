@@ -16,6 +16,7 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 
 | Luật (xếp theo lần thay đổi gần nhất, mới nhất trên cùng) | Thêm ở | Đổi ở |
 |---|---|---|
+| Ô thống kê khung hình và thời gian nạp model của Editor (mục "Build & test", "Editor") | commit này (hash chờ điền) | chưa có |
 | Mô tả vị trí fixture test: hai nhóm `models/<định dạng>/` và `features/` (mục "Build & test", "Design principle") | commit này (0215165) | chưa có |
 | Mô tả Renderer (mục "Core architecture") | `a2f09f9` | commit này (`01c8307`) (mô tả: skybox, bóng, framebuffer tách ba loại, depth không stencil), commit này (0b64af1) (mô tả: vật MASK chỉ đổ bóng phần đặc), commit này (6b665bf) (mô tả: framebuffer độ sâu có stencil tùy chọn) |
 | Mô tả Editor (mục "Build & test") | `8456413` | commit này (`01c8307`) (mô tả: `SkyboxInspector`, panel Lighting, kéo thả file để mở model), commit này (75fa6c3) (mô tả: `ImportModel` đăng ký texture của model vào `TextureLibrary`) |
@@ -38,6 +39,18 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 | Chỉ Editor (tool) được dùng `SystemManager::GetSystem<T>()` | `ba81bb0` | `013afc2` (giới hạn vào đúng hai chỗ) |
 | Phân tầng `Core/` ← `Domain/` ← `Editor/` | `ba81bb0` (khi đó chỉ có `Core/`, `Domain/`, Editor là tool trên `Core/`) | `013afc2` |
 | Quy ước đặt tên/định dạng/namespace ("Coding rules") | `ffcf4ad` (AnTruong204) | `013afc2` (làm rõ phạm vi theo thư mục) |
+
+---
+
+## commit này (hash chờ điền): thống kê khung hình và thời gian nạp model của Editor
+
+Loại: **mô tả** (mục "Editor"; không đổi luật khác).
+
+Commit code đi kèm (làm trước, đã build bằng MSVC, bốn bộ test đạt): `4f7c762`, `c5ed2e2`.
+
+| | Trước (`2c72710`) | Sau (commit này (hash chờ điền)) |
+|---|---|---|
+| Mục "Build & test", "Editor" | không nhắc thanh trạng thái | ô phải của thanh trạng thái hiện FPS và ms do `FrameStatistics` tính (logic thuần, test được); thời gian nạp model là `ModelImportResult::LoadMilliseconds` do `ModelImport::Load` đo |
 
 ---
 
