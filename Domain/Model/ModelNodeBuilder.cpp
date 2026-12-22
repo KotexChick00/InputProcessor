@@ -105,7 +105,7 @@ namespace Model {
 			} else {
 				camera->SetOrthographic(source.Height, source.NearClip, source.FarClip);
 			}
-			camera->SetAspectRatio(source.AspectRatio);
+			if (source.AspectRatio > 0.0f) camera->SetAspectRatio(source.AspectRatio);
 			camera->SetAspectRatioFromViewport(!source.HasFixedAspectRatio);
 			camera->SetExposure(source.Exposure);
 		}

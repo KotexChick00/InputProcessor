@@ -19,7 +19,7 @@ namespace Model {
 		float Height = 2.0f; // chiều cao nhìn thấy (mét), chỉ Orthographic
 		float NearClip = 0.1f; // mét
 		float FarClip = 0.0f; // mét; 0: không giới hạn, chỉ Perspective
-		float AspectRatio = 1.0f; // rộng / cao
+		float AspectRatio = 0.0f; // rộng / cao; 0: file không nêu, theo khung nhìn, chỉ Perspective
 		// false: AspectRatio chỉ là tỉ lệ của lần vẽ trước, khung nhìn mới quyết định tỉ lệ khi vẽ.
 		bool HasFixedAspectRatio = false;
 		float Exposure = 0.0f; // EV, chỉ file do engine xuất mới có
@@ -27,8 +27,9 @@ namespace Model {
 		// Vẽ được bằng engine và ghi được vào glTF.
 		bool IsValid() const {
 			if (!std::isfinite(NearClip) || !std::isfinite(FarClip) || !std::isfinite(Exposure)) return false;
-			if (!(AspectRatio > 0.0f) || !std::isfinite(AspectRatio)) return false;
+			if (!(AspectRatio >= 0.0f) || !std::isfinite(AspectRatio)) return false;
 			if (Type == CameraType::Orthographic) {
+				if (AspectRatio == 0.0f) return false; // xmag của glTF là bắt buộc
 				return Height > 0.0f && std::isfinite(Height) && NearClip >= 0.0f && FarClip > NearClip;
 			}
 			const float farClip = FarClip == 0.0f ? UnlimitedFarClip : FarClip;

@@ -2942,7 +2942,7 @@ void TestGltfImportCameras()
     assert(FloatEqual(wide.NearClip, 0.01f) && FloatEqual(wide.FarClip, 50) && FloatEqual(wide.AspectRatio, 1.5f));
     assert(FloatEqual(wide.Exposure, -1.5f) && !wide.HasFixedAspectRatio);
     const Model::ImportedCamera endless = scene->Nodes[2].Camera.value_or(Model::ImportedCamera());
-    assert(FloatEqual(endless.FovY, 1) && endless.FarClip == 0 && endless.AspectRatio == 1 && endless.Exposure == 0);
+    assert(FloatEqual(endless.FovY, 1) && endless.FarClip == 0 && endless.AspectRatio == 0 && endless.Exposure == 0);
     const Model::ImportedCamera flat = scene->Nodes[3].Camera.value_or(Model::ImportedCamera());
     assert(flat.Type == Model::CameraType::Orthographic && FloatEqual(flat.Height, 3)); // ymag là nửa chiều cao
     assert(FloatEqual(flat.AspectRatio, 2) && flat.NearClip == 0 && FloatEqual(flat.FarClip, 20));
@@ -2958,7 +2958,9 @@ void TestGltfImportCameras()
     assert(
         Vec3Equal(camera->GetPosition(), {1, 2, 3}) && Vec3Equal(camera->GetForward(), {-1, 0, 0})
     ); // xoay 90° quanh Y
-    assert(model->FindChild("endless")->GetComponent<CameraComponent>()->GetFarClip() == Model::UnlimitedFarClip);
+    const auto* endlessCamera = model->FindChild("endless")->GetComponent<CameraComponent>();
+    assert(endlessCamera->GetFarClip() == Model::UnlimitedFarClip);
+    assert(endlessCamera->IsAspectRatioFromViewport() && endlessCamera->GetAspectRatio() == 1);
     const auto* ortho = model->FindChild("flat")->GetComponent<CameraComponent>();
     assert(
         ortho->GetProjection() == CoreEngine::CameraProjection::Orthographic &&
@@ -2969,6 +2971,22 @@ void TestGltfImportCameras()
     const auto merged = Model::GltfSceneImporter(nullptr).ImportScene(file.c_str(), 1);
     assert(merged && merged->Flattened && merged->Nodes.size() == 1 && !merged->Nodes[0].Camera);
     assert(HasWarning(*merged, "4 camera(s)"));
+
+    // Tỉ lệ 0 hay âm trong file là số hỏng, không phải "không nêu".
+    for (const char* ratio : {"0", "-1"})
+    {
+        const auto folder = WriteModelFiles(
+            "ip_gltf_camera",
+            {{"bad.gltf",
+              std::string(
+                  R"({"asset":{"version":"2.0"},"scenes":[{"nodes":[0]}],"nodes":[{"name":"eye","camera":0}],)"
+              ) + R"("cameras":[{"type":"perspective","perspective":{"yfov":1,"znear":0.1,"aspectRatio":)" +
+                  ratio + "}}]}"}}
+        );
+        const auto bad = Model::GltfSceneImporter(nullptr).ImportScene((folder / "bad.gltf").string().c_str(), 1000);
+        assert(bad && !bad->Nodes[0].Camera && HasWarning(*bad, "'eye'"));
+        std::filesystem::remove_all(folder);
+    }
     ECS::Shutdown();
     std::cout << "  -> Cameras PASS!\n";
 }
@@ -3024,6 +3042,27 @@ void TestNodeTreeCameras()
             for (int column = 0; column < 4; ++column) assert(glm::length(before[column] - after[column]) < 1e-4f);
         }
     }
+
+    // Tỉ lệ: camera theo khung nhìn và chưa có tỉ lệ riêng thì file không nêu, camera khác thì giữ số của nó.
+    const Unique<Node> ratioScene = Node::Create("Scene");
+    const auto addRatio = [&](const char* name) {
+        return ratioScene->CreateChild(name)->AddComponent<CameraComponent>();
+    };
+    addRatio("follows");
+    addRatio("stated")->SetAspectRatio(1.5f);
+    addRatio("square")->SetAspectRatioFromViewport(false);
+    addRatio("flat")->SetOrthographic(2.0f, 0.1f, 10.0f);
+    const std::string ratioFile = (folder / "ratios.gltf").string();
+    assert(Model::GltfSceneExporter().ExportScene(read(*ratioScene), ratioFile.c_str()));
+    const auto ratioCopy = Model::GltfSceneImporter(nullptr).ImportScene(ratioFile.c_str(), 1000);
+    assert(ratioCopy && ratioCopy->Warnings.empty());
+    std::map<std::string, float> ratios;
+    for (const Model::ImportedNode& node : ratioCopy->Nodes)
+    {
+        if (node.Camera) ratios[node.Name] = node.Camera->AspectRatio;
+    }
+    assert(ratios.size() == 4 && ratios["follows"] == 0 && ratios["stated"] == 1.5f);
+    assert(ratios["square"] == 1 && ratios["flat"] == 1);
 
     // Camera mà glTF không ghi được: cảnh báo, còn node của nó vẫn được xuất.
     const std::vector<std::function<void(CameraComponent&)>> changes{

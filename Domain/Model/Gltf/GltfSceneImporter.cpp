@@ -363,7 +363,7 @@ namespace Model {
 				if (source.Type == GltfCameraType::Perspective) {
 					camera.Type = CameraType::Perspective;
 					camera.FovY = source.YFov;
-					camera.AspectRatio = source.AspectRatio.value_or(1.0f);
+					camera.AspectRatio = source.AspectRatio.value_or(0.0f);
 				} else {
 					camera.Type = CameraType::Orthographic;
 					camera.Height = 2.0f * source.YMag;
@@ -373,7 +373,8 @@ namespace Model {
 				camera.FarClip = source.ZFar.value_or(0.0f);
 				camera.HasFixedAspectRatio = source.HasFixedAspectRatio;
 				camera.Exposure = source.Exposure;
-				const bool isEmpty = source.ZFar && *source.ZFar <= source.ZNear;
+				const bool isEmpty = (source.ZFar && *source.ZFar <= source.ZNear)
+					|| (source.AspectRatio && *source.AspectRatio == 0.0f);
 				if (camera.IsValid() && !isEmpty) target.Camera = camera;
 				else Warn("the camera of node '" + target.Name + "' has a view that can't be drawn and is not read");
 			}

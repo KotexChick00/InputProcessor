@@ -252,8 +252,12 @@ namespace Model {
 				camera.NearClip = source->GetNearClip();
 				camera.FarClip =
 					isPerspective && source->GetFarClip() == UnlimitedFarClip ? 0.0f : source->GetFarClip();
-				camera.AspectRatio = source->GetAspectRatio();
 				camera.HasFixedAspectRatio = !source->IsAspectRatioFromViewport();
+				// CameraComponent không nhớ tỉ lệ có được nêu hay không. 1 là số ban đầu của nó: camera theo khung nhìn mà còn
+				// số đó thì coi như không nêu, để chương trình khác cũng vẽ theo khung nhìn của mình.
+				const bool isRatioStated =
+					!isPerspective || camera.HasFixedAspectRatio || source->GetAspectRatio() != 1.0f;
+				camera.AspectRatio = isRatioStated ? source->GetAspectRatio() : 0.0f;
 				camera.Exposure = source->GetExposure();
 				const bool isEmpty = source->GetFarClip() <= source->GetNearClip();
 				if (camera.IsValid() && !isEmpty) {

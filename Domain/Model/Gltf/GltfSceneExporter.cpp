@@ -473,7 +473,7 @@ namespace Model {
 				if (camera.Type == CameraType::Perspective) {
 					result.Type = GltfCameraType::Perspective;
 					result.YFov = camera.FovY;
-					result.AspectRatio = camera.AspectRatio;
+					if (camera.AspectRatio > 0.0f) result.AspectRatio = camera.AspectRatio;
 				} else {
 					result.Type = GltfCameraType::Orthographic;
 					result.YMag = camera.Height * 0.5f;
