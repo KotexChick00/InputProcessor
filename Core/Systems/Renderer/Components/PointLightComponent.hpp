@@ -18,12 +18,12 @@ namespace CoreEngine
         {
         }
 
-        // Color times Intensity.
+        // Color times Intensity, in candela.
         CORE_FORCE_INLINE glm::vec3 GetRadiance() const { return glm::vec3(Color.Red, Color.Green, Color.Blue) * Intensity; }
 
         ColorRGBA Color;           // Only RGB is used
-        float Intensity;           // Scales Color
-        float Range;               // No light beyond it
+        float Intensity;           // Candela (cd), as glTF: I / d^2 lux at d meters
+        float Range;               // Meters, no light beyond it
         bool CastShadows = false;  // Gets a shadow cubemap (LightManager::BuildLightBlock)
         float ShadowBias = 0.005f; // Fraction of the distance to the light, against shadow acne (plus a normal offset growing with the filter at a grazing angle)
     };

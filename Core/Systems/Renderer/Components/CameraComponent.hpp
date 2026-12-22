@@ -32,8 +32,8 @@ namespace CoreEngine
         const TransformComponent* GetTransform() const;
 
         // --- Projection ---
+        // nearClip and farClip are in meters, as height: the visible height, whose width is height * aspect ratio.
         void SetPerspective(float fovYRadians, float nearClip, float farClip);
-        // height is the visible height in world units; the width is height * aspect ratio.
         void SetOrthographic(float height, float nearClip, float farClip);
         // Ignored when width or height is 0 (minimized window).
         void SetViewportSize(uint32_t width, uint32_t height);

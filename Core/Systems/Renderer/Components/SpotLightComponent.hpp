@@ -22,12 +22,12 @@ namespace CoreEngine
         {
         }
 
-        // Color times Intensity.
+        // Color times Intensity, in candela.
         CORE_FORCE_INLINE glm::vec3 GetRadiance() const { return glm::vec3(Color.Red, Color.Green, Color.Blue) * Intensity; }
 
         ColorRGBA Color;           // Only RGB is used
-        float Intensity;           // Scales Color
-        float Range;               // No light beyond it
+        float Intensity;           // Candela (cd) inside the inner cone, as glTF: I / d^2 lux at d meters
+        float Range;               // Meters, no light beyond it
         float InnerConeAngle;      // Half-angle (radians) of full light
         float OuterConeAngle;      // Half-angle (radians) beyond which there is no light
         bool CastShadows = false;  // Gets a tile of the shadow atlas (LightManager::BuildLightBlock)

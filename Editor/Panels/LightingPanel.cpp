@@ -66,18 +66,18 @@ namespace Editor
             wxPGProperty* display = mGrid->Append(new wxPropertyCategory("Display", "Category.Display"));
             PropertyBuilder displayBuilder(*mGrid, display, "Display");
             displayBuilder.AddEnum("Tone Mapping", {"None", "Reinhard"}, static_cast<int>(mEditor->GetToneMapping()));
-            displayBuilder.AddFloat("Viewport Exposure", mEditor->GetViewportExposure(), 0.1, -10.0, 10.0);
+            displayBuilder.AddFloat("Viewport Exposure", mEditor->GetViewportExposure(), 0.1, -10.0, 10.0, PropertyUnit::ExposureValue);
 
             const ShadowSettings& settings = mEditor->GetShadowSettings();
             wxPGProperty* shadows = mGrid->Append(new wxPropertyCategory("Shadows", "Category.Shadows"));
             PropertyBuilder shadowBuilder(*mGrid, shadows, "Shadows");
             shadowBuilder.AddBool("Enabled", settings.Enabled);
             shadowBuilder.AddEnum("Soft Shadow", {"Hard", "PCF"}, static_cast<int>(settings.SoftShadow));
-            wxPGProperty* kernel = shadowBuilder.AddFloat("PCF Kernel Radius", settings.PcfKernelRadius, 1.0, 0.0, 3.0);
-            wxPGProperty* disk = shadowBuilder.AddFloat("Point PCF Disk Radius", settings.PointPcfDiskRadius, 0.002, 0.0, 1.0);
+            wxPGProperty* kernel = shadowBuilder.AddFloat("PCF Kernel Radius", settings.PcfKernelRadius, 1.0, 0.0, 3.0, PropertyUnit::Texel);
+            wxPGProperty* disk = shadowBuilder.AddFloat("Point PCF Disk Radius", settings.PointPcfDiskRadius, 0.002, 0.0, 1.0, PropertyUnit::Radian);
             shadowBuilder.AddEnum("Atlas Size", {"1024", "2048", "4096", "8192"}, FindSizeIndex(AtlasSizes, settings.AtlasSize));
             shadowBuilder.AddEnum("Point Map Size", {"256", "512", "1024", "2048"}, FindSizeIndex(PointMapSizes, settings.PointMapSize));
-            shadowBuilder.AddFloat("Directional Distance", settings.DirectionalDistance, 1.0, 1.0, 1000.0);
+            shadowBuilder.AddFloat("Directional Distance", settings.DirectionalDistance, 1.0, 1.0, 1000.0, PropertyUnit::Meter);
 
             // The radii only matter to PCF
             const bool pcf = settings.SoftShadow == SoftShadowSpec::PCF;

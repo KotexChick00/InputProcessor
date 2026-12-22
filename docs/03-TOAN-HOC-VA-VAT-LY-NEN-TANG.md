@@ -54,7 +54,19 @@ Các con số ví dụ dưới đây được tính lại bằng script (Python/
 
 Hệ tay phải nghĩa là: nếu +X chỉ sang phải và +Y chỉ lên thì +Z chỉ **về phía người nhìn** (ra khỏi màn hình). Vì thế "phía trước" của camera là −Z.
 
-Đơn vị độ dài là **mét**: 1 đơn vị trong cảnh là 1 m. Model được đổi sang mét khi nhập (tài liệu 02, mục nhập model).
+### Đơn vị đo
+
+Mọi đại lượng dùng hệ **SI**. Editor hiện đơn vị ngay sau giá trị.
+
+| Đại lượng | Đơn vị | Ghi chú |
+|---|---|---|
+| Độ dài, vị trí, tầm đèn, near/far | mét (m) | model được đổi sang mét khi nhập (tài liệu 02, mục nhập model) |
+| Thời gian | giây (s) | `Time`, key của animation; thanh trạng thái ghi ms |
+| Góc | radian (rad) trong code | Editor hiện độ (°), là đơn vị ngoài SI được phép dùng cùng SI |
+| Cường độ đèn Point, Spot | candela (cd) | như `KHR_lights_punctual` của glTF |
+| Cường độ đèn Directional | lux (lx) | độ rọi trên mặt vuông góc với tia |
+
+Không có đơn vị SI: tỉ lệ, màu, độ mờ, `shininess` là số thuần; phơi sáng tính bằng EV, mỗi bậc gấp đôi.
 
 ## 2. Vector
 
@@ -422,7 +434,9 @@ Nhân đôi khoảng cách thì độ rọi còn 1/4.
 | **Point** | nguồn điểm, đẳng hướng | suy giảm theo `d`, tầm `range` |
 | **Spot** | nguồn điểm bị chắn thành hình nón | suy giảm theo `d` và theo góc |
 
-Cường độ trong engine là **đại lượng không đơn vị** (`Color × Intensity`, đã nhân sẵn khi gửi lên GPU), không phải watt hay lumen. Nó chỉ có nghĩa tương đối giữa các đèn.
+Cường độ của Point và Spot tính bằng **candela**, của Directional bằng **lux** (`Color × Intensity`, đã nhân sẵn khi gửi lên GPU). Hai đơn vị khớp nhau qua `E = I / d²`: đèn 2 cd ở cách 2 m rọi 0,5 lx, sáng đúng bằng đèn Directional 0,5 lx (`CheckLightUnits` trong `test_wx_integration`). Mức hiển thị: 1 lx chiếu thẳng vào mặt trắng cho pixel trắng khi phơi sáng 0 EV.
+
+> **Giới hạn.** Phong cộng ánh sáng trên màu đã mã hóa gamma, nên gấp đôi số lux không bằng tăng 1 EV (bằng 2,2 EV). Vì vậy chưa thể nhập số đo ngoài đời, như nắng 100 000 lx, rồi bù bằng phơi sáng.
 
 ## 12. Định luật cosin Lambert và phản xạ khuếch tán
 

@@ -447,7 +447,7 @@ namespace Editor
             builder.AddReadOnly("To", wxString::FromUTF8(stateName(transition->TargetState)));
             builder.AddBool("Has Exit Time", transition->HasExitTime);
             builder.AddFloat("Exit Time", transition->ExitTime, 0.05, 0.0, 100.0)->SetHelpString("Normalized time of the source state: 1 = end of its clip");
-            builder.AddFloat("Duration", transition->Duration, 0.05, 0.0, 100.0)->SetHelpString("Crossfade length in seconds");
+            builder.AddFloat("Duration", transition->Duration, 0.05, 0.0, 100.0, PropertyUnit::Second)->SetHelpString("Crossfade length");
             if (!transition->IsValid())
             {
                 builder.AddReadOnly("Warning", "Never fires: add a condition or an exit time");

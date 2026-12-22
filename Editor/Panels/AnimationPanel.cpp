@@ -77,7 +77,7 @@ namespace Editor
         clipRow->Add(deleteClipButton, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, 12);
         clipRow->Add(new wxStaticText(mContent, wxID_ANY, "Wrap"), 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, 4);
         clipRow->Add(mWrapChoice, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, 12);
-        clipRow->Add(new wxStaticText(mContent, wxID_ANY, "Length"), 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, 4);
+        clipRow->Add(new wxStaticText(mContent, wxID_ANY, "Length (s)"), 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, 4);
         clipRow->Add(mLengthSpin, 0, wxALIGN_CENTER_VERTICAL);
 
         mPlayButton = new wxButton(mContent, wxID_ANY, "Preview");
@@ -94,7 +94,7 @@ namespace Editor
         auto* keyRow = new wxBoxSizer(wxHORIZONTAL);
         keyRow->Add(mPlayButton, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, 2);
         keyRow->Add(stopButton, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, 12);
-        keyRow->Add(new wxStaticText(mContent, wxID_ANY, "Time"), 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, 4);
+        keyRow->Add(new wxStaticText(mContent, wxID_ANY, "Time (s)"), 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, 4);
         keyRow->Add(mTimeSpin, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, 12);
         keyRow->Add(new wxStaticText(mContent, wxID_ANY, "Interpolation"), 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, 4);
         keyRow->Add(mInterpolationChoice, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, 4);

@@ -19,7 +19,7 @@ namespace CoreEngine
         TransformComponent();
         explicit TransformComponent(const glm::vec3& position, const glm::quat& rotation = glm::quat(1.f, 0.f, 0.f, 0.f), const glm::vec3& scale = glm::vec3(1.f));
 
-        // --- Local position ---
+        // --- Local position (meters, along the parent's axes) ---
         CORE_FORCE_INLINE const glm::vec3& GetPosition() const { return mPosition; }
         void SetPosition(const glm::vec3& position);
         void Translate(const glm::vec3& offset);

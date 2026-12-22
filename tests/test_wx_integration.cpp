@@ -562,6 +562,26 @@ public:
         light->SetEnabled(false);
     }
 
+    // Intensities are in the units of glTF: a directional light of 0.5 lx and a point or spot light of 2 cd at 2 m (2 / 2^2
+    // = 0.5 lx) light the plane the same, half of the 1 lx that shows a white surface as white.
+    void CheckLightUnits() {
+        CoreEngine::ECS::Actor lamp = CoreEngine::ECS::CreateActor();
+        auto* transform = lamp.AddComponent<CoreEngine::TransformComponent>();
+        transform->SetPosition(glm::vec3(0, 2, 0));
+        transform->SetForward(glm::vec3(0, -1, 0), glm::vec3(0, 0, -1));
+        const CoreEngine::ColorRGBA white(1, 1, 1);
+        const auto check = [this](const char* name, auto* light) {
+            Render();
+            const int red = Read(glm::vec3(0));
+            std::cout << "  " << name << ": " << red << ", expected 128\n";
+            assert(std::abs(red - 128) <= 2);
+            light->SetEnabled(false);
+        };
+        check("directional light of 0.5 lx", lamp.AddComponent<CoreEngine::DirectionalLightComponent>(white, 0.5f));
+        check("point light of 2 cd at 2 m", lamp.AddComponent<CoreEngine::PointLightComponent>(white, 2.0f, 1000.0f));
+        check("spot light of 2 cd at 2 m", lamp.AddComponent<CoreEngine::SpotLightComponent>(glm::radians(20.0f), glm::radians(30.0f), white, 2.0f, 1000.0f));
+    }
+
     // How far the edge at z = 0.5 of the shadow around (2, 0, 0) fades, in shadow map texels (of texel meters): reads the
     // plane from the middle of the shadow to the light, in steps of a tenth of a texel.
     float MeasureShadowEdge(float texel) {
@@ -728,6 +748,7 @@ public:
     void OnLoopClient() override {
         if (checked) return;
         CheckInverseSquareFalloff();
+        CheckLightUnits();
         CheckPcfWidth();
         CheckToneMapping();
         CheckEveryLightCastsItsShadow();

@@ -19,32 +19,36 @@ namespace Editor
         return mGrid.AppendIn(mCategory, property);
     }
 
-    void PropertyBuilder::MakeSpin(wxPGProperty* property, double step)
+    void PropertyBuilder::MakeSpin(wxPGProperty* property, double step, const char* unit)
     {
         mGrid.SetPropertyEditor(property, wxPGEditor_SpinCtrl);
         property->SetAttribute(wxPG_ATTR_SPINCTRL_STEP, step);
         property->SetAttribute(wxPG_ATTR_SPINCTRL_MOTION, true); // Drag the spin buttons to scrub the value
         property->SetAttribute(wxPG_FLOAT_PRECISION, 3);
+        if (*unit != '\0')
+        {
+            property->SetAttribute(wxPG_ATTR_UNITS, wxString::FromUTF8(unit));
+        }
     }
 
-    wxPGProperty* PropertyBuilder::AddVec3(const char* label, const glm::vec3& value, double step)
+    wxPGProperty* PropertyBuilder::AddVec3(const char* label, const glm::vec3& value, double step, const char* unit)
     {
         wxPGProperty* parent = Append(new wxStringProperty(label, mPrefix + "." + label, wxS("<composed>")));
         const char* const axes[3] = {"X", "Y", "Z"};
         for (int axis = 0; axis < 3; ++axis)
         {
             wxPGProperty* child = mGrid.AppendIn(parent, new wxFloatProperty(axes[axis], wxPG_LABEL, value[axis]));
-            MakeSpin(child, step);
+            MakeSpin(child, step, unit);
         }
         // Only the children are edited (the composed text would round the values).
         mGrid.SetPropertyReadOnly(parent, true, wxPGPropertyValuesFlags::DontRecurse);
         return parent;
     }
 
-    wxPGProperty* PropertyBuilder::AddFloat(const char* label, double value, double step, double minimum, double maximum)
+    wxPGProperty* PropertyBuilder::AddFloat(const char* label, double value, double step, double minimum, double maximum, const char* unit)
     {
         wxPGProperty* property = Append(new wxFloatProperty(label, mPrefix + "." + label, value));
-        MakeSpin(property, step);
+        MakeSpin(property, step, unit);
         property->SetAttribute(wxPG_ATTR_MIN, minimum);
         property->SetAttribute(wxPG_ATTR_MAX, maximum);
         return property;

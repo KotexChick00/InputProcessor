@@ -19,11 +19,11 @@ namespace Editor
         // Both projections' values are shown (and kept): changing Projection then
         // needs no rebuild, which would clear the grid while the Projection combo box
         // is still alive (crash in wxPGComboBox::OnDrawItem).
-        builder.AddFloat("Field Of View", glm::degrees(camera->GetFovY()), 1.0, 1.0, 179.0);
-        builder.AddFloat("Size", camera->GetOrthographicHeight(), 0.5, 0.01, 10000.0);
-        builder.AddFloat("Near", camera->GetNearClip(), 0.05, 0.001, 10000.0);
-        builder.AddFloat("Far", camera->GetFarClip(), 10.0, 0.01, 100000.0);
-        builder.AddFloat("Exposure", camera->GetExposure(), 0.1, -10.0, 10.0);
+        builder.AddFloat("Field Of View", glm::degrees(camera->GetFovY()), 1.0, 1.0, 179.0, PropertyUnit::Degree);
+        builder.AddFloat("Size", camera->GetOrthographicHeight(), 0.5, 0.01, 10000.0, PropertyUnit::Meter);
+        builder.AddFloat("Near", camera->GetNearClip(), 0.05, 0.001, 10000.0, PropertyUnit::Meter);
+        builder.AddFloat("Far", camera->GetFarClip(), 10.0, 0.01, 100000.0, PropertyUnit::Meter);
+        builder.AddFloat("Exposure", camera->GetExposure(), 0.1, -10.0, 10.0, PropertyUnit::ExposureValue);
     }
 
     bool CameraInspector::Apply(CoreEngine::Node& node, const PropertyChange& change)
