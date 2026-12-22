@@ -26,7 +26,7 @@ src = g('Core/Application/*.cpp', 'Core/Input/Wx/*.cpp', 'Core/Window/Wx/*.cpp',
         'Domain/Model/Gltf/*.cpp', 'Domain/Model/Importers/*.cpp', 'Domain/Model/Importers/AssimpModelImporter/*.cpp',
         'Core/Window/WindowPlatformFactory.cpp', 'Core/Systems/Renderer/RendererPlatformFactory.cpp',
         'Core/Systems/Renderer/RendererSystem.cpp', 'Core/Systems/Renderer/CameraManager.cpp',
-        'Core/Systems/Renderer/LightManager.cpp', 'Domain/Model/RenderModel.cpp', 'Domain/Model/AdsMaterial.cpp', 'Domain/Model/ModelNodeBuilder.cpp',
+        'Core/Systems/Renderer/LightManager.cpp', 'Domain/Model/RenderModel.cpp', 'Domain/Model/AdsMaterial.cpp', 'Domain/Model/ModelNodeBuilder.cpp', 'Domain/Model/NodeTreeReader.cpp',
         'Library/Glad/src/glad.c')
 excluded = ('Core\\Input\\GLFW', 'Core\\Window\\GLFW', 'Core\\UI')
 hdr = [h for h in g('Core/**/*.hpp', 'Core/**/*.h', 'Domain/**/*.hpp', 'Domain/**/*.h', 'Library/Glad/include/**/*.h')

@@ -354,7 +354,9 @@ namespace Model {
 				result.Source = FindImageFile(image.Uri);
 				std::error_code error;
 				if (!std::filesystem::is_regular_file(PathFromUtf8(result.Source), error)) throw GltfError("the image '" + result.Source + "' does not exist");
-				if (ToKey(sampler) == ToKey(TextureConfiguration())) {
+				// OpenglTexture::FromFile mở file bằng bảng mã ANSI của Windows, nên không thấy file có chữ ngoài ASCII trong đường dẫn.
+				const bool isAscii = std::all_of(result.Source.begin(), result.Source.end(), [](char character) { return static_cast<unsigned char>(character) < 0x80; });
+				if (isAscii && ToKey(sampler) == ToKey(TextureConfiguration())) {
 					result.Texture = mResourceManager->CreateTexture(result.Source);
 					if (!result.Texture) throw GltfError("the image '" + result.Source + "' can't be read");
 					return result;

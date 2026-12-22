@@ -378,16 +378,25 @@
     <ClCompile Include="$(IPRoot)Domain\Model\Gltf\GltfAccessorReader.cpp">
       <Filter>Domain\Model\Gltf</Filter>
     </ClCompile>
+    <ClCompile Include="$(IPRoot)Domain\Model\Gltf\GltfImageFile.cpp">
+      <Filter>Domain\Model\Gltf</Filter>
+    </ClCompile>
     <ClCompile Include="$(IPRoot)Domain\Model\Gltf\GltfMeshReader.cpp">
       <Filter>Domain\Model\Gltf</Filter>
     </ClCompile>
     <ClCompile Include="$(IPRoot)Domain\Model\Gltf\GltfReader.cpp">
       <Filter>Domain\Model\Gltf</Filter>
     </ClCompile>
+    <ClCompile Include="$(IPRoot)Domain\Model\Gltf\GltfSceneExporter.cpp">
+      <Filter>Domain\Model\Gltf</Filter>
+    </ClCompile>
     <ClCompile Include="$(IPRoot)Domain\Model\Gltf\GltfSceneImporter.cpp">
       <Filter>Domain\Model\Gltf</Filter>
     </ClCompile>
     <ClCompile Include="$(IPRoot)Domain\Model\Gltf\GltfUri.cpp">
+      <Filter>Domain\Model\Gltf</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Domain\Model\Gltf\GltfWriter.cpp">
       <Filter>Domain\Model\Gltf</Filter>
     </ClCompile>
     <ClCompile Include="$(IPRoot)Domain\Model\Importers\AssimpModelImporter\AssimpModelImporter.cpp">
@@ -403,6 +412,9 @@
       <Filter>Domain\Model\Importers</Filter>
     </ClCompile>
     <ClCompile Include="$(IPRoot)Domain\Model\ModelNodeBuilder.cpp">
+      <Filter>Domain\Model</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Domain\Model\NodeTreeReader.cpp">
       <Filter>Domain\Model</Filter>
     </ClCompile>
     <ClCompile Include="$(IPRoot)Domain\Model\RenderModel.cpp">
@@ -884,16 +896,25 @@
     <ClInclude Include="$(IPRoot)Domain\Model\Gltf\GltfError.hpp">
       <Filter>Domain\Model\Gltf</Filter>
     </ClInclude>
+    <ClInclude Include="$(IPRoot)Domain\Model\Gltf\GltfImageFile.hpp">
+      <Filter>Domain\Model\Gltf</Filter>
+    </ClInclude>
     <ClInclude Include="$(IPRoot)Domain\Model\Gltf\GltfMeshReader.hpp">
       <Filter>Domain\Model\Gltf</Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Domain\Model\Gltf\GltfReader.hpp">
       <Filter>Domain\Model\Gltf</Filter>
     </ClInclude>
+    <ClInclude Include="$(IPRoot)Domain\Model\Gltf\GltfSceneExporter.hpp">
+      <Filter>Domain\Model\Gltf</Filter>
+    </ClInclude>
     <ClInclude Include="$(IPRoot)Domain\Model\Gltf\GltfSceneImporter.hpp">
       <Filter>Domain\Model\Gltf</Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Domain\Model\Gltf\GltfUri.hpp">
+      <Filter>Domain\Model\Gltf</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Domain\Model\Gltf\GltfWriter.hpp">
       <Filter>Domain\Model\Gltf</Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Domain\Model\IBoundingBox.hpp">
@@ -903,6 +924,9 @@
       <Filter>Domain\Model</Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Domain\Model\IRenderResourceFactory.hpp">
+      <Filter>Domain\Model</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Domain\Model\ISceneExporter.hpp">
       <Filter>Domain\Model</Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Domain\Model\ImportedLight.hpp">
@@ -945,6 +969,9 @@
       <Filter>Domain\Model</Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Domain\Model\ModelNodeBuilder.hpp">
+      <Filter>Domain\Model</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Domain\Model\NodeTreeReader.hpp">
       <Filter>Domain\Model</Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Domain\Model\RenderModel.hpp">

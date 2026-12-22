@@ -31,6 +31,8 @@ namespace Model {
 	struct GltfScene {
 		std::string Name;
 		std::vector<int> Nodes; // các node gốc
+
+		bool operator==(const GltfScene&) const = default;
 	};
 
 	struct GltfNode {
@@ -45,6 +47,8 @@ namespace Model {
 		// extras.InputProcessor.castShadows
 		std::optional<bool> CastMeshShadows;
 		std::optional<bool> CastLightShadows;
+
+		bool operator==(const GltfNode&) const = default;
 	};
 
 	struct GltfPrimitive {
@@ -53,11 +57,15 @@ namespace Model {
 		int Material = -1;
 		GltfPrimitiveMode Mode = GltfPrimitiveMode::Triangles;
 		bool HasMorphTargets = false;
+
+		bool operator==(const GltfPrimitive&) const = default;
 	};
 
 	struct GltfMesh {
 		std::string Name;
 		std::vector<GltfPrimitive> Primitives;
+
+		bool operator==(const GltfMesh&) const = default;
 	};
 
 	// Các phần tử của accessor được thay giá trị: Count chỉ số tăng dần và Count giá trị, mỗi loại ở một bufferView.
@@ -68,6 +76,8 @@ namespace Model {
 		GltfComponentType IndicesType = GltfComponentType::UnsignedInt;
 		int ValuesBufferView = -1;
 		uint64_t ValuesByteOffset = 0;
+
+		bool operator==(const GltfSparse&) const = default;
 	};
 
 	struct GltfAccessor {
@@ -79,6 +89,8 @@ namespace Model {
 		GltfAccessorType Type = GltfAccessorType::Scalar;
 		std::optional<GltfSparse> Sparse;
 		std::vector<double> Min, Max;
+
+		bool operator==(const GltfAccessor&) const = default;
 	};
 
 	struct GltfBufferView {
@@ -87,12 +99,16 @@ namespace Model {
 		uint64_t ByteLength = 0;
 		uint64_t ByteStride = 0; // 0: các phần tử nằm sát nhau
 		int Target = 0;          // 34962 đỉnh, 34963 chỉ số, 0 không nêu
+
+		bool operator==(const GltfBufferView&) const = default;
 	};
 
 	struct GltfBuffer {
 		std::string Uri;
 		uint64_t ByteLength = 0;
 		std::vector<unsigned char> Data; // ByteLength byte; rỗng khi file không nói dữ liệu nằm ở đâu
+
+		bool operator==(const GltfBuffer&) const = default;
 	};
 
 	// KHR_texture_transform
@@ -101,6 +117,8 @@ namespace Model {
 		float Rotation = 0.0f; // radian
 		glm::vec2 Scale{ 1.0f };
 		std::optional<int> TexCoord; // thay cho TexCoord của GltfTextureInfo
+
+		bool operator==(const GltfTextureTransform&) const = default;
 	};
 
 	struct GltfTextureInfo {
@@ -108,6 +126,8 @@ namespace Model {
 		int TexCoord = 0;
 		float Scale = 1.0f; // scale của normalTexture, strength của occlusionTexture
 		std::optional<GltfTextureTransform> Transform;
+
+		bool operator==(const GltfTextureInfo&) const = default;
 	};
 
 	// KHR_materials_pbrSpecularGlossiness
@@ -117,6 +137,8 @@ namespace Model {
 		float GlossinessFactor = 1.0f;
 		GltfTextureInfo DiffuseTexture;
 		GltfTextureInfo SpecularGlossinessTexture;
+
+		bool operator==(const GltfSpecularGlossiness&) const = default;
 	};
 
 	// extras.InputProcessor của material: các giá trị Phong mà glTF không có chỗ chứa. Mặc định như ImportedMaterial.
@@ -125,6 +147,8 @@ namespace Model {
 		glm::vec3 Specular{ 0.3f };
 		float Shininess = 32.0f;
 		GltfTextureInfo SpecularTexture;
+
+		bool operator==(const GltfPhongExtras&) const = default;
 	};
 
 	struct GltfMaterial {
@@ -144,11 +168,15 @@ namespace Model {
 		bool DoubleSided = false;
 		std::optional<GltfSpecularGlossiness> SpecularGlossiness;
 		std::optional<GltfPhongExtras> Phong;
+
+		bool operator==(const GltfMaterial&) const = default;
 	};
 
 	struct GltfTexture {
 		int Sampler = -1;
 		int Source = -1; // ảnh; -1 khi ảnh chỉ có trong một extension
+
+		bool operator==(const GltfTexture&) const = default;
 	};
 
 	// Các giá trị là hằng số OpenGL như trong file.
@@ -157,6 +185,8 @@ namespace Model {
 		int MinFilter = 0;
 		int WrapS = 10497; // REPEAT
 		int WrapT = 10497;
+
+		bool operator==(const GltfSampler&) const = default;
 	};
 
 	struct GltfImage {
@@ -164,6 +194,8 @@ namespace Model {
 		std::string Uri; // rỗng khi ảnh nằm trong BufferView
 		std::string MimeType;
 		int BufferView = -1;
+
+		bool operator==(const GltfImage&) const = default;
 	};
 
 	// KHR_lights_punctual: candela cho point và spot, lux cho directional; mét; radian (nửa góc).
@@ -175,6 +207,8 @@ namespace Model {
 		std::optional<float> Range; // không có: không giới hạn
 		float InnerConeAngle = 0.0f;
 		float OuterConeAngle = 0.785398163f; // pi / 4
+
+		bool operator==(const GltfLight&) const = default;
 	};
 
 	struct GltfDocument {
@@ -196,5 +230,7 @@ namespace Model {
 		size_t SkinCount = 0;
 		size_t AnimationCount = 0;
 		size_t CameraCount = 0;
+
+		bool operator==(const GltfDocument&) const = default;
 	};
 }

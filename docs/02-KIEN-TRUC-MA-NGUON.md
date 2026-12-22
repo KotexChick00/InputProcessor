@@ -13,7 +13,7 @@ Tài liệu này mô tả **cái gì nằm ở đâu** và **chạy theo thứ t
 7. [Renderer](#7-renderer)
 8. [Cửa sổ, nhập liệu và sự kiện](#8-cửa-sổ-nhập-liệu-và-sự-kiện)
 9. [Bộ nhớ](#9-bộ-nhớ)
-10. [Domain: nhập model](#10-domain-nhập-model)
+10. [Domain: nhập và xuất model](#10-domain-nhập-và-xuất-model)
 11. [Editor](#11-editor)
 12. [Test](#12-test)
 13. [Công thức mở rộng](#13-công-thức-mở-rộng)
@@ -39,7 +39,7 @@ flowchart TB
         T4["test_wx_integration"]
     end
     subgraph Domain["Domain/ (đọc model, camera cũ)"]
-        Model["Model: ImportedScene,<br/>GltfSceneImporter,<br/>AssimpSceneImporter,<br/>ModelNodeBuilder"]
+        Model["Model: ImportedScene,<br/>GltfSceneImporter,<br/>AssimpSceneImporter,<br/>ModelNodeBuilder,<br/>NodeTreeReader,<br/>GltfSceneExporter"]
         Cam["Camera: OrbitCamera,<br/>InputMap"]
     end
     subgraph Core["Core/ (thư viện engine, namespace CoreEngine)"]
@@ -89,8 +89,8 @@ Ba nguyên tắc dựng nên toàn bộ thiết kế:
 | `Core/Event/` | `EventDispatcher`, `EventContext`, `EventAction` | `CoreEngine` |
 | `Core/Memory/` | `LinearAllocator`, `StackAllocator`, `PoolAllocator`, `MemoryManager`, `MemoryChunkManager` | `CoreEngine` |
 | `Core/Logger/`, `Core/Time/`, `Core/UI/` | log (spdlog), thời gian, ImGui | `CoreEngine` |
-| `Domain/Model/` | `ImportedScene`, `ModelNodeBuilder`, importer; `RenderModel`, `AdsMaterial` (đường cũ) | `Model` |
-| `Domain/Model/Gltf/` | đọc glTF/GLB không qua Assimp: `GltfReader` (file → `GltfDocument`), `GltfAccessorReader`, `GltfMeshReader`, `GltfSceneImporter` (→ `ImportedScene`), `GltfUri`, `GltfError` | `Model` |
+| `Domain/Model/` | `ImportedScene`, `ModelNodeBuilder` (→ cây `Node`), `NodeTreeReader` (chiều ngược lại), importer; `RenderModel`, `AdsMaterial` (đường cũ) | `Model` |
+| `Domain/Model/Gltf/` | đọc và ghi glTF/GLB không qua Assimp: `GltfReader` (file → `GltfDocument`), `GltfAccessorReader`, `GltfMeshReader`, `GltfSceneImporter` (→ `ImportedScene`); `GltfSceneExporter` (`ImportedScene` →), `GltfImageFile`, `GltfWriter` (`GltfDocument` → file); `GltfUri`, `GltfError` | `Model` |
 | `Domain/Camera/` | `OrbitCamera` + máy trạng thái, `FreeCamera` (thư viện cũ) | `Domain::Camera` |
 | `Editor/` | `EditorApplication`, `main.cpp` | `Editor` |
 | `Editor/Window/` | `WxEditorWindow`, `WxEditorViewportCanvas`, input của editor | `Editor` |
@@ -535,7 +535,7 @@ classDiagram
 
 Ai dùng gì: `ComponentContainer<T>` và `OpenglResourceManager` dùng `MemoryChunkManager`; `RendererSystem` lấy bộ nhớ per-frame từ `GlobalMemoryManager`. Mọi bộ cấp phát **không sao chép được**.
 
-## 10. Domain: nhập model
+## 10. Domain: nhập và xuất model
 
 ```mermaid
 flowchart LR
@@ -612,6 +612,32 @@ flowchart LR
 - **Ảnh.** URI tương đối (kể cả bắt đầu bằng `../`) được tìm bằng `TexturePathResolver`. URI là đường dẫn mạng, đường dẫn tuyệt đối hay `http:` không được mở; importer chỉ tìm tên file của nó cạnh model. Ảnh không đọc được chỉ làm mất texture đó, kèm cảnh báo.
 - **Cường độ đèn** nằm riêng ở `ImportedLight::Intensity`. Assimp thì nhân sẵn vào `Color`.
 - `ImportedScene::Textures` ghi nguồn, byte gốc của ảnh nhúng và cách lấy mẫu của mỗi texture, đủ để xuất lại. Cả hai importer đều điền.
+- **Đường dẫn ảnh có chữ ngoài ASCII** (`ảnh gỗ.png`): importer tự đọc byte rồi gọi `CreateTextureFromMemory`, vì `OpenglTexture::FromFile` mở file bằng bảng mã ANSI của Windows nên không thấy nó.
+
+### Exporter glTF
+
+```mermaid
+flowchart LR
+    T["Cây Node"] --> NR["NodeTreeReader::Read<br/>(root, nguồn của texture)"]
+    NR --> IS["ImportedScene"]
+    IM["Importer bất kỳ"] -.-> IS
+    IS --> SE["GltfSceneExporter<br/>dựng GltfDocument,<br/>ghi file"]
+    IMG["GltfImageFile<br/>byte gốc của ảnh"] --> SE
+    SE --> W["GltfWriter"]
+    W --> F1[".gltf + .bin +<br/>thư mục _textures"]
+    W --> F2[".glb"]
+```
+
+- **Đuôi file chọn dạng ghi.** `.glb`: một file chứa tất cả. Đuôi khác: `<tên>.gltf`, `<tên>.bin` và ảnh trong `<tên>_textures/`.
+- **Không để lại file dở.** Mọi file được ghi ra `.tmp` trước rồi mới đổi tên; lỗi trước bước đổi tên thì file cũ còn nguyên. Mọi ảnh được đọc xong trước khi ghi, nên xuất đè lên chính file đang mở vẫn đúng.
+- **Từ chối thay vì ghi file sai.** Số không hữu hạn, chỉ số đỉnh sai, ảnh không đọc được: `ExportScene` trả `false`, log nêu tên node hoặc ảnh.
+- **Phong → PBR.** Chương trình khác đọc `metallicFactor = 0` và `roughnessFactor = (2 / (shininess + 2))^(1/4)`. Giá trị Phong đúng nằm trong `extras.InputProcessor` (`ambient`, `specular`, `shininess`, `specularTexture`) và chỉ được ghi khi khác mặc định của `ImportedMaterial`. `castShadows` của mesh và đèn cũng nằm trong `extras.InputProcessor` của node.
+- **Ảnh.** PNG và JPEG giữ nguyên từng byte; loại khác đổi sang PNG vì glTF không nhận. Ảnh giống nhau chỉ ghi một lần; ảnh khác nhau trùng tên thì được thêm số.
+- **Đèn.** Màu lớn hơn 1 chuyển bớt sang cường độ; `Range` từ `UnlimitedLightRange` trở lên nghĩa là không giới hạn nên không ghi. Đèn lệch với node, hoặc node có nhiều đèn, thành node con.
+- **Phần `NodeTreeReader` không đọc**: component bị tắt, camera, skybox, script, animator, shader riêng, texture không rõ nguồn. Mỗi thứ có một mục trong `ImportedScene::Warnings`.
+- **Mesh hoặc đèn trên Node không có `TransformComponent`** được renderer đặt ở gốc toạ độ thế giới, không theo Node cha. Khi có Node cha mang transform, nó được xuất thành một node gốc riêng để vẫn ở đúng chỗ đó.
+- **Không tròn vòng tuyệt đối**: `FaceSides::Unspecified` đọc lại thành `Double` (glTF chỉ có có/không), `ClampToBorder` thành `ClampToEdge`, mesh trong node có nhiều mesh mất tên riêng.
+
 
 ### Đường cũ còn lại
 
@@ -733,7 +759,7 @@ Test **không dùng framework**: mỗi file có `main()` gọi các hàm `TestXx
 |---|---|---|
 | `test_core` | không | `EventDispatcher`, Logger, Time, các bộ cấp phát (`Linear/Stack/Pool/MemoryManager/MemoryChunkManager`), input wx (máy trạng thái phím/chuột), vòng lặp `Application` (có renderer/cửa sổ giả), `Node`, `TransformComponent`, `Script` (kể cả `OnFixedUpdate`), `SystemManager` (kể cả `FixedUpdate`), bố cục cubemap, skybox của Node gốc, cấp ô bóng (`LightBlockShadowSlots`) |
 | `test_animation` | không | `Core/Systems/Animation`: nội suy, track, clip, thuộc tính, điều kiện, máy trạng thái, chuyển mượt, thứ tự sau `ScriptSystem` |
-| `test_engine_logic` | không | camera cũ (`OrbitCamera` và điều khiển), máy trạng thái input wx, nhập model: UV, texture fallback, `alphaMode`, blending, wrap mode, `doubleSided`, điểm/đường lẫn trong mesh, alpha màu diffuse của COLLADA, tangent và normal map, cây node, glTF thật |
+| `test_engine_logic` | không | camera cũ (`OrbitCamera` và điều khiển), máy trạng thái input wx, nhập model: UV, texture fallback, `alphaMode`, blending, wrap mode, `doubleSided`, điểm/đường lẫn trong mesh, alpha màu diffuse của COLLADA, tangent và normal map, cây node, glTF thật; ghi glTF, xuất rồi mở lại (`GltfExport*`), đọc cây `Node` (`NodeTree*`) |
 | `test_editor` | không | `MeshPrimitives`, `NodePresets`, `NodeBounds`, `ModelImport` (kể cả texture và nguồn của chúng), `ViewportPicker`, các gizmo, `TextureLibrary` (kể cả `Register`), `FrameStatistics`, `AnimationEditing`, `AnimatorSelection`, công cụ trên model nhập |
 | `test_wx_integration` | **có** (màn hình + OpenGL 4.1) | wx + GL thật: shader, texture nhúng, input wx, framebuffer màu và độ sâu, bóng Directional/Point (Hard, PCF, đổi kích thước map) |
 

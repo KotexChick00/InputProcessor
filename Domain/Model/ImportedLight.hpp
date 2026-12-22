@@ -1,6 +1,8 @@
 #pragma once
+#include <cmath>
 #include <string>
 #include <glm/glm.hpp>
+#include <glm/gtc/quaternion.hpp>
 
 namespace Model {
 	enum class LightType {
@@ -8,6 +10,10 @@ namespace Model {
 		Point,
 		Spot
 	};
+
+	// Tầm (mét) của đèn điểm/spot không giới hạn. Theo KHR_lights_punctual đèn đó chiếu xa vô hạn; engine cần một số hữu hạn, đủ
+	// lớn để ở cách 100 m vẫn còn 99,9% ánh sáng.
+	inline constexpr float UnlimitedLightRange = 1000.0f;
 
 	// Nguồn sáng đọc từ file model.
 	// RenderModel::GetLights(): toạ độ thế giới (đã áp node transform).
@@ -28,5 +34,21 @@ namespace Model {
 		float InnerConeAngle = 0.0f;
 		float OuterConeAngle = 0.0f;
 		bool CastShadows = false; // chỉ file do engine xuất mới có
+
+		// Đèn nằm ở gốc node và (trừ đèn điểm) chiếu theo -Z của node, như component đèn của engine và đèn của glTF. Đèn khác cần
+		// một node con ở Position, xoay theo GetRotation().
+		bool IsAlignedWithNode() const {
+			if (glm::dot(Position, Position) > 1e-8f) return false;
+			if (Type == LightType::Point) return true;
+			return glm::dot(glm::normalize(Direction), glm::vec3(0.0f, 0.0f, -1.0f)) > 1.0f - 1e-4f;
+		}
+
+		// Phép xoay đưa -Z về Direction.
+		glm::quat GetRotation() const {
+			if (Type == LightType::Point || glm::dot(Direction, Direction) <= 1e-8f) return glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
+			const glm::vec3 direction = glm::normalize(Direction);
+			const glm::vec3 up = std::fabs(direction.y) > 0.99f ? glm::vec3(0.0f, 0.0f, 1.0f) : glm::vec3(0.0f, 1.0f, 0.0f);
+			return glm::quatLookAt(direction, up);
+		}
 	};
 }

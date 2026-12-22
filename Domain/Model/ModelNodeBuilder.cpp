@@ -19,10 +19,6 @@ namespace Model {
 	using CoreEngine::TransformComponent;
 
 	namespace {
-		// Tầm của đèn điểm/spot khi file không cho (đơn vị scene). Theo KHR_lights_punctual đèn đó chiếu xa vô hạn; engine cần
-		// một số hữu hạn, đủ lớn để ở cách 100 đơn vị vẫn còn 99,9% ánh sáng.
-		constexpr float UnlimitedLightRange = 1000.0f;
-
 		void AddMesh(Node& node, const ImportedMesh& mesh) {
 			node.AddComponent<CoreEngine::MeshComponent>(mesh.Data);
 
@@ -82,16 +78,8 @@ namespace Model {
 			}
 		}
 
-		// Đèn thẳng hàng với node: ở gốc node và (trừ đèn điểm) nhìn theo -Z, như quy ước của TransformComponent.
-		bool IsAlignedWithNode(const ImportedLight& light) {
-			if (glm::dot(light.Position, light.Position) > 1e-8f) return false;
-			if (light.Type == LightType::Point) return true;
-			const glm::vec3 direction = glm::normalize(light.Direction);
-			return glm::dot(direction, glm::vec3(0.0f, 0.0f, -1.0f)) > 1.0f - 1e-4f;
-		}
-
 		void AddLights(Node& node, const ImportedNode& imported) {
-			const bool attachToNode = imported.Lights.size() == 1 && IsAlignedWithNode(imported.Lights[0]);
+			const bool attachToNode = imported.Lights.size() == 1 && imported.Lights[0].IsAlignedWithNode();
 			if (attachToNode) {
 				AddLightComponent(node, imported.Lights[0]);
 				return;
@@ -100,11 +88,7 @@ namespace Model {
 				Node* child = node.CreateChild(light.Name.empty() ? "Light" : light.Name);
 				TransformComponent* transform = child->AddComponent<TransformComponent>();
 				transform->SetPosition(light.Position);
-				if (light.Type != LightType::Point && glm::dot(light.Direction, light.Direction) > 1e-8f) {
-					const glm::vec3 direction = glm::normalize(light.Direction);
-					const glm::vec3 up = std::fabs(direction.y) > 0.99f ? glm::vec3(0.0f, 0.0f, 1.0f) : glm::vec3(0.0f, 1.0f, 0.0f);
-					transform->SetRotation(glm::quatLookAt(direction, up));
-				}
+				transform->SetRotation(light.GetRotation());
 				AddLightComponent(*child, light);
 			}
 		}
