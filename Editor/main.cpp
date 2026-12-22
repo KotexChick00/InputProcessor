@@ -7,6 +7,16 @@
 #include <iostream>
 #include <stdexcept>
 
+#ifdef _WIN32
+// On a machine with two graphics cards, the NVIDIA and AMD drivers look for these names in the export table of the .exe
+// and then run OpenGL on the discrete card. They must stay in this file: the linker drops them from a static library.
+extern "C"
+{
+    __declspec(dllexport) unsigned long NvOptimusEnablement = 1;
+    __declspec(dllexport) int AmdPowerXpressRequestHighPerformance = 1;
+}
+#endif
+
 int main()
 {
     try
