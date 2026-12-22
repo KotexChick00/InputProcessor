@@ -211,10 +211,10 @@ màu = ambient_cảnh · ambient_vật_liệu · base
 ```
 ratio  = d / range
 window = clamp(1 − ratio⁴, 0, 1)
-atten  = window² / (d² + 1)
+atten  = window² / max(d², 0.0001)
 ```
 
-`+1` ở mẫu tránh chia cho 0 khi đèn sát bề mặt. Có `range` hữu hạn thì shader bỏ qua được các đèn ở xa.
+Khoảng cách là **mét**, và mẫu là `d²` đúng như `KHR_lights_punctual` của glTF; `max` chỉ chặn chia cho 0 khi đèn cách bề mặt dưới 1 cm. Có `range` hữu hạn thì shader bỏ qua được các đèn ở xa.
 
 **Hình nón của spot**: so `theta = dot(−L, hướng_đèn)` (cosin góc lệch) với cosin của góc nón ngoài và trong, rồi `smoothstep(cosOuter, cosInner, theta)`. Trong nón trong: 1; ngoài nón ngoài: 0; giữa hai nón: chuyển mượt. Vì dùng cosin nên so sánh được mà không phải gọi `acos` ở mỗi pixel.
 

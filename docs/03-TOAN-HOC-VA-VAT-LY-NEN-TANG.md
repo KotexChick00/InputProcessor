@@ -475,22 +475,23 @@ Chi tiết cài đặt:
 Nghịch đảo bình phương thuần túy `1/d²` có hai vấn đề: **→ ∞ khi `d → 0`** (đèn sát bề mặt làm cháy sáng) và **không bao giờ về 0** (mọi đèn ảnh hưởng mọi pixel, không thể bỏ qua đèn ở xa). Engine dùng công thức (`Attenuation` trong shader Phong):
 
 ```
-atten(d) = clamp(1 − (d/range)⁴, 0, 1)²  /  (d² + 1)
+atten(d) = clamp(1 − (d/range)⁴, 0, 1)²  /  max(d², 0,0001)
 ```
 
-- Mẫu `d² + 1` giữ hữu hạn tại `d = 0` (giá trị lớn nhất là 1).
+- Mẫu `max(d², 0,0001)` là đúng `d²` từ 1 cm trở ra; dưới 1 cm giá trị đứng ở 10 000 thay vì tới vô cực.
 - Tử số là một **cửa sổ trơn** bằng 1 gần đèn và về đúng **0 tại `d = range`** với đạo hàm cũng bằng 0 (vì lũy thừa bốn rồi bình phương), nên không có "mép" lộ ra khi đèn vừa chạm tới vật.
 
 Ví dụ với `range = 10`:
 
-| `d` | `1/(d²+1)` thuần | `atten(d)` có cửa sổ |
+| `d` | `1/d²` thuần | `atten(d)` có cửa sổ |
 |---|---|---|
-| 1 | 0,5000 | 0,4999 |
-| 5 | 0,0385 | 0,0338 |
-| 9 | 0,0122 | 0,0014 |
-| 10 | 0,0099 | **0** |
+| 0,5 | 4,0000 | 4,0000 |
+| 1 | 1,0000 | 0,9998 |
+| 5 | 0,0400 | 0,0352 |
+| 9 | 0,0123 | 0,0015 |
+| 10 | 0,0100 | **0** |
 
-Gần đèn gần như trùng với `1/d²`; chỉ gần `range` mới bị ép về 0. Dạng công thức này được dùng trong bộ máy Unreal Engine 4 (Brian Karis, *Real Shading in Unreal Engine 4*, SIGGRAPH 2013).
+Gần đèn trùng với `1/d²`; chỉ gần `range` mới bị ép về 0. Cửa sổ lấy từ Unreal Engine 4 (Brian Karis, *Real Shading in Unreal Engine 4*, SIGGRAPH 2013). Mẫu gốc ở đó là `d² + 1` vì Unreal tính bằng **cm**: `+1` chỉ có tác dụng trong khoảng 1 cm quanh đèn. Engine này tính bằng mét, nên cùng số `+1` làm đèn cách bề mặt 1 m chỉ còn một nửa độ sáng; vì vậy không dùng.
 
 ## 15. Đèn chiếu hình nón
 
@@ -608,7 +609,7 @@ Kiểm tra: `yaw = 0`, `pitch = 0` cho `forward = (0, 0, −1)`: nhìn dọc −
 | Nghịch đảo bình phương | `E = Φ/(4πd²)` | 11 | `Attenuation` |
 | Lambert | `E = I cos θ / d²`, `max(N·L,0)` | 12 | `Shade` |
 | Phong | `max(V·R,0)^shininess` | 13 | `Shade` |
-| Suy giảm có cửa sổ | `clamp(1−(d/r)⁴)²/(d²+1)` | 14 | `Attenuation` |
+| Suy giảm có cửa sổ | `clamp(1−(d/r)⁴)²/max(d²,0,0001)` | 14 | `Attenuation` |
 | Nón spot | `smoothstep(cos αₒ, cos αᵢ, cos θ)` | 15 | shader Phong |
 | Over | `C_o = α_s C_s + (1−α_s) C_d` | 16 | `BlendOptions` trong `ModelNodeBuilder` |
 | FOV ngang | `2·atan(tan(fovY/2)·A)` | 17 | |

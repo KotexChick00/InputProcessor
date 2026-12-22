@@ -509,6 +509,68 @@ private:
     const glm::vec3 shadowPoint = glm::vec3(2, 0, 0);
 };
 
+// The light a surface gets, against values computed by hand: a white plane seen from straight above, without ambient
+// nor specular, so a pixel is the light's color times its attenuation.
+class LightApplication : public CoreEngine::Application {
+public:
+    explicit LightApplication(CoreEngine::ApplicationConfiguration& config) : Application(config) {}
+    bool checked = false;
+
+    static CoreEngine::RendererSystem* GetRenderer() { return CoreEngine::ECS::SystemManager::GetInstance().GetSystem<CoreEngine::RendererSystem>(); }
+
+    void OnInitClient() override {
+        CoreEngine::ECS::Actor viewer = CoreEngine::ECS::CreateActor();
+        auto* viewerTransform = viewer.AddComponent<CoreEngine::TransformComponent>();
+        viewerTransform->SetPosition(glm::vec3(0, 12, 0));
+        viewerTransform->LookAt(glm::vec3(0), glm::vec3(0, 0, -1));
+        camera = viewer.AddComponent<CoreEngine::CameraComponent>();
+        camera->SetOrthographic(4.0f, 0.1f, 100.0f);
+
+        CoreEngine::ECS::Actor plane = ShadowApplication::CreateMeshActor(ShadowApplication::CreatePlane(10), glm::vec3(0));
+        auto& material = plane.GetComponent<CoreEngine::MeshMaterialComponent>()->EmplaceMaterialData<CoreEngine::PhongMaterialData>();
+        material.Specular = CoreEngine::ColorRGBA(0, 0, 0);
+
+        CoreEngine::LightManager::GetInstance().SetAmbient(CoreEngine::ColorRGBA(0, 0, 0));
+    }
+
+    // Draws the scene now and returns the red of the pixel showing the world position.
+    int RenderAndRead(const glm::vec3& world) {
+        GetRenderer()->OnUpdate(0.0f);
+        const auto viewport = GetRenderer()->GetConfig().ViewPortOptions;
+        const glm::vec3 screen = glm::project(world, camera->GetViewMatrix(), camera->GetProjectionMatrix(), glm::vec4(0, 0, viewport.Width, viewport.Height));
+        unsigned char pixel[4] = {};
+        glReadPixels(static_cast<GLint>(screen.x), static_cast<GLint>(screen.y), 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, pixel);
+        assert(glGetError() == GL_NO_ERROR);
+        return pixel[0];
+    }
+
+    // A point light straight above the plane at height d gives intensity / d^2 there: with 0.5 * d^2 it is 0.5 at every
+    // height, also below 1 m. Its range is far enough for the window to stay 1.
+    void CheckInverseSquareFalloff() {
+        CoreEngine::ECS::Actor bulb = CoreEngine::ECS::CreateActor();
+        auto* transform = bulb.AddComponent<CoreEngine::TransformComponent>();
+        auto* light = bulb.AddComponent<CoreEngine::PointLightComponent>(CoreEngine::ColorRGBA(1, 1, 1), 1.0f, 1000.0f);
+        for (float height : {0.25f, 0.5f, 1.0f, 2.0f, 4.0f}) {
+            transform->SetPosition(glm::vec3(0, height, 0));
+            light->Intensity = 0.5f * height * height;
+            const int red = RenderAndRead(glm::vec3(0));
+            std::cout << "  point light at " << height << " m: " << red << ", expected 128\n";
+            assert(std::abs(red - 128) <= 2);
+        }
+        light->SetEnabled(false);
+    }
+
+    void OnLoopClient() override {
+        if (checked) return;
+        CheckInverseSquareFalloff();
+        checked = true;
+        RequestClose();
+    }
+
+private:
+    CoreEngine::CameraComponent* camera = nullptr;
+};
+
 // glTF materials drawn by the real renderer: the sampler's wrap modes reach the GL textures, a single-sided face is
 // only seen from its front (also under a mirrored node), a double-sided one is lit alike from both sides.
 class GltfMaterialApplication : public CoreEngine::Application {
@@ -719,6 +781,16 @@ int main() {
         assert(app.checked);
     }
     {
+        CoreEngine::ApplicationConfiguration config{320, 240, "wx light check"};
+        config.RendererConfig.ClearBufferColor = {0, 0, 0, 1};
+        config.RendererConfig.DepthOptions.Enabled = true;
+        config.RendererConfig.DepthOptions.PassFunc = CoreEngine::DepthPassFunc::Less;
+        config.RendererConfig.DepthOptions.Operation = CoreEngine::DepthOperation::ReadAndWrite;
+        LightApplication app(config);
+        app.Run();
+        assert(app.checked);
+    }
+    {
         CoreEngine::ApplicationConfiguration config{320, 240, "wx glTF material check"};
         config.RendererConfig.ClearBufferColor = {0, 0, 0, 1};
         config.RendererConfig.DepthOptions.Enabled = true;
@@ -738,5 +810,5 @@ int main() {
         app.Run();
         assert(app.checked);
     }
-    std::cout << "wx application/input/resize/embedded texture/close/shadow/glTF material/normal map integration PASS\n";
+    std::cout << "wx application/input/resize/embedded texture/close/shadow/light/glTF material/normal map integration PASS\n";
 }

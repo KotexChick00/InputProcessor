@@ -256,12 +256,13 @@ vec3 Shade(vec3 lightDirection, vec3 radiance, vec3 normal, vec3 viewDirection, 
     return radiance * (diffuseFactor * baseColor + specularFactor * specularColor);
 }
 
-// Inverse square falloff, smoothly windowed to reach 0 at range.
+// Inverse square falloff (distances in meters, as KHR_lights_punctual), smoothly windowed to reach 0 at range. Closer
+// than 1 cm it stays at the value of 1 cm, instead of growing to infinity.
 float Attenuation(float lightDistance, float range)
 {
     float ratio = lightDistance / max(range, 1e-4);
     float window = clamp(1.0 - ratio * ratio * ratio * ratio, 0.0, 1.0);
-    return window * window / (lightDistance * lightDistance + 1.0);
+    return window * window / max(lightDistance * lightDistance, 1e-4);
 }
 
 void main()
