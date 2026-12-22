@@ -16,7 +16,7 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 
 | Luật (xếp theo lần thay đổi gần nhất, mới nhất trên cùng) | Thêm ở | Đổi ở |
 |---|---|---|
-| Quy ước đặt tên/định dạng/namespace ("Coding rules") | `ffcf4ad` (AnTruong204) | `013afc2` (làm rõ phạm vi theo thư mục), commit này (`e49c6b4`) (thêm: tên hằng số theo thư mục), commit này (hash chờ điền) (thêm: clang-format cho mọi module, giới hạn 120 cột, file cũ chỉ định dạng dòng vừa sửa) |
+| Quy ước đặt tên/định dạng/namespace ("Coding rules") | `ffcf4ad` (AnTruong204) | `013afc2` (làm rõ phạm vi theo thư mục), commit này (`e49c6b4`) (thêm: tên hằng số theo thư mục), commit này (`eb23cf5`) (thêm: clang-format cho mọi module, giới hạn 120 cột, file cũ chỉ định dạng dòng vừa sửa) |
 | Chạy `tools/tidy.ps1` trước khi commit, chỉ sửa dòng vừa đổi, `NOLINT` ghi tên check và lý do (mục "Coding rules") | commit này (`e49c6b4`) | chưa có |
 | Ô thống kê khung hình và thời gian nạp model của Editor (mục "Build & test", "Editor") | commit này (b5c91cd) | chưa có |
 | Mô tả vị trí fixture test: hai nhóm `models/<định dạng>/` và `features/` (mục "Build & test", "Design principle") | commit này (0215165) | chưa có |
@@ -43,13 +43,13 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 
 ---
 
-## commit này (hash chờ điền): clang-format cho mọi module, giới hạn 120 cột
+## commit này (`eb23cf5`): clang-format cho mọi module, giới hạn 120 cột
 
 Loại: **đổi luật** (mục "Coding rules").
 
 Commit gốc của mục "Coding rules": `ffcf4ad`. Commit cấu hình đi kèm (làm trước): `2bd84e7` (`.clang-format`, `Domain/.clang-format`, `Domain/Camera/.clang-format`, `Library/.clang-format`). Không định dạng lại code cũ.
 
-| | Trước (`e49c6b4`) | Sau (commit này (hash chờ điền)) |
+| | Trước (`e49c6b4`) | Sau (commit này (`eb23cf5`)) |
 |---|---|---|
 | Nơi đặt cấu hình | chỉ có `Core/.clang-format` | chuyển lên `.clang-format` ở gốc (dùng cho `Core/`, `Editor/`, `tests/`, `main.cpp`); thêm `Domain/.clang-format` và `Domain/Camera/.clang-format` |
 | Độ rộng dòng | không giới hạn (`ColumnLimit: 0`) | 120 cột, ngắt gần giống CSharpier (đối số xuống dòng, thụt một bậc, dấu đóng ngoặc ở dòng riêng); cần clang-format 22 trở lên |
