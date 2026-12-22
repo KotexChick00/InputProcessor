@@ -90,6 +90,7 @@ Ba nguyên tắc dựng nên toàn bộ thiết kế:
 | `Core/Memory/` | `LinearAllocator`, `StackAllocator`, `PoolAllocator`, `MemoryManager`, `MemoryChunkManager` | `CoreEngine` |
 | `Core/Logger/`, `Core/Time/`, `Core/UI/` | log (spdlog), thời gian, ImGui | `CoreEngine` |
 | `Domain/Model/` | `ImportedScene`, `ModelNodeBuilder`, importer; `RenderModel`, `AdsMaterial` (đường cũ) | `Model` |
+| `Domain/Model/Gltf/` | đọc glTF/GLB không qua Assimp: `GltfReader` (file → `GltfDocument`), `GltfAccessorReader`, `GltfMeshReader`, `GltfSceneImporter` (→ `ImportedScene`), `GltfUri`, `GltfError` | `Model` |
 | `Domain/Camera/` | `OrbitCamera` + máy trạng thái, `FreeCamera` (thư viện cũ) | `Domain::Camera` |
 | `Editor/` | `EditorApplication`, `main.cpp` | `Editor` |
 | `Editor/Window/` | `WxEditorWindow`, `WxEditorViewportCanvas`, input của editor | `Editor` |
@@ -585,6 +586,28 @@ Ngoài ra `ModelNodeBuilder`:
   | OBJ, STL, PLY, 3DS | không ghi đơn vị | 1 đơn vị của file coi là 1 m |
 - Normal map và `normalTexture.scale` chép sang `PhongMaterialData`; tangent đã có sẵn trong `MeshData` (của file, hoặc do `MeshTangentGenerator` tính lúc nạp).
 
+### Importer glTF riêng
+
+`GltfSceneImporter` đọc `.gltf` và `.glb` (glTF 2.0) thẳng từ JSON, không qua Assimp, và cho ra cùng `ImportedScene`.
+
+```mermaid
+flowchart LR
+    F["file .gltf .glb"] --> R["GltfReader<br/>JSON + chunk BIN,<br/>kiểm mọi chỉ số"]
+    R --> D["GltfDocument<br/>gần như nguyên văn file"]
+    D --> SI["GltfSceneImporter<br/>cây node, đèn, vật liệu, texture"]
+    A["GltfAccessorReader<br/>số thực, chỉ số, sparse"] --> M["GltfMeshReader<br/>tam giác, lật V, normal, tangent"]
+    M --> SI
+    SI --> IS["ImportedScene"]
+```
+
+- **File hỏng không làm hỏng chương trình.** Mọi lớp trên ném `GltfError` khi dữ liệu sai; `ImportScene` bắt lấy, ghi log và trả null. `GltfImportDamagedFiles` cắt và đổi từng byte của bốn file mẫu.
+- **`extensionsRequired`.** `KHR_lights_punctual`, `KHR_mesh_quantization`: đọc được. `KHR_materials_*`, `KHR_texture_transform`, `KHR_node_visibility`, `KHR_animation_pointer`: mở và cảnh báo, vì bỏ qua chỉ làm hình khác đi. Còn lại (Draco, meshopt, Basis Universal, extension lạ): từ chối, vì không đọc được dữ liệu.
+- **Không đọc**: skin, animation, morph target, camera, điểm và đường, bộ UV thứ hai, metallic-roughness, occlusion, emissive. Phần nào người dùng cần biết thì có một mục trong `ImportedScene::Warnings`.
+- **Normal và tangent theo đặc tả**: thiếu `NORMAL` thì tính normal phẳng và bỏ `TANGENT` của file; thiếu `TANGENT` thì `MeshTangentGenerator` tính.
+- **Ảnh.** URI tương đối (kể cả bắt đầu bằng `../`) được tìm bằng `TexturePathResolver`. URI là đường dẫn mạng, đường dẫn tuyệt đối hay `http:` không được mở; importer chỉ tìm tên file của nó cạnh model. Ảnh không đọc được chỉ làm mất texture đó, kèm cảnh báo.
+- **Cường độ đèn** nằm riêng ở `ImportedLight::Intensity`. Assimp thì nhân sẵn vào `Color`.
+- `ImportedScene::Textures` ghi nguồn, byte gốc của ảnh nhúng và cách lấy mẫu của mỗi texture, đủ để xuất lại. Cả hai importer đều điền.
+
 ### Đường cũ còn lại
 
 `AssimpModelImporter` → `RenderModel`/`AdsMaterial` (vẽ riêng) vẫn còn trong `Domain/Model`. **Chỉ còn test (`test_engine_logic`, `test_wx_integration`) và `examples/gltf_viewer.cpp` (không build) dùng nó**; `main.cpp` (`DomainDemo`) và Editor không dùng. Code mới đi qua `AssimpSceneImporter` → `ModelNodeBuilder`; đường cũ là để di chuyển rồi gỡ, không mở rộng.
@@ -753,7 +776,7 @@ Cập nhật **cả**: `WindowKeyboardKey` (`Core/Window/IWindow.hpp`), `Keyboar
 
 ### Thêm cách tìm texture hoặc đổi cờ importer
 
-Sửa trong `ResolveTexturePath` / danh sách cờ của `AssimpSceneImporter`, **không** ở nơi gọi. Phải giữ `SceneImportTextureCoordinates` và `SceneImportTextureFallback` đạt, và kiểm tra trên một model glTF và một model FBX. Đừng bật `aiProcess_FlipUVs` hay `aiProcess_CalcTangentSpace`.
+Sửa trong `TexturePathResolver::Resolve` (hai importer dùng chung) / danh sách cờ của `AssimpSceneImporter`, **không** ở nơi gọi. Phải giữ `SceneImportTextureCoordinates` và `SceneImportTextureFallback` đạt, và kiểm tra trên một model glTF và một model FBX. Đừng bật `aiProcess_FlipUVs` hay `aiProcess_CalcTangentSpace`.
 
 ### Thêm file nguồn
 

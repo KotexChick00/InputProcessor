@@ -1,5 +1,7 @@
 #include "AssimpSceneImporter.hpp"
 #include <Logger/Logger.hpp>
+#include <Model/Importers/TexturePathResolver.hpp>
+#include <Model/Utf8Path.hpp>
 #include <Systems/Renderer/Components/MeshTangentGenerator.hpp>
 #include <assimp/GltfMaterial.h>
 #include <assimp/commonMetaData.h>
@@ -12,16 +14,6 @@
 
 namespace Model {
 	namespace {
-		// Trên Windows, path(std::string) dùng bảng mã ANSI: dùng UTF-8 để tên có tiếng Việt không bị sai.
-		std::filesystem::path PathFromUtf8(const std::string& text) {
-			return std::filesystem::path(std::u8string(text.begin(), text.end()));
-		}
-
-		std::string PathToUtf8(const std::filesystem::path& path) {
-			const std::u8string text = path.generic_u8string();
-			return std::string(text.begin(), text.end());
-		}
-
 		// Nhãn của ảnh nhúng trong file model (ImportedMaterial::DiffuseTextureSource): "embedded image 0" cho "*0" của
 		// glTF/GLB. Không chứa ký tự cấm trong tên file (\ / : * ? " < > |): ô chọn file của Editor từ chối chúng.
 		std::string EmbeddedTextureSource(const std::string& name) {
@@ -30,23 +22,6 @@ namespace Model {
 				if (std::string("\\/:*?\"<>|").find(character) != std::string::npos) character = '_';
 			}
 			return "embedded image " + label;
-		}
-
-		// Đường dẫn texture trong file có thể gãy (FBX hay ghi đường dẫn tuyệt đối trên máy tác giả): thử đường dẫn
-		// gốc (tương đối so với thư mục model), rồi chỉ tên file ngay cạnh model, rồi trong thư mục "textures".
-		// Không file nào tồn tại thì trả về đường dẫn gốc để lời cảnh báo nêu đúng thứ file yêu cầu.
-		std::string ResolveTexturePath(const std::string& directory, const std::string& name) {
-			const std::filesystem::path base = PathFromUtf8(directory);
-			const std::filesystem::path original = base / PathFromUtf8(name);
-			std::error_code error;
-			if (std::filesystem::exists(original, error)) return PathToUtf8(original);
-
-			const size_t cut = name.find_last_of("/\\");
-			const std::string fileName = cut == std::string::npos ? name : name.substr(cut + 1);
-			for (const std::filesystem::path& candidate : { base / PathFromUtf8(fileName), base / "textures" / PathFromUtf8(fileName) }) {
-				if (std::filesystem::exists(candidate, error)) return PathToUtf8(candidate);
-			}
-			return PathToUtf8(original);
 		}
 
 		CoreEngine::WrapMethod ToWrapMethod(aiTextureMapMode mode) {
@@ -120,6 +95,7 @@ namespace Model {
 
 	std::unique_ptr<ImportedScene> AssimpSceneImporter::ImportScene(const char* file, size_t maxEntities) {
 		mSampledTextures.clear(); // Con trỏ texture của Assimp thuộc scene của lần đọc này.
+		mTextures.clear();
 		if (!file || !*file) return nullptr;
 
 		Assimp::Importer importer;
@@ -149,10 +125,12 @@ namespace Model {
 		if (entityCount > maxEntities) {
 			IP_ENGINE_WARN("AssimpSceneImporter::ImportScene: '{}' needs up to {} entities (limit {}), flattening into one node", file, entityCount, maxEntities);
 			Flatten(scene, directory, *result);
+			result->Textures = std::move(mTextures);
 			return result;
 		}
 
 		ProcessNode(scene->mRootNode, -1, scene, directory, *result);
+		result->Textures = std::move(mTextures);
 		IP_ENGINE_DEBUG("AssimpSceneImporter::ImportScene: Read {} nodes, {} meshes from '{}'", result->Nodes.size(), result->CountMeshes(), file);
 		return result;
 	}
@@ -369,7 +347,8 @@ namespace Model {
 		CoreEngine::ITexture* texture = nullptr;
 		std::string texturePath;
 		std::string embeddedSource; // chỉ với ảnh nhúng
-		if (const aiTexture* embedded = scene->GetEmbeddedTexture(name.C_Str())) {
+		const aiTexture* embedded = scene->GetEmbeddedTexture(name.C_Str());
+		if (embedded) {
 			if (embedded->mHeight != 0) {
 				IP_ENGINE_WARN("AssimpSceneImporter::LoadTexture: Uncompressed embedded texture '{}' is not supported", name.C_Str());
 				return nullptr;
@@ -380,7 +359,7 @@ namespace Model {
 			});
 			embeddedSource = EmbeddedTextureSource(name.C_Str());
 		} else {
-			texturePath = ResolveTexturePath(directory, name.C_Str());
+			texturePath = TexturePathResolver::Resolve(PathFromUtf8(directory), name.C_Str());
 			if (configuration.WrapSMethod == CoreEngine::WrapMethod::Repeat && configuration.WrapTMethod == CoreEngine::WrapMethod::Repeat) {
 				texture = mResourceManager->CreateTexture(texturePath);
 			} else {
@@ -396,6 +375,20 @@ namespace Model {
 			return nullptr;
 		}
 		source = embeddedSource.empty() ? texturePath : embeddedSource;
+		RecordTexture(texture, source, embedded, configuration);
 		return texture;
+	}
+
+	void AssimpSceneImporter::RecordTexture(CoreEngine::ITexture* texture, const std::string& source, const aiTexture* embedded, const CoreEngine::TextureConfiguration& sampler) {
+		ImportedTexture record{ texture, source, nullptr, sampler };
+		for (const ImportedTexture& known : mTextures) {
+			if (known.Texture == texture) return;
+			if (embedded && known.Source == source) record.EmbeddedBytes = known.EmbeddedBytes; // cùng ảnh, khác cách wrap
+		}
+		if (embedded && !record.EmbeddedBytes) {
+			const auto* bytes = reinterpret_cast<const unsigned char*>(embedded->pcData);
+			record.EmbeddedBytes = std::make_shared<const std::vector<unsigned char>>(bytes, bytes + embedded->mWidth);
+		}
+		mTextures.push_back(std::move(record));
 	}
 }

@@ -28,6 +28,7 @@ namespace Model {
 
 			auto material = std::make_unique<CoreEngine::PhongMaterialData>();
 			material->Diffuse = ColorRGBA(mesh.Material.BaseColor.r, mesh.Material.BaseColor.g, mesh.Material.BaseColor.b, mesh.Material.BaseColor.a);
+			material->Ambient = ColorRGBA(mesh.Material.Ambient.r, mesh.Material.Ambient.g, mesh.Material.Ambient.b);
 			material->Specular = ColorRGBA(mesh.Material.Specular.r, mesh.Material.Specular.g, mesh.Material.Specular.b);
 			material->Shininess = mesh.Material.Shininess;
 			material->UseVertexColor = mesh.HasVertexColors;
@@ -43,12 +44,13 @@ namespace Model {
 			// Mesh không cần trạng thái riêng thì vẽ với trạng thái của renderer.
 			const bool blend = mesh.Material.Alpha == AlphaMode::Blend;
 			const bool cullBackFaces = mesh.Material.Sides == FaceSides::Single;
-			if (!blend && !cullBackFaces) return;
+			if (!blend && !cullBackFaces && mesh.CastShadows) return;
 
 			CoreEngine::MeshConfigComponent* config = node.AddComponent<CoreEngine::MeshConfigComponent>(CoreEngine::RendererConfiguration());
 			config->DepthOptions.Enabled = true;
 			config->DepthOptions.Operation = blend ? CoreEngine::DepthOperation::ReadOnly : CoreEngine::DepthOperation::ReadAndWrite;
 			config->CullFaceOptions.Enabled = cullBackFaces;
+			config->CastShadows = mesh.CastShadows;
 			// Chỉ Blend mới blending; Opaque bỏ qua alpha, Mask do shader bỏ pixel (không cần blending).
 			if (blend) {
 				config->BlendOptions.Enabled = true;
@@ -60,21 +62,22 @@ namespace Model {
 		}
 
 		void AddLightComponent(Node& node, const ImportedLight& light) {
-			// File cho màu đã nhân cường độ: tách phần > 1 ra Intensity để Color vẫn nằm trong [0, 1].
+			// Màu đọc từ file có thể đã nhân cường độ: chuyển phần > 1 sang Intensity để Color vẫn nằm trong [0, 1].
 			const float peak = std::max({ light.Color.r, light.Color.g, light.Color.b });
-			const float intensity = peak > 1.0f ? peak : 1.0f;
-			const ColorRGBA color(light.Color.r / intensity, light.Color.g / intensity, light.Color.b / intensity);
+			const float excess = std::max(peak, 1.0f);
+			const ColorRGBA color(light.Color.r / excess, light.Color.g / excess, light.Color.b / excess);
+			const float intensity = light.Intensity * excess;
 			const float range = light.Range > 0.0f ? light.Range : UnlimitedLightRange;
 
 			switch (light.Type) {
 			case LightType::Directional:
-				node.AddComponent<CoreEngine::DirectionalLightComponent>(color, intensity);
+				node.AddComponent<CoreEngine::DirectionalLightComponent>(color, intensity)->CastShadows = light.CastShadows;
 				break;
 			case LightType::Point:
-				node.AddComponent<CoreEngine::PointLightComponent>(color, intensity, range);
+				node.AddComponent<CoreEngine::PointLightComponent>(color, intensity, range)->CastShadows = light.CastShadows;
 				break;
 			case LightType::Spot:
-				node.AddComponent<CoreEngine::SpotLightComponent>(light.InnerConeAngle, light.OuterConeAngle, color, intensity, range);
+				node.AddComponent<CoreEngine::SpotLightComponent>(light.InnerConeAngle, light.OuterConeAngle, color, intensity, range)->CastShadows = light.CastShadows;
 				break;
 			}
 		}

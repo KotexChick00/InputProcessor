@@ -15,6 +15,9 @@
 #include <cstring>
 #include <string>
 #include <string_view>
+#include <format>
+#include <limits>
+#include <map>
 #include <memory>
 #include <optional>
 #include <span>
@@ -29,6 +32,7 @@
 #include <Model/Gltf/GltfAccessorReader.hpp>
 #include <Model/Gltf/GltfError.hpp>
 #include <Model/Gltf/GltfReader.hpp>
+#include <Model/Gltf/GltfSceneImporter.hpp>
 #include <Model/Gltf/GltfUri.hpp>
 #include <Model/ModelNodeBuilder.hpp>
 #include <ECS/ECS.hpp>
@@ -1683,6 +1687,379 @@ void TestGltfAccessorBounds() {
     std::cout << "  -> glTF accessor bounds PASS!\n";
 }
 
+// ImportedScene::Textures cho exporter biết texture từ đâu mà có: byte gốc của ảnh nhúng, và cách lấy mẫu (ITexture
+// không cho đọc lại).
+void TestSceneImportTextureOrigins() {
+    std::cout << "[RUN] Recording where the textures of a model came from...\n";
+    const std::filesystem::path assets = TEST_ASSET_DIR;
+    ConfiguredResources resources;
+    Model::AssimpSceneImporter importer(&resources);
+
+    const auto embedded = importer.ImportScene((assets / "features/glb/embedded.glb").string().c_str(), 1000);
+    assert(embedded && embedded->Textures.size() == 1);
+    const Model::ImportedTexture& image = embedded->Textures[0];
+    assert(image.Source == "embedded image 0" && image.Texture == embedded->Nodes[0].Meshes[0].Material.DiffuseTexture);
+    assert(image.EmbeddedBytes && image.EmbeddedBytes->size() > 8);
+    assert(std::equal(image.EmbeddedBytes->begin(), image.EmbeddedBytes->begin() + 4, std::vector<unsigned char>{ 0x89, 'P', 'N', 'G' }.begin()));
+
+    const auto wrapped = importer.ImportScene((assets / "features/gltf/texture_wrap.gltf").string().c_str(), 1000);
+    assert(wrapped && wrapped->Textures.size() == 6); // không còn texture của file trước
+    for (const Model::ImportedNode& node : wrapped->Nodes) {
+        if (node.Name != "file_clamp_s") continue;
+        const auto found = std::find_if(wrapped->Textures.begin(), wrapped->Textures.end(),
+            [&](const Model::ImportedTexture& texture) { return texture.Texture == node.Meshes[0].Material.DiffuseTexture; });
+        assert(found != wrapped->Textures.end() && !found->EmbeddedBytes);
+        assert(found->Sampler.WrapSMethod == WrapMethod::ClampToEdge && found->Sampler.WrapTMethod == WrapMethod::Repeat);
+        assert(found->Source == node.Meshes[0].Material.DiffuseTextureSource);
+        std::cout << "  -> Texture origins PASS!\n";
+        return;
+    }
+    assert(false && "file_clamp_s not found");
+}
+
+// Các giá trị mà file glTF xuất từ Editor mang theo: cường độ tách khỏi màu, đổ bóng, ambient.
+void TestModelNodeBuilderLightAndShadow() {
+    std::cout << "[RUN] Building light intensity, shadow casting and ambient...\n";
+    Model::ImportedScene scene;
+    Model::ImportedNode& node = scene.Nodes.emplace_back();
+    const auto addLight = [&](const char* name, Model::LightType type, const glm::vec3& color, float intensity, bool castShadows) {
+        Model::ImportedLight& light = node.Lights.emplace_back();
+        light.Name = name;
+        light.Type = type;
+        light.Color = color;
+        light.Intensity = intensity;
+        light.CastShadows = castShadows;
+        light.OuterConeAngle = 0.5f;
+    };
+    addLight("Sun", Model::LightType::Directional, { 1.0f, 0.5f, 0.0f }, 0.8f, true);
+    addLight("Bulb", Model::LightType::Point, { 3.0f, 3.0f, 2.7f }, 1.0f, false); // Assimp gộp cường độ vào màu
+    addLight("Spot", Model::LightType::Spot, { 2.0f, 1.0f, 0.0f }, 5.0f, true);
+    Model::ImportedMesh& mesh = node.Meshes.emplace_back();
+    mesh.Data.Positions = { { 0, 0, 0 }, { 1, 0, 0 }, { 0, 1, 0 } };
+    mesh.CastShadows = false;
+    mesh.Material.Ambient = { 0.2f, 0.3f, 0.4f };
+
+    Unique<Node> root = Node::Create("Scene");
+    assert(Model::ModelNodeBuilder::Build(scene, *root, "model"));
+    const auto* sun = root->FindChild("Sun", true)->GetComponent<DirectionalLightComponent>();
+    assert(FloatEqual(sun->Color.Red, 1.0f) && FloatEqual(sun->Color.Green, 0.5f) && FloatEqual(sun->Intensity, 0.8f) && sun->CastShadows);
+    const auto* bulb = root->FindChild("Bulb", true)->GetComponent<PointLightComponent>();
+    assert(FloatEqual(bulb->Color.Red, 1.0f) && FloatEqual(bulb->Color.Blue, 0.9f) && FloatEqual(bulb->Intensity, 3.0f) && !bulb->CastShadows);
+    const auto* spot = root->FindChild("Spot", true)->GetComponent<SpotLightComponent>();
+    assert(FloatEqual(spot->Color.Red, 1.0f) && FloatEqual(spot->Color.Green, 0.5f) && FloatEqual(spot->Intensity, 10.0f) && spot->CastShadows);
+
+    const Node* model = root->FindChild("model", true);
+    const MeshConfigComponent* config = model->GetComponent<MeshConfigComponent>();
+    assert(config && !config->CastShadows && !config->CullFaceOptions.Enabled && !config->BlendOptions.Enabled);
+    assert(config->DepthOptions.Enabled && config->DepthOptions.Operation == DepthOperation::ReadAndWrite);
+    const PhongMaterialData* material = model->GetComponent<MeshMaterialComponent>()->GetMaterialDataAs<PhongMaterialData>();
+    assert(FloatEqual(material->Ambient.Red, 0.2f) && FloatEqual(material->Ambient.Green, 0.3f) && FloatEqual(material->Ambient.Blue, 0.4f));
+    ECS::Shutdown();
+    std::cout << "  -> Light intensity and shadow casting PASS!\n";
+}
+
+// Dựng một file .glb trong bộ nhớ: Add() thêm một accessor (kèm bufferView và dữ liệu), Write() ghép với phần JSON còn lại.
+class GlbBuilder {
+public:
+    template <typename T>
+    int Add(const std::vector<T>& values, GltfComponentType componentType, const std::string& type, bool normalized = false) {
+        static const std::map<std::string, size_t> componentCounts{ { "SCALAR", 1 }, { "VEC2", 2 }, { "VEC3", 3 }, { "VEC4", 4 } };
+        const size_t size = values.size() * sizeof(T);
+        mViews += (mCount ? "," : "") + std::format(R"({{"buffer":0,"byteOffset":{},"byteLength":{}}})", mData.size(), size);
+        mAccessors += (mCount ? "," : "") + std::format(R"({{"bufferView":{},"componentType":{},"count":{},"type":"{}","normalized":{}}})", mCount,
+            static_cast<int>(componentType), values.size() / componentCounts.at(type), type, normalized);
+        mData.append(reinterpret_cast<const char*>(values.data()), size);
+        mData.resize((mData.size() + 3) / 4 * 4);
+        return mCount++;
+    }
+    int AddFloats(const std::vector<float>& values, const std::string& type) { return Add(values, GltfComponentType::Float, type); }
+    int AddIndices(const std::vector<uint16_t>& values) { return Add(values, GltfComponentType::UnsignedShort, "SCALAR"); }
+
+    // members: các khoá còn lại của file (nodes, meshes...).
+    std::string Write(const std::string& members) const {
+        return GlbBytes({ { GlbJsonChunk, GltfJson(std::format(R"("buffers":[{{"byteLength":{}}}],"bufferViews":[{}],"accessors":[{}],)", mData.size(), mViews, mAccessors) + members) },
+            { GlbBinChunk, mData } });
+    }
+
+private:
+    std::string mData, mViews, mAccessors;
+    int mCount = 0;
+};
+
+// Đọc các byte của một file glTF thành cảnh. nullptr khi file bị từ chối; ngoại lệ khác GltfError là lỗi của importer.
+std::unique_ptr<Model::ImportedScene> ImportGltf(const std::string& bytes, CoreEngine::BaseResourceManager* resources = nullptr, const std::filesystem::path& directory = {}, size_t maxEntities = 1000) {
+    try {
+        return Model::GltfSceneImporter(resources).ImportDocument(GltfReader::Read(AsBytes(bytes), directory), directory, maxEntities);
+    } catch (const GltfError&) {
+        return nullptr;
+    }
+}
+
+bool HasWarning(const Model::ImportedScene& scene, const std::string& text) {
+    return std::any_of(scene.Warnings.begin(), scene.Warnings.end(), [&](const std::string& warning) { return warning.find(text) != std::string::npos; });
+}
+
+void TestGltfImportGeometry() {
+    std::cout << "[RUN] Importing glTF geometry...\n";
+    const std::string node = R"("nodes":[{"mesh":0}],"meshes":[{"name":"shape","primitives":[)";
+
+    // Hai tam giác gập vuông góc, chung hai đỉnh. Đặc tả: không có NORMAL thì normal phẳng, nên đỉnh chung phải tách, và
+    // TANGENT của file bị bỏ.
+    {
+        GlbBuilder file;
+        const int positions = file.AddFloats({ 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1 }, "VEC3");
+        const int coordinates = file.AddFloats({ 0, 0, 1, 0, 0, 1, 1, 1 }, "VEC2");
+        const int tangents = file.AddFloats({ 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1 }, "VEC4");
+        const int indices = file.AddIndices({ 0, 1, 2, 0, 3, 1 });
+        const auto scene = ImportGltf(file.Write(node + std::format(R"({{"attributes":{{"POSITION":{},"TEXCOORD_0":{},"TANGENT":{}}},"indices":{}}}]}}])", positions, coordinates, tangents, indices)));
+        assert(scene && scene->CountMeshes() == 1 && scene->Nodes[0].Meshes[0].Name == "shape");
+        const MeshData& data = scene->Nodes[0].Meshes[0].Data;
+        assert(data.IsValid() && data.Positions.size() == 6 && data.Normals.size() == 6 && data.Indices.size() == 6);
+        for (size_t i = 0; i < 6; ++i) assert(Vec3Equal(data.Normals[data.Indices[i]], i < 3 ? glm::vec3(0, 0, 1) : glm::vec3(0, 1, 0)));
+        assert(data.Tangents.size() == 6);
+        for (size_t i = 0; i < 3; ++i) assert(Vec3Equal(data.Tangents[data.Indices[i]], { 1, 0, 0 })); // không phải (0, 0, 1) của file
+        assert(data.TextureCoordinates[data.Indices[2]] == glm::vec2(0, 0) && data.TextureCoordinates[data.Indices[0]] == glm::vec2(0, 1)); // V lật
+    }
+    const auto quad = [&](const std::string& mode, const std::vector<uint16_t>& indices) {
+        GlbBuilder file;
+        const int positions = file.AddFloats({ 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 1, 0 }, "VEC3");
+        const int normals = file.AddFloats({ 0, 0, 2, 0, 0, 1, 0, 0, 1, 0, 0, 1 }, "VEC3"); // normal đầu tiên không dài 1
+        const std::string indexKey = indices.empty() ? "" : std::format(R"("indices":{},)", file.AddIndices(indices));
+        return ImportGltf(file.Write(node + std::format(R"({{"attributes":{{"POSITION":{},"NORMAL":{}}},{}"mode":{}}}]}}])", positions, normals, indexKey, mode)));
+    };
+    using Indices = std::vector<unsigned int>;
+    assert(quad("5", {})->Nodes[0].Meshes[0].Data.Indices == (Indices{ 0, 1, 2, 1, 3, 2 }));
+    assert(quad("6", {})->Nodes[0].Meshes[0].Data.Indices == (Indices{ 1, 2, 0, 2, 3, 0 }));
+    assert(Vec3Equal(quad("4", { 0, 1, 2 })->Nodes[0].Meshes[0].Data.Normals[0], { 0, 0, 1 }));
+    // Đỉnh không tam giác nào dùng bị bỏ và chỉ số được đánh lại; hai chỉ số thừa ở cuối không thành tam giác.
+    const auto partial = quad("4", { 3, 2, 1, 0, 1 });
+    assert(partial->Nodes[0].Meshes[0].Data.Positions.size() == 3 && partial->Nodes[0].Meshes[0].Data.Indices == (Indices{ 2, 1, 0 }));
+    assert(Vec3Equal(partial->Nodes[0].Meshes[0].Data.Positions[2], { 1, 1, 0 }));
+    assert(!quad("4", { 0, 1, 4 })); // chỉ số bằng số đỉnh
+    for (const char* mode : { "0", "1", "2", "3" }) {
+        const auto scene = quad(mode, {});
+        assert(scene && scene->CountMeshes() == 0 && HasWarning(*scene, "points or lines"));
+    }
+
+    {
+        GlbBuilder file;
+        const int positions = file.AddFloats({ 0, 0, 0, 1, 0, 0, 0, 1, 0 }, "VEC3");
+        const int colors = file.Add(std::vector<uint8_t>{ 255, 0, 0, 0, 255, 0, 0, 0, 51 }, GltfComponentType::UnsignedByte, "VEC3", true);
+        const int shortNormals = file.AddFloats({ 0, 0, 1 }, "VEC3");
+        const std::string triangle = std::format(R"({{"attributes":{{"POSITION":{},"COLOR_0":{}}}}})", positions, colors);
+        const std::string points = std::format(R"({{"attributes":{{"POSITION":{}}},"mode":0}})", positions);
+        const auto scene = ImportGltf(file.Write(node + triangle + "," + points + "]}]"));
+        assert(scene && scene->CountMeshes() == 1 && scene->Warnings.size() == 1 && HasWarning(*scene, "points or lines"));
+        const Model::ImportedMesh& mesh = scene->Nodes[0].Meshes[0];
+        assert(mesh.Name == "shape-0" && mesh.HasVertexColors);
+        assert(mesh.Data.Colors[0].Red == 1 && mesh.Data.Colors[0].Green == 0 && mesh.Data.Colors[0].Alpha == 1 && FloatEqual(mesh.Data.Colors[2].Blue, 0.2f));
+        // Số phần tử của các thuộc tính phải bằng nhau.
+        assert(!ImportGltf(file.Write(node + std::format(R"({{"attributes":{{"POSITION":{},"NORMAL":{}}}}}]}}])", positions, shortNormals))));
+        // Mesh không có vị trí thì không có gì để vẽ.
+        const auto empty = ImportGltf(file.Write(node + R"({"attributes":{}}]}])"));
+        assert(empty && empty->CountMeshes() == 0 && HasWarning(*empty, "shape"));
+    }
+    {
+        GlbBuilder file;
+        const int positions = file.AddFloats({ 0, 0, 0, 1, 0, 0, 0, std::numeric_limits<float>::quiet_NaN(), 0 }, "VEC3");
+        assert(!ImportGltf(file.Write(node + std::format(R"({{"attributes":{{"POSITION":{}}}}}]}}])", positions))));
+    }
+    std::cout << "  -> glTF geometry PASS!\n";
+}
+
+void TestGltfImportNodes() {
+    std::cout << "[RUN] Importing glTF nodes...\n";
+    const std::filesystem::path assets = std::filesystem::path(TEST_ASSET_DIR) / "features/gltf";
+    const auto load = [&](const char* name) { return Model::GltfSceneImporter(nullptr).ImportScene((assets / name).string().c_str(), 1000); };
+
+    const glm::mat4 expected = glm::translate(glm::mat4(1), { 1, 2, 3 }) * glm::rotate(glm::mat4(1), glm::radians(90.0f), { 0, 1, 0 }) * glm::scale(glm::mat4(1), { -2, 3, 4 });
+    const auto importMatrix = [](const glm::mat4& matrix) {
+        std::string numbers;
+        for (int i = 0; i < 16; ++i) numbers += std::format("{}{}", i ? "," : "", matrix[i / 4][i % 4]);
+        return ImportGltf(GltfJson(R"("nodes":[{"matrix":[)" + numbers + "]}]"))->Nodes[0];
+    };
+    const auto recompose = [](const Model::ImportedNode& node) {
+        return glm::translate(glm::mat4(1), node.Position) * glm::mat4_cast(node.Rotation) * glm::scale(glm::mat4(1), node.Scale);
+    };
+    const auto matches = [&](const glm::mat4& matrix) {
+        const Model::ImportedNode node = importMatrix(matrix);
+        const glm::mat4 actual = recompose(node);
+        for (int i = 0; i < 16; ++i) if (!FloatEqual(actual[i / 4][i % 4], matrix[i / 4][i % 4], 1e-5f)) return false;
+        return !node.HasShear && FloatEqual(glm::length(node.Rotation), 1.0f);
+    };
+    assert(matches(expected) && matches(glm::mat4(1)));
+    // Một, hai hoặc cả ba trục bị ép về 0: vẫn phải ra một phép xoay hợp lệ.
+    for (const glm::vec3& scale : { glm::vec3(2, 0, 3), glm::vec3(0, 0, 3), glm::vec3(0) }) assert(matches(glm::rotate(glm::mat4(1), 0.5f, { 0, 1, 0 }) * glm::scale(glm::mat4(1), scale)));
+
+    assert(load("shear.gltf")->Nodes[0].HasShear);
+
+    const auto lights = load("lights.gltf"); // 4 node gốc: thêm một node cha
+    assert(lights && lights->Nodes.size() == 6 && lights->Nodes[0].Parent == -1);
+    for (size_t i = 1; i < lights->Nodes.size(); ++i) assert(lights->Nodes[i].Parent >= 0 && lights->Nodes[i].Parent < static_cast<int>(i));
+    const auto sun = std::find_if(lights->Nodes.begin(), lights->Nodes.end(), [](const auto& node) { return node.Name == "Sun"; });
+    assert(sun != lights->Nodes.end() && sun->Lights.size() == 1 && sun->Lights[0].Name == "Sun"); // tên node, không phải "SunLight"
+    assert(Vec3Equal(sun->Lights[0].Color, { 1, 1, 0.9f }) && sun->Lights[0].Intensity == 3.0f && sun->Lights[0].Type == Model::LightType::Directional);
+
+    const std::string onlyLight = GltfJson(R"("nodes":[{"extensions":{"KHR_lights_punctual":{"light":0}}}],"extensions":{"KHR_lights_punctual":{"lights":[{"type":"point"}]}})");
+    assert(ImportGltf(onlyLight)->Nodes[0].Lights.size() == 1);
+    assert(!ImportGltf(GltfJson(""))); // không có node nào
+    // Chỉ node của scene được chọn; thứ tự cha trước con, theo chiều sâu.
+    const auto second = ImportGltf(GltfJson(R"("nodes":[{"name":"a"},{"name":"b","children":[2,4]},{"name":"c","children":[3]},{"name":"d"},{"name":"e"}],"scenes":[{"nodes":[0]},{"nodes":[1]}],"scene":1)"));
+    std::string names;
+    for (const auto& node : second->Nodes) names += node.Name;
+    assert(names == "bcde" && second->Nodes[1].Parent == 0 && second->Nodes[2].Parent == 1 && second->Nodes[3].Parent == 0 && HasWarning(*second, "scene"));
+
+    // Quá maxEntities thì gộp: 1 node và 1 mesh cần 2 entity.
+    const std::string triangle = (assets / "triangle.gltf").string();
+    assert(Model::GltfSceneImporter(nullptr).ImportScene(triangle.c_str(), 1)->Flattened);
+    assert(!Model::GltfSceneImporter(nullptr).ImportScene(triangle.c_str(), 1000)->Flattened);
+    assert(!Model::GltfSceneImporter(nullptr).ImportScene(nullptr, 1000) && !Model::GltfSceneImporter(nullptr).ImportScene("", 1000));
+    assert(!load("invalid.gltf") && !load("missing.gltf"));
+    // Tính năng không đọc được phải được báo.
+    const auto fox = Model::GltfSceneImporter(nullptr).ImportScene((std::filesystem::path(TEST_ASSET_DIR) / "models/gltf/Fox.gltf").string().c_str(), 1000);
+    assert(HasWarning(*fox, "animation") && HasWarning(*fox, "skin"));
+    std::cout << "  -> glTF nodes PASS!\n";
+}
+
+// Extension trong extensionsRequired mà ta không hiểu làm đổi cả cách đọc dữ liệu (nén), nên phải từ chối; extension chỉ
+// đổi vẻ ngoài thì mở và báo.
+void TestGltfImportExtensions() {
+    std::cout << "[RUN] Importing files that require glTF extensions...\n";
+    const std::filesystem::path assets = std::filesystem::path(TEST_ASSET_DIR) / "features/gltf";
+    const std::string triangle = ReadFileBytes(assets / "triangle.gltf");
+    const auto require = [&](const std::string& extension) {
+        const std::string members = "\"extensionsUsed\":[\"" + extension + "\"],\"extensionsRequired\":[\"" + extension + "\"],";
+        return ImportGltf(std::string(triangle).insert(triangle.find('{') + 1, members), nullptr, assets);
+    };
+    for (const char* refused : { "KHR_draco_mesh_compression", "EXT_meshopt_compression", "KHR_texture_basisu", "ACME_unknown" }) assert(!require(refused));
+    for (const char* ignored : { "KHR_materials_unlit", "KHR_texture_transform", "KHR_node_visibility" }) {
+        const auto scene = require(ignored);
+        assert(scene && scene->CountMeshes() == 1 && scene->Warnings.size() == 1 && HasWarning(*scene, ignored));
+    }
+    for (const char* supported : { "KHR_mesh_quantization", "KHR_lights_punctual" }) assert(require(supported)->Warnings.empty());
+
+    // File nén bằng meshopt có buffer không có dữ liệu: lỗi phải nêu extension chứ không phải buffer.
+    try {
+        Model::GltfSceneImporter(nullptr).ImportDocument(GltfReader::Read(AsBytes(GltfJson(R"("nodes":[{}],"buffers":[{"byteLength":4}],"extensionsRequired":["EXT_meshopt_compression"])")), {}), {}, 1000);
+        assert(false && "not refused");
+    } catch (const GltfError& error) {
+        assert(std::string(error.what()).find("EXT_meshopt_compression") != std::string::npos);
+    }
+    std::cout << "  -> glTF extensions PASS!\n";
+}
+
+void TestGltfImportTextures() {
+    std::cout << "[RUN] Importing glTF textures...\n";
+    const std::filesystem::path assets = TEST_ASSET_DIR;
+    const auto materialOf = [](const Model::ImportedScene& scene, const std::string& name) {
+        for (const auto& node : scene.Nodes) if (node.Name == name) return node.Meshes.at(0).Material;
+        assert(false && "node not found");
+        return Model::ImportedMaterial();
+    };
+    {
+        ConfiguredResources resources;
+        const auto scene = Model::GltfSceneImporter(&resources).ImportScene((assets / "features/gltf/texture_wrap.gltf").string().c_str(), 1000);
+        assert(scene && resources.Created.size() == 6 && scene->Textures.size() == 6 && scene->Warnings.empty());
+        const auto samplerOf = [&](const std::string& name) {
+            const CoreEngine::ITexture* texture = materialOf(*scene, name).DiffuseTexture;
+            for (const auto& known : scene->Textures) if (known.Texture == texture) return known;
+            assert(false && "texture not recorded");
+            return Model::ImportedTexture();
+        };
+        assert(samplerOf("file_clamp_s").Sampler.WrapSMethod == WrapMethod::ClampToEdge && !samplerOf("file_clamp_s").EmbeddedBytes);
+        assert(samplerOf("embedded_mirror_t").Sampler.WrapTMethod == WrapMethod::MirroedRepeat);
+        assert(samplerOf("embedded_mirror_t").EmbeddedBytes && (*samplerOf("embedded_mirror_t").EmbeddedBytes)[1] == 'P');
+    }
+
+    // Một tam giác với các khoá material, textures, samplers, images cho trước, đặt cạnh texture.png.
+    const auto root = WriteModelFiles("ip_gltf_textures", {});
+    std::filesystem::copy_file(assets / "features/textures/texture.png", root / "texture.png");
+    GlbBuilder file;
+    const int positions = file.AddFloats({ 0, 0, 0, 1, 0, 0, 0, 1, 0 }, "VEC3");
+    const std::string mesh = std::format(R"("nodes":[{{"name":"model","mesh":0}}],"meshes":[{{"primitives":[{{"attributes":{{"POSITION":{}}},"material":0}}]}}],)", positions);
+    const std::string baseColor = R"("materials":[{"pbrMetallicRoughness":{"baseColorTexture":{"index":0}}}],"textures":[{"source":0,"sampler":0}],)";
+    const auto load = [&](const std::string& members, ConfiguredResources& resources) { return ImportGltf(file.Write(mesh + members), &resources, root); };
+    {
+        ConfiguredResources resources;
+        const auto scene = load(baseColor + R"("samplers":[{"minFilter":9728,"magFilter":9728}],"images":[{"uri":"texture.png"}])", resources);
+        assert(scene && scene->Textures.size() == 1 && resources.externalCount == 0 && resources.embeddedCount == 1);
+        const auto& applied = resources.Created[0]->Applied;
+        assert(applied.MinFilter == MinFilterMethod::Nearest && applied.MagFilter == MagFilterMethod::Nearest && applied.WrapSMethod == WrapMethod::Repeat);
+        assert(scene->Textures[0].Sampler.MinFilter == MinFilterMethod::Nearest && !scene->Textures[0].EmbeddedBytes);
+    }
+    {
+        // Sampler nêu đúng các giá trị mặc định: dùng chung texture theo đường dẫn với Editor.
+        ConfiguredResources resources;
+        const auto scene = load(baseColor + R"("samplers":[{"minFilter":9987,"magFilter":9729,"wrapS":10497}],"images":[{"uri":"texture.png"}])", resources);
+        assert(scene && resources.externalCount == 1 && resources.embeddedCount == 0);
+    }
+    for (const char* image : { R"({"uri":"missing%20one.png"})", R"({"uri":"data:image/png;base64,***"})", R"({"uri":"data:image/png;base64,"})", R"({})" }) {
+        ConfiguredResources resources;
+        const auto scene = load(baseColor + R"("samplers":[{}],"images":[)" + image + "]", resources);
+        assert(scene && scene->CountMeshes() == 1 && !scene->Nodes[0].Meshes[0].Material.DiffuseTexture && scene->Textures.empty() && scene->Warnings.size() == 1);
+        if (std::string(image).find("missing") != std::string::npos) assert(HasWarning(*scene, "missing one.png"));
+    }
+    // Đường dẫn mạng không được mở; ảnh cùng tên cạnh model được dùng thay.
+    for (const char* uri : { "//host/share/texture.png", "\\\\\\\\host\\\\share\\\\texture.png", "http://host/texture.png", "file:///C:/art/texture.png", "../elsewhere/texture.png" }) {
+        ConfiguredResources resources;
+        const auto scene = load(baseColor + R"("samplers":[{}],"images":[{"uri":")" + uri + "\"}]", resources);
+        assert(scene && scene->Nodes[0].Meshes[0].Material.DiffuseTexture && std::filesystem::path(scene->Textures.at(0).Source).parent_path() == root);
+    }
+    {
+        ConfiguredResources resources;
+        const std::string textures = R"("textures":[{"source":0}],"images":[{"uri":"texture.png"}])";
+        const auto gloss = load(R"("materials":[{"extensions":{"KHR_materials_pbrSpecularGlossiness":{"diffuseFactor":[1,0.5,0,0.25],"diffuseTexture":{"index":0},"specularGlossinessTexture":{"index":0}}}}],)" + textures, resources);
+        const Model::ImportedMaterial& material = gloss->Nodes[0].Meshes[0].Material;
+        assert(material.BaseColor == glm::vec4(1, 0.5f, 0, 0.25f) && material.DiffuseTexture && material.SpecularTexture);
+        const auto phong = load(R"("materials":[{"normalTexture":{"index":0,"scale":0.5},"extras":{"InputProcessor":{"ambient":[0.1,0.2,0.3],"specular":[0.5,0.5,0.5],"shininess":64,"specularTexture":{"index":0}}}}],)" + textures, resources);
+        const Model::ImportedMaterial& own = phong->Nodes[0].Meshes[0].Material;
+        assert(Vec3Equal(own.Ambient, { 0.1f, 0.2f, 0.3f }) && Vec3Equal(own.Specular, glm::vec3(0.5f)) && own.Shininess == 64 && own.SpecularTexture);
+        assert(own.NormalTexture && own.NormalScale == 0.5f && own.Sides == Model::FaceSides::Single && !own.NormalTextureSource.empty());
+        // Bộ UV khác và KHR_texture_transform chưa vẽ được: phải báo.
+        const auto moved = load(R"("materials":[{"normalTexture":{"index":0,"texCoord":1},"pbrMetallicRoughness":{"baseColorTexture":{"index":0,"extensions":{"KHR_texture_transform":{"scale":[2,2]}}}}}],)" + textures, resources);
+        assert(moved->Warnings.size() == 2 && HasWarning(*moved, "TEXCOORD_1") && HasWarning(*moved, "KHR_texture_transform"));
+    }
+    std::filesystem::remove_all(root);
+    std::cout << "  -> glTF textures PASS!\n";
+}
+
+// Resource manager nhận mọi byte ảnh: file hỏng có thể làm hỏng cả ảnh nhúng.
+class AcceptingResources : public ConfiguredResources {
+public:
+    CoreEngine::ITexture* CreateTexture(const std::string&) override { return &texture; }
+    CoreEngine::ITexture* CreateTextureFromMemory(const unsigned char*, unsigned int) override { return &texture; }
+};
+
+// Mỗi file nhỏ bị cắt ở mọi độ dài và bị đổi từng byte. Kết quả phải là một cảnh dùng được hoặc bị từ chối bằng GltfError:
+// không crash, không treo, không ngoại lệ khác.
+void TestGltfImportDamagedFiles() {
+    std::cout << "[RUN] Importing damaged glTF files...\n";
+    const std::filesystem::path features = std::filesystem::path(TEST_ASSET_DIR) / "features";
+    AcceptingResources resources;
+    size_t imported = 0, refused = 0;
+    for (const char* name : { "glb/embedded.glb", "glb/shared-image.glb", "gltf/lights.gltf", "gltf/normal_map.gltf" }) {
+        const std::filesystem::path path = features / name;
+        const std::string original = ReadFileBytes(path);
+        const auto check = [&](const std::string& bytes) {
+            const auto scene = ImportGltf(bytes, &resources, path.parent_path());
+            if (!scene) { ++refused; return; }
+            ++imported;
+            for (const auto& node : scene->Nodes) for (const auto& mesh : node.Meshes) assert(mesh.Data.IsValid());
+        };
+        for (size_t length = 0; length < original.size(); ++length) check(original.substr(0, length));
+        std::string changed = original;
+        for (size_t i = 0; i < original.size(); ++i) {
+            for (const char mask : { '\xFF', '\x01' }) {
+                changed[i] = static_cast<char>(original[i] ^ mask);
+                check(changed);
+            }
+            changed[i] = original[i];
+        }
+    }
+    assert(imported > 0 && refused > 0);
+    std::cout << "  -> Damaged glTF files PASS! (" << imported << " imported, " << refused << " refused)\n";
+}
+
 struct TestCase {
     const char* Name;
     void (*Run)();
@@ -1723,6 +2100,13 @@ int main(int argc, char** argv) {
         { "GltfReaderRejects", TestGltfReaderRejects },
         { "GltfAccessorValues", TestGltfAccessorValues },
         { "GltfAccessorBounds", TestGltfAccessorBounds },
+        { "SceneImportTextureOrigins", TestSceneImportTextureOrigins },
+        { "ModelNodeBuilderLightAndShadow", TestModelNodeBuilderLightAndShadow },
+        { "GltfImportGeometry", TestGltfImportGeometry },
+        { "GltfImportNodes", TestGltfImportNodes },
+        { "GltfImportExtensions", TestGltfImportExtensions },
+        { "GltfImportTextures", TestGltfImportTextures },
+        { "GltfImportDamagedFiles", TestGltfImportDamagedFiles },
         { "CameraBoundariesAndKeyboard", TestCameraBoundariesAndKeyboard },
         { "CameraBindingsAndGestures", TestCameraBindingsAndGestures },
     };

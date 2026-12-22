@@ -8,6 +8,7 @@
 #include <map>
 #include <string>
 #include <tuple>
+#include <vector>
 
 namespace Model {
 	// Đọc file model bằng Assimp thành ImportedScene (cây node, mesh dạng MeshData, vật liệu Phong, đèn).
@@ -26,6 +27,8 @@ namespace Model {
 		ImportedMaterial ProcessMaterial(const aiMaterial* material, const aiScene* scene, const std::string& directory);
 		// source: nguồn của texture trả về (file đã tìm được, hoặc tên ảnh nhúng), rỗng khi không có texture.
 		CoreEngine::ITexture* LoadTexture(const aiMaterial* material, aiTextureType type, const aiScene* scene, const std::string& directory, std::string& source);
+		// Ghi nguồn của một texture đang dùng vào ImportedScene::Textures (mỗi texture một lần). embedded: nullptr khi là file ngoài.
+		void RecordTexture(CoreEngine::ITexture* texture, const std::string& source, const aiTexture* embedded, const CoreEngine::TextureConfiguration& sampler);
 		void Flatten(const aiScene* scene, const std::string& directory, ImportedScene& result);
 
 	private:
@@ -34,5 +37,6 @@ namespace Model {
 		// Wrap thuộc về texture chứ không thuộc ảnh: một ảnh dùng với hai cách wrap cần hai texture.
 		using TextureKey = std::tuple<const aiTexture*, std::string, CoreEngine::WrapMethod, CoreEngine::WrapMethod>;
 		std::map<TextureKey, CoreEngine::ITexture*> mSampledTextures;
+		std::vector<ImportedTexture> mTextures; // của lần đọc này
 	};
 }

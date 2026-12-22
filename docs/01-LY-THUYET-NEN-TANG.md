@@ -283,7 +283,7 @@ Hai chỗ lật có sẵn trong pipeline: Assimp (cho glTF) và `OpenglTexture::
 
 ### Tìm file texture
 
-File FBX thường ghi **đường dẫn tuyệt đối trên máy tác giả**, không tồn tại trên máy khác. `ResolveTexturePath` thử lần lượt: đường dẫn gốc (tương đối so với thư mục model) → chỉ tên file cạnh model → tên file trong thư mục `textures` cạnh model. `SceneImportTextureFallback` kiểm tra.
+File FBX thường ghi **đường dẫn tuyệt đối trên máy tác giả**, không tồn tại trên máy khác. `TexturePathResolver::Resolve` thử lần lượt: đường dẫn gốc (tương đối so với thư mục model) → chỉ tên file cạnh model → tên file trong thư mục `textures` cạnh model. `SceneImportTextureFallback` kiểm tra.
 
 Resource manager còn lưu **một texture cho mỗi đường dẫn** (`mTexturePathCache`), nên nhiều mesh dùng chung ảnh không nạp lại.
 

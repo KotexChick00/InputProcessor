@@ -122,10 +122,13 @@
     <ClCompile Include="$(IPRoot)Domain\Camera\OrbitCamera\States\PanningState.cpp" />
     <ClCompile Include="$(IPRoot)Domain\Model\AdsMaterial.cpp" />
     <ClCompile Include="$(IPRoot)Domain\Model\Gltf\GltfAccessorReader.cpp" />
+    <ClCompile Include="$(IPRoot)Domain\Model\Gltf\GltfMeshReader.cpp" />
     <ClCompile Include="$(IPRoot)Domain\Model\Gltf\GltfReader.cpp" />
+    <ClCompile Include="$(IPRoot)Domain\Model\Gltf\GltfSceneImporter.cpp" />
     <ClCompile Include="$(IPRoot)Domain\Model\Gltf\GltfUri.cpp" />
     <ClCompile Include="$(IPRoot)Domain\Model\Importers\AssimpModelImporter\AssimpModelImporter.cpp" />
     <ClCompile Include="$(IPRoot)Domain\Model\Importers\AssimpModelImporter\AssimpSceneImporter.cpp" />
+    <ClCompile Include="$(IPRoot)Domain\Model\Importers\TexturePathResolver.cpp" />
     <ClCompile Include="$(IPRoot)Domain\Model\ModelNodeBuilder.cpp" />
     <ClCompile Include="$(IPRoot)Domain\Model\RenderModel.cpp" />
     <ClCompile Include="$(IPRoot)Library\Glad\src\glad.c" />
@@ -288,7 +291,9 @@
     <ClInclude Include="$(IPRoot)Domain\Model\Gltf\GltfAccessorReader.hpp" />
     <ClInclude Include="$(IPRoot)Domain\Model\Gltf\GltfDocument.hpp" />
     <ClInclude Include="$(IPRoot)Domain\Model\Gltf\GltfError.hpp" />
+    <ClInclude Include="$(IPRoot)Domain\Model\Gltf\GltfMeshReader.hpp" />
     <ClInclude Include="$(IPRoot)Domain\Model\Gltf\GltfReader.hpp" />
+    <ClInclude Include="$(IPRoot)Domain\Model\Gltf\GltfSceneImporter.hpp" />
     <ClInclude Include="$(IPRoot)Domain\Model\Gltf\GltfUri.hpp" />
     <ClInclude Include="$(IPRoot)Domain\Model\IBoundingBox.hpp" />
     <ClInclude Include="$(IPRoot)Domain\Model\IMaterial.hpp" />
@@ -303,10 +308,12 @@
     <ClInclude Include="$(IPRoot)Domain\Model\Importers\ModelImporter\ModelFormatHandler.hpp" />
     <ClInclude Include="$(IPRoot)Domain\Model\Importers\ModelImporter\ModelImporter.hpp" />
     <ClInclude Include="$(IPRoot)Domain\Model\Importers\ModelImporter\ObjModelFormatHandler.hpp" />
+    <ClInclude Include="$(IPRoot)Domain\Model\Importers\TexturePathResolver.hpp" />
     <ClInclude Include="$(IPRoot)Domain\Model\Mesh.hpp" />
     <ClInclude Include="$(IPRoot)Domain\Model\ModelNodeBuilder.hpp" />
     <ClInclude Include="$(IPRoot)Domain\Model\RenderModel.hpp" />
     <ClInclude Include="$(IPRoot)Domain\Model\RenderResourceFactory.hpp" />
+    <ClInclude Include="$(IPRoot)Domain\Model\Utf8Path.hpp" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>

@@ -378,7 +378,13 @@
     <ClCompile Include="$(IPRoot)Domain\Model\Gltf\GltfAccessorReader.cpp">
       <Filter>Domain\Model\Gltf</Filter>
     </ClCompile>
+    <ClCompile Include="$(IPRoot)Domain\Model\Gltf\GltfMeshReader.cpp">
+      <Filter>Domain\Model\Gltf</Filter>
+    </ClCompile>
     <ClCompile Include="$(IPRoot)Domain\Model\Gltf\GltfReader.cpp">
+      <Filter>Domain\Model\Gltf</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Domain\Model\Gltf\GltfSceneImporter.cpp">
       <Filter>Domain\Model\Gltf</Filter>
     </ClCompile>
     <ClCompile Include="$(IPRoot)Domain\Model\Gltf\GltfUri.cpp">
@@ -389,6 +395,9 @@
     </ClCompile>
     <ClCompile Include="$(IPRoot)Domain\Model\Importers\AssimpModelImporter\AssimpSceneImporter.cpp">
       <Filter>Domain\Model\Importers\AssimpModelImporter</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Domain\Model\Importers\TexturePathResolver.cpp">
+      <Filter>Domain\Model\Importers</Filter>
     </ClCompile>
     <ClCompile Include="$(IPRoot)Domain\Model\ModelNodeBuilder.cpp">
       <Filter>Domain\Model</Filter>
@@ -872,7 +881,13 @@
     <ClInclude Include="$(IPRoot)Domain\Model\Gltf\GltfError.hpp">
       <Filter>Domain\Model\Gltf</Filter>
     </ClInclude>
+    <ClInclude Include="$(IPRoot)Domain\Model\Gltf\GltfMeshReader.hpp">
+      <Filter>Domain\Model\Gltf</Filter>
+    </ClInclude>
     <ClInclude Include="$(IPRoot)Domain\Model\Gltf\GltfReader.hpp">
+      <Filter>Domain\Model\Gltf</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Domain\Model\Gltf\GltfSceneImporter.hpp">
       <Filter>Domain\Model\Gltf</Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Domain\Model\Gltf\GltfUri.hpp">
@@ -917,6 +932,9 @@
     <ClInclude Include="$(IPRoot)Domain\Model\Importers\ModelImporter\ObjModelFormatHandler.hpp">
       <Filter>Domain\Model\Importers\ModelImporter</Filter>
     </ClInclude>
+    <ClInclude Include="$(IPRoot)Domain\Model\Importers\TexturePathResolver.hpp">
+      <Filter>Domain\Model\Importers</Filter>
+    </ClInclude>
     <ClInclude Include="$(IPRoot)Domain\Model\Mesh.hpp">
       <Filter>Domain\Model</Filter>
     </ClInclude>
@@ -927,6 +945,9 @@
       <Filter>Domain\Model</Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Domain\Model\RenderResourceFactory.hpp">
+      <Filter>Domain\Model</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Domain\Model\Utf8Path.hpp">
       <Filter>Domain\Model</Filter>
     </ClInclude>
   </ItemGroup>
