@@ -287,6 +287,14 @@ File FBX thường ghi **đường dẫn tuyệt đối trên máy tác giả**,
 
 Resource manager còn lưu **một texture cho mỗi đường dẫn** (`mTexturePathCache`), nên nhiều mesh dùng chung ảnh không nạp lại.
 
+### Normal map và không gian tiếp tuyến
+
+Normal map lưu một pháp tuyến cho mỗi điểm ảnh, để bề mặt phẳng được chiếu sáng như có chi tiết lồi lõm; hình dạng mesh không đổi. Pháp tuyến đó nằm trong **không gian tiếp tuyến** của bề mặt: X theo chiều U tăng (tangent `T`), Y theo chiều V tăng (bitangent `B`), Z theo pháp tuyến `N` của mesh. Shader đổi về thế giới bằng `N' = normalize(x·T + y·B + z·N)`.
+
+- Đỉnh chỉ lưu `T` và một dấu `w` (±1): `B = cross(N, T)·w`. Dấu cần thiết vì UV có thể bị lật gương (hai nửa nhân vật dùng chung một nửa ảnh).
+- Người làm model "nướng" normal map theo một cách tính tangent cụ thể, nên engine phải tính giống. Tangent có trong file thì giữ nguyên; thiếu thì `MeshTangentGenerator` tính bằng **MikkTSpace**, chuẩn mà glTF quy định. Không dùng `aiProcess_CalcTangentSpace` của Assimp: bitangent của nó ngược chiều V.
+- Ở đường nối của UV lật gương, một đỉnh cần hai tangent ngược nhau, nên bộ sinh **tách đôi** đỉnh đó. Vì vậy số đỉnh sau khi nạp có thể nhiều hơn trong file.
+
 ## 9. Quản lý bộ nhớ
 
 Cấp phát động (`new`/`malloc`) chậm, gây phân mảnh và không dự đoán được. Engine có ba bộ cấp phát chuyên dụng (`Core/Memory/`), mỗi bộ đánh đổi tính linh hoạt lấy tốc độ:
@@ -405,7 +413,7 @@ Thư viện `Domain/Camera` (`OrbitCamera`, `InputMap`, máy trạng thái `Idle
 ## 15. Giới hạn đã biết
 
 - **Chưa có animation/xương/skin.** Model có xương vẫn hiện được ở tư thế bind, nhưng không chuyển động.
-- **Chưa có emissive, opacity texture, normal map.** Normal map cần tangent trong `MeshData`, vertex shader và layout đỉnh (đổi thiết kế, cần quyết định trước).
+- **Chưa có emissive, opacity texture.**
 - **Vật liệu là Phong, không phải PBR.** Metallic/roughness của glTF chỉ được xấp xỉ.
 - **Trong suốt chỉ sắp xếp theo mesh**, không theo tam giác.
 - **Chưa chuẩn hóa đơn vị**: FBX thường tính bằng cm, glTF bằng m; hai model cùng cảnh có thể lệch cỡ 100 lần.

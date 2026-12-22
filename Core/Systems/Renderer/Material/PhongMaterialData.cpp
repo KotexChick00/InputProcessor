@@ -36,6 +36,13 @@ namespace CoreEngine
         {
             shader->SetUniformTexture(PHONG_UNIFORM_MATERIAL_SPECULAR_TEXTURE, SpecularTexture);
         }
+
+        shader->SetUniform1i(PHONG_UNIFORM_MATERIAL_HAS_NORMAL_TEXTURE, NormalTexture != nullptr ? 1 : 0);
+        if (NormalTexture != nullptr)
+        {
+            shader->SetUniform1f(PHONG_UNIFORM_MATERIAL_NORMAL_SCALE, NormalScale);
+            shader->SetUniformTexture(PHONG_UNIFORM_MATERIAL_NORMAL_TEXTURE, NormalTexture);
+        }
     }
 
     void PhongMaterialData::ApplyShadowMaterial(IShader* shader) const

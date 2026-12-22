@@ -90,6 +90,7 @@ namespace CoreEngine
         UploadMeshAttribute(mVertexBuffer.get(), MESH_NORMAL_LOCATION, mMeshData.Normals, 3);
         UploadMeshAttribute(mVertexBuffer.get(), MESH_TEXTURE_COORDINATE_LOCATION, mMeshData.TextureCoordinates, 2);
         UploadMeshAttribute(mVertexBuffer.get(), MESH_COLOR_LOCATION, mMeshData.Colors, 4);
+        UploadMeshAttribute(mVertexBuffer.get(), MESH_TANGENT_LOCATION, mMeshData.Tangents, 4);
 
         mIndexBuffer->SetData(mMeshData.Indices.data(), static_cast<unsigned int>(mMeshData.Indices.size() * sizeof(unsigned int)));
 

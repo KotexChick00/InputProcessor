@@ -1,5 +1,6 @@
 #include "AssimpSceneImporter.hpp"
 #include <Logger/Logger.hpp>
+#include <Systems/Renderer/Components/MeshTangentGenerator.hpp>
 #include <assimp/GltfMaterial.h>
 #include <algorithm>
 #include <cmath>
@@ -113,7 +114,8 @@ namespace Model {
 			aiProcess_Triangulate
 			// Không dùng aiProcess_FlipUVs: Assimp dùng UV gốc dưới-trái (importer glTF của nó đã đảo V của file),
 			// và OpenglTexture lật ảnh theo chiều dọc khi nạp, nên UV của Assimp khớp với ảnh trực tiếp.
-			| aiProcess_CalcTangentSpace
+			// Không dùng aiProcess_CalcTangentSpace: bitangent nó tính ngược chiều V (dấu này từng đổi giữa các bản Assimp),
+			// normal map sẽ bị lật trục Y. Mesh không có tangent trong file dùng MeshTangentGenerator (xem ProcessMesh).
 			| aiProcess_GenNormals
 		);
 		if (!scene || (scene->mFlags & AI_SCENE_FLAGS_INCOMPLETE) || !scene->mRootNode) {
@@ -228,6 +230,13 @@ namespace Model {
 				normal.Normalize();
 				data.Normals.emplace_back(normal.x, normal.y, normal.z);
 			}
+			if (mesh->HasTangentsAndBitangents()) { // chỉ khi file có sẵn
+				aiVector3D tangent = aiMatrix3x3(transform) * mesh->mTangents[i];
+				tangent.Normalize();
+				const aiVector3D bitangent = aiMatrix3x3(transform) * mesh->mBitangents[i];
+				const float side = (normalMatrix * mesh->mNormals[i] ^ tangent) * bitangent < 0.0f ? -1.0f : 1.0f;
+				data.Tangents.emplace_back(tangent.x, tangent.y, tangent.z, side);
+			}
 			if (hasUvs) {
 				data.TextureCoordinates.emplace_back(mesh->mTextureCoords[0][i].x, mesh->mTextureCoords[0][i].y);
 			}
@@ -243,6 +252,9 @@ namespace Model {
 			const aiFace& face = mesh->mFaces[i];
 			for (unsigned int j = 0; j < face.mNumIndices; j++) data.Indices.push_back(face.mIndices[mirrored ? face.mNumIndices - 1 - j : j]);
 		}
+
+		// Tính cả khi vật liệu không có normal map: Editor có thể gán sau. Mesh thiếu UV thì không có tangent.
+		if (data.Tangents.empty()) CoreEngine::MeshTangentGenerator::Generate(data);
 
 		result.Material = ProcessMaterial(scene->mMaterials[mesh->mMaterialIndex], scene, directory);
 		return result;
@@ -279,6 +291,8 @@ namespace Model {
 		result.DiffuseTexture = LoadTexture(material, aiTextureType_BASE_COLOR, scene, directory, result.DiffuseTextureSource);
 		if (!result.DiffuseTexture) result.DiffuseTexture = LoadTexture(material, aiTextureType_DIFFUSE, scene, directory, result.DiffuseTextureSource);
 		result.SpecularTexture = LoadTexture(material, aiTextureType_SPECULAR, scene, directory, result.SpecularTextureSource);
+		result.NormalTexture = LoadTexture(material, aiTextureType_NORMALS, scene, directory, result.NormalTextureSource);
+		material->Get(AI_MATKEY_GLTF_TEXTURE_SCALE(aiTextureType_NORMALS, 0), result.NormalScale); // không có thì giữ 1
 		return result;
 	}
 

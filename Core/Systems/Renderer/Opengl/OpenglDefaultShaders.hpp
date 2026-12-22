@@ -30,7 +30,7 @@ void main()
     // Shader of the meshes whose MeshMaterialComponent has no shader: Phong shading with the scene ambient and
     // every light of the LightBlock (LightData.hpp, filled by the LightManager); uniform names in
     // ShaderUniforms.hpp and Material/PhongShaderUniforms.hpp, material set by PhongMaterialData.
-    // Attribute locations match MeshData: 0 position, 1 normal, 2 texture coordinate, 3 color.
+    // Attribute locations match MeshData: 0 position, 1 normal, 2 texture coordinate, 3 color, 4 tangent.
     // The pipeline uniforms default to identity matrices; the renderer sets Model/NormalMatrix from the
     // TransformComponent and View/Projection from the main camera.
     inline constexpr const char* DEFAULT_PHONG_VERTEX_SHADER = R"(#version 330 core
@@ -38,6 +38,7 @@ layout(location = 0) in vec3 aPosition;
 layout(location = 1) in vec3 aNormal;
 layout(location = 2) in vec2 aTextureCoordinate;
 layout(location = 3) in vec4 aColor;
+layout(location = 4) in vec4 aTangent;
 
 uniform mat4 uModel = mat4(1.0);
 uniform mat3 uNormalMatrix = mat3(1.0);
@@ -46,6 +47,8 @@ uniform mat4 uProjection = mat4(1.0);
 
 out vec3 vFragPosition;
 out vec3 vNormal;
+out vec3 vTangent;
+out vec3 vBitangent;
 out vec2 vTextureCoordinate;
 out vec4 vColor;
 
@@ -54,6 +57,10 @@ void main()
     vec4 worldPosition = uModel * vec4(aPosition, 1.0);
     vFragPosition = worldPosition.xyz;
     vNormal = uNormalMatrix * aNormal; // Zero when the mesh has no normals
+    // Zero when the mesh has no tangents. The bitangent is built in the mesh's space, then transformed like the normal
+    // (the normal map bends the mesh's own surface): a mirrored model matrix keeps it on the right side.
+    vTangent = uNormalMatrix * aTangent.xyz;
+    vBitangent = uNormalMatrix * (cross(aNormal, aTangent.xyz) * aTangent.w);
     vTextureCoordinate = aTextureCoordinate;
     vColor = aColor;
     gl_Position = uProjection * uView * worldPosition;
@@ -72,8 +79,11 @@ struct Material
     bool UseVertexColor;
     bool HasDiffuseTexture;
     bool HasSpecularTexture;
+    bool HasNormalTexture;
+    float NormalScale;
     sampler2D DiffuseTexture;
     sampler2D SpecularTexture;
+    sampler2D NormalTexture;
 };
 
 uniform Material uMaterial;
@@ -130,6 +140,8 @@ uniform float uPointShadowFilterAngle = 0.0;
 
 in vec3 vFragPosition;
 in vec3 vNormal;
+in vec3 vTangent;
+in vec3 vBitangent;
 in vec2 vTextureCoordinate;
 in vec4 vColor;
 
@@ -147,9 +159,10 @@ float ShadowDepthAt(vec2 uv, vec4 tile)
 // @SAMPLE_SHADOW
 // @SAMPLE_POINT_SHADOW
 
-// Lookup position of a shadow map, against shadow acne without detaching the shadows. footprint: how wide (in
-// meters, around the fragment, across the light's direction) the samples reach; across it a surface seen at an
-// angle theta moves by about footprint * tan(theta) along the light. The fragment is moved along its normal by
+// Lookup position of a shadow map, against shadow acne without detaching the shadows. normal: the mesh's own, not
+// bent by a normal map (the shadow map only knows the real surface). footprint: how wide (in meters, around the
+// fragment, across the light's direction) the samples reach; across it a surface seen at an angle theta moves by
+// about footprint * tan(theta) along the light. The fragment is moved along its normal by
 // footprint * sin(theta) (NORMAL_OFFSET_SCALE for margin), which puts it that much nearer to the light than the
 // surface behind it, at every sample. Unlike a depth bias, the point stays just above the surface: a caster
 // standing on it still blocks it, so its shadow starts at its foot.
@@ -254,8 +267,14 @@ float Attenuation(float lightDistance, float range)
 void main()
 {
     // Points to the side of the face the camera sees, whatever the winding or a mirrored model matrix. Taken before
-    // the discard: derivatives are undefined after it.
+    // the discard: derivatives (texture() uses them too) are undefined after it.
     vec3 seenSide = cross(dFdx(vFragPosition), dFdy(vFragPosition));
+    vec3 mappedNormal = vec3(0.0, 0.0, 1.0); // Tangent space
+    if (uMaterial.HasNormalTexture)
+    {
+        mappedNormal = texture(uMaterial.NormalTexture, vTextureCoordinate).xyz * 2.0 - 1.0;
+        mappedNormal.xy *= uMaterial.NormalScale;
+    }
 
     vec4 baseColor = uMaterial.Diffuse;
     if (uMaterial.UseVertexColor)
@@ -286,10 +305,19 @@ void main()
         specularColor *= texture(uMaterial.SpecularTexture, vTextureCoordinate).rgb;
     }
 
-    vec3 normal = normalize(vNormal);
-    if (uMaterial.DoubleSided && dot(normal, seenSide) < 0.0)
+    // surfaceNormal: of the mesh itself. normal: what lights it, bent by the normal map (not without tangents). The
+    // vectors are used as interpolated, not normalized one by one: MikkTSpace bakes the normal maps for that.
+    vec3 surfaceNormal = normalize(vNormal);
+    vec3 normal = surfaceNormal;
+    if (uMaterial.HasNormalTexture && dot(vTangent, vTangent) > 0.0)
     {
-        normal = -normal; // The back of a double-sided face
+        normal = normalize(mat3(vTangent, vBitangent, vNormal) * mappedNormal);
+    }
+    if (uMaterial.DoubleSided && dot(surfaceNormal, seenSide) < 0.0)
+    {
+        // The back of a double-sided face, its bumps seen from behind
+        surfaceNormal = -surfaceNormal;
+        normal = -normal;
     }
     vec3 viewDirection = normalize(uViewPosition - vFragPosition);
     vec3 color = uAmbient.rgb * uMaterial.Ambient.rgb * baseColor.rgb;
@@ -297,7 +325,7 @@ void main()
     for (int i = 0; i < min(uLightCounts.x, 4); ++i)
     {
         vec3 lightDirection = normalize(-uDirectionalLights[i].Direction.xyz);
-        float lit = uDirectionalLights[i].Shadow.x >= 0.0 ? 1.0 - ShadowFactor(uDirectionalLights[i].Shadow, normal, lightDirection) : 1.0;
+        float lit = uDirectionalLights[i].Shadow.x >= 0.0 ? 1.0 - ShadowFactor(uDirectionalLights[i].Shadow, surfaceNormal, lightDirection) : 1.0;
         color += lit * Shade(lightDirection, uDirectionalLights[i].Color.rgb, normal, viewDirection, baseColor.rgb, specularColor);
     }
 
@@ -311,7 +339,7 @@ void main()
             vec3 lightDirection = toLight / max(lightDistance, 1e-4);
             if (uPointLights[i].Shadow.x >= 0.0)
             {
-                attenuation *= 1.0 - PointShadowFactor(uPointLights[i].Shadow, uPointLights[i].PositionRange.xyz, uPointLights[i].PositionRange.w, normal, lightDirection);
+                attenuation *= 1.0 - PointShadowFactor(uPointLights[i].Shadow, uPointLights[i].PositionRange.xyz, uPointLights[i].PositionRange.w, surfaceNormal, lightDirection);
             }
             color += attenuation * Shade(lightDirection, uPointLights[i].Color.rgb, normal, viewDirection, baseColor.rgb, specularColor);
         }
@@ -327,7 +355,7 @@ void main()
         float attenuation = cone * Attenuation(lightDistance, uSpotLights[i].PositionRange.w);
         if (attenuation > 0.0 && uSpotLights[i].Shadow.x >= 0.0)
         {
-            attenuation *= 1.0 - SpotShadowFactor(uSpotLights[i].Shadow, uSpotLights[i].PositionRange.xyz, uSpotLights[i].PositionRange.w, uSpotLights[i].DirectionCosOuter.w, normal, lightDirection);
+            attenuation *= 1.0 - SpotShadowFactor(uSpotLights[i].Shadow, uSpotLights[i].PositionRange.xyz, uSpotLights[i].PositionRange.w, uSpotLights[i].DirectionCosOuter.w, surfaceNormal, lightDirection);
         }
         if (attenuation > 0.0)
         {

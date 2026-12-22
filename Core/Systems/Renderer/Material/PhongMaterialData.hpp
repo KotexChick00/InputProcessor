@@ -22,6 +22,10 @@ namespace CoreEngine
         bool UseVertexColor = false;         // Only for meshes with colors (a missing color attribute reads black)
         ITexture* DiffuseTexture = nullptr;  // Borrowed, owned by the resource manager
         ITexture* SpecularTexture = nullptr; // Borrowed, owned by the resource manager
+        // Normal map in tangent space (+X along U, +Y along V, as glTF and OpenGL tools write it): it bends the normals that
+        // light the mesh, not its shape. Needs the mesh's Tangents, ignored without them. Borrowed, owned by the resource manager.
+        ITexture* NormalTexture = nullptr;
+        float NormalScale = 1.f; // Strength of the normal map: scales its X and Y
 
         void ApplyMaterial(IShader* shader) const override;
         // The shadow depth shaders discard the pixels the lit shader discards (alpha below AlphaCutoff), so a MASK

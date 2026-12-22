@@ -2,6 +2,7 @@
   "dependencies": [
     "assimp",
     "glm",
+    "mikktspace",
     "spdlog",
     "stb",
     "wxwidgets",

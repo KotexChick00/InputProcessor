@@ -37,11 +37,15 @@ namespace Model {
 		// Texture thuộc resource manager của renderer (mượn, không sở hữu). nullptr nếu không có.
 		CoreEngine::ITexture* DiffuseTexture = nullptr;
 		CoreEngine::ITexture* SpecularTexture = nullptr;
+		// Normal map (tangent space, trục Y theo chiều V tăng như glTF/OpenGL); NormalScale nhân vào X và Y của nó.
+		CoreEngine::ITexture* NormalTexture = nullptr;
+		float NormalScale = 1.0f;
 		// Nguồn của texture trên: đường dẫn file đã tìm được (ResolveTexturePath) hoặc nhãn ảnh nhúng trong file model
 		// ("embedded image 0": không chứa ký tự cấm trong tên file, để ô chọn file của Editor hiện được).
 		// Rỗng khi không có texture. Để bên dùng (Editor) biết texture đến từ đâu mà không phải nạp lại.
 		std::string DiffuseTextureSource;
 		std::string SpecularTextureSource;
+		std::string NormalTextureSource;
 	};
 
 	// Một mesh của node: hình học theo toạ độ cục bộ của node, sẵn sàng đưa vào MeshComponent.

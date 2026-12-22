@@ -236,6 +236,45 @@ static void TestMeshPrimitives()
     CHECK(MeshPrimitives::MakeSphere(8, 4).IsValid() && MeshPrimitives::MakeCylinder(6).IsValid());
 }
 
+// A normal map picked in the Inspector works on the primitives: they have tangents along their texture coordinates.
+static void TestMeshPrimitivesTangents()
+{
+    for (const PrimitiveShape shape : {PrimitiveShape::Cube, PrimitiveShape::Plane, PrimitiveShape::Sphere, PrimitiveShape::Cylinder})
+    {
+        const MeshData mesh = MeshPrimitives::Make(shape);
+        CHECK(mesh.IsValid() && mesh.Tangents.size() == mesh.GetVertexCount());
+        if (mesh.Tangents.size() != mesh.GetVertexCount())
+        {
+            continue;
+        }
+
+        int wrongTangents = 0;
+        for (size_t i = 0; i + 2 < mesh.Indices.size(); i += 3)
+        {
+            const unsigned int corners[3] = {mesh.Indices[i], mesh.Indices[i + 1], mesh.Indices[i + 2]};
+            const glm::vec3 edge1 = mesh.Positions[corners[1]] - mesh.Positions[corners[0]];
+            const glm::vec3 edge2 = mesh.Positions[corners[2]] - mesh.Positions[corners[0]];
+            const glm::vec2 uv1 = mesh.TextureCoordinates[corners[1]] - mesh.TextureCoordinates[corners[0]];
+            const glm::vec2 uv2 = mesh.TextureCoordinates[corners[2]] - mesh.TextureCoordinates[corners[0]];
+            const float area = uv1.x * uv2.y - uv2.x * uv1.y;
+            if (glm::length(glm::cross(edge1, edge2)) < 1e-6f || std::fabs(area) < 1e-10f)
+            {
+                continue; // Degenerate triangle at a pole of the sphere
+            }
+            const glm::vec3 alongU = (edge1 * uv2.y - edge2 * uv1.y) / area;
+            const glm::vec3 alongV = (edge2 * uv1.x - edge1 * uv2.x) / area;
+            for (unsigned int index : corners)
+            {
+                const glm::vec3 tangent(mesh.Tangents[index]);
+                const glm::vec3 bitangent = glm::cross(mesh.Normals[index], tangent) * mesh.Tangents[index].w;
+                const bool correct = NearlyEqual(glm::length(tangent), 1.0f) && glm::dot(tangent, alongU) > 0.0f && glm::dot(bitangent, alongV) > 0.0f;
+                wrongTangents += correct ? 0 : 1;
+            }
+        }
+        CHECK(wrongTangents == 0);
+    }
+}
+
 // -----------------------------------------------------------------------------
 // NodePresets
 // -----------------------------------------------------------------------------
@@ -422,7 +461,7 @@ static void TestModelImportFormats()
     const Sample samples[] = {
         {"glb/TestCharacter.glb", 18, 15, 384, 192},
         {"gltf/Fox.gltf", 27, 1, 1728, 576},
-        {"fbx/Wolf_One_fbx7.4_binary.fbx", 71, 5, 23552, 11776},
+        {"fbx/Wolf_One_fbx7.4_binary.fbx", 71, 5, 23792, 11776}, // 23552 in the file: MeshTangentGenerator splits 240 on mirrored texture seams
         {"fbx/spider.fbx", 22, 19, 4104, 1368},
         {"fbx/cubes_with_mirroring_and_pivot.fbx", 12, 4, 840, 420},
         {"obj/spider.obj", 20, 19, 4104, 1368},
@@ -856,6 +895,23 @@ static void TestTextureLibraryRegister()
     CHECK(textures.GetPath(&first).empty());
 }
 
+// The normal map of a material is reported too, so the Inspector shows its file.
+static void TestModelImportNormalTexture()
+{
+    {
+        Unique<Node> root = Node::Create("Scene");
+        FakeResources resources;
+        const ModelImportResult result = ModelImport::Load((std::filesystem::path(TEST_ASSET_DIR) / "features/gltf/normal_map.gltf").string(), *root, "", &resources, 1000);
+        CHECK(result.Root != nullptr && result.Textures.size() == 1);
+        if (result.Textures.size() == 1)
+        {
+            CHECK(result.Textures[0].first == &resources.Texture);
+            CHECK(std::filesystem::path(result.Textures[0].second).filename() == "normal_tilt.png");
+        }
+    }
+    ECS::Shutdown();
+}
+
 // File > Open Model reports the textures of the materials and where each came from (shown by the Inspector).
 static void TestModelImportTextures()
 {
@@ -1044,6 +1100,7 @@ int main(int argc, char** argv)
 {
     const TestCase tests[] = {
         {"MeshPrimitives", TestMeshPrimitives},
+        {"MeshPrimitivesTangents", TestMeshPrimitivesTangents},
         {"NodePresets", TestNodePresets},
         {"NodeBounds", TestNodeBounds},
         {"ModelImport", TestModelImport},
@@ -1056,6 +1113,7 @@ int main(int argc, char** argv)
         {"TextureLibrary", TestTextureLibrary},
         {"TextureLibraryRegister", TestTextureLibraryRegister},
         {"ModelImportTextures", TestModelImportTextures},
+        {"ModelImportNormalTexture", TestModelImportNormalTexture},
         {"EditorToolsOnImportedModel", TestEditorToolsOnImportedModel},
     };
 

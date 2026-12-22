@@ -1,0 +1,53 @@
+{
+  "asset": { "version": "2.0" },
+  "scene": 0,
+  "scenes": [{ "nodes": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] }],
+  "nodes": [
+    { "name": "plain", "mesh": 0, "translation": [0, 0, 0] },
+    { "name": "upright", "mesh": 1, "translation": [10, 0, 0] },
+    { "name": "rotated_uv", "mesh": 2, "translation": [20, 0, 0] },
+    { "name": "mirrored_uv", "mesh": 3, "translation": [30, 0, 0] },
+    { "name": "mirrored_node", "mesh": 1, "translation": [40, 0, 0], "scale": [-1, 1, 1] },
+    { "name": "double_sided", "mesh": 4, "translation": [50, 0, 0] },
+    { "name": "mirrored_double_sided", "mesh": 4, "translation": [60, 0, 0], "scale": [-1, 1, 1] },
+    { "name": "half_scale", "mesh": 5, "translation": [70, 0, 0] },
+    { "name": "file_tangent", "mesh": 6, "translation": [80, 0, 0] },
+    { "name": "mirrored_file_tangent", "mesh": 6, "translation": [90, 0, 0], "scale": [-1, 1, 1] }
+  ],
+  "buffers": [{ "byteLength": 268, "uri": "data:application/octet-stream;base64,AACAvwAAgL8AAAAAAACAPwAAgL8AAAAAAACAPwAAgD8AAAAAAACAvwAAgD8AAAAAAAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AAAAAAAAgD8AAIA/AACAPwAAgD8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIA/AACAPwAAgD8AAIA/AAAAAAAAgD8AAIA/AAAAAAAAgD8AAAAAAAAAAAAAgD8AAAAAAAAAAAAAgD8AAAAAAACAvwAAAAAAAIA/AAAAAAAAgL8AAAAAAACAPwAAAAAAAIC/AAAAAAAAgD8AAAAAAACAvwAAAQACAAAAAgADAA==" }],
+  "bufferViews": [
+    { "buffer": 0, "byteOffset": 0, "byteLength": 48 },
+    { "buffer": 0, "byteOffset": 48, "byteLength": 48 },
+    { "buffer": 0, "byteOffset": 96, "byteLength": 32 },
+    { "buffer": 0, "byteOffset": 128, "byteLength": 32 },
+    { "buffer": 0, "byteOffset": 160, "byteLength": 32 },
+    { "buffer": 0, "byteOffset": 192, "byteLength": 64 },
+    { "buffer": 0, "byteOffset": 256, "byteLength": 12 }
+  ],
+  "accessors": [
+    { "bufferView": 0, "componentType": 5126, "count": 4, "type": "VEC3", "min": [-1, -1, 0], "max": [1, 1, 0] },
+    { "bufferView": 1, "componentType": 5126, "count": 4, "type": "VEC3" },
+    { "bufferView": 2, "componentType": 5126, "count": 4, "type": "VEC2" },
+    { "bufferView": 3, "componentType": 5126, "count": 4, "type": "VEC2" },
+    { "bufferView": 4, "componentType": 5126, "count": 4, "type": "VEC2" },
+    { "bufferView": 5, "componentType": 5126, "count": 4, "type": "VEC4" },
+    { "bufferView": 6, "componentType": 5123, "count": 6, "type": "SCALAR" }
+  ],
+  "meshes": [
+    { "name": "plain", "primitives": [{ "attributes": { "POSITION": 0, "NORMAL": 1, "TEXCOORD_0": 2 }, "indices": 6, "material": 0 }] },
+    { "name": "upright", "primitives": [{ "attributes": { "POSITION": 0, "NORMAL": 1, "TEXCOORD_0": 2 }, "indices": 6, "material": 1 }] },
+    { "name": "rotated_uv", "primitives": [{ "attributes": { "POSITION": 0, "NORMAL": 1, "TEXCOORD_0": 3 }, "indices": 6, "material": 1 }] },
+    { "name": "mirrored_uv", "primitives": [{ "attributes": { "POSITION": 0, "NORMAL": 1, "TEXCOORD_0": 4 }, "indices": 6, "material": 1 }] },
+    { "name": "double_sided", "primitives": [{ "attributes": { "POSITION": 0, "NORMAL": 1, "TEXCOORD_0": 2 }, "indices": 6, "material": 2 }] },
+    { "name": "half_scale", "primitives": [{ "attributes": { "POSITION": 0, "NORMAL": 1, "TEXCOORD_0": 2 }, "indices": 6, "material": 3 }] },
+    { "name": "file_tangent", "primitives": [{ "attributes": { "POSITION": 0, "NORMAL": 1, "TEXCOORD_0": 2, "TANGENT": 5 }, "indices": 6, "material": 1 }] }
+  ],
+  "materials": [
+    { "name": "plain" },
+    { "name": "normal_map", "normalTexture": { "index": 0 } },
+    { "name": "normal_map_double_sided", "normalTexture": { "index": 0 }, "doubleSided": true },
+    { "name": "normal_map_half_scale", "normalTexture": { "index": 0, "scale": 0.5 } }
+  ],
+  "textures": [{ "source": 0 }],
+  "images": [{ "uri": "../textures/normal_tilt.png" }]
+}

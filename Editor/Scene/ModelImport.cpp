@@ -57,6 +57,7 @@ namespace Editor
             {
                 addTexture(mesh.Material.DiffuseTexture, mesh.Material.DiffuseTextureSource);
                 addTexture(mesh.Material.SpecularTexture, mesh.Material.SpecularTextureSource);
+                addTexture(mesh.Material.NormalTexture, mesh.Material.NormalTextureSource);
             }
         }
         root->Traverse([&result](const CoreEngine::Node&) { ++result.NodeCount; });

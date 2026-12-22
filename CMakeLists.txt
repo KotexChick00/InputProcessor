@@ -38,6 +38,19 @@ find_package(assimp CONFIG REQUIRED)
 find_package(spdlog CONFIG REQUIRED)
 find_path(GLM_INCLUDE_DIR glm/glm.hpp REQUIRED)
 find_path(STB_INCLUDE_DIR stb_image.h PATH_SUFFIXES stb REQUIRED)
+# Tangents of the normal maps. vcpkg has it; the system-library presets (debug, release) usually don't, so there the
+# two source files are downloaded, at the commit the vcpkg port uses.
+find_package(mikktspace CONFIG QUIET)
+if(NOT TARGET mikktspace::mikktspace)
+    include(FetchContent)
+    FetchContent_Declare(mikktspace_source
+        GIT_REPOSITORY https://github.com/mmikk/MikkTSpace.git
+        GIT_TAG 3e895b49d05ea07e4c2133156cfa94369e19e409)
+    FetchContent_MakeAvailable(mikktspace_source) # The repository has no CMakeLists.txt: this only downloads it
+    add_library(mikktspace STATIC ${mikktspace_source_SOURCE_DIR}/mikktspace.c)
+    target_include_directories(mikktspace PUBLIC ${mikktspace_source_SOURCE_DIR})
+    add_library(mikktspace::mikktspace ALIAS mikktspace)
+endif()
 
 file(GLOB ENGINE_SOURCES CONFIGURE_DEPENDS
     Core/Application/*.cpp Core/Input/Wx/*.cpp Core/Window/Wx/*.cpp
@@ -47,7 +60,7 @@ file(GLOB ENGINE_SOURCES CONFIGURE_DEPENDS
 add_library(engine STATIC ${ENGINE_SOURCES} Core/Window/WindowPlatformFactory.cpp
     Core/Systems/Renderer/RendererPlatformFactory.cpp Core/Systems/Renderer/RendererSystem.cpp Core/Systems/Renderer/CameraManager.cpp Core/Systems/Renderer/LightManager.cpp Domain/Model/RenderModel.cpp Domain/Model/AdsMaterial.cpp Domain/Model/ModelNodeBuilder.cpp Library/Glad/src/glad.c)
 target_include_directories(engine PUBLIC Core Domain Library/Glad ${GLM_INCLUDE_DIR} PRIVATE ${STB_INCLUDE_DIR})
-target_link_libraries(engine PUBLIC ${WX_LIBRARIES} OpenGL::GL assimp::assimp spdlog::spdlog ${CMAKE_DL_LIBS})
+target_link_libraries(engine PUBLIC ${WX_LIBRARIES} OpenGL::GL assimp::assimp mikktspace::mikktspace spdlog::spdlog ${CMAKE_DL_LIBS})
 add_executable(DomainDemo main.cpp)
 target_link_libraries(DomainDemo PRIVATE engine)
 

@@ -10,7 +10,7 @@ Có hai chương trình chạy trên ECS của engine: `Editor` (target `Editor`
 
 Trong Editor, menu **File → Open Model... (Ctrl+O)** dùng hộp thoại hệ thống để chọn model (`.gltf`, `.glb`, `.fbx`, `.obj`, `.dae`, `.3ds`, `.stl`, `.ply`); model được thêm vào cảnh thành một cây node mới và Editor căn camera vào nó. Mở lỗi thì cảnh hiện tại được giữ nguyên.
 
-Model được đọc bằng Assimp (`AssimpSceneImporter` → `ModelNodeBuilder`): mesh, transform của node, normal, UV, vertex color, màu base color, texture base color/specular (file ngoài hoặc PNG/JPEG nhúng; đường dẫn texture gãy, hay gặp ở FBX, được tìm lại theo tên file cạnh model hoặc trong thư mục `textures`), đèn, và `alphaMode` của glTF (`OPAQUE`, `MASK` với `alphaCutoff`, `BLEND`). Model hiển thị tĩnh với ánh sáng Phong đơn giản; chưa đọc bones/skin/animation, normal/emissive/opacity texture và pipeline PBR đầy đủ.
+Model được đọc bằng Assimp (`AssimpSceneImporter` → `ModelNodeBuilder`): mesh, transform của node, normal, UV, vertex color, màu base color, texture base color/specular/normal (file ngoài hoặc PNG/JPEG nhúng; đường dẫn texture gãy, hay gặp ở FBX, được tìm lại theo tên file cạnh model hoặc trong thư mục `textures`), đèn, và `alphaMode` của glTF (`OPAQUE`, `MASK` với `alphaCutoff`, `BLEND`). Model hiển thị tĩnh với ánh sáng Phong đơn giản; chưa đọc bones/skin/animation, emissive/opacity texture và pipeline PBR đầy đủ.
 
 Phần camera dùng nguyên namespace `Domain::Camera::OrbitCamera`, `InputMap` và state machine của nhánh `feat/domain` (`35c6905`). Các TODO bàn phím được hoàn thành trong `States/OrbitingState.cpp`, `PanningState.cpp` và `DollyingState.cpp`; không còn controller riêng ở `Domain/Camera/`.
 
@@ -77,6 +77,8 @@ sudo apt install cmake g++ libwxgtk3.2-dev libassimp-dev libglm-dev libspdlog-de
 cmake --preset debug
 cmake --build --preset debug
 ```
+
+MikkTSpace (thư viện tính tangent cho normal map) không nằm trong danh sách trên: CMake tự tải mã nguồn của nó khi configure lần đầu; cần internet.
 
 GLAD dùng source có sẵn trong `Library/Glad`. CMake ưu tiên các target wxWidgets từ vcpkg để liên kết đúng Debug/Release; thư viện hệ thống được tìm qua `wx-config`.
 

@@ -16,16 +16,20 @@ namespace CoreEngine
     inline constexpr unsigned int MESH_NORMAL_LOCATION = 1;
     inline constexpr unsigned int MESH_TEXTURE_COORDINATE_LOCATION = 2;
     inline constexpr unsigned int MESH_COLOR_LOCATION = 3;
+    inline constexpr unsigned int MESH_TANGENT_LOCATION = 4;
 
     // Per-vertex attributes of a mesh, one entry per vertex in every non-empty array.
     // Positions is required; the other attribute arrays are optional (empty) or as long as Positions.
-    // Attribute locations used when uploading: 0 Positions, 1 Normals, 2 TextureCoordinates, 3 Colors.
+    // Attribute locations used when uploading: 0 Positions, 1 Normals, 2 TextureCoordinates, 3 Colors, 4 Tangents.
     struct CORE_API MeshData
     {
         std::vector<glm::vec3> Positions;
         std::vector<glm::vec2> TextureCoordinates;
         std::vector<ColorRGBA> Colors; // ColorRGBA(r, g, b) has Alpha = 1
         std::vector<glm::vec3> Normals;
+        // For normal maps: xyz is the unit direction in which the texture coordinate U grows, w (+1 or -1) the side of the
+        // bitangent (the direction in which V grows): cross(normal, xyz) * w. From the model file or MeshTangentGenerator.
+        std::vector<glm::vec4> Tangents;
         std::vector<unsigned int> Indices; // Empty means 0, 1, ..., Positions.size() - 1 (see FillDefaultIndices)
 
         CORE_FORCE_INLINE size_t GetVertexCount() const { return Positions.size(); }
@@ -55,7 +59,7 @@ namespace CoreEngine
                 return false;
             }
 
-            if (!IsOptionalArrayValid(TextureCoordinates.size(), vertexCount) || !IsOptionalArrayValid(Colors.size(), vertexCount) || !IsOptionalArrayValid(Normals.size(), vertexCount))
+            if (!IsOptionalArrayValid(TextureCoordinates.size(), vertexCount) || !IsOptionalArrayValid(Colors.size(), vertexCount) || !IsOptionalArrayValid(Normals.size(), vertexCount) || !IsOptionalArrayValid(Tangents.size(), vertexCount))
             {
                 return false;
             }
@@ -69,6 +73,7 @@ namespace CoreEngine
             TextureCoordinates.clear();
             Colors.clear();
             Normals.clear();
+            Tangents.clear();
             Indices.clear();
         }
 

@@ -394,7 +394,7 @@ Vai trò:
 | `MeshMaterialComponent` | shader (null = Phong mặc định) + `IMaterialData` |
 | `MeshConfigComponent` | trạng thái render **riêng của mesh này** (depth, stencil, blend, cull) + `RenderOrder` + `CastShadows` |
 
-Quy ước thuộc tính đỉnh (`MeshData.hpp`): vị trí = location 0, pháp tuyến 1, UV 2, màu 3. Tất cả shader dùng chung quy ước này.
+Quy ước thuộc tính đỉnh (`MeshData.hpp`): vị trí = location 0, pháp tuyến 1, UV 2, màu 3, tangent 4 (`xyz` theo chiều U, `w` là phía của bitangent). Tất cả shader dùng chung quy ước này. Mesh tự dựng có UV gọi `MeshTangentGenerator::Generate` để dùng được normal map; mesh không có tangent thì shader bỏ qua normal map.
 
 Các đối tượng OpenGL (`OpenglVertexBuffer`, `OpenglShader`, ...) được cấp từ `MemoryChunkManager` của `OpenglResourceManager` thông qua `operator new/delete` riêng của lớp, nên `delete` thường vẫn giải phóng đúng.
 
@@ -554,6 +554,7 @@ Ngoài ra `ModelNodeBuilder`:
 - Node có đúng một đèn đã thẳng hàng −Z và đặt tại gốc node: đèn nằm trên node; ngược lại mỗi đèn là một node con có vị trí/hướng riêng.
 - Màu đèn của file có thể > 1 (đã nhân cường độ): phần vượt 1 tách ra thành `Intensity`, `Color` giữ trong [0, 1].
 - Đèn điểm/spot không có tầm trong file dùng `DefaultLightRange = 100`.
+- Normal map và `normalTexture.scale` chép sang `PhongMaterialData`; tangent đã có sẵn trong `MeshData` (của file, hoặc do `MeshTangentGenerator` tính lúc nạp).
 
 ### Đường cũ còn lại
 
@@ -714,7 +715,7 @@ Cập nhật **cả**: `WindowKeyboardKey` (`Core/Window/IWindow.hpp`), `Keyboar
 
 ### Thêm cách tìm texture hoặc đổi cờ importer
 
-Sửa trong `ResolveTexturePath` / danh sách cờ của `AssimpSceneImporter`, **không** ở nơi gọi. Phải giữ `SceneImportTextureCoordinates` và `SceneImportTextureFallback` đạt, và kiểm tra trên một model glTF và một model FBX. Đừng bật `aiProcess_FlipUVs`.
+Sửa trong `ResolveTexturePath` / danh sách cờ của `AssimpSceneImporter`, **không** ở nơi gọi. Phải giữ `SceneImportTextureCoordinates` và `SceneImportTextureFallback` đạt, và kiểm tra trên một model glTF và một model FBX. Đừng bật `aiProcess_FlipUVs` hay `aiProcess_CalcTangentSpace`.
 
 ### Thêm file nguồn
 
@@ -738,4 +739,4 @@ Sửa trong `ResolveTexturePath` / danh sách cờ của `AssimpSceneImporter`, 
 - **Hủy theo đúng thứ tự**: buffer GPU phải được giải phóng khi context GL còn sống ([mục 3](#3-vòng-đời-ứng-dụng)).
 - **Đường importer cũ** (`AssimpModelImporter`, `RenderModel`): chỉ test và example không build còn dùng; không mở rộng.
 - **Tài liệu cũ**: `docs/sua-loi-input-wx.md` là báo cáo lỗi có ngày, giữ nguyên làm lịch sử.
-- **Chưa có** animation/xương, emissive, opacity texture, normal map, PBR, build Release và CI (xem [mục 15 của tài liệu 01](01-LY-THUYET-NEN-TANG.md#15-giới-hạn-đã-biết)).
+- **Chưa có** animation/xương, emissive, opacity texture, PBR, build Release và CI (xem [mục 15 của tài liệu 01](01-LY-THUYET-NEN-TANG.md#15-giới-hạn-đã-biết)).

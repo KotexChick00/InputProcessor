@@ -34,6 +34,8 @@ namespace Model {
 			material->DoubleSided = mesh.Material.Sides == FaceSides::Double;
 			material->DiffuseTexture = mesh.Material.DiffuseTexture;
 			material->SpecularTexture = mesh.Material.SpecularTexture;
+			material->NormalTexture = mesh.Material.NormalTexture;
+			material->NormalScale = mesh.Material.NormalScale;
 			Unique<CoreEngine::IMaterialData> materialData = std::move(material);
 			node.AddComponent<CoreEngine::MeshMaterialComponent>(std::move(materialData));
 

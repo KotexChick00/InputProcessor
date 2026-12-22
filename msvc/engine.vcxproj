@@ -60,6 +60,7 @@
     <ClCompile Include="$(IPRoot)Core\Systems\Renderer\CameraManager.cpp" />
     <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Components\CameraComponent.cpp" />
     <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Components\MeshComponent.cpp" />
+    <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Components\MeshTangentGenerator.cpp" />
     <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Components\SkyboxComponent.cpp" />
     <ClCompile Include="$(IPRoot)Core\Systems\Renderer\LightManager.cpp" />
     <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Material\PhongMaterialData.cpp" />
@@ -147,6 +148,7 @@
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Components\MeshConfigComponent.hpp" />
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Components\MeshData.hpp" />
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Components\MeshMaterialComponent.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Components\MeshTangentGenerator.hpp" />
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Components\PointLightComponent.hpp" />
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Components\SkyboxComponent.hpp" />
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Components\SpotLightComponent.hpp" />
