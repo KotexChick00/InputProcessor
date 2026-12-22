@@ -216,7 +216,7 @@ atten  = window² / max(d², 0.0001)
 
 Khoảng cách là **mét**, và mẫu là `d²` đúng như `KHR_lights_punctual` của glTF; `max` chỉ chặn chia cho 0 khi đèn cách bề mặt dưới 1 cm. Có `range` hữu hạn thì shader bỏ qua được các đèn ở xa.
 
-**Hình nón của spot**: so `theta = dot(−L, hướng_đèn)` (cosin góc lệch) với cosin của góc nón ngoài và trong, rồi `smoothstep(cosOuter, cosInner, theta)`. Trong nón trong: 1; ngoài nón ngoài: 0; giữa hai nón: chuyển mượt. Vì dùng cosin nên so sánh được mà không phải gọi `acos` ở mỗi pixel.
+**Hình nón của spot**: so `theta = dot(−L, hướng_đèn)` (cosin góc lệch) với cosin của góc nón ngoài và trong, rồi `t²` với `t = clamp((theta − cosOuter)/(cosInner − cosOuter), 0, 1)`, đúng mã tham khảo của `KHR_lights_punctual`. Trong nón trong: 1; ngoài nón ngoài: 0; giữa hai nón: giảm nhanh rồi thoải dần ra rìa. Vì dùng cosin nên so sánh được mà không phải gọi `acos` ở mỗi pixel.
 
 **Cường độ**: màu đèn gửi lên GPU đã **nhân sẵn cường độ** (`GetRadiance()`).
 

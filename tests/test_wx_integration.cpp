@@ -582,6 +582,33 @@ public:
         check("spot light of 2 cd at 2 m", lamp.AddComponent<CoreEngine::SpotLightComponent>(glm::radians(20.0f), glm::radians(30.0f), white, 2.0f, 1000.0f));
     }
 
+    // Between its two cones a spot light fades as in the reference code of KHR_lights_punctual: the square of how far the
+    // cosine of the angle is from the outer cone's to the inner cone's. The light is 4 m above the plane, pointing down.
+    void CheckSpotCone() {
+        const float height = 4.0f;
+        CoreEngine::ECS::Actor lamp = CoreEngine::ECS::CreateActor();
+        auto* transform = lamp.AddComponent<CoreEngine::TransformComponent>();
+        transform->SetPosition(glm::vec3(0, height, 0));
+        transform->SetForward(glm::vec3(0, -1, 0), glm::vec3(0, 0, -1));
+        auto* light = lamp.AddComponent<CoreEngine::SpotLightComponent>(glm::radians(15.0f), glm::radians(30.0f), CoreEngine::ColorRGBA(1, 1, 1), 0.8f * height * height, 1000.0f);
+
+        const auto check = [&](float degrees) {
+            const float cosine = std::cos(glm::radians(degrees)), cosInner = std::cos(light->InnerConeAngle), cosOuter = std::cos(light->OuterConeAngle);
+            const float fade = std::clamp((cosine - cosOuter) / std::max(cosInner - cosOuter, 0.001f), 0.0f, 1.0f);
+            const int expected = static_cast<int>(std::lround(255.0f * 0.8f * cosine * cosine * cosine * fade * fade));
+            const int red = Read(glm::vec3(height * std::tan(glm::radians(degrees)), 0, 0));
+            std::cout << "  spot cone 15 to " << glm::degrees(light->OuterConeAngle) << " degrees, at " << degrees << ": " << red << ", expected " << expected << "\n" << std::flush;
+            assert(std::abs(red - expected) <= 6);
+        };
+        Render();
+        for (float degrees : {0.0f, 10.0f, 17.0f, 20.0f, 22.5f, 25.0f, 28.0f, 32.0f}) check(degrees);
+        // Both cones the same: a sharp edge
+        light->OuterConeAngle = light->InnerConeAngle;
+        Render();
+        for (float degrees : {0.0f, 12.0f, 18.0f}) check(degrees);
+        light->SetEnabled(false);
+    }
+
     // How far the edge at z = 0.5 of the shadow around (2, 0, 0) fades, in shadow map texels (of texel meters): reads the
     // plane from the middle of the shadow to the light, in steps of a tenth of a texel.
     float MeasureShadowEdge(float texel) {
@@ -749,6 +776,7 @@ public:
         if (checked) return;
         CheckInverseSquareFalloff();
         CheckLightUnits();
+        CheckSpotCone();
         CheckPcfWidth();
         CheckToneMapping();
         CheckEveryLightCastsItsShadow();

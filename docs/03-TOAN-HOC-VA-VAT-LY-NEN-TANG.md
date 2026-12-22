@@ -381,7 +381,7 @@ Hình trụ (`MakeCylinder`) tương tự: thân dùng `(sin α, 0, cos α)` là
 smoothstep = 3t² − 2t³          (đa thức Hermite)
 ```
 
-Giá trị 0 tại `t = 0`, 1 tại `t = 1`, và **đạo hàm bằng 0 ở cả hai đầu**: chuyển tiếp trơn, không có "gãy". Dùng cho hình nón spot và độ mờ của lưới. Ví dụ với nón trong 20°, nón ngoài 30°, điểm lệch 25° ⇒ `smoothstep(cos30°, cos20°, cos25°) ≈ 0,570`.
+Giá trị 0 tại `t = 0`, 1 tại `t = 1`, và **đạo hàm bằng 0 ở cả hai đầu**: chuyển tiếp trơn, không có "gãy". Dùng cho độ mờ của lưới. Ví dụ `smoothstep(0, 1, 0,25) ≈ 0,156`.
 
 - **Hàm mũ cho thu phóng**: `distance ← distance · 0,88^cuộn` và `tốc độ bay ← tốc độ · 1,2^cuộn`. Nhân cùng một hệ số mỗi nấc cho cảm giác **đều theo tỉ lệ** (mỗi nấc giảm 12% khoảng cách), không phải cộng một lượng cố định: cộng cố định thì gần thì quá nhạy mà xa thì quá chậm.
 
@@ -518,10 +518,11 @@ cos θ = (−L) · s
 Vì `cos` **giảm** trên [0, π], `θ < α ⇔ cos θ > cos α`. Do đó chỉ cần so cosin, không phải gọi `acos` cho từng pixel:
 
 ```
-hình_nón = smoothstep( cos αₒ,  cos αᵢ,  cos θ )
+t        = clamp( (cos θ − cos αₒ) / max(cos αᵢ − cos αₒ, 0,001), 0, 1 )
+hình_nón = t²
 ```
 
-Bằng 0 ngoài nón ngoài, 1 trong nón trong, chuyển trơn ở giữa (mục 8). Cần `αᵢ ≤ αₒ` (tức `cos αₒ ≤ cos αᵢ`); nếu ngược lại, `smoothstep` của GLSL không xác định. Hệ số cuối là `hình_nón × suy_giảm_theo_khoảng_cách`.
+Bằng 0 ngoài nón ngoài, 1 trong nón trong, ở giữa giảm nhanh gần nón trong rồi thoải dần ra rìa. Đây là mã tham khảo của `KHR_lights_punctual`, nên một file glTF ra cùng nón với các trình xem khác. Ví dụ nón trong 20°, nón ngoài 30°, điểm lệch 25° ⇒ `t² ≈ 0,299`. Hai nón bằng nhau thì `max` chặn chia cho 0 và nón có mép sắc. Hệ số cuối là `hình_nón × suy_giảm_theo_khoảng_cách`.
 
 ## 16. Màu, alpha và trộn lớp
 
@@ -619,12 +620,12 @@ Kiểm tra: `yaw = 0`, `pitch = 0` cho `forward = (0, 0, −1)`: nhìn dọc −
 | Góc có dấu | `atan2((a×b)·n, a·b)` | 6 | `TransformGizmo::Drag` |
 | Cỡ không đổi trên màn hình | `d·tan(fovY/2)·φ` | 6 | `TransformGizmo::GetScreenScale` |
 | Mặt cầu | `(sin φ sin θ, cos φ, sin φ cos θ)` | 7 | `MeshPrimitives::MakeSphere` |
-| smoothstep | `3t² − 2t³` | 8 | shader |
+| smoothstep | `3t² − 2t³` | 8 | `GridShader` |
 | Nghịch đảo bình phương | `E = Φ/(4πd²)` | 11 | `Attenuation` |
 | Lambert | `E = I cos θ / d²`, `max(N·L,0)` | 12 | `Shade` |
 | Phong | `max(V·R,0)^shininess` | 13 | `Shade` |
 | Suy giảm có cửa sổ | `clamp(1−(d/r)⁴)²/max(d²,0,0001)` | 14 | `Attenuation` |
-| Nón spot | `smoothstep(cos αₒ, cos αᵢ, cos θ)` | 15 | shader Phong |
+| Nón spot | `clamp((cos θ − cos αₒ)/(cos αᵢ − cos αₒ), 0, 1)²` | 15 | `ConeAttenuation` |
 | Over | `C_o = α_s C_s + (1−α_s) C_d` | 16 | `BlendOptions` trong `ModelNodeBuilder` |
 | FOV ngang | `2·atan(tan(fovY/2)·A)` | 17 | |
 | Tích phân chuyển động | `x += v·dt` | 18 | `EditorCameraScript` |

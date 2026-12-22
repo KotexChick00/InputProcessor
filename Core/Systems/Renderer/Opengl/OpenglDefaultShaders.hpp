@@ -261,6 +261,15 @@ float Attenuation(float lightDistance, float range)
     return window * window / max(lightDistance * lightDistance, 1e-4);
 }
 
+// Fade between the cones of a spot light, 1 inside the inner one and 0 outside the outer one: the reference code of
+// KHR_lights_punctual (steep at the inner cone, leveling off towards the outer one). With both cones the same it is a
+// sharp edge. cosAngle: cosine of the angle between the light's axis and the fragment.
+float ConeAttenuation(float cosAngle, float cosInner, float cosOuter)
+{
+    float fade = clamp((cosAngle - cosOuter) / max(cosInner - cosOuter, 0.001), 0.0, 1.0);
+    return fade * fade;
+}
+
 // From the sum of the lights to the displayed color. This shader lights gamma encoded colors, while exposure and tone
 // mapping work on linear light: decoded, mapped, encoded again. By default the color stays as it is (cut at 1).
 vec3 ToDisplay(vec3 color)
@@ -364,7 +373,7 @@ void main()
         float lightDistance = length(toLight);
         vec3 lightDirection = toLight / max(lightDistance, 1e-4);
         float theta = dot(-lightDirection, uSpotLights[i].DirectionCosOuter.xyz);
-        float cone = smoothstep(uSpotLights[i].DirectionCosOuter.w, uSpotLights[i].ColorCosInner.w, theta);
+        float cone = ConeAttenuation(theta, uSpotLights[i].ColorCosInner.w, uSpotLights[i].DirectionCosOuter.w);
         float attenuation = cone * Attenuation(lightDistance, uSpotLights[i].PositionRange.w);
         if (attenuation > 0.0 && uSpotLights[i].Shadow.x >= 0.0)
         {
