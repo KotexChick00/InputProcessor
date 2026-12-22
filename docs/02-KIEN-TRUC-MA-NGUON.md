@@ -436,6 +436,16 @@ flowchart TD
 6. Nếu có `MeshConfigComponent`: áp trạng thái riêng (blending thì độ sâu **chỉ đọc**), vẽ, rồi **khôi phục** trạng thái của renderer.
 7. Bind buffer, `DrawIndex(Triangles, indexCount)`.
 
+### Phơi sáng và tone mapping
+
+- Tổng ánh sáng của nhiều đèn vượt quá 1, còn màn hình chỉ hiện tới 1: mặc định phần vượt bị cắt, và bóng nằm trong vùng đó biến mất. Hai cài đặt sau xử lý việc này ở cuối shader Phong (`ToDisplay`), không cần framebuffer HDR:
+  - `CameraComponent::SetExposure(EV)`: phơi sáng của camera, mỗi +1 EV gấp đôi ánh sáng; mặc định 0.
+  - `LightManager::SetToneMapping(ToneMappingSpec)`: cài đặt **chung** của cảnh, mặc định `None` (cắt ở 1); `Reinhard` là `x / (1 + x)` từng kênh, không bao giờ chạm 1.
+- Shader Phong chiếu sáng trên màu đã mã hóa gamma, nên `ToDisplay` giải mã (`^2,2`), nhân phơi sáng, nén, rồi mã hóa lại (`^1/2,2`). Cả hai để mặc định thì màu đi thẳng ra, không đổi điểm ảnh nào.
+- Không áp cho skybox, mesh vẽ bằng màu đỉnh (gizmo, lưới) và mesh không có pháp tuyến.
+- Trong Editor: panel Lighting, mục Display. `Viewport Exposure` là của camera Editor; camera trong cảnh có ô `Exposure` riêng ở Inspector.
+- Kiểm bằng `CheckToneMapping` trong `LightApplication` (`test_wx_integration`).
+
 ### Bóng
 
 - Đèn nào bật `CastShadows` thì được cấp chỗ trong `LightManager::BuildLightBlock`: đèn Directional trước, rồi đèn Spot **gần camera nhất** chia các ô còn lại của **một atlas độ sâu 2×2** (`MAX_SHADOW_MAPS = 4`); đèn Point gần nhất nhận **một cubemap độ sâu** mỗi đèn (`MAX_POINT_SHADOW_MAPS = 2`, lưu khoảng cách / range; Spot cũng lưu như vậy). Đèn thừa vẫn chiếu sáng nhưng không có bóng (log WARN một lần).
@@ -580,7 +590,7 @@ flowchart TB
         CV["WxEditorViewportCanvas<br/>wxGLCanvas: nhận chuột/phím,<br/>cấp GL context"]
         HP["HierarchyPanel<br/>wxTreeCtrl"]
         IP["InspectorPanel<br/>wxPropertyGrid + IComponentInspector"]
-        LP["LightingPanel<br/>wxPropertyGrid: ambient, bóng"]
+        LP["LightingPanel<br/>wxPropertyGrid: ambient, tone mapping, bóng"]
         AP["AnimatorPanel, AnimationPanel<br/>wxNotebook: đồ thị state,<br/>thanh thời gian"]
         MN["Menu: File Edit Create Tools View"]
     end

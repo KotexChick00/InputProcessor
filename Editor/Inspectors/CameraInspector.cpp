@@ -23,11 +23,18 @@ namespace Editor
         builder.AddFloat("Size", camera->GetOrthographicHeight(), 0.5, 0.01, 10000.0);
         builder.AddFloat("Near", camera->GetNearClip(), 0.05, 0.001, 10000.0);
         builder.AddFloat("Far", camera->GetFarClip(), 10.0, 0.01, 100000.0);
+        builder.AddFloat("Exposure", camera->GetExposure(), 0.1, -10.0, 10.0);
     }
 
     bool CameraInspector::Apply(CoreEngine::Node& node, const PropertyChange& change)
     {
         CameraComponent* camera = node.GetComponent<CameraComponent>();
+        if (change.Field == "Exposure")
+        {
+            camera->SetExposure(PropertyReader::ReadFloat(*change.FieldProperty));
+            return false;
+        }
+
         CameraProjection projection = camera->GetProjection();
         float fovY = camera->GetFovY();
         float height = camera->GetOrthographicHeight();

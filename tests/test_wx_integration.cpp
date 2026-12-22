@@ -605,10 +605,40 @@ public:
         cube.GetComponent<CoreEngine::MeshComponent>()->SetEnabled(false);
     }
 
+    // Exposure and tone mapping of the lit color c (gamma encoded): (c^2.2 * 2^EV), with Reinhard x / (1 + x), then
+    // ^(1/2.2). Without them every c above 1 is the same white, so what several lights add up to loses its shadows.
+    void CheckToneMapping() {
+        CoreEngine::ECS::Actor sun = CoreEngine::ECS::CreateActor();
+        sun.AddComponent<CoreEngine::TransformComponent>()->SetForward(glm::vec3(0, -1, 0), glm::vec3(0, 0, 1));
+        auto* light = sun.AddComponent<CoreEngine::DirectionalLightComponent>();
+        auto& lights = CoreEngine::LightManager::GetInstance();
+
+        struct Case { float Intensity; CoreEngine::ToneMappingSpec ToneMapping; float Exposure; int Expected; };
+        const Case cases[] = {
+            {0.5f, CoreEngine::ToneMappingSpec::None, 0.0f, 128}, {1.0f, CoreEngine::ToneMappingSpec::None, 0.0f, 255},
+            {2.0f, CoreEngine::ToneMappingSpec::None, 0.0f, 255}, {1.0f, CoreEngine::ToneMappingSpec::None, -1.0f, 186},
+            {0.5f, CoreEngine::ToneMappingSpec::None, 1.0f, 175}, {1.0f, CoreEngine::ToneMappingSpec::Reinhard, 0.0f, 186},
+            {2.0f, CoreEngine::ToneMappingSpec::Reinhard, 0.0f, 233}, {4.0f, CoreEngine::ToneMappingSpec::Reinhard, 0.0f, 250},
+            {2.0f, CoreEngine::ToneMappingSpec::Reinhard, -1.0f, 216}};
+        for (const Case& test : cases) {
+            light->Intensity = test.Intensity;
+            lights.SetToneMapping(test.ToneMapping);
+            camera->SetExposure(test.Exposure);
+            Render();
+            const int red = Read(glm::vec3(0));
+            std::cout << "  light " << test.Intensity << (test.ToneMapping == CoreEngine::ToneMappingSpec::None ? ", no tone mapping" : ", Reinhard") << ", " << test.Exposure << " EV: " << red << ", expected " << test.Expected << "\n";
+            assert(std::abs(red - test.Expected) <= 2);
+        }
+        lights.SetToneMapping(CoreEngine::ToneMappingSpec::None);
+        camera->SetExposure(0.0f);
+        light->SetEnabled(false);
+    }
+
     void OnLoopClient() override {
         if (checked) return;
         CheckInverseSquareFalloff();
         CheckPcfWidth();
+        CheckToneMapping();
         checked = true;
         RequestClose();
     }

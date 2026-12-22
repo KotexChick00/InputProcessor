@@ -50,6 +50,12 @@ namespace CoreEngine
         CORE_FORCE_INLINE float GetFarClip() const { return mFarClip; }
         CORE_FORCE_INLINE float GetAspectRatio() const { return mAspectRatio; }
 
+        // --- Exposure ---
+        // In EV (stops): +1 doubles the light the camera takes in, -1 halves it, 0 (default) shows it as it is. Only the
+        // lit meshes follow it, not the skybox nor the meshes drawn with their vertex colors.
+        CORE_FORCE_INLINE void SetExposure(float exposure) { mExposure = exposure; }
+        CORE_FORCE_INLINE float GetExposure() const { return mExposure; }
+
         // --- Matrices ---
         // From the TransformComponent's position and orientation (its scale is ignored), computed on each call.
         glm::mat4 GetViewMatrix() const;
@@ -64,6 +70,7 @@ namespace CoreEngine
         float mFarClip = 100.f;
         float mAspectRatio = 1.f;
         bool mAspectRatioFromViewport = true;
+        float mExposure = 0.f;
 
         mutable glm::mat4 mProjectionMatrix = glm::mat4(1.f);
         mutable bool mProjectionDirty = true;

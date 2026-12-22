@@ -63,6 +63,11 @@ namespace Editor
             PropertyBuilder environmentBuilder(*mGrid, environment, "Environment");
             environmentBuilder.AddColour("Ambient", mEditor->GetAmbient());
 
+            wxPGProperty* display = mGrid->Append(new wxPropertyCategory("Display", "Category.Display"));
+            PropertyBuilder displayBuilder(*mGrid, display, "Display");
+            displayBuilder.AddEnum("Tone Mapping", {"None", "Reinhard"}, static_cast<int>(mEditor->GetToneMapping()));
+            displayBuilder.AddFloat("Viewport Exposure", mEditor->GetViewportExposure(), 0.1, -10.0, 10.0);
+
             const ShadowSettings& settings = mEditor->GetShadowSettings();
             wxPGProperty* shadows = mGrid->Append(new wxPropertyCategory("Shadows", "Category.Shadows"));
             PropertyBuilder shadowBuilder(*mGrid, shadows, "Shadows");
@@ -103,6 +108,16 @@ namespace Editor
         if (label == "Ambient")
         {
             mEditor->SetAmbient(PropertyReader::ReadColour(*field));
+            return;
+        }
+        if (label == "Tone Mapping")
+        {
+            mEditor->SetToneMapping(static_cast<CoreEngine::ToneMappingSpec>(PropertyReader::ReadEnum(*field)));
+            return;
+        }
+        if (label == "Viewport Exposure")
+        {
+            mEditor->SetViewportExposure(PropertyReader::ReadFloat(*field));
             return;
         }
 

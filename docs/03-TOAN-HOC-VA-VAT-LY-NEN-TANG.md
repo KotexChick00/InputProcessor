@@ -619,11 +619,10 @@ Kiểm tra: `yaw = 0`, `pitch = 0` cho `forward = (0, 0, −1)`: nhìn dọc −
 
 Những thứ **chưa** có, để biết khi nhìn một hình vẽ ra có vẻ "không đúng":
 
-- **Không có bóng đổ** (không shadow map): một đèn chiếu xuyên qua mọi vật.
 - **Không có ánh sáng gián tiếp**: chỉ có ambient hằng số.
 - **Không có gamma/sRGB**: chiếu sáng trên giá trị đã mã hóa gamma (mục 16).
 - **Không có PBR**: không năng lượng bảo toàn, không Fresnel, không metallic/roughness; Phong có thể phản xạ nhiều hơn năng lượng nhận vào.
-- **Không có tone mapping/HDR**: giá trị > 1 bị cắt.
+- **Không có framebuffer HDR**: giá trị > 1 bị cắt, trừ khi bật tone mapping Reinhard hoặc giảm phơi sáng (tài liệu 02, mục Renderer).
 - **Sắp xếp trong suốt chỉ theo mesh** (mục 7, tài liệu 01).
 - **Không có mô phỏng vật lý**: không va chạm, không chuyển động có lực.
 - **Độ chính xác `float`** cho thời gian và độ sâu (mục 5, 9).

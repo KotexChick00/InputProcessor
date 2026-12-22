@@ -210,6 +210,7 @@ namespace CoreEngine
         if (std::find(mFrameUniformShaders.begin(), mFrameUniformShaders.end(), shader) == mFrameUniformShaders.end())
         {
             ApplyCamera(shader, state.Camera);
+            ApplyToneMapping(shader, state.Camera);
             ApplyLightBlock(shader);
             ApplyShadows(shader);
             mFrameUniformShaders.push_back(shader);
@@ -236,6 +237,18 @@ namespace CoreEngine
         if (shader->HasUniform(SHADER_UNIFORM_VIEW_POSITION))
         {
             shader->SetUniform3f(SHADER_UNIFORM_VIEW_POSITION, viewPosition.x, viewPosition.y, viewPosition.z);
+        }
+    }
+
+    void RendererSystem::ApplyToneMapping(IShader* shader, const CameraComponent* camera)
+    {
+        if (shader->HasUniform(SHADER_UNIFORM_EXPOSURE))
+        {
+            shader->SetUniform1f(SHADER_UNIFORM_EXPOSURE, camera != nullptr ? glm::exp2(camera->GetExposure()) : 1.f);
+        }
+        if (shader->HasUniform(SHADER_UNIFORM_TONE_MAPPING))
+        {
+            shader->SetUniform1i(SHADER_UNIFORM_TONE_MAPPING, static_cast<int>(LightManager::GetInstance().GetToneMapping()));
         }
     }
 

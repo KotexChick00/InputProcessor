@@ -102,7 +102,7 @@ Nguồn, đã đọc bản gốc ngày 2026-12-22:
 | Thiếu | Dẫn chứng |
 |---|---|
 | PBR metallic-roughness | Shader mặc định là Phong: phần specular trong hàm `Shade`, `OpenglDefaultShaders.hpp:254`; `ImportedMaterial` chỉ có specular và shininess |
-| sRGB, HDR, tone mapping | `OpenglTexture::Upload` luôn dùng `GL_RGBA8`; không có `GL_SRGB`, gamma hay tone mapping trong `Core/` và `Editor/`; scene vẽ thẳng vào framebuffer mặc định |
+| sRGB, HDR, tone mapping | `OpenglTexture::Upload` luôn dùng `GL_RGBA8`; không có `GL_SRGB`; shader Phong có phơi sáng (`CameraComponent::SetExposure`) và tone mapping Reinhard tùy chọn, nhưng vẫn chiếu sáng trên màu đã mã hóa; scene vẽ thẳng vào framebuffer mặc định |
 | IBL | Skybox chỉ là hình nền; ambient là một màu. Không có `stbi_loadf`, nên file `.hdr` chọn trong Inspector chỉ được đọc ở 8 bit |
 | Emissive, occlusion, metallic, roughness | `AssimpSceneImporter::ProcessMaterial` chỉ đọc base color, specular và normal |
 | UV thứ hai, texture transform, filter | `ProcessMesh` chỉ đọc `mTextureCoords[0]`; `LoadTexture` bỏ qua `uvIndex`, transform và filter |

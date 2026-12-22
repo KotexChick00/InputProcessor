@@ -36,6 +36,7 @@
 #include <Systems/Renderer/Resource/CubeMapLayout/CubeMapLayoutChain.hpp>
 #include <Systems/Renderer/Resource/CubeMapLayout/EquirectangularLayoutHandler.hpp>
 #include <Systems/Renderer/Resource/CubeMapLayout/HorizontalCrossLayoutHandler.hpp>
+#include <Systems/Renderer/Components/CameraComponent.hpp>
 #include <Systems/Renderer/Components/PointLightComponent.hpp>
 #include <Systems/Renderer/Components/MeshMaterialComponent.hpp>
 #include <algorithm>
@@ -1594,6 +1595,26 @@ static void TestLightBlockShadowSlots()
     ECS::Shutdown();
 }
 
+// The tone mapping is a setting of the scene, the exposure one of the camera: both off by default, and the exposure
+// survives a change of projection.
+static void TestToneMappingSettings()
+{
+    LightManager& lightManager = LightManager::GetInstance();
+    lightManager.Clear();
+    CHECK(lightManager.GetToneMapping() == ToneMappingSpec::None);
+    lightManager.SetToneMapping(ToneMappingSpec::Reinhard);
+    CHECK(lightManager.GetToneMapping() == ToneMappingSpec::Reinhard);
+    lightManager.Clear();
+    CHECK(lightManager.GetToneMapping() == ToneMappingSpec::None);
+
+    CameraComponent camera;
+    CHECK(camera.GetExposure() == 0.f);
+    camera.SetExposure(-1.5f);
+    camera.SetOrthographic(4.f, .1f, 10.f);
+    camera.SetPerspective(1.f, .1f, 10.f);
+    CHECK(camera.GetExposure() == -1.5f);
+}
+
 int main(int argc, char** argv)
 {
     ExitOnFailure();
@@ -1619,6 +1640,7 @@ int main(int argc, char** argv)
         {"CubeMapLayoutsAgree", TestCubeMapLayoutsAgree},
         {"SceneSkybox", TestSceneSkybox},
         {"LightBlockShadowSlots", TestLightBlockShadowSlots},
+        {"ToneMappingSettings", TestToneMappingSettings},
     };
 
     std::string_view filter = argc > 1 ? argv[1] : "";

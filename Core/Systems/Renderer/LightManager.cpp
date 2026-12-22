@@ -69,6 +69,7 @@ namespace CoreEngine
         mUseDefaultLight = true;
         SetDefaultLight(DirectionalLightComponent(ColorRGBA(1.f, 1.f, 1.f), .8f), glm::vec3(-.2f, -1.f, -.3f));
         mShadowSettings = ShadowSettings();
+        mToneMapping = ToneMappingSpec::None;
         mDirectionalOverflowLogged = false;
         mPointOverflowLogged = false;
         mSpotOverflowLogged = false;

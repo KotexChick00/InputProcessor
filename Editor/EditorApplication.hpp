@@ -3,6 +3,7 @@
 #include <ECS/ECS.hpp>
 #include <Scene/Node.hpp>
 #include <Systems/Renderer/RendererPrimitives.hpp>
+#include <Systems/Renderer/ToneMappingSpec.hpp>
 #include <Systems/Renderer/Shadow/ShadowSettings.hpp>
 #include <Editor/Assets/TextureLibrary.hpp>
 #include <Editor/Gizmo/GridGizmo.hpp>
@@ -77,6 +78,11 @@ namespace Editor
         // Stored clamped to the supported values (CoreEngine::LightManager::SetShadowSettings).
         const CoreEngine::ShadowSettings& GetShadowSettings() const;
         void SetShadowSettings(const CoreEngine::ShadowSettings& settings);
+        CoreEngine::ToneMappingSpec GetToneMapping() const;
+        void SetToneMapping(CoreEngine::ToneMappingSpec toneMapping);
+        // Exposure (EV) of the editor camera; a Camera node of the scene has its own in the Inspector.
+        float GetViewportExposure() const;
+        void SetViewportExposure(float exposure);
 
     private:
         void CreateEditorCamera();

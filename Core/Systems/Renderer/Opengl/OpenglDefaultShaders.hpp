@@ -89,6 +89,8 @@ struct Material
 uniform Material uMaterial;
 
 uniform vec3 uViewPosition = vec3(0.0, 0.0, 1.0);
+uniform float uExposure = 1.0; // Factor, from the camera's EV
+uniform int uToneMapping = 0;  // ToneMappingSpec: 0 none, 1 Reinhard
 
 // Lights (LightData.hpp, std140): colors are premultiplied by the intensity.
 // The array sizes must match MAX_DIRECTIONAL_LIGHTS, MAX_POINT_LIGHTS, MAX_SPOT_LIGHTS and MAX_SHADOW_MAPS.
@@ -265,6 +267,22 @@ float Attenuation(float lightDistance, float range)
     return window * window / max(lightDistance * lightDistance, 1e-4);
 }
 
+// From the sum of the lights to the displayed color. This shader lights gamma encoded colors, while exposure and tone
+// mapping work on linear light: decoded, mapped, encoded again. By default the color stays as it is (cut at 1).
+vec3 ToDisplay(vec3 color)
+{
+    if (uToneMapping == 0 && uExposure == 1.0)
+    {
+        return color;
+    }
+    vec3 light = pow(max(color, vec3(0.0)), vec3(2.2)) * uExposure;
+    if (uToneMapping == 1)
+    {
+        light = light / (1.0 + light);
+    }
+    return pow(light, vec3(1.0 / 2.2));
+}
+
 void main()
 {
     // Points to the side of the face the camera sees, whatever the winding or a mirrored model matrix. Taken before
@@ -364,7 +382,7 @@ void main()
         }
     }
 
-    FragColor = vec4(color, baseColor.a);
+    FragColor = vec4(ToDisplay(color), baseColor.a);
 }
 )";
 

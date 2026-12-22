@@ -3,6 +3,7 @@
 #include <ECS/ComponentManager.hpp>
 #include <Systems/Renderer/RendererPrimitives.hpp>
 #include <Systems/Renderer/LightData.hpp>
+#include <Systems/Renderer/ToneMappingSpec.hpp>
 #include <Systems/Renderer/Components/DirectionalLightComponent.hpp>
 #include <Systems/Renderer/Components/PointLightComponent.hpp>
 #include <Systems/Renderer/Components/SpotLightComponent.hpp>
@@ -13,7 +14,7 @@ namespace CoreEngine
 {
     // Gathers the enabled DirectionalLightComponents, PointLightComponents and SpotLightComponents into the LightBlock
     // the RendererSystem uploads every frame, and holds the scene settings that aren't a light of their own (the
-    // ambient, the shadow settings). The lights themselves live in the ComponentManager.
+    // ambient, the shadow settings, the tone mapping). The lights themselves live in the ComponentManager.
     class CORE_API LightManager
     {
     public:
@@ -37,6 +38,10 @@ namespace CoreEngine
         // the supported ones (sizes rounded down to a power of two in their range, PcfKernelRadius 0..3).
         void SetShadowSettings(const ShadowSettings& settings);
         CORE_FORCE_INLINE const ShadowSettings& GetShadowSettings() const { return mShadowSettings; }
+
+        // How the lit colors are brought into the displayed range (None by default), read by the RendererSystem every frame.
+        CORE_FORCE_INLINE void SetToneMapping(ToneMappingSpec toneMapping) { mToneMapping = toneMapping; }
+        CORE_FORCE_INLINE ToneMappingSpec GetToneMapping() const { return mToneMapping; }
 
         // Every enabled light of each type.
         ECS::ComponentView<DirectionalLightComponent> GetDirectionalLights() const;
@@ -87,6 +92,7 @@ namespace CoreEngine
         bool mPointOverflowLogged = false;
         bool mSpotOverflowLogged = false;
         ShadowSettings mShadowSettings;
+        ToneMappingSpec mToneMapping = ToneMappingSpec::None;
         bool mShadowOverflowLogged = false;
         bool mPointShadowOverflowLogged = false;
     };

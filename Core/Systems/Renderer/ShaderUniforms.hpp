@@ -12,6 +12,11 @@ namespace CoreEngine
     inline constexpr const char* SHADER_UNIFORM_PROJECTION = "uProjection";      // mat4, from the main camera
     inline constexpr const char* SHADER_UNIFORM_VIEW_POSITION = "uViewPosition"; // vec3, the main camera's position
 
+    // From lit to displayed color, once per frame per shader: the main camera's exposure as a factor (2^EV, 1 without a
+    // camera) and the scene's ToneMappingSpec.
+    inline constexpr const char* SHADER_UNIFORM_EXPOSURE = "uExposure";        // float
+    inline constexpr const char* SHADER_UNIFORM_TONE_MAPPING = "uToneMapping"; // int, the ToneMappingSpec
+
     // Uniform block of the lights (LightData.hpp, std140), filled by the LightManager and uploaded once per frame
     // to a uniform buffer bound at LIGHT_BLOCK_BINDING_POINT. A shader that declares it gets bound to it.
     inline constexpr const char* SHADER_UNIFORM_LIGHT_BLOCK = "LightBlock";

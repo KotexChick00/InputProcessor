@@ -256,6 +256,7 @@
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Shadow\ShadowCaster.hpp" />
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Shadow\ShadowRenderer.hpp" />
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Shadow\ShadowSettings.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\ToneMappingSpec.hpp" />
     <ClInclude Include="$(IPRoot)Core\Systems\Script\Script.hpp" />
     <ClInclude Include="$(IPRoot)Core\Systems\Script\ScriptComponent.hpp" />
     <ClInclude Include="$(IPRoot)Core\Systems\Script\ScriptSystem.hpp" />

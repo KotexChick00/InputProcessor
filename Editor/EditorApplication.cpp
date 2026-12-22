@@ -194,6 +194,30 @@ namespace Editor
         CoreEngine::LightManager::GetInstance().SetShadowSettings(settings);
     }
 
+    CoreEngine::ToneMappingSpec EditorApplication::GetToneMapping() const
+    {
+        return CoreEngine::LightManager::GetInstance().GetToneMapping();
+    }
+
+    void EditorApplication::SetToneMapping(CoreEngine::ToneMappingSpec toneMapping)
+    {
+        CoreEngine::LightManager::GetInstance().SetToneMapping(toneMapping);
+    }
+
+    float EditorApplication::GetViewportExposure() const
+    {
+        const CoreEngine::CameraComponent* camera = mCameraActor.GetComponent<CoreEngine::CameraComponent>();
+        return camera != nullptr ? camera->GetExposure() : 0.0f;
+    }
+
+    void EditorApplication::SetViewportExposure(float exposure)
+    {
+        if (CoreEngine::CameraComponent* camera = mCameraActor.GetComponent<CoreEngine::CameraComponent>())
+        {
+            camera->SetExposure(exposure);
+        }
+    }
+
     void EditorApplication::NewScene(bool withDefaultContent)
     {
         mSelected = nullptr;

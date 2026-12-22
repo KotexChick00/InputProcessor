@@ -101,6 +101,8 @@ namespace CoreEngine
         void BindShader(IShader* shader, DrawState& state);
         // Sets the camera uniforms (ShaderUniforms.hpp) the shader declares.
         static void ApplyCamera(IShader* shader, const CameraComponent* camera);
+        // Sets the exposure and the tone mapping (ShaderUniforms.hpp) the shader declares.
+        static void ApplyToneMapping(IShader* shader, const CameraComponent* camera);
         // Sets uModel/uNormalMatrix on the bound shader from the entity's TransformComponent (identity without one).
         static void ApplyTransform(const MeshComponent& mesh, const DrawState& state);
         // Binds the shader's LightBlock (when it declares one) to the light buffer's binding point.
