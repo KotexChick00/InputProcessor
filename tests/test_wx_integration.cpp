@@ -31,7 +31,10 @@
 #include <Window/Wx/WxWindow.hpp>
 #include <cassert>
 #include <filesystem>
+#include <fstream>
 #include <iostream>
+#include <iterator>
+#include <vector>
 
 class TrackingWindow : public CoreEngine::WxWindow {
 public:
@@ -926,6 +929,58 @@ private:
     CoreEngine::TransformComponent* sunTransform = nullptr;
 };
 
+// The color space an image is loaded with: Srgb makes the GPU decode it, Linear gives the shader the stored numbers. One
+// file may be both a color and data, so each color space has its own texture.
+class TextureColorSpaceApplication : public CoreEngine::Application
+{
+public:
+    explicit TextureColorSpaceApplication(CoreEngine::ApplicationConfiguration& config)
+        : Application(config)
+    { }
+    bool checked = false;
+
+    static GLint FormatOf(const CoreEngine::ITexture* texture)
+    {
+        assert(texture);
+        GLint format = 0;
+        glBindTexture(GL_TEXTURE_2D, texture->GetTextureId());
+        glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_INTERNAL_FORMAT, &format);
+        glBindTexture(GL_TEXTURE_2D, 0);
+        assert(glGetError() == GL_NO_ERROR);
+        return format;
+    }
+
+    void OnInitClient() override
+    {
+        using CoreEngine::TextureColorSpace;
+        auto* resources = GltfMaterialApplication::GetRenderer()->GetResourceManager();
+        const std::string file = TEST_ASSET_DIR "/features/textures/texture.png";
+
+        CoreEngine::ITexture* stored = resources->CreateTexture(file); // What Phong uses: the numbers of the image
+        CoreEngine::ITexture* decoded = resources->CreateTexture(file, TextureColorSpace::Srgb);
+        assert(FormatOf(stored) == GL_RGBA8 && FormatOf(decoded) == GL_SRGB8_ALPHA8);
+        assert(resources->CreateTexture(file, TextureColorSpace::Linear) == stored);
+        assert(resources->CreateTexture(file, TextureColorSpace::Srgb) == decoded);
+
+        // Freeing one leaves the other, and the next request makes a new one
+        delete decoded;
+        assert(resources->CreateTexture(file) == stored && FormatOf(stored) == GL_RGBA8);
+        assert(FormatOf(resources->CreateTexture(file, TextureColorSpace::Srgb)) == GL_SRGB8_ALPHA8);
+
+        std::ifstream stream(file, std::ios::binary);
+        const std::vector<unsigned char> bytes{
+            std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>()};
+        const auto size = static_cast<unsigned int>(bytes.size());
+        assert(FormatOf(resources->CreateTextureFromMemory(bytes.data(), size)) == GL_RGBA8);
+        assert(
+            FormatOf(resources->CreateTextureFromMemory(bytes.data(), size, TextureColorSpace::Srgb)) == GL_SRGB8_ALPHA8
+        );
+        checked = true;
+    }
+
+    void OnLoopClient() override { RequestClose(); }
+};
+
 // Normal maps drawn by the real renderer. Every quad of normal_map.gltf has the same constant normal map,
 // (0.48, 0.6, 0.64) in tangent space; the normal the shader ends up with is measured from the light it reflects.
 class NormalMapApplication : public CoreEngine::Application {
@@ -1071,6 +1126,12 @@ int main() {
         assert(app.checked);
     }
     {
+        CoreEngine::ApplicationConfiguration config{320, 240, "wx texture color space check"};
+        TextureColorSpaceApplication app(config);
+        app.Run();
+        assert(app.checked);
+    }
+    {
         CoreEngine::ApplicationConfiguration config{320, 240, "wx normal map check"};
         config.RendererConfig.ClearBufferColor = {0, 0, 0, 1};
         config.RendererConfig.DepthOptions.Enabled = true;
@@ -1080,5 +1141,6 @@ int main() {
         app.Run();
         assert(app.checked);
     }
-    std::cout << "wx application/input/resize/embedded texture/close/shadow/light/glTF material/normal map integration PASS\n";
+    std::cout
+        << "wx application/input/resize/embedded texture/close/shadow/light/glTF material/texture color space/normal map integration PASS\n";
 }

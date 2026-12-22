@@ -370,13 +370,21 @@ public:
     CoreEngine::ICubeMap* CreateCubeMapFromFile(const std::string&) override { return nullptr; }
     CoreEngine::ICubeMap* CreateCubeMapFromFaces(const CoreEngine::CubeMapFaceImages&) override { return nullptr; }
     CoreEngine::IUniformBuffer* CreateUniformBuffer() override { return nullptr; }
-    CoreEngine::ITexture* CreateTexture(const std::string& path) override {
+    CoreEngine::ITexture* CreateTexture(
+        const std::string& path, CoreEngine::TextureColorSpace = CoreEngine::TextureColorSpace::Linear
+    ) override
+    {
         assert(std::filesystem::exists(path));
         assert(std::filesystem::path(path).filename() == "texture.png");
         ++externalCount;
         return &texture;
     }
-    CoreEngine::ITexture* CreateTextureFromMemory(const unsigned char* data, unsigned int size) override {
+    CoreEngine::ITexture* CreateTextureFromMemory(
+        const unsigned char* data,
+        unsigned int size,
+        CoreEngine::TextureColorSpace = CoreEngine::TextureColorSpace::Linear
+    ) override
+    {
         assert(size > 8 && data[0] == 0x89 && data[1] == 'P' && data[2] == 'N' && data[3] == 'G');
         ++embeddedCount;
         return &texture;
@@ -864,11 +872,19 @@ public:
 class ConfiguredResources : public TestResources {
 public:
     std::vector<std::unique_ptr<ConfiguredTexture>> Created;
-    CoreEngine::ITexture* CreateTexture(const std::string& path) override {
+    CoreEngine::ITexture* CreateTexture(
+        const std::string& path, CoreEngine::TextureColorSpace = CoreEngine::TextureColorSpace::Linear
+    ) override
+    {
         TestResources::CreateTexture(path);
         return Created.emplace_back(std::make_unique<ConfiguredTexture>()).get();
     }
-    CoreEngine::ITexture* CreateTextureFromMemory(const unsigned char* data, unsigned int size) override {
+    CoreEngine::ITexture* CreateTextureFromMemory(
+        const unsigned char* data,
+        unsigned int size,
+        CoreEngine::TextureColorSpace = CoreEngine::TextureColorSpace::Linear
+    ) override
+    {
         TestResources::CreateTextureFromMemory(data, size);
         return Created.emplace_back(std::make_unique<ConfiguredTexture>()).get();
     }
@@ -1172,7 +1188,10 @@ void TestMeshTangentsNeedTheirInputs() {
 class NormalMapResources : public TestResources {
 public:
     std::vector<std::string> Files;
-    CoreEngine::ITexture* CreateTexture(const std::string& path) override {
+    CoreEngine::ITexture* CreateTexture(
+        const std::string& path, CoreEngine::TextureColorSpace = CoreEngine::TextureColorSpace::Linear
+    ) override
+    {
         Files.push_back(path);
         return &texture;
     }
@@ -2248,8 +2267,18 @@ void TestGltfImportTextures() {
 // Resource manager nhận mọi byte ảnh: file hỏng có thể làm hỏng cả ảnh nhúng.
 class AcceptingResources : public ConfiguredResources {
 public:
-    CoreEngine::ITexture* CreateTexture(const std::string&) override { return &texture; }
-    CoreEngine::ITexture* CreateTextureFromMemory(const unsigned char*, unsigned int) override { return &texture; }
+    CoreEngine::ITexture* CreateTexture(
+        const std::string&, CoreEngine::TextureColorSpace = CoreEngine::TextureColorSpace::Linear
+    ) override
+    {
+        return &texture;
+    }
+    CoreEngine::ITexture* CreateTextureFromMemory(
+        const unsigned char*, unsigned int, CoreEngine::TextureColorSpace = CoreEngine::TextureColorSpace::Linear
+    ) override
+    {
+        return &texture;
+    }
 };
 
 // Mỗi file nhỏ bị cắt ở mọi độ dài và bị đổi từng byte. Kết quả phải là một cảnh dùng được hoặc bị từ chối bằng GltfError:
@@ -2437,11 +2466,19 @@ void TestGltfWriterRoundTrip() {
 // không nạp được chúng.
 class ExportResources : public ConfiguredResources {
 public:
-    CoreEngine::ITexture* CreateTexture(const std::string& path) override {
+    CoreEngine::ITexture* CreateTexture(
+        const std::string& path, CoreEngine::TextureColorSpace = CoreEngine::TextureColorSpace::Linear
+    ) override
+    {
         const bool isAscii = std::all_of(path.begin(), path.end(), [](unsigned char character) { return character < 0x80; });
         return isAscii ? Created.emplace_back(std::make_unique<ConfiguredTexture>()).get() : nullptr;
     }
-    CoreEngine::ITexture* CreateTextureFromMemory(const unsigned char*, unsigned int) override { return Created.emplace_back(std::make_unique<ConfiguredTexture>()).get(); }
+    CoreEngine::ITexture* CreateTextureFromMemory(
+        const unsigned char*, unsigned int, CoreEngine::TextureColorSpace = CoreEngine::TextureColorSpace::Linear
+    ) override
+    {
+        return Created.emplace_back(std::make_unique<ConfiguredTexture>()).get();
+    }
 };
 
 std::string ToUtf8(const std::filesystem::path& path) {

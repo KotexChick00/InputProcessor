@@ -959,12 +959,12 @@ public:
     IIndexBuffer* CreateIndexBuffer() override { return nullptr; }
     IShader* CreateShaderFromSources(const std::string&, const std::string&) override { return nullptr; }
     IShader* CreateShaderFromFiles(const std::string&, const std::string&) override { return nullptr; }
-    ITexture* CreateTexture(const std::string& file) override
+    ITexture* CreateTexture(const std::string& file, TextureColorSpace) override
     {
         Files.push_back(file);
         return &Texture;
     }
-    ITexture* CreateTextureFromMemory(const unsigned char*, unsigned int) override
+    ITexture* CreateTextureFromMemory(const unsigned char*, unsigned int, TextureColorSpace) override
     {
         ++FromMemoryCount;
         return &Texture;
@@ -1127,8 +1127,14 @@ class SeparateTextures : public FakeResources
 public:
     std::vector<std::unique_ptr<FakeTexture>> Textures;
 
-    ITexture* CreateTexture(const std::string&) override { return Textures.emplace_back(std::make_unique<FakeTexture>()).get(); }
-    ITexture* CreateTextureFromMemory(const unsigned char*, unsigned int) override { return Textures.emplace_back(std::make_unique<FakeTexture>()).get(); }
+    ITexture* CreateTexture(const std::string&, TextureColorSpace) override
+    {
+        return Textures.emplace_back(std::make_unique<FakeTexture>()).get();
+    }
+    ITexture* CreateTextureFromMemory(const unsigned char*, unsigned int, TextureColorSpace) override
+    {
+        return Textures.emplace_back(std::make_unique<FakeTexture>()).get();
+    }
 };
 
 static void TestModelExportScene()
