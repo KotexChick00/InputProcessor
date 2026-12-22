@@ -185,7 +185,9 @@ Thứ tự vẽ một frame (`RendererSystem::OnUpdate`): xóa màu + độ sâu
 
 ## 6. Chiếu sáng Phong
 
-Shader mặc định (`DEFAULT_PHONG_FRAGMENT_SHADER`) tính màu mỗi pixel bằng tổng ba thành phần cho từng đèn (mô hình Phong, tính **theo pixel**, không phải theo đỉnh):
+Vật liệu của file glTF dùng shader PBR ([tài liệu 03](03-TOAN-HOC-VA-VAT-LY-NEN-TANG.md), mục 19); mọi vật liệu khác dùng Phong. Các mục về ba loại đèn và khối đèn dưới đây là chung cho cả hai.
+
+Shader Phong tính màu mỗi pixel bằng tổng ba thành phần cho từng đèn (mô hình Phong, tính **theo pixel**, không phải theo đỉnh):
 
 ```
 màu = ambient_cảnh · ambient_vật_liệu · base
@@ -196,7 +198,7 @@ màu = ambient_cảnh · ambient_vật_liệu · base
 - **Ambient**: ánh sáng nền để vùng khuất không đen hẳn.
 - **Diffuse** (khuếch tán, định luật Lambert): sáng tỉ lệ với cosin góc giữa pháp tuyến và hướng đèn.
 - **Specular** (phản chiếu): vệt sáng; `shininess` càng lớn vệt càng nhỏ và sắc. Chỉ tính khi `N·L > 0`.
-- `base` = `Diffuse` của vật liệu × texture × (màu đỉnh nếu bật). Mesh **không có pháp tuyến** (độ dài `vNormal` ≈ 0) được vẽ **không đổ bóng**, đúng màu `base`.
+- `base` = `Diffuse` của vật liệu × texture × (màu đỉnh nếu bật). Mesh **không có pháp tuyến** (độ dài `vNormal` ≈ 0) được vẽ **không chiếu sáng**, đúng màu `base`.
 
 ### Ba loại đèn
 
@@ -341,10 +343,10 @@ Tách `ImportedScene` ra giữa có lý do: importer (phụ thuộc Assimp hoặ
 - **Giữ nguyên cây node**: transform cục bộ của file được giữ (`ImportedNode`), **không** nướng vào đỉnh. Nhờ vậy Editor cho phép di chuyển từng bộ phận.
 - **Phân rã ma trận**: ma trận 4×4 của node được tách thành TRS. Nếu file có shear mà TRS không biểu diễn được, `HasShear = true` và shear bị bỏ.
 - **Quá nhiều node**: ECS có giới hạn component, nên khi số entity cần dựng vượt `maxEntities`, scene bị **gộp thành một node** (`Flattened`), đỉnh/đèn được biến đổi sang tọa độ thế giới.
-- **Vật liệu glTF PBR → Phong**: chỉ lấy `baseColor` (hoặc màu diffuse với định dạng khác) thành `Diffuse`, cùng texture màu gốc và texture specular nếu có. Specular (0,3) và shininess (32) là **giá trị mặc định** của `ImportedMaterial`, trừ file do engine xuất (`extras.InputProcessor`). PBR thật (metallic-roughness) không được hỗ trợ.
+- **Hai loại vật liệu** (`ImportedMaterial::Shading`): vật liệu glTF là `Pbr`, giữ đủ màu nền, metallic, roughness, normal, occlusion, emissive và `KHR_materials_unlit`. FBX, OBJ và các định dạng khác là `Phong`: màu diffuse, texture màu, texture specular, còn specular (0,3) và shininess (32) là **giá trị mặc định** của `ImportedMaterial`. Hai ngoại lệ của glTF cũng là `Phong`: vật liệu do engine xuất từ Phong (có khối trong `extras.InputProcessor`) và vật liệu chỉ có `KHR_materials_pbrSpecularGlossiness`.
 - **`alphaMode`**: importer glTF đọc thẳng từ JSON; `AssimpSceneImporter` đọc qua `AI_MATKEY_GLTF_ALPHAMODE` / `AI_MATKEY_GLTF_ALPHACUTOFF`. Định dạng không có khóa này (FBX, OBJ): `Blend` nếu độ mờ < 1, còn lại `Opaque`. Độ mờ chỉ lấy từ `AI_MATKEY_OPACITY` (thiếu thì là 1), **không** lấy từ alpha của màu diffuse: COLLADA để alpha đó bằng 0 ở vật liệu đặc, lấy nhầm thì model vô hình.
 - **Chỉ giữ tam giác**: `aiProcess_Triangulate` không đổi điểm và đường thành tam giác, nên một mesh có thể lẫn các mặt 1 hoặc 2 chỉ số. Importer bỏ các mặt đó cùng những đỉnh chỉ chúng dùng; mesh không còn tam giác nào thì bị bỏ qua kèm cảnh báo, phần còn lại của file vẫn nạp.
-- **Vật liệu → thành phần**: `ModelNodeBuilder::AddMesh` luôn tạo `MeshComponent` + `MeshMaterialComponent(PhongMaterialData)`; chỉ khi `Blend` mới thêm `MeshConfigComponent` bật blending; `Mask` chỉ đặt `AlphaCutoff`.
+- **Vật liệu → thành phần**: `ModelNodeBuilder::AddMesh` luôn tạo `MeshComponent` + `MeshMaterialComponent` (`PbrMaterialData` hoặc `PhongMaterialData`); chỉ khi `Blend` mới thêm `MeshConfigComponent` bật blending; `Mask` chỉ đặt `AlphaCutoff`.
 - **Tầng**: `Core/` chỉ biết `AlphaCutoff` (một số thực), không biết `AlphaMode`. `Domain/` dịch khái niệm của file sang số cho `Core/`.
 
 Mesh có đúng một cái thì nằm ngay trên node; nhiều mesh thì mỗi cái là một node con. Cùng quy tắc cho đèn.
@@ -416,8 +418,8 @@ Thư viện `Domain/Camera` (`OrbitCamera`, `InputMap`, máy trạng thái `Idle
 
 - **Chưa có xương/skin.** Engine có animation bằng keyframe trên thuộc tính component ([tài liệu 04](04-ANIMATION.md)) và đọc animation của node từ file glTF, nhưng model có xương chỉ hiện ở tư thế bind và không chuyển động.
 - **Chưa vẽ điểm và đường.** File chỉ có điểm hoặc đường (đám mây điểm PLY, đường OBJ) không hiện gì.
-- **Chưa có emissive, opacity texture.**
-- **Vật liệu là Phong, không phải PBR.** Metallic/roughness của glTF chỉ được xấp xỉ.
+- **Chưa đọc emissive của FBX, OBJ và texture opacity riêng.** Emissive chỉ có ở vật liệu PBR.
+- **PBR chưa có ánh sáng từ ảnh môi trường (IBL).** Kim loại chỉ phản chiếu đèn và một màu ambient, nên trông tối và phẳng hơn trong trình xem của Khronos. Vật liệu FBX, OBJ vẫn là Phong.
 - **Trong suốt chỉ sắp xếp theo mesh**, không theo tam giác.
 - **OBJ, STL, PLY, 3DS không ghi đơn vị**: 1 đơn vị của file được coi là 1 m. Model làm bằng mm hay cm sẽ to gấp 1000 hoặc 100 lần; sửa bằng Scale của node gốc.
 - **Chọn theo hộp bao**, không theo tam giác.

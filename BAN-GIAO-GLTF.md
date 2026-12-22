@@ -2,7 +2,7 @@
 
 Cập nhật: 2026-12-22. Code được đối chiếu ở commit `398ad19`, nhánh `claude/animation-normal-map`. Bước 0 đã xong phần đọc và thiết kế; đang chờ chủ repo trả lời mục 6.
 
-**Từ đó đến nay** (`7bda84d`, nhánh `claude/merge-importer-exporter-clang-389bab`): importer glTF không còn qua Assimp; animation của node, `CUBICSPLINE` và camera trong file đã đọc được. PBR (bước 1 và 2) giao cho một phiên mới, bắt đầu từ mục B1 của [BAN-GIAO-IMPORTER-EXPORTER.md](BAN-GIAO-IMPORTER-EXPORTER.md). Số dòng và mục 3 dưới đây chưa được cập nhật theo.
+**Từ đó đến nay** (`7bda84d`, nhánh `claude/merge-importer-exporter-clang-389bab`): importer glTF không còn qua Assimp; animation của node, `CUBICSPLINE` và camera trong file đã đọc được. PBR (bước 1 và 2) và `KHR_materials_unlit` đã xong trên nhánh `claude/pbr-gltf-importer-exporter-e8f175`; kết quả và lựa chọn của chủ repo ở mục B1 của [BAN-GIAO-IMPORTER-EXPORTER.md](BAN-GIAO-IMPORTER-EXPORTER.md). Khác với đề nghị ở mục 6: GLSL tự viết theo công thức, không chuyển thể code của Khronos, và BRDF không chia cho π. Còn lại: bước 3 (B2), bước 4 (IBL) trở đi. Số dòng và mục 3 dưới đây chưa được cập nhật theo.
 
 Đọc trước: `CLAUDE.md` (luật làm việc), [BAN-GIAO.md](BAN-GIAO.md) (tình trạng các nhánh, cách build), [docs/02-KIEN-TRUC-MA-NGUON.md](docs/02-KIEN-TRUC-MA-NGUON.md) (kiến trúc).
 
@@ -151,8 +151,8 @@ Mỗi bước là một commit riêng, có test, và Editor vẫn chạy đượ
 | Bước | Nội dung | Xong khi |
 |---|---|---|
 | 0 | Nghiên cứu, thiết kế, xin duyệt (mục 6) | Chủ repo đồng ý phương án |
-| 1 | Màu tuyến tính: texture sRGB theo vai trò, khung shader PBR với màu nền, mã hóa đầu ra (nơi mã hóa chọn ở mục 6) | `TextureEncodingTest`, `TextureLinearInterpolationTest`, `VertexColorTest` đúng |
-| 2 | PBR metallic-roughness, emissive, occlusion | `MetalRoughSpheres`, `MetalRoughSpheresNoTextures`, các file `Compare*` tương ứng, `DamagedHelmet` đúng |
+| 1 (xong) | Màu tuyến tính: texture sRGB theo vai trò, khung shader PBR với màu nền, mã hóa đầu ra (nơi mã hóa chọn ở mục 6) | `TextureEncodingTest`, `TextureLinearInterpolationTest`, `VertexColorTest` đúng |
+| 2 (xong) | PBR metallic-roughness, emissive, occlusion | `MetalRoughSpheres`, `MetalRoughSpheresNoTextures`, các file `Compare*` tương ứng, `DamagedHelmet` đúng |
 | 3 | UV thứ hai, `KHR_texture_transform`, filter | `MultiUVTest`, `TextureTransformTest`, `TextureTransformMultiTest`, `TextureSettingsTest` đúng |
 | 4 | IBL từ `.hdr`, phơi sáng, nền một màu, tắt đèn mặc định khi có IBL | `EnvironmentTest` đúng |
 | 5 | Đọc camera trong file, chụp ảnh 1024 × 1024, chạy bộ kiểm 21 ảnh | Đạt ngưỡng ở mục 2: hết mức A |
@@ -163,7 +163,7 @@ Kiểm thêm để tránh hỏng phần cũ: `AlphaBlendModeTest`, `CompareAlpha
 
 ## 6. Phương án, chờ chủ repo duyệt
 
-Chưa phần nào dưới đây được duyệt. Không viết code trước khi có trả lời cho ba quyết định ở cuối mục.
+Phần PBR đứng cạnh Phong và luồng màu B đã được duyệt và làm xong (xem đầu file). Phần còn lại, gồm IBL, chưa được duyệt: không viết code trước khi có trả lời cho các quyết định ở cuối mục.
 
 ### 6.1. Cách làm có sẵn
 

@@ -4,7 +4,7 @@
 |---|---|---|
 | [01 — Lý thuyết nền tảng](01-LY-THUYET-NEN-TANG.md) | vòng lặp game, ECS, sắp xếp topo, cây cảnh và ma trận, đường ống đồ họa, chiếu sáng Phong, trong suốt, UV, bộ nhớ, sự kiện, nhập model, chọn bằng tia, gizmo | muốn hiểu **vì sao** code viết như vậy |
 | [02 — Kiến trúc và luồng mã nguồn](02-KIEN-TRUC-MA-NGUON.md) | phân tầng, bản đồ thư mục, vòng đời, một frame, các module, Editor, test, công thức mở rộng, quy ước; kèm 16 sơ đồ Mermaid | muốn biết **cái gì nằm ở đâu** và thêm tính năng ra sao |
-| [03 — Toán học và vật lý nền tảng](03-TOAN-HOC-VA-VAT-LY-NEN-TANG.md) | vector, ma trận, quaternion, phép chiếu, giao tia, tham số hóa; quang học (nghịch đảo bình phương, Lambert, Phong), trộn alpha, động học; có chứng minh và ví dụ số | cần chứng minh/công thức và biết mô hình bỏ qua những gì |
+| [03 — Toán học và vật lý nền tảng](03-TOAN-HOC-VA-VAT-LY-NEN-TANG.md) | vector, ma trận, quaternion, phép chiếu, giao tia, tham số hóa; quang học (nghịch đảo bình phương, Lambert, Phong, PBR), trộn alpha, động học; có chứng minh và ví dụ số | cần chứng minh/công thức và biết mô hình bỏ qua những gì |
 | [04 — Hệ thống Animation](04-ANIMATION.md) | clip, track, key, nội suy, máy trạng thái, chuyển mượt, thứ tự trong frame, ví dụ code, cách dùng hai panel trong Editor, mở rộng, giới hạn | làm animation từ code hay Editor, hoặc sửa hệ thống này |
 | [sua-loi-input-wx.md](sua-loi-input-wx.md) | báo cáo lỗi input wx (có ngày, giữ làm lịch sử) | cần lịch sử lỗi |
 

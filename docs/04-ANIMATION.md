@@ -67,6 +67,8 @@ Các thuộc tính có sẵn được đăng ký trong `Property/BuiltInAnimatab
 | `SpotLight.InnerConeAngle`, `SpotLight.OuterConeAngle` | `float` | |
 | `Material.Ambient`, `Material.Diffuse`, `Material.Specular` | `ColorRGBA` | chỉ có tác dụng với `PhongMaterialData` |
 | `Material.Shininess` | `float` | như trên |
+| `Material.BaseColor`, `Material.Emissive` | `ColorRGBA` | chỉ có tác dụng với `PbrMaterialData`; màu tuyến tính |
+| `Material.Metallic`, `Material.Roughness`, `Material.EmissiveStrength` | `float` | như trên |
 | `Camera.FovY` | `float` | đặt camera về phép chiếu phối cảnh |
 
 Mỗi thuộc tính là một `ComponentProperty<TComponent, T>` giữ một cặp hàm đọc/ghi. Track chỉ biết thuộc tính qua interface, nên clip, máy trạng thái và Editor không cần biết `TransformComponent` hay đèn là gì.
