@@ -7,7 +7,7 @@ Cập nhật: 2026-12-22. Code được đối chiếu ở commit `242d0f0`, nh�
 ## 1. Tóm tắt
 
 - **Nhóm A (A1 đến A7) đã xong**, mỗi việc một commit, năm bộ test đạt.
-- **Việc gần nhất:** bấm thử bằng tay trong Editor theo mục 3. Phần này chưa ai làm.
+- **Việc gần nhất:** thử nốt clip `Turn` trong Editor (mục 3). Các việc khác ở mục đó đã bấm thử và đạt.
 - **Việc tiếp theo:** nhóm B (mục 5). Nhóm này phải sửa `Core/Systems/Renderer/`, nên cần hỏi chủ repo trước.
 - **Chưa push, chưa có PR**, theo quyết định của chủ repo. Nhánh có đủ mọi commit của `master` (`5b94656`), nên gộp vào `master` là fast-forward, không có xung đột.
 - Nhánh này đã gồm `claude/gltf-importer-exporter-16622f` và `claude/strange-torvalds-be9d51` (cấu hình clang-tidy, clang-format).
@@ -36,20 +36,23 @@ Cập nhật: 2026-12-22. Code được đối chiếu ở commit `242d0f0`, nh�
 - 113 file đi hết vòng file, cây `Node`, file, cây `Node`: node, component và ma trận thế giới giữ nguyên, kể cả ở 21 thời điểm của mỗi clip.
 - Xuất riêng 344 node, với model bị dời, xoay và co giãn không đều: mesh mở lại nằm đúng chỗ cũ.
 
-**Chưa kiểm:** thao tác bằng tay trong Editor (mục 3); build trên Linux với gói `rapidjson-dev`.
+- Bấm thử trong Editor ngày 2026-12-22: xem mục 3.
 
-## 3. Cần bấm thử trong Editor
+**Chưa kiểm:** clip `Turn` trong Editor; phím tắt Ctrl+E và Ctrl+Shift+E (đã thử hai lệnh này qua menu); build trên Linux với gói `rapidjson-dev`.
 
-File nằm trong `tests/assets/features/gltf/`, trừ khi ghi khác.
+## 3. Bấm thử trong Editor
 
-| Việc | Cách làm | Phải thấy |
-|---|---|---|
-| Animation | Mở `animation.gltf`, chọn node gốc của model, mở View > Animation, bấm Play | Trước khi bấm Play không có gì chuyển động. Play phát clip `Move`: một tam giác dời chỗ. Preview clip `Turn` ở tab Animation: cả model xoay |
-| Node ẩn | Mở `NodeVisibilityTest` của bộ mẫu Khronos (mục 8) | Vật bị ẩn không hiện; trong Hierarchy vẫn có node của nó |
-| Camera | Mở `cameras.gltf`, chọn từng node camera, xem Inspector | `wide` và `endless` là phối cảnh, góc nhìn khoảng 40° và 57°; `flat` là trực giao, cao 3 m. Thanh trạng thái báo một cảnh báo, vì camera của node `broken` cố ý sai |
-| Chọn scene | Mở `scenes.gltf` | Hộp thoại có ba tên `one`, `Scene 1`, `three`, với `Scene 1` được chọn sẵn. Chúng có lần lượt 1, 2 và 3 tam giác. Bấm Cancel thì không mở gì và không báo lỗi |
-| Xuất riêng node | Đặt một vật dưới node cha đã dời và xoay, chọn vật đó, bấm File > Export Selected Node (Ctrl+Shift+E), rồi mở file vừa xuất | Vật mở lại nằm trùng chỗ cũ. Tên file gợi ý là tên node. Khi chưa chọn node, thanh trạng thái nhắc chọn |
-| Xuất cả cảnh | File > Export Scene (Ctrl+E) sau khi làm các bước trên, rồi mở lại | Clip, camera và vật bị tắt vẫn còn |
+Thử ngày 2026-12-22 với bản `vcpkg-debug` của code ở `242d0f0`. File nằm trong `tests/assets/features/gltf/`, trừ khi ghi khác.
+
+| Việc | Cách làm | Phải thấy | Kết quả |
+|---|---|---|---|
+| Animation | Mở `animation.gltf`, chọn node gốc của model, mở View > Animation, bấm Play | Trước khi bấm Play không có gì chuyển động. Play phát clip `Move`: một tam giác lên xuống, một tam giác đổi cỡ. Stop đưa về đầu clip | Đạt |
+| Clip `Turn` | Như trên, sang tab Animation, chọn `Turn`, bấm Preview | Cả model xoay | **Chưa thử** |
+| Node ẩn | Mở `NodeVisibilityTest` của bộ mẫu Khronos (mục 8) | Chỉ có hai dòng chữ, đều có dấu ✓, không có dấu ✗ nào; Hierarchy vẫn có các node bị ẩn | Đạt |
+| Camera | Mở `cameras.gltf`, chọn từng node camera, xem Inspector | `wide` và `endless` là phối cảnh, góc nhìn khoảng 40° và 57°; `flat` là trực giao, cao 3 m. Thanh trạng thái báo một cảnh báo, vì camera của node `broken` cố ý sai | Đạt |
+| Chọn scene | Mở `scenes.gltf` | Hộp thoại có ba tên `one`, `Scene 1`, `three`, với `Scene 1` được chọn sẵn. Chúng có lần lượt 1, 2 và 3 tam giác. Bấm Cancel thì không mở gì và không báo lỗi | Đạt với Cancel và `three` |
+| Xuất riêng node | Đặt một vật dưới node cha đã dời và xoay, chọn vật đó, bấm File > Export Selected Node, rồi mở file vừa xuất | Vật mở lại nằm trùng chỗ cũ. Tên file gợi ý là tên node, ký tự Windows cấm đổi thành `_`. Khi chưa chọn node, thanh trạng thái nhắc chọn | Đạt |
+| Xuất cả cảnh | Mở nhiều file ở trên vào một cảnh, bấm File > Export Scene, rồi mở file vừa xuất trong cảnh mới | Clip, camera và vật bị ẩn vẫn còn | Đạt: 31 node, 14 mesh, 2 clip; validator 0 lỗi, 0 cảnh báo |
 
 ## 4. Cần biết khi sửa tiếp
 
@@ -61,6 +64,7 @@ File nằm trong `tests/assets/features/gltf/`, trừ khi ghi khác.
 - **File có skin vẫn có clip nhưng hình không đổi**, ví dụ `Fox.gltf`: khớp xương chuyển động, mesh thì chưa theo (B3).
 - **`Node` không có trạng thái ẩn.** `visible: false` thành mesh và đèn bị tắt ở cả cây con. Lúc xuất, cây con còn thứ đang hiện thì phần bị tắt ra một node con tên `<tên node> (hidden)`.
 - **Exporter gộp ảnh trùng nội dung**, nên số texture có thể giảm sau khi xuất rồi mở lại. `NodeVisibilityTest` có 8 ảnh nhưng chỉ 6 ảnh khác nhau.
+- **Lỗi nhỏ chưa sửa: camera không ghi `aspectRatio` thì xuất ra thành `aspectRatio: 1`.** Importer điền 1 khi file không có (`GltfSceneImporter.cpp:366`) và exporter luôn ghi (`GltfSceneExporter.cpp:476`). Editor không bị ảnh hưởng vì camera lấy tỉ lệ theo khung nhìn, nhưng trình xem khác có thể vẽ khung vuông. Thấy ở camera `endless` của `cameras.gltf`.
 - **ECS chứa được 10 048 `TransformComponent`.** Mở hai bản `NodePerformanceTest` (10 001 node) cùng lúc trong một chương trình kiểm là quá giới hạn.
 - **Model quá nhiều node bị gộp thành một node.** Khi đó animation, camera và phần ẩn bị bỏ kèm cảnh báo.
 
