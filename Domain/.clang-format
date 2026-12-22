@@ -1,0 +1,44 @@
+# Domain/: tabs, braces at the end of the line (Camera/ has its own file). It stands alone instead of inheriting the
+# .clang-format at the repo root, because the two styles share almost nothing.
+BasedOnStyle: Microsoft
+Language: Cpp
+Standard: c++20
+IndentWidth: 4
+TabWidth: 4
+UseTab: ForContinuationAndIndentation
+# Long lines are wrapped much like CSharpier does: the arguments move to the next line, one indent deeper, and take a
+# line each when they do not fit on one; the closing bracket gets its own line.
+# The Break...BracketFunction options need clang-format 22 (Visual Studio 2026).
+ColumnLimit: 120
+BinPackArguments: false
+BinPackParameters: OnePerLine
+BreakAfterOpenBracketFunction: true
+BreakBeforeCloseBracketFunction: true
+BreakTemplateDeclarations: Leave
+AlignOperands: DontAlign
+PenaltyIndentedWhitespace: 10
+BreakStringLiterals: false
+BreakBeforeBraces: Attach
+NamespaceIndentation: All
+AccessModifierOffset: -4
+IndentCaseLabels: false
+PointerAlignment: Left
+SortIncludes: Never
+ReflowComments: false
+FixNamespaceComments: false
+MaxEmptyLinesToKeep: 1
+AlignAfterOpenBracket: DontAlign
+AlignTrailingComments:
+  Kind: Leave
+AlignConsecutiveShortCaseStatements:
+  Enabled: true
+AllowShortFunctionsOnASingleLine: Inline
+AllowShortBlocksOnASingleLine: Empty
+AllowShortIfStatementsOnASingleLine: AllIfsAndElse
+AllowShortLoopsOnASingleLine: true
+AllowShortCaseLabelsOnASingleLine: true
+AllowShortLambdasOnASingleLine: Inline
+BreakBeforeBinaryOperators: NonAssignment
+BreakConstructorInitializers: BeforeComma
+Cpp11BracedListStyle: false
+LambdaBodyIndentation: Signature

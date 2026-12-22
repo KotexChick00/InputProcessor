@@ -726,7 +726,7 @@ Sửa trong `ResolveTexturePath` / danh sách cờ của `AssimpSceneImporter`, 
 ### Quy ước mã (tóm tắt, bản đầy đủ trong CLAUDE.md)
 
 - Tên: `PascalCase` cho lớp, hàm (kể cả private), enum và giá trị enum, trường public của struct; `mPascalCase` cho biến thành viên; `sPascalCase` cho static; `camelCase` cho biến cục bộ và tham số; macro `UPPER_SNAKE` có tiền tố (`CORE_*`, `IP_*`). Interface bắt đầu bằng `I`.
-- `Core/` và `Editor/`: 4 dấu cách, ngoặc **Allman**; sau khi sửa file trong `Core/` chạy `clang-format -i --style=file <file>` (nó không định dạng thân lambda truyền làm đối số: viết tay theo Allman). `Domain/` có kiểu riêng (tab, ngoặc K&R) và namespace riêng (`Model`, `Domain::Camera`).
+- `Core/` và `Editor/`: 4 dấu cách, ngoặc **Allman**; dòng dài tối đa 120 cột, ngắt gần giống CSharpier. File mới thì chạy `clang-format -i --style=file <file>` (bản 22 trở lên), file cũ ở mọi thư mục chỉ định dạng các dòng vừa sửa bằng `--lines=<đầu>:<cuối>` (clang-format không định dạng thân lambda truyền làm đối số: viết tay theo Allman). `Domain/` có kiểu riêng (tab, ngoặc K&R; riêng `Domain/Camera/` đặt ngoặc ở dòng mới) và namespace riêng (`Model`, `Domain::Camera`). Cấu hình: `.clang-format` ở gốc repo, `Domain/.clang-format`, `Domain/Camera/.clang-format`.
 - Một lớp chính mỗi file, `.hpp` + `#pragma once`, tên file = tên lớp.
 - Sở hữu: `Unique<T>`/`Shared<T>`; **con trỏ thô nghĩa là mượn**, trừ khi API nói rõ nhận quyền sở hữu (như `InjectedWindow`).
 - Log qua macro `IP_ENGINE_*` / `IP_CLIENT_*`, không gọi `Logger` trực tiếp. TRACE/DEBUG biến mất ở bản Release.
