@@ -609,6 +609,57 @@ public:
         light->SetEnabled(false);
     }
 
+    // The blur of a point light's shadow doesn't move the shadow. The light at (-2, 4, 0) shines on a cube of 1 m standing
+    // on the plane: its top edge at (0.5, 1) ends the shadow at x = 2.5 * 4 / 3 - 2 = 1.333. However wide the blur is, the
+    // shadow is half as dark there, starts right at the foot of the cube, and leaves the lit side of the cube alone.
+    void CheckPointShadowEdge() {
+        CoreEngine::ECS::Actor cube = ShadowApplication::CreateMeshActor(ShadowApplication::CreateCube(0.5f), glm::vec3(0, 0.5f, 0));
+        CoreEngine::ECS::Actor bulb = CoreEngine::ECS::CreateActor();
+        bulb.AddComponent<CoreEngine::TransformComponent>()->SetPosition(glm::vec3(-2, 4, 0));
+        auto* light = bulb.AddComponent<CoreEngine::PointLightComponent>(CoreEngine::ColorRGBA(1, 1, 1), 15.0f, 1000.0f);
+        auto& lights = CoreEngine::LightManager::GetInstance();
+        const CoreEngine::ShadowSettings before = lights.GetShadowSettings();
+
+        const float step = 0.01f;
+        const auto readRow = [&](float from, float to) {
+            std::vector<float> row;
+            const int count = static_cast<int>((to - from) / step);
+            row.reserve(count);
+            for (int index = 0; index < count; ++index) row.push_back(static_cast<float>(Read(glm::vec3(from + static_cast<float>(index) * step, 0, 0))));
+            return row;
+        };
+        // How much of the light arrives, along x on both sides of the cube
+        const auto measure = [&](float from, float to) {
+            light->CastShadows = false;
+            Render();
+            const std::vector<float> lit = readRow(from, to);
+            light->CastShadows = true;
+            Render();
+            std::vector<float> row = readRow(from, to);
+            for (size_t index = 0; index < row.size(); ++index) row[index] /= lit[index];
+            return row;
+        };
+        bool passed = true;
+        for (float radius : {0.0f, 0.01f, 0.03f}) {
+            CoreEngine::ShadowSettings settings = before;
+            settings.PointPcfDiskRadius = radius;
+            lights.SetShadowSettings(settings);
+
+            const std::vector<float> behind = measure(0.55f, 2.5f), front = measure(-2.5f, -0.55f);
+            size_t edge = behind.size();
+            while (edge > 0 && behind[edge - 1] > 0.5f) --edge;
+            const float end = 0.55f + static_cast<float>(edge) * step;
+            const float darkestInFront = *std::min_element(front.begin(), front.end());
+            std::cout << "  point PCF disk " << radius << ": the shadow ends at " << end << ", expected 1.333; light at the foot behind the cube "
+                      << behind.front() << ", expected 0; least light in front of it " << darkestInFront << ", expected 1\n" << std::flush;
+            passed &= std::abs(end - 1.333f) < 0.05f && behind.front() < 0.1f && darkestInFront > 0.97f;
+        }
+        assert(passed);
+        lights.SetShadowSettings(before);
+        light->SetEnabled(false);
+        cube.GetComponent<CoreEngine::MeshComponent>()->SetEnabled(false);
+    }
+
     // How far the edge at z = 0.5 of the shadow around (2, 0, 0) fades, in shadow map texels (of texel meters): reads the
     // plane from the middle of the shadow to the light, in steps of a tenth of a texel.
     float MeasureShadowEdge(float texel) {
@@ -777,6 +828,7 @@ public:
         CheckInverseSquareFalloff();
         CheckLightUnits();
         CheckSpotCone();
+        CheckPointShadowEdge();
         CheckPcfWidth();
         CheckToneMapping();
         CheckEveryLightCastsItsShadow();

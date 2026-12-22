@@ -133,11 +133,9 @@ layout(std140) uniform LightBlock
 uniform sampler2D uShadowAtlas;
 uniform vec2 uShadowTexelSize = vec2(1.0 / 4096.0);
 uniform samplerCubeArray uPointShadowMaps;
-// How far the ISoftShadowStrategy's samples reach around the looked-up point (set by its ApplyUniforms, 0 for one
-// sample): in atlas texels for SampleShadow, as an angle (radians) for SamplePointShadow. The normal offset of the
-// shadow lookups grows with it.
+// How far SampleShadow of the ISoftShadowStrategy samples around the looked-up point, in atlas texels (set by its
+// ApplyUniforms, 0 for one sample). The normal offset of the atlas lookups grows with it.
 uniform float uShadowFilterTexels = 0.0;
-uniform float uPointShadowFilterAngle = 0.0;
 
 in vec3 vFragPosition;
 in vec3 vNormal;
@@ -224,11 +222,11 @@ float SpotShadowFactor(vec4 shadow, vec3 lightPosition, float range, float cosOu
 // 0 lit .. 1 in shadow, for a point light with a cubemap.
 float PointShadowFactor(vec4 shadow, vec3 lightPosition, float range, vec3 normal, vec3 lightDirection)
 {
-    // A face spans 90 degrees (2 units of direction) over its texels
+    // A face spans 90 degrees (2 units of direction) over its texels. The offset only covers one texel, not the reach of
+    // the filter: it moves the lookup away from the light, so the edge of the shadow would move with a wider filter.
     float texelAngle = 2.0 / float(textureSize(uPointShadowMaps, 0).x);
-    float footprint = uPointShadowFilterAngle + texelAngle; // Radians
 
-    vec3 position = NormalOffsetPosition(length(lightPosition - vFragPosition) * footprint, normal, lightDirection);
+    vec3 position = NormalOffsetPosition(length(lightPosition - vFragPosition) * texelAngle, normal, lightDirection);
     vec3 fragToLight = position - lightPosition;
     float currentDepth = length(fragToLight) / max(range, 1e-4);
     if (currentDepth > 1.0)
@@ -236,7 +234,7 @@ float PointShadowFactor(vec4 shadow, vec3 lightPosition, float range, vec3 norma
         return 0.0;
     }
     float bias = currentDepth * shadow.y;
-    return SamplePointShadow(uPointShadowMaps, shadow.x, fragToLight, currentDepth, bias);
+    return SamplePointShadow(uPointShadowMaps, shadow.x, fragToLight, normal, currentDepth, bias);
 }
 
 // Diffuse + specular of one light: lightDirection points from the fragment to the light.

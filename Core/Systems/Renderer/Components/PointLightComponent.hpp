@@ -25,6 +25,6 @@ namespace CoreEngine
         float Intensity;           // Candela (cd), as glTF: I / d^2 lux at d meters
         float Range;               // Meters, no light beyond it
         bool CastShadows = false;  // Gets a shadow cubemap (LightManager::BuildLightBlock)
-        float ShadowBias = 0.005f; // Fraction of the distance to the light, against shadow acne (plus a normal offset growing with the filter at a grazing angle)
+        float ShadowBias = 0.005f; // Fraction of the distance to the light, against shadow acne (plus a normal offset of a texel at a grazing angle)
     };
 }
