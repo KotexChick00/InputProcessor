@@ -16,6 +16,8 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 
 | Luật (xếp theo lần thay đổi gần nhất, mới nhất trên cùng) | Thêm ở | Đổi ở |
 |---|---|---|
+| Chạy `tools/tidy.ps1` trước khi commit, chỉ sửa dòng vừa đổi, `NOLINT` ghi tên check và lý do (mục "Coding rules") | commit này (hash chờ điền) | chưa có |
+| Quy ước đặt tên/định dạng/namespace ("Coding rules") | `ffcf4ad` (AnTruong204) | `013afc2` (làm rõ phạm vi theo thư mục), commit này (hash chờ điền) (thêm: tên hằng số theo thư mục) |
 | Ô thống kê khung hình và thời gian nạp model của Editor (mục "Build & test", "Editor") | commit này (b5c91cd) | chưa có |
 | Mô tả vị trí fixture test: hai nhóm `models/<định dạng>/` và `features/` (mục "Build & test", "Design principle") | commit này (0215165) | chưa có |
 | Mô tả Renderer (mục "Core architecture") | `a2f09f9` | commit này (`01c8307`) (mô tả: skybox, bóng, framebuffer tách ba loại, depth không stencil), commit này (0b64af1) (mô tả: vật MASK chỉ đổ bóng phần đặc), commit này (6b665bf) (mô tả: framebuffer độ sâu có stencil tùy chọn) |
@@ -38,7 +40,21 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 | Editor chỉ chạm hệ thống ở `TextureLibrary` (sau đó thêm `GridGizmo`) | `58d28d1` (AnTruong204) | `013afc2` (ghi rõ `ImportModel` đi qua `TextureLibrary`) |
 | Chỉ Editor (tool) được dùng `SystemManager::GetSystem<T>()` | `ba81bb0` | `013afc2` (giới hạn vào đúng hai chỗ) |
 | Phân tầng `Core/` ← `Domain/` ← `Editor/` | `ba81bb0` (khi đó chỉ có `Core/`, `Domain/`, Editor là tool trên `Core/`) | `013afc2` |
-| Quy ước đặt tên/định dạng/namespace ("Coding rules") | `ffcf4ad` (AnTruong204) | `013afc2` (làm rõ phạm vi theo thư mục) |
+
+---
+
+## commit này (hash chờ điền): clang-tidy và tên hằng số
+
+Loại: **thêm luật** (mục "Coding rules").
+
+Commit gốc của mục "Coding rules": `ffcf4ad`. Commit code đi kèm (làm trước, đã chạy thử trên 102 file): `5ec7876` (`.clang-tidy`, `Core/.clang-tidy`, `Domain/.clang-tidy`, `tools/tidy.ps1`).
+
+| | Trước (`b5c91cd`) | Sau (commit này (hash chờ điền)) |
+|---|---|---|
+| Chạy clang-tidy | không nhắc tới | chạy `pwsh tools/tidy.ps1` trên file đã `git add` trước khi commit; script chỉ báo dòng vừa đổi, không dọn cảnh báo của code cũ trong commit tính năng; `bugprone-*` và `clang-analyzer-*` là lỗi, các check khác là nhắc nhở |
+| Tắt cảnh báo báo nhầm | không nhắc tới | tại dòng đó, ghi tên check và lý do: `// NOLINT(check-name): reason` |
+| Tên hằng số ("Naming") | không quy định | `Core/`: `UPPER_SNAKE_CASE`; nơi khác: `PascalCase`; `Domain/Camera/` giữ tiền tố `k` |
+| Câu "`Editor/` follows the same naming" | giống hoàn toàn `Core/` | trừ hằng số (nếu không sửa thì mâu thuẫn với luật tên hằng số mới) |
 
 ---
 
