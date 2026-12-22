@@ -19,7 +19,9 @@
 #include <fstream>
 #include <map>
 #include <span>
+#include <string_view>
 #include <system_error>
+#include <unordered_map>
 #include <utility>
 
 namespace Model {
@@ -151,8 +153,8 @@ namespace Model {
 				if (result.Primitives.empty()) return;
 				if (result.Primitives.size() > 1) result.Name = source.Name;
 				if (!castShadows) node.CastMeshShadows = false;
-				node.Mesh = static_cast<int>(mDocument.Meshes.size());
-				mDocument.Meshes.push_back(std::move(result));
+				// Mesh giống nhau nhưng khác tên vẫn ghi riêng để không mất tên; dữ liệu đỉnh của chúng thì đã dùng chung.
+				node.Mesh = FindOrAdd(mDocument.Meshes, result);
 			}
 
 			GltfPrimitive ToPrimitive(const ImportedMesh& mesh) {
@@ -167,10 +169,11 @@ namespace Model {
 					min = glm::min(min, position);
 					max = glm::max(max, position);
 				}
-				const int positions = AddVertices(data.Positions, GltfAccessorType::Vec3);
-				mDocument.Accessors.back().Min = { min.x, min.y, min.z };
-				mDocument.Accessors.back().Max = { max.x, max.y, max.z };
-				primitive.Attributes["POSITION"] = positions;
+				AddAttribute(primitive, "POSITION", data.Positions, GltfAccessorType::Vec3);
+				// Accessor này có thể đã có từ mesh khác; khi đó min và max của nó cũng là các số này.
+				GltfAccessor& positions = mDocument.Accessors[static_cast<size_t>(primitive.Attributes["POSITION"])];
+				positions.Min = { min.x, min.y, min.z };
+				positions.Max = { max.x, max.y, max.z };
 
 				if (!data.Normals.empty()) {
 					std::vector<glm::vec3> normals(data.Normals);
@@ -179,7 +182,7 @@ namespace Model {
 						const float length = glm::length(normal);
 						normal = length > 0.0f && std::isfinite(length) ? normal / length : glm::vec3(0.0f, 0.0f, 1.0f);
 					}
-					primitive.Attributes["NORMAL"] = AddVertices(normals, GltfAccessorType::Vec3);
+					AddAttribute(primitive, "NORMAL", normals, GltfAccessorType::Vec3);
 					AddTangents(data.Tangents, primitive);
 				}
 				if (!data.TextureCoordinates.empty()) {
@@ -188,7 +191,7 @@ namespace Model {
 						CheckFinite(coordinate, "a texture coordinate");
 						coordinate.y = 1.0f - coordinate.y; // như GltfMeshReader: gốc ảnh của glTF ở trên-trái
 					}
-					primitive.Attributes["TEXCOORD_0"] = AddVertices(coordinates, GltfAccessorType::Vec2);
+					AddAttribute(primitive, "TEXCOORD_0", coordinates, GltfAccessorType::Vec2);
 				}
 				// Màu đỉnh không được dùng thì không ghi: chương trình đọc glTF luôn nhân nó vào màu vật liệu.
 				if (mesh.HasVertexColors && !data.Colors.empty()) {
@@ -199,7 +202,7 @@ namespace Model {
 						CheckFinite(value, "a vertex color");
 						colors.push_back(glm::clamp(value, 0.0f, 1.0f));
 					}
-					primitive.Attributes["COLOR_0"] = AddVertices(colors, GltfAccessorType::Vec4);
+					AddAttribute(primitive, "COLOR_0", colors, GltfAccessorType::Vec4);
 				}
 
 				CoreEngine::MeshData indexed;
@@ -223,30 +226,69 @@ namespace Model {
 					if (!(length > 0.0f) || !std::isfinite(length)) return;
 					tangents.emplace_back(glm::vec3(tangent) / length, tangent.w < 0.0f ? -1.0f : 1.0f);
 				}
-				if (!tangents.empty()) primitive.Attributes["TANGENT"] = AddVertices(tangents, GltfAccessorType::Vec4);
+				if (!tangents.empty()) AddAttribute(primitive, "TANGENT", tangents, GltfAccessorType::Vec4);
 			}
 
 			template <typename TVector>
-			int AddVertices(const std::vector<TVector>& values, GltfAccessorType type) {
+			void AddAttribute(
+				GltfPrimitive& primitive,
+				const std::string& name,
+				const std::vector<TVector>& values,
+				GltfAccessorType type
+			) {
 				static_assert(sizeof(TVector) == TVector::length() * sizeof(float));
-				return AddAccessor(std::as_bytes(std::span(values)), values.size(), type, GltfComponentType::Float, 34962);
+				primitive.Attributes[name] = AddAccessor(
+					name, std::as_bytes(std::span(values)), values.size(), type, GltfComponentType::Float, 34962
+				);
 			}
 
 			int AddIndices(std::span<const unsigned int> indices, size_t vertexCount) {
 				// Chỉ số lớn nhất của mỗi kiểu (65535) bị cấm: GPU coi nó là "bắt đầu dải mới".
-				if (vertexCount > 65535) return AddAccessor(std::as_bytes(indices), indices.size(), GltfAccessorType::Scalar, GltfComponentType::UnsignedInt, 34963);
+				const auto add = [&](std::span<const std::byte> bytes, GltfComponentType type) {
+					return AddAccessor("indices", bytes, indices.size(), GltfAccessorType::Scalar, type, 34963);
+				};
+				if (vertexCount > 65535) return add(std::as_bytes(indices), GltfComponentType::UnsignedInt);
 				const std::vector<uint16_t> small(indices.begin(), indices.end());
-				return AddAccessor(std::as_bytes(std::span(small)), small.size(), GltfAccessorType::Scalar, GltfComponentType::UnsignedShort, 34963);
+				return add(std::as_bytes(std::span(small)), GltfComponentType::UnsignedShort);
 			}
 
-			int AddAccessor(std::span<const std::byte> bytes, size_t count, GltfAccessorType type, GltfComponentType componentType, int target) {
+			// Trả về accessor đã ghi nếu nó cùng vai trò, cùng kiểu và giống từng byte.
+			// role: tên thuộc tính của đỉnh, hoặc "indices".
+			int AddAccessor(
+				const std::string& role,
+				std::span<const std::byte> bytes,
+				size_t count,
+				GltfAccessorType type,
+				GltfComponentType componentType,
+				int target
+			) {
+				const std::string_view content(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+				const size_t hash = std::hash<std::string_view>()(content);
+				const auto [first, last] = mWrittenAccessors.equal_range(hash);
+				for (auto written = first; written != last; ++written) {
+					const auto& [knownRole, index] = written->second;
+					const GltfAccessor& known = mDocument.Accessors[static_cast<size_t>(index)];
+					if (knownRole == role && known.Count == count && known.Type == type
+						&& known.ComponentType == componentType && GetContent(known) == content) {
+						return index;
+					}
+				}
 				GltfAccessor accessor;
 				accessor.BufferView = AddBufferView(bytes, target);
 				accessor.Count = count;
 				accessor.Type = type;
 				accessor.ComponentType = componentType;
 				mDocument.Accessors.push_back(std::move(accessor));
-				return static_cast<int>(mDocument.Accessors.size()) - 1;
+				const int index = static_cast<int>(mDocument.Accessors.size()) - 1;
+				mWrittenAccessors.emplace(hash, std::pair(role, index));
+				return index;
+			}
+
+			// Các byte của một accessor do AddAccessor ghi (nó chiếm trọn bufferView). Hết dùng được khi buffer được ghi tiếp.
+			std::string_view GetContent(const GltfAccessor& accessor) const {
+				const GltfBufferView& view = mDocument.BufferViews[static_cast<size_t>(accessor.BufferView)];
+				return { reinterpret_cast<const char*>(mDocument.Buffers[0].Data.data()) + view.ByteOffset,
+					static_cast<size_t>(view.ByteLength) };
 			}
 
 			int AddBufferView(std::span<const std::byte> bytes, int target) {
@@ -392,6 +434,8 @@ namespace Model {
 			GltfDocument mDocument;
 			std::vector<GltfImageFile> mImages; // cùng thứ tự với GltfDocument::Images
 			std::map<const CoreEngine::ITexture*, int> mTextures;
+			// Mã băm của các byte -> vai trò (xem AddAccessor) và chỉ số của accessor giữ chúng.
+			std::unordered_multimap<size_t, std::pair<std::string, int>> mWrittenAccessors;
 			std::string mNodeName; // node đang được ghi, để lỗi nêu tên nó
 		};
 

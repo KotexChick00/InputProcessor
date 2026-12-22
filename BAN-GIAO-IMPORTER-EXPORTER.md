@@ -16,7 +16,7 @@ Cập nhật: 2026-12-22. Code được đối chiếu ở commit `7b890f5`, nh�
 
 **Chưa kiểm:** xuất từ cửa sổ Editor sau bản sửa cuối của exporter (`606e0fa`); build trên Linux với gói `rapidjson-dev`.
 
-**Nhánh:** chưa gộp, chưa push, theo quyết định của chủ repo.
+**Nhánh:** đã gộp vào `claude/merge-importer-exporter-clang-389bab` (`427d7cc`), chưa push, theo quyết định của chủ repo.
 
 ## 2. Danh sách việc
 
@@ -24,7 +24,7 @@ Cột "File mẫu" là số file có dùng tính năng đó, trên 113 file mẫ
 
 | Mã | Việc | File mẫu | Phải sửa `Core/Systems/Renderer/`? | Ưu tiên |
 |---|---|---|---|---|
-| A1 | Không ghi lặp dữ liệu dùng chung khi xuất | xem mục 3 | Không | Cao |
+| A1 | Không ghi lặp dữ liệu dùng chung khi xuất | xem mục 3 | Không | **Đã xong** |
 | A2 | Nhập animation của node | 21 có animation, 7 file đủ chỉ với việc này | Không | Cao |
 | A3 | Xuất animation của node | | Không | Cao |
 | A4 | Nhập và xuất camera | 9 | Không | Vừa |
@@ -47,7 +47,9 @@ Mỗi việc là một đợt commit riêng.
 
 ### A1. Không ghi lặp dữ liệu dùng chung khi xuất
 
-**Hiện nay.** `ToPrimitive` (`GltfSceneExporter.cpp:158`) luôn gọi `AddAccessor` (`:242`) cho mọi mesh, kể cả khi dữ liệu đã được ghi. File gốc dùng chung accessor hoặc mesh thì file xuất ra phình lên:
+**Đã xong** (test `GltfExportSharedData`). Hai file trong bảng dưới xuất ra còn 248 852 và 90 368 byte, với 26 và 2 accessor vị trí. Cả bộ mẫu xuất ra `.glb` giảm từ 301,8 MB xuống 237,7 MB, validator vẫn 0 lỗi. Khác với đề nghị bên dưới: hai mesh khác tên không gộp làm một, vì gộp sẽ làm mất tên mà không báo; chúng vẫn dùng chung accessor. Chưa làm: bỏ `TANGENT` khi vật liệu không có normal map. Phần còn lại của mục này là mô tả trước khi sửa.
+
+**Trước khi sửa.** `ToPrimitive` (`GltfSceneExporter.cpp:158`) luôn gọi `AddAccessor` (`:242`) cho mọi mesh, kể cả khi dữ liệu đã được ghi. File gốc dùng chung accessor hoặc mesh thì file xuất ra phình lên:
 
 | File mẫu | Gốc | Xuất lại |
 |---|---|---|
@@ -234,7 +236,7 @@ Bộ mẫu đang có trên máy không có file nào bắt buộc dùng bốn th
 
 ## 8. Thứ tự đề xuất
 
-1. A1, vì nhỏ và lợi rõ nhất.
+1. A1 (đã xong).
 2. A2 rồi A3: animation nhập được và lưu được.
 3. A4.
 4. B1 và B2, khi phiên renderer xong phần shader.

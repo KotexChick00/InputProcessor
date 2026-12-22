@@ -2412,6 +2412,74 @@ void TestGltfExportValues() {
     std::cout << "  -> Exported glTF values PASS!\n";
 }
 
+// Dữ liệu dùng chung chỉ được ghi một lần, và mỗi node vẫn đọc lại đúng dữ liệu của nó.
+void TestGltfExportSharedData()
+{
+    std::cout << "[RUN] Exporting data that several nodes share...\n";
+    const auto root = WriteModelFiles("ip_gltf_export", {});
+    const std::string file = (root / "scene.gltf").string();
+    const auto exportScene = [&](const Model::ImportedScene& scene) {
+        assert(Model::GltfSceneExporter().ExportScene(scene, file.c_str()));
+        return GltfReader::ReadFile(root / "scene.gltf");
+    };
+    const auto attribute = [](const GltfDocument& document, size_t node, const char* name) {
+        const int mesh = document.Nodes[node].Mesh;
+        return document.Meshes[static_cast<size_t>(mesh)].Primitives[0].Attributes.at(name);
+    };
+    const GltfDocument single = exportScene(MakeTriangleScene());
+
+    // Cùng hình học, khác vật liệu: hai mesh, một bộ accessor.
+    Model::ImportedScene scene = MakeTriangleScene();
+    scene.Nodes.push_back(scene.Nodes[0]);
+    scene.Nodes[1].Name = "red";
+    scene.Nodes[1].Parent = 0; // nhiều node gốc thì importer thêm node ROOT
+    scene.Nodes[1].Meshes[0].Material.BaseColor = {1, 0, 0, 1};
+    const GltfDocument recolored = exportScene(scene);
+    assert(recolored.Meshes.size() == 2 && recolored.Materials.size() == 2);
+    assert(recolored.Accessors == single.Accessors && recolored.BufferViews == single.BufferViews);
+    assert(recolored.Buffers[0].Data == single.Buffers[0].Data);
+
+    // Cùng cả vật liệu: một mesh. Tên node và việc đổ bóng là của từng node.
+    scene.Nodes[1].Meshes[0].Material = scene.Nodes[0].Meshes[0].Material;
+    scene.Nodes[1].Meshes[0].CastShadows = false;
+    const GltfDocument repeated = exportScene(scene);
+    assert(repeated.Meshes == single.Meshes && repeated.Nodes[0].Mesh == 0 && repeated.Nodes[1].Mesh == 0);
+    const auto again = Model::GltfSceneImporter(nullptr).ImportScene(file.c_str(), 1000);
+    assert(again && again->Nodes.size() == 2 && again->Nodes[1].Name == "red");
+    assert(again->Nodes[0].Meshes[0].CastShadows && !again->Nodes[1].Meshes[0].CastShadows);
+    for (const Model::ImportedNode& node : again->Nodes)
+    {
+        assert(node.Meshes[0].Data.Positions == scene.Nodes[0].Meshes[0].Data.Positions);
+    }
+
+    // Mesh khác tên thì giữ cả hai tên, dữ liệu vẫn chỉ ghi một lần.
+    scene.Nodes[1].Meshes[0].Name = "copy";
+    const GltfDocument renamed = exportScene(scene);
+    assert(renamed.Meshes.size() == 2 && renamed.Meshes[0].Name == "shape" && renamed.Meshes[1].Name == "copy");
+    assert(renamed.Meshes[0].Primitives == renamed.Meshes[1].Primitives && renamed.Accessors == single.Accessors);
+
+    // Vật thứ hai khác một đỉnh, vật thứ ba lại giống vật đầu: min và max không được lẫn giữa hai accessor vị trí.
+    scene.Nodes.push_back(scene.Nodes[0]);
+    scene.Nodes[1].Meshes[0].Data.Positions[1].x = 5;
+    const GltfDocument mixed = exportScene(scene);
+    const int first = attribute(mixed, 0, "POSITION"), moved = attribute(mixed, 1, "POSITION");
+    assert(first != moved && attribute(mixed, 2, "POSITION") == first && mixed.Meshes.size() == 2);
+    assert(attribute(mixed, 1, "NORMAL") == attribute(mixed, 0, "NORMAL"));
+    assert(mixed.Accessors[static_cast<size_t>(first)] == single.Accessors[static_cast<size_t>(first)]);
+    assert(mixed.Accessors[static_cast<size_t>(moved)].Max == (std::vector<double>{5, 2, static_cast<double>(0.1f)}));
+
+    // Vị trí trùng từng byte với normal (như quả cầu bán kính 1) vẫn là hai accessor: chỉ vị trí có min và max.
+    scene = MakeTriangleScene();
+    MeshData& data = scene.Nodes[0].Meshes[0].Data;
+    data.Positions = data.Normals = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
+    const GltfDocument sphere = exportScene(scene);
+    const int normals = attribute(sphere, 0, "NORMAL");
+    assert(attribute(sphere, 0, "POSITION") != normals && sphere.Accessors[static_cast<size_t>(normals)].Min.empty());
+
+    std::filesystem::remove_all(root);
+    std::cout << "  -> Shared glTF data PASS!\n";
+}
+
 void TestGltfExportFiles() {
     std::cout << "[RUN] Checking the files of an exported glTF...\n";
     namespace Fs = std::filesystem;
@@ -2821,6 +2889,7 @@ int main(int argc, char** argv) {
         { "GltfWriterRoundTrip", TestGltfWriterRoundTrip },
         { "GltfExportRoundTrip", TestGltfExportRoundTrip },
         { "GltfExportValues", TestGltfExportValues },
+        { "GltfExportSharedData", TestGltfExportSharedData },
         { "GltfExportFiles", TestGltfExportFiles },
         { "NodeTreeRoundTrip", TestNodeTreeRoundTrip },
         { "NodeTreeReaderWarnings", TestNodeTreeReaderWarnings },
