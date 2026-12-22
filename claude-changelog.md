@@ -16,20 +16,21 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 
 | Luật (xếp theo lần thay đổi gần nhất, mới nhất trên cùng) | Thêm ở | Đổi ở |
 |---|---|---|
+| Animation, camera và node ẩn của glTF: `ImportedScene` chỉ giữ dữ liệu thô, model mở ra không tự phát, kiểu nội suy bên kia không có thì lấy mẫu thành key tuyến tính, `visible: false` tắt mesh và đèn của cả cây con (mục "Design principle") | commit này (hash chờ điền) | chưa có |
+| glTF/GLB đọc bằng `GltfSceneImporter`, định dạng khác bằng Assimp; chọn qua `SceneImporterFactory`; giữ `Gltf*` đạt (mục "Design principle") | commit này (`9471549`) | commit này (`19c9264`) (nêu rõ thứ gì có cảnh báo), commit này (hash chờ điền) (animation của node, camera và scene được chọn không còn bị bỏ) |
+| Xuất glTF: thứ không ghi được phải có cảnh báo, trường mới phải được cả exporter ghi và importer đọc, xuất lỗi thì file cũ còn nguyên (mục "Design principle") | commit này (`9471549`) | commit này (`19c9264`) (thêm: không ghi đè ảnh nguồn đang dùng), commit này (hash chờ điền) (thêm: `ImportedCamera`, `ImportedAnimation`; node xuất riêng giữ đúng chỗ trong cảnh) |
+| Mô tả Editor (mục "Build & test") | `8456413` | commit này (`01c8307`) (mô tả: `SkyboxInspector`, panel Lighting, kéo thả file để mở model), commit này (75fa6c3) (mô tả: `ImportModel` đăng ký texture của model vào `TextureLibrary`), commit này (1064adc) (mô tả: panel Lighting có tone mapping và phơi sáng của camera Editor), commit này (`9471549`) (mô tả: File > Export Scene, `TextureOrigin`), commit này (hash chờ điền) (mô tả: Export Selected Node, chọn scene) |
+| Animation (`Systems/Animation/`), `AnimationSystem` chạy sau `ScriptSystem`, `AnimatorComponent::SetParameter` (mục "Core architecture") | commit này (b038bbf) | commit này (hash chờ điền) (mô tả: xuất glTF giữ được track vị trí, góc xoay và tỉ lệ) |
 | Quy ước đặt tên/định dạng/namespace ("Coding rules") | `ffcf4ad` (AnTruong204) | `013afc2` (làm rõ phạm vi theo thư mục), commit này (`e49c6b4`) (thêm: tên hằng số theo thư mục), commit này (`eb23cf5`) (thêm: clang-format cho mọi module, giới hạn 120 cột, file cũ chỉ định dạng dòng vừa sửa) |
 | Chạy `tools/tidy.ps1` trước khi commit, chỉ sửa dòng vừa đổi, `NOLINT` ghi tên check và lý do (mục "Coding rules") | commit này (`e49c6b4`) | chưa có |
-| glTF/GLB đọc bằng `GltfSceneImporter`, định dạng khác bằng Assimp; chọn qua `SceneImporterFactory`; giữ `Gltf*` đạt (mục "Design principle") | commit này (`9471549`) | commit này (`19c9264`) (nêu rõ thứ gì có cảnh báo) |
-| Xuất glTF: thứ không ghi được phải có cảnh báo, trường mới phải được cả exporter ghi và importer đọc, xuất lỗi thì file cũ còn nguyên (mục "Design principle") | commit này (`9471549`) | commit này (`19c9264`) (thêm: không ghi đè ảnh nguồn đang dùng) |
 | Đơn vị đo theo SI: mét, giây, radian, candela, lux; ô số mới của Editor phải có `PropertyUnit` (mục "Design principle") | commit này (48e12ec) | chưa có |
 | Importer mới không dùng `FlipUVs`; texture có đường dẫn gãy tìm theo tên file (mục "Design principle") | commit này (`ff57e6d`) | commit này (48e12ec) (thêm: `aiProcess_GlobalScale` đổi độ dài sang mét), commit này (`9471549`) (áp cho cả hai importer: `GltfMeshReader` đổi V thành `1 - V`; `ResolveTexturePath` thành `TexturePathResolver::Resolve`) |
 | `main()` của mọi executable test gọi `ExitOnFailure()` trước tiên (mục "Build & test") | commit này (1064adc) | chưa có |
 | Đèn nhập từ file: góc nón là nửa góc, FBX phải chia đôi; `range` của glTF đọc từ metadata (mục "Design principle") | commit này (1064adc) | commit này (`9471549`) (đọc thẳng từ file glTF, thêm `ImportedLight::Intensity`) |
 | Mô tả Renderer (mục "Core architecture") | `a2f09f9` | commit này (`01c8307`) (mô tả: skybox, bóng, framebuffer tách ba loại, depth không stencil), commit này (0b64af1) (mô tả: vật MASK chỉ đổ bóng phần đặc), commit này (6b665bf) (mô tả: framebuffer độ sâu có stencil tùy chọn), commit này (1064adc) (mô tả: mọi đèn của `LightBlock` đều có chỗ cho bóng, atlas và mảng cubemap nở theo số đèn, `LightFrustum`, texture unit 14–15, phơi sáng và tone mapping) |
-| Mô tả Editor (mục "Build & test") | `8456413` | commit này (`01c8307`) (mô tả: `SkyboxInspector`, panel Lighting, kéo thả file để mở model), commit này (75fa6c3) (mô tả: `ImportModel` đăng ký texture của model vào `TextureLibrary`), commit này (1064adc) (mô tả: panel Lighting có tone mapping và phơi sáng của camera Editor), commit này (`9471549`) (mô tả: File > Export Scene, `TextureOrigin`) |
 | Mô tả vị trí fixture test: hai nhóm `models/<định dạng>/` và `features/` (mục "Build & test", "Design principle") | commit này (0215165) | commit này (1064adc) (mô tả: thêm `features/fbx/`) |
 | Normal map: quy ước tangent, `MeshTangentGenerator`, không dùng `aiProcess_CalcTangentSpace` (mục "Design principle") | commit này (f99313f) | commit này (`9471549`) (thêm: glTF không có normal thì tính normal phẳng và bỏ tangent của file) |
 | Danh sách thư viện phụ thuộc (mục "Build & test") | `ffcf4ad` | commit này (f99313f) (mô tả: thêm MikkTSpace), commit này (`9471549`) (mô tả: thêm RapidJSON) |
-| Animation (`Systems/Animation/`), `AnimationSystem` chạy sau `ScriptSystem`, `AnimatorComponent::SetParameter` (mục "Core architecture") | commit này (b038bbf) | chưa có |
 | Panel Animator/Animation; node phải báo `NodeRemoving` trước khi bị hủy, panel giữ animator bằng `AnimatorSelection` (mục "Editor") | commit này (b038bbf) | chưa có |
 | Test Animation có executable riêng `test_animation`; `AnimationEditing`, `AnimatorSelection` là nguồn Editor của `test_editor` (mục "Build & test") | commit này (b038bbf) | chưa có |
 | Ô thống kê khung hình và thời gian nạp model của Editor (mục "Build & test", "Editor") | commit này (b5c91cd) | chưa có |
@@ -50,6 +51,24 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 | Editor chỉ chạm hệ thống ở `TextureLibrary` (sau đó thêm `GridGizmo`) | `58d28d1` (AnTruong204) | `013afc2` (ghi rõ `ImportModel` đi qua `TextureLibrary`) |
 | Chỉ Editor (tool) được dùng `SystemManager::GetSystem<T>()` | `ba81bb0` | `013afc2` (giới hạn vào đúng hai chỗ) |
 | Phân tầng `Core/` ← `Domain/` ← `Editor/` | `ba81bb0` (khi đó chỉ có `Core/`, `Domain/`, Editor là tool trên `Core/`) | `013afc2`, commit này (`9471549`) (Editor được dùng `Domain/` ở thêm một chỗ: `ModelExport`; header chung cũng không được chứa RapidJSON) |
+
+---
+
+## commit này (hash chờ điền): animation, camera, node ẩn, xuất riêng node và chọn scene
+
+Loại: **đổi luật** (mục "Design principle") và **mô tả** (mục "Build & test", "Core architecture").
+
+Commit gốc của luật "Model importers" và "glTF export": `9471549`; của mô tả Editor: `8456413`; của mô tả Animation: `b038bbf`. Commit code đi kèm (làm trước): `bd5f2bd` và `b33f27b` (animation), `c9d9a12` (camera), `5e2c903` (node ẩn), `0a59192` (xuất riêng một node), `242d0f0` (chọn scene).
+
+| | Trước (`19c9264`) | Sau (commit này (hash chờ điền)) |
+|---|---|---|
+| Luật "Model importers" | animation, camera và mọi scene ngoài scene mặc định bị bỏ kèm cảnh báo | trong ba thứ đó chỉ còn bị bỏ: scene không được chọn, animation đổi thứ khác vị trí, góc xoay, tỉ lệ, camera không vẽ được; animation, camera và node ẩn của model bị gộp thành một node |
+| Animation, camera, node ẩn của glTF | chưa có luật | `ImportedScene` chỉ giữ dữ liệu thô; một `AnimatorComponent` ở node gốc, không tự phát; lấy mẫu thành key tuyến tính khi bên kia không có kiểu nội suy đó; `visible: false` tắt mesh và đèn của cả cây con |
+| Luật "glTF export" | trường mới của `ImportedMaterial`, `ImportedMesh`, `ImportedLight` phải được ghi và đọc lại | thêm `ImportedCamera` và `ImportedAnimation`; node xuất riêng giữ đúng chỗ trong cảnh, transform của node cha không bị gộp |
+| Mô tả Editor | File > Open Model và File > Export Scene | thêm File > Export Selected Node (`Ctrl+Shift+E`) và hộp thoại chọn scene |
+| Mô tả Animation | controller và clip chỉ nằm trong bộ nhớ | xuất glTF giữ được track vị trí, góc xoay và tỉ lệ của clip |
+
+Đối chiếu với các luật khác: Editor vẫn chỉ dùng `Domain/` ở `ModelImport` và `ModelExport`; hộp thoại chọn scene nằm ở `WxEditorWindow` và được truyền xuống dưới dạng hàm, nên `Domain/` không biết tới Editor. Không có luật nào mâu thuẫn.
 
 ---
 
