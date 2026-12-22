@@ -8,7 +8,7 @@ namespace Model {
 	// Chiều ngược của ModelNodeBuilder: đọc cây Node (TransformComponent, MeshComponent, vật liệu, đèn, camera, clip của AnimatorComponent)
 	// thành ImportedScene, để một ISceneExporter ghi ra file.
 	//
-	// Component bị tắt, skybox, script, máy trạng thái và track không đổi transform của animator, shader riêng, texture
+	// Mesh và đèn bị tắt thành node ẩn. Transform, camera, vật liệu và animator bị tắt, skybox, script, máy trạng thái và track không đổi transform của animator, shader riêng, texture
 	// không rõ nguồn và trạng thái vẽ mà glTF không có (depth, stencil, thứ tự vẽ) không được đọc: mỗi thứ có một mục trong
 	// ImportedScene::Warnings.
 	class NodeTreeReader {

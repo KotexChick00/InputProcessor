@@ -1,0 +1,30 @@
+{
+  "asset": { "version": "2.0" },
+  "extensionsUsed": ["KHR_lights_punctual", "KHR_node_visibility"],
+  "extensionsRequired": ["KHR_node_visibility"],
+  "extensions": { "KHR_lights_punctual": { "lights": [{ "type": "point" }] } },
+  "scene": 0,
+  "scenes": [{ "nodes": [0] }],
+  "nodes": [
+    { "name": "Root", "children": [1, 2, 5], "mesh": 0 },
+    { "name": "shown", "mesh": 0, "extensions": { "KHR_node_visibility": { "visible": true } } },
+    {
+      "name": "hidden",
+      "children": [3, 4],
+      "mesh": 1,
+      "extensions": { "KHR_node_visibility": { "visible": false }, "KHR_lights_punctual": { "light": 0 } }
+    },
+    { "name": "child", "mesh": 0, "extensions": { "KHR_node_visibility": { "visible": true } } },
+    { "name": "childLamp", "extensions": { "KHR_lights_punctual": { "light": 0 } } },
+    { "name": "lamp", "extensions": { "KHR_lights_punctual": { "light": 0 } } }
+  ],
+  "meshes": [
+    { "primitives": [{ "attributes": { "POSITION": 0 } }] },
+    { "primitives": [{ "attributes": { "POSITION": 0 } }, { "attributes": { "POSITION": 0 } }] }
+  ],
+  "accessors": [
+    { "bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3", "min": [0, 0, 0], "max": [1, 1, 0] }
+  ],
+  "bufferViews": [{ "buffer": 0, "byteLength": 36 }],
+  "buffers": [{ "byteLength": 36, "uri": "data:application/octet-stream;base64,AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAgD8AAAAA" }]
+}

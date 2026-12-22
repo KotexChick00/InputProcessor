@@ -28,7 +28,7 @@ Cột "File mẫu" là số file có dùng tính năng đó, trên 113 file mẫ
 | A2 | Nhập animation của node | 21 có animation, 7 file đủ chỉ với việc này | Không | **Đã xong** |
 | A3 | Xuất animation của node | | Không | **Đã xong** |
 | A4 | Nhập và xuất camera | 9 | Không | **Đã xong** |
-| A5 | Vật bị ẩn (`KHR_node_visibility`) | 3 | Không | Thấp |
+| A5 | Vật bị ẩn (`KHR_node_visibility`) | 3 | Không | **Đã xong** |
 | A6 | Xuất riêng một node | | Không | Thấp |
 | A7 | Chọn scene khi file có nhiều scene | 1 | Không | Thấp |
 | B1 | Vật liệu PBR | 38 metallic-roughness, 33 emissive, 20 occlusion | Có | Cao nhất |
@@ -135,7 +135,9 @@ Mỗi việc là một đợt commit riêng.
 
 ### A5. Vật bị ẩn (`KHR_node_visibility`)
 
-**Hiện nay.** Vật có `visible: false` vẫn hiện. Chỉ có cảnh báo khi file đặt extension này trong `extensionsRequired` (`GltfSceneImporter.cpp:35`, `:166`).
+**Đã xong** (test `GltfImportNodeVisibility`, `NodeTreeVisibility`, file `tests/assets/features/gltf/visibility.gltf`). Với cả 113 file mẫu Khronos, số mesh và đèn đang bật, bị tắt sau khi mở khớp với số đếm thẳng từ `visible` trong file; ba file có dùng extension là `CubeVisibility`, `LightVisibility` và `NodeVisibilityTest`. Xuất rồi mở lại giữ nguyên. Animation bật tắt `visible` (`KHR_animation_pointer`) vẫn chưa đọc. Chưa xem bằng mắt trong Editor.
+
+**Trước khi sửa.** Vật có `visible: false` vẫn hiện. Chỉ có cảnh báo khi file đặt extension này trong `extensionsRequired` (`GltfSceneImporter.cpp:35`, `:166`).
 
 **Cần làm.** Đọc `visible` của node, truyền xuống mọi node con, rồi tắt `MeshComponent` và component đèn của các node bị ẩn. `Node` không có trạng thái ẩn hiện, chỉ từng component có `SetEnabled`.
 

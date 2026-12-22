@@ -110,6 +110,17 @@ namespace Model {
 			camera->SetExposure(source.Exposure);
 		}
 
+		// Tắt mesh và đèn của node và của các node con mà ModelNodeBuilder vừa thêm cho nó. Camera và transform không bị ẩn.
+		void HideContent(Node& node) {
+			node.Traverse([](Node& current) {
+				CoreEngine::ECS::Actor actor = current.GetActor();
+				actor.DisableComponent<CoreEngine::MeshComponent>();
+				actor.DisableComponent<CoreEngine::DirectionalLightComponent>();
+				actor.DisableComponent<CoreEngine::PointLightComponent>();
+				actor.DisableComponent<CoreEngine::SpotLightComponent>();
+			});
+		}
+
 		// Track tìm node theo tên và lấy node anh em đầu tiên có tên đó, nên các node con trong targets phải có tên riêng, không
 		// có dấu '/' (dấu ngăn cách của đường dẫn). Node khác giữ nguyên tên.
 		void MakeNamesFindable(const Node& parent, const std::unordered_set<const Node*>& targets) {
@@ -224,6 +235,7 @@ namespace Model {
 		if (scene.Nodes.empty()) return nullptr;
 
 		std::vector<Node*> nodes(scene.Nodes.size(), nullptr);
+		std::vector<bool> isHidden(scene.Nodes.size()); // ẩn vì chính nó hoặc vì một node cha
 		for (size_t i = 0; i < scene.Nodes.size(); i++) {
 			const ImportedNode& imported = scene.Nodes[i];
 			const std::string name = i == 0 && !rootName.empty() ? rootName : (imported.Name.empty() ? "Node" : imported.Name);
@@ -251,6 +263,10 @@ namespace Model {
 			}
 			AddLights(*node, imported);
 			if (imported.Camera) AddCamera(*node, *imported.Camera);
+
+			isHidden[i] =
+				!imported.IsVisible || (imported.Parent >= 0 && isHidden[static_cast<size_t>(imported.Parent)]);
+			if (isHidden[i]) HideContent(*node); // các node con của file chưa được thêm
 		}
 		AddAnimations(scene, nodes);
 		return nodes[0];

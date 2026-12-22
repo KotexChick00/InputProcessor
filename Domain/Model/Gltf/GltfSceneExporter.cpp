@@ -134,6 +134,7 @@ namespace Model {
 				node.Translation = source.Position;
 				node.Rotation = source.Rotation / length;
 				node.Scale = source.Scale;
+				node.IsVisible = source.IsVisible;
 				AddMeshes(source, node);
 				AddLights(source, node);
 				AddCamera(source, node);

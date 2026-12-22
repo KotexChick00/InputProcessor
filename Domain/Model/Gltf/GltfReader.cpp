@@ -248,6 +248,10 @@ namespace Model {
 			if (const auto light = object.FindExtension("KHR_lights_punctual"))
 				node.Light = light->GetRequiredIndex("light", document.Lights.size());
 
+			if (const auto visibility = object.FindExtension("KHR_node_visibility")) {
+				node.IsVisible = visibility->GetBool("visible", true);
+			}
+
 			if (const auto matrix = object.GetFloats<16>("matrix")) node.Matrix = glm::make_mat4(matrix->data()); // cả hai đều theo cột
 			object.ReadVector("translation", node.Translation);
 			object.ReadVector("scale", node.Scale);

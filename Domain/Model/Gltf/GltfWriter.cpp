@@ -112,6 +112,9 @@ namespace Model {
 			std::vector<std::string> GetUsedExtensions() const {
 				std::set<std::string> used(mDocument.ExtensionsRequired.begin(), mDocument.ExtensionsRequired.end());
 				if (!mDocument.Lights.empty()) used.insert("KHR_lights_punctual");
+				for (const GltfNode& node : mDocument.Nodes) {
+					if (!node.IsVisible) used.insert("KHR_node_visibility");
+				}
 				const auto addTransform = [&](std::initializer_list<const GltfTextureInfo*> textures) {
 					for (const GltfTextureInfo* texture : textures) if (texture->Index >= 0 && texture->Transform) used.insert("KHR_texture_transform");
 				};
@@ -134,7 +137,12 @@ namespace Model {
 				if (node.Translation != glm::vec3(0.0f)) Vector("translation", node.Translation);
 				if (node.Rotation != glm::quat(1.0f, 0.0f, 0.0f, 0.0f)) Vector("rotation", glm::vec4(node.Rotation.x, node.Rotation.y, node.Rotation.z, node.Rotation.w));
 				if (node.Scale != glm::vec3(1.0f)) Vector("scale", node.Scale);
-				if (node.Light >= 0) Extension("KHR_lights_punctual", [&] { Index("light", node.Light); });
+				if (node.Light >= 0 || !node.IsVisible) {
+					Object("extensions", [&] {
+						if (node.Light >= 0) Object("KHR_lights_punctual", [&] { Index("light", node.Light); });
+						if (!node.IsVisible) Object("KHR_node_visibility", [&] { Bool("visible", false); });
+					});
+				}
 				if (node.CastMeshShadows || node.CastLightShadows) {
 					OwnExtras([&] {
 						Object("castShadows", [&] {

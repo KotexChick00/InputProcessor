@@ -41,6 +41,7 @@ namespace Model {
 		int Mesh = -1;
 		int Light = -1;                  // KHR_lights_punctual
 		int Camera = -1;
+		bool IsVisible = true;           // KHR_node_visibility; false ẩn cả các node con
 		std::optional<glm::mat4> Matrix; // có thì thay cho Translation, Rotation, Scale
 		glm::vec3 Translation{ 0.0f };
 		glm::quat Rotation{ 1.0f, 0.0f, 0.0f, 0.0f };

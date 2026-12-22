@@ -82,6 +82,8 @@ namespace Model {
 		// true: ma trận gốc có shear mà TRS không biểu diễn được, shear bị bỏ.
 		bool HasShear = false;
 
+		bool IsVisible = true; // false: mesh và đèn của node này và của mọi node con không hiện
+
 		std::vector<ImportedMesh> Meshes;
 		// Đèn gắn với node, vị trí/hướng theo toạ độ cục bộ của node.
 		std::vector<ImportedLight> Lights;

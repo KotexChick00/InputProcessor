@@ -2152,11 +2152,13 @@ void TestGltfImportExtensions() {
         return ImportGltf(std::string(triangle).insert(triangle.find('{') + 1, members), nullptr, assets);
     };
     for (const char* refused : { "KHR_draco_mesh_compression", "EXT_meshopt_compression", "KHR_texture_basisu", "ACME_unknown" }) assert(!require(refused));
-    for (const char* ignored : { "KHR_materials_unlit", "KHR_texture_transform", "KHR_node_visibility" }) {
+    for (const char* ignored : {"KHR_materials_unlit", "KHR_texture_transform", "KHR_animation_pointer"})
+    {
         const auto scene = require(ignored);
         assert(scene && scene->CountMeshes() == 1 && scene->Warnings.size() == 1 && HasWarning(*scene, ignored));
     }
-    for (const char* supported : { "KHR_mesh_quantization", "KHR_lights_punctual" }) assert(require(supported)->Warnings.empty());
+    for (const char* supported : {"KHR_mesh_quantization", "KHR_lights_punctual", "KHR_node_visibility"})
+        assert(require(supported)->Warnings.empty());
 
     // File nén bằng meshopt có buffer không có dữ liệu: lỗi phải nêu extension chứ không phải buffer.
     try {
@@ -2287,7 +2289,8 @@ void TestGltfImportDamagedFiles() {
           "gltf/lights.gltf",
           "gltf/normal_map.gltf",
           "gltf/animation.gltf",
-          "gltf/cameras.gltf"})
+          "gltf/cameras.gltf",
+          "gltf/visibility.gltf"})
     {
         for (const char mask : { '\0', '\xFF', '\x01' }) runs.push_back(std::async(std::launch::async, damage, features / name, mask));
     }
@@ -2330,6 +2333,7 @@ void TestGltfWriterRoundTrip() {
     document.Nodes[1].Matrix = glm::translate(glm::mat4(1), { 1, 2, 3 });
     document.Nodes[2].Light = 1;
     document.Nodes[2].Camera = 1;
+    document.Nodes[2].IsVisible = false;
     document.Cameras = {
         {"near", Model::GltfCameraType::Perspective, 0.7f, 1.5f, 0, 0, 0.01f, 100.0f, -1.5f, true},
         {"", Model::GltfCameraType::Orthographic, 0, {}, 2, 1.5f, 0, 20.0f, 0, false},
@@ -2388,7 +2392,8 @@ void TestGltfWriterRoundTrip() {
         {{1, 0, Model::GltfAnimationPath::Rotation}, {0, 2, Model::GltfAnimationPath::Weights}},
         {{0, 1, Model::GltfInterpolation::Step}, {1, 0, Model::GltfInterpolation::CubicSpline}}};
     document.Animations[1] = {"", Model::GltfAnimationWrap::Loop, {{0, 1, Model::GltfAnimationPath::Scale}}, {{0, 0}}};
-    document.ExtensionsUsed = { "KHR_lights_punctual", "KHR_materials_pbrSpecularGlossiness", "KHR_texture_transform" };
+    document.ExtensionsUsed = {
+        "KHR_lights_punctual", "KHR_materials_pbrSpecularGlossiness", "KHR_node_visibility", "KHR_texture_transform"};
 
     const std::string json = GltfWriter::WriteJson(document);
     assert(GltfReader::Read(AsBytes(json), {}) == document);
@@ -2909,10 +2914,13 @@ void TestNodeTreeReaderWarnings() {
     painted->AddComponent<MeshMaterialComponent>()->GetMaterialDataAs<PhongMaterialData>()->DiffuseTexture = &unknown;
 
     const Model::ImportedScene read = Model::NodeTreeReader::Read(*scene, [](CoreEngine::ITexture*) { return Model::ImportedTexture(); });
-    assert(read.Nodes.size() == 7 && read.CountMeshes() == 1 && read.Warnings.size() == 7);
-    for (const char* name : { "'eye'", "'sky'", "'logic'", "'actor'", "'hidden'", "'dark'", "'painted'" }) assert(HasWarning(read, name));
+    assert(read.Nodes.size() == 7 && read.CountMeshes() == 2 && read.Warnings.size() == 5);
+    for (const char* name : {"'eye'", "'sky'", "'logic'", "'actor'", "'painted'"}) assert(HasWarning(read, name));
     assert(
-        !read.Nodes[0].Camera && read.Nodes[5].Lights.empty() && read.Textures.empty() &&
+        !read.Nodes[4].IsVisible && !read.Nodes[5].IsVisible && read.Nodes[6].IsVisible
+    ); // hidden, dark: ghi là node ẩn
+    assert(
+        !read.Nodes[0].Camera && read.Nodes[5].Lights.size() == 1 && read.Textures.empty() &&
         !read.Nodes[6].Meshes[0].Material.DiffuseTexture
     );
     std::cout << "  -> Node tree warnings PASS!\n";
@@ -3049,6 +3057,116 @@ void TestNodeTreeCameras()
     assert(!Model::GltfSceneExporter().ExportScene(broken, file.c_str()) && !std::filesystem::exists(file));
     ECS::Shutdown();
     std::cout << "  -> Cameras of a Node tree PASS!\n";
+}
+
+// Node ẩn của file: mesh và đèn của nó và của mọi node con có component bị tắt.
+void TestGltfImportNodeVisibility()
+{
+    std::cout << "[RUN] Hiding the hidden nodes of a glTF file...\n";
+    const std::string file = (std::filesystem::path(TEST_ASSET_DIR) / "features/gltf/visibility.gltf").string();
+    const auto scene = Model::GltfSceneImporter(nullptr).ImportScene(file.c_str(), 1000);
+    assert(scene && scene->Warnings.empty() && scene->Nodes.size() == 6);
+    for (const auto& node : scene->Nodes) assert(node.IsVisible == (node.Name != "hidden")); // cờ của riêng từng node
+
+    const Unique<Node> root = Node::Create("Scene");
+    const Node* model = Model::ModelNodeBuilder::Build(*scene, *root);
+    const Node* hidden = model->FindChild("hidden");
+    assert(model->GetComponent<MeshComponent>()->IsEnabled());
+    assert(model->FindChild("shown")->GetComponent<MeshComponent>()->IsEnabled());
+    assert(model->FindChild("lamp")->GetComponent<PointLightComponent>()->IsEnabled());
+    assert(!hidden->GetComponent<PointLightComponent>()->IsEnabled());
+    assert(!hidden->FindChild("child")->GetComponent<MeshComponent>()->IsEnabled());
+    assert(!hidden->FindChild("childLamp")->GetComponent<PointLightComponent>()->IsEnabled());
+    size_t enabled = 0, disabled = 0; // mesh hai phần của "hidden" nằm trên hai node con mà ModelNodeBuilder thêm
+    model->Traverse([&](const Node& node) {
+        assert(node.GetComponent<TransformComponent>()->IsEnabled());
+        if (const auto* mesh = node.GetComponent<MeshComponent>()) ++(mesh->IsEnabled() ? enabled : disabled);
+    });
+    assert(enabled == 2 && disabled == 3);
+
+    const auto merged = Model::GltfSceneImporter(nullptr).ImportScene(file.c_str(), 1);
+    assert(merged && merged->Flattened && merged->CountMeshes() == 2 && merged->Nodes[0].Lights.size() == 1);
+    assert(HasWarning(*merged, "3 hidden node(s)"));
+    ECS::Shutdown();
+    std::cout << "  -> Hidden nodes PASS!\n";
+}
+
+// Component bị tắt được ghi là ẩn. glTF ẩn cả node con còn engine thì không, nên có khi nó phải ra một node riêng.
+void TestNodeTreeVisibility()
+{
+    std::cout << "[RUN] Exporting disabled components as hidden nodes...\n";
+    const auto folder = WriteModelFiles("ip_gltf_export", {});
+    const MeshData triangle = MakeTriangleScene().Nodes[0].Meshes[0].Data;
+    const auto read = [](const Node& root) {
+        return Model::NodeTreeReader::Read(root, [](CoreEngine::ITexture*) { return Model::ImportedTexture(); });
+    };
+    const auto addMesh = [&](Node& parent, const char* name, bool isEnabled) {
+        Node* node = parent.CreateChild(name);
+        node->AddComponent<TransformComponent>(glm::vec3(1, 2, 3));
+        node->AddComponent<MeshComponent>(triangle);
+        if (!isEnabled) node->GetActor().DisableComponent<MeshComponent>();
+        return node;
+    };
+    const auto addLamp = [&](Node* node) { // một đèn bị tắt
+        node->AddComponent<PointLightComponent>();
+        node->GetActor().DisableComponent<PointLightComponent>();
+    };
+    const Unique<Node> scene = Node::Create("Scene");
+    addMesh(*addMesh(*scene, "gone", false), "goneChild", false);  // cả cây con bị ẩn: cờ nằm ở node trên cùng
+    addMesh(*addMesh(*scene, "mixed", false), "mixedChild", true); // node con còn hiện
+    addLamp(addMesh(*scene, "lit", true));                         // mesh còn hiện, đèn bị tắt
+    Node* both = addMesh(*scene, "both", false);
+    addLamp(both);
+    Node* origin = both->CreateChild("origin"); // không có transform: nằm ở gốc toạ độ, không theo "both"
+    origin->AddComponent<MeshComponent>(triangle);
+    origin->GetActor().DisableComponent<MeshComponent>();
+
+    const Model::ImportedScene source = read(*scene);
+    assert(source.Warnings.empty() && source.CountMeshes() == 7 && source.Nodes.size() == 10);
+    const auto isHidden = [&](size_t index) { // của node hoặc của một node cha
+        for (int i = static_cast<int>(index); i >= 0; i = source.Nodes[static_cast<size_t>(i)].Parent)
+            if (!source.Nodes[static_cast<size_t>(i)].IsVisible) return true;
+        return false;
+    };
+    size_t shown = 0, flags = 0;
+    for (size_t i = 0; i < source.Nodes.size(); ++i)
+    {
+        if (!isHidden(i)) shown += source.Nodes[i].Meshes.size() + source.Nodes[i].Lights.size();
+        flags += source.Nodes[i].IsVisible ? 0 : 1;
+    }
+    assert(shown == 2 && flags == 5); // gone, phần ẩn của mixed và của lit, both, origin
+
+    const std::string file = (folder / "hidden.glb").string();
+    assert(Model::GltfSceneExporter().ExportScene(source, file.c_str()));
+    const GltfDocument document = GltfReader::ReadFile(file);
+    assert(document.ExtensionsRequired.empty());
+    const std::vector<std::string>& used = document.ExtensionsUsed;
+    assert(std::find(used.begin(), used.end(), "KHR_node_visibility") != used.end());
+    assert(std::find(used.begin(), used.end(), "KHR_lights_punctual") != used.end());
+    const auto opened = Model::GltfSceneImporter(nullptr).ImportScene(file.c_str(), 1000);
+    assert(opened && opened->Warnings.empty());
+    const Unique<Node> copyRoot = Node::Create("Copy");
+    const Node* copy = Model::ModelNodeBuilder::Build(*opened, *copyRoot);
+    std::vector<std::pair<bool, glm::vec3>> before, after; // mỗi mesh và đèn: bật hay tắt, và chỗ của nó
+    const auto collect = [](const Node& tree, std::vector<std::pair<bool, glm::vec3>>& result) {
+        tree.Traverse([&](const Node& node) {
+            const auto* transform = node.GetComponent<TransformComponent>();
+            const glm::vec3 position = transform ? transform->GetWorldPosition() : glm::vec3(0);
+            if (const auto* mesh = node.GetComponent<MeshComponent>()) result.emplace_back(mesh->IsEnabled(), position);
+            if (const auto* lamp = node.GetComponent<PointLightComponent>())
+                result.emplace_back(lamp->IsEnabled(), position);
+        });
+        std::sort(result.begin(), result.end(), [](const auto& a, const auto& b) {
+            return a.first != b.first ? a.first < b.first : a.second.x < b.second.x;
+        });
+    };
+    collect(*scene, before);
+    collect(*copy, after);
+    assert(before.size() == 9 && before == after);
+    const Model::ImportedScene again = read(*copyRoot); // xuất lại không thêm node nào nữa ("ROOT" là của importer)
+    assert(again.Warnings.empty() && again.Nodes.size() == source.Nodes.size() + 1);
+    ECS::Shutdown();
+    std::cout << "  -> Disabled components PASS!\n";
 }
 
 // Clip của animator đi một vòng qua file glTF rồi phải cho cùng chuyển động.
@@ -3495,6 +3613,8 @@ int main(int argc, char** argv) {
         { "NodeTreeReaderRoot", TestNodeTreeReaderRoot },
         { "GltfImportCameras", TestGltfImportCameras },
         { "NodeTreeCameras", TestNodeTreeCameras },
+        { "GltfImportNodeVisibility", TestGltfImportNodeVisibility },
+        { "NodeTreeVisibility", TestNodeTreeVisibility },
         { "NodeTreeAnimations", TestNodeTreeAnimations },
         { "NodeTreeAnimationWarnings", TestNodeTreeAnimationWarnings },
         { "GltfExportAnimationProblems", TestGltfExportAnimationProblems },

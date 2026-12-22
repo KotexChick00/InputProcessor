@@ -15,6 +15,7 @@ namespace Model {
 	// - Mesh có Alpha == AlphaMode::Blend được thêm MeshConfigComponent bật blending.
 	// - Mesh có Sides == FaceSides::Single được thêm MeshConfigComponent bỏ mặt sau (cull).
 	// - Mesh có CastShadows == false được thêm MeshConfigComponent tắt đổ bóng.
+	// - Node có IsVisible == false: MeshComponent và component đèn của nó và của mọi node con bị tắt.
 	// - Camera nằm trên Node của nó và được bật. Khi chưa ai gọi CameraManager::SetMainCamera, renderer vẽ bằng camera đang bật
 	//   đầu tiên, nên chương trình dùng camera riêng phải chọn nó làm camera chính.
 	// - Có animation: node gốc của model có AnimatorComponent, mỗi animation là một clip và một state (không tự phát).

@@ -15,6 +15,7 @@
 
 #include <algorithm>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 
 namespace Model {
@@ -65,21 +66,22 @@ namespace Model {
 
 			// Gốc của cảnh thường là một node rỗng, chỉ để giữ các node khác. Nó chỉ thành một node của file khi mang thứ xuất được.
 			void AddRoot(const Node& root) {
+				FindHidden(root);
 				if (root.HasComponent<CoreEngine::TransformComponent>()
 					|| root.HasComponent<CoreEngine::MeshComponent>()
 					|| root.HasComponent<CoreEngine::DirectionalLightComponent>()
 					|| root.HasComponent<CoreEngine::PointLightComponent>()
 					|| root.HasComponent<CoreEngine::SpotLightComponent>()
 					|| root.HasComponent<CoreEngine::CameraComponent>()) {
-					AddNode(root, -1, false);
+					AddNode(root, -1, false, false);
 					return;
 				}
 				ReportSkippedComponents(root);
-				for (const auto& child : root.GetChildren()) AddNode(*child, -1, false);
+				for (const auto& child : root.GetChildren()) AddNode(*child, -1, false, false);
 			}
 
-			// hasParentTransform: có node cha nào mang TransformComponent hay không.
-			void AddNode(const Node& node, int parent, bool hasParentTransform) {
+			// hasParentTransform: có node cha nào mang TransformComponent hay không. isParentHidden: node cha đã được ghi là ẩn.
+			void AddNode(const Node& node, int parent, bool hasParentTransform, bool isParentHidden) {
 				ReportSkippedComponents(node);
 				ImportedNode result;
 				result.Name = node.GetName();
@@ -90,24 +92,66 @@ namespace Model {
 					result.Rotation = transform->GetRotation();
 					result.Scale = transform->GetScale();
 				}
-				ImportedNode content;
-				content.Name = result.Name;
-				AddMesh(node, content);
-				AddLights(node, content);
-				AddCamera(node, content);
+				ImportedNode shown, disabled; // mesh và đèn đang bật cùng camera; mesh và đèn bị tắt
+				AddMesh(node, shown, disabled);
+				AddLights(node, shown, disabled);
+				AddCamera(node, shown);
+				// glTF ẩn cả cây con. Cây con không còn gì hiện thì ẩn ở node trên cùng; nếu còn thì thứ bị tắt ra một node riêng.
+				const bool isHidden = isParentHidden || mHidden.contains(&node);
+				result.IsVisible = isParentHidden || !isHidden;
+				shown.Name = result.Name;
+				shown.IsVisible = !isHidden;
+				disabled.Name = result.Name + " (hidden)";
+				disabled.IsVisible = false;
+				if (isHidden) {
+					shown.Meshes.swap(disabled.Meshes);
+					shown.Lights.swap(disabled.Lights);
+				}
 				// Renderer vẽ thứ không có transform ở gốc toạ độ thế giới, không theo node cha: nó thành một node gốc riêng.
-				const bool isAtWorldOrigin = !transform && hasParentTransform
-					&& (!content.Meshes.empty() || !content.Lights.empty() || content.Camera);
+				const bool isAtWorldOrigin = !transform && hasParentTransform;
 				if (!isAtWorldOrigin) {
-					result.Meshes = std::move(content.Meshes);
-					result.Lights = std::move(content.Lights);
-					result.Camera = content.Camera;
+					result.Meshes = std::move(shown.Meshes);
+					result.Lights = std::move(shown.Lights);
+					result.Camera = shown.Camera;
 				}
 				const int index = static_cast<int>(mResult.Nodes.size());
 				mResult.Nodes.push_back(std::move(result));
 				mIndices[&node] = index;
-				if (isAtWorldOrigin) mResult.Nodes.push_back(std::move(content));
-				for (const auto& child : node.GetChildren()) AddNode(*child, index, hasParentTransform || transform);
+				if (isAtWorldOrigin) AddContentNode(std::move(shown), -1);
+				AddContentNode(std::move(disabled), isAtWorldOrigin ? -1 : index);
+				for (const auto& child : node.GetChildren())
+					AddNode(*child, index, hasParentTransform || transform, isHidden);
+			}
+
+			// Node chỉ để mang mesh, đèn hoặc camera của một node khác; không thêm khi nó rỗng.
+			void AddContentNode(ImportedNode&& content, int parent) {
+				if (content.Meshes.empty() && content.Lights.empty() && !content.Camera) return;
+				content.Parent = parent;
+				mResult.Nodes.push_back(std::move(content));
+			}
+
+			struct Content {
+				bool HasEnabled = false;
+				bool HasDisabled = false;
+			};
+
+			// Ghi vào mHidden các node mà cây con của nó có mesh hoặc đèn, và tất cả đều bị tắt.
+			Content FindHidden(const Node& node) {
+				Content result;
+				const auto add = [&](const CoreEngine::ECS::IComponent* component) {
+					if (component) (component->IsEnabled() ? result.HasEnabled : result.HasDisabled) = true;
+				};
+				add(node.GetComponent<CoreEngine::MeshComponent>());
+				add(node.GetComponent<CoreEngine::DirectionalLightComponent>());
+				add(node.GetComponent<CoreEngine::PointLightComponent>());
+				add(node.GetComponent<CoreEngine::SpotLightComponent>());
+				for (const auto& child : node.GetChildren()) {
+					const Content content = FindHidden(*child);
+					result.HasEnabled = result.HasEnabled || content.HasEnabled;
+					result.HasDisabled = result.HasDisabled || content.HasDisabled;
+				}
+				if (result.HasDisabled && !result.HasEnabled) mHidden.insert(&node);
+				return result;
 			}
 
 			// Gọi sau khi mọi node đã được thêm: track của một animator trỏ tới các node con.
@@ -234,9 +278,10 @@ namespace Model {
 				return true;
 			}
 
-			void AddMesh(const Node& node, ImportedNode& target) {
-				const auto* mesh = GetEnabled<CoreEngine::MeshComponent>(node, "mesh");
+			void AddMesh(const Node& node, ImportedNode& shown, ImportedNode& disabled) {
+				const auto* mesh = node.GetComponent<CoreEngine::MeshComponent>();
 				if (!mesh) return;
+				ImportedNode& target = mesh->IsEnabled() ? shown : disabled;
 				ImportedMesh result;
 				result.Name = node.GetName();
 				result.Data = mesh->GetMeshData();
@@ -293,11 +338,17 @@ namespace Model {
 				return texture;
 			}
 
-			void AddLights(const Node& node, ImportedNode& target) {
-				if (const auto* light = GetEnabled<CoreEngine::DirectionalLightComponent>(node, "directional light")) AddLight(node, LightType::Directional, *light, target);
-				if (const auto* light = GetEnabled<CoreEngine::PointLightComponent>(node, "point light")) AddLight(node, LightType::Point, *light, target).Range = light->Range;
-				if (const auto* light = GetEnabled<CoreEngine::SpotLightComponent>(node, "spot light")) {
-					ImportedLight& result = AddLight(node, LightType::Spot, *light, target);
+			void AddLights(const Node& node, ImportedNode& shown, ImportedNode& disabled) {
+				if (const auto* light = node.GetComponent<CoreEngine::DirectionalLightComponent>()) {
+					AddLight(node, LightType::Directional, *light, light->IsEnabled() ? shown : disabled);
+				}
+				if (const auto* light = node.GetComponent<CoreEngine::PointLightComponent>()) {
+					AddLight(node, LightType::Point, *light, light->IsEnabled() ? shown : disabled).Range =
+						light->Range;
+				}
+				if (const auto* light = node.GetComponent<CoreEngine::SpotLightComponent>()) {
+					ImportedLight& result =
+						AddLight(node, LightType::Spot, *light, light->IsEnabled() ? shown : disabled);
 					result.Range = light->Range;
 					result.InnerConeAngle = light->InnerConeAngle;
 					result.OuterConeAngle = light->OuterConeAngle;
@@ -317,6 +368,7 @@ namespace Model {
 			}
 
 			const NodeTreeReader::TextureLookup& mFindTexture;
+			std::unordered_set<const Node*> mHidden; // xem FindHidden
 			std::unordered_map<const Node*, int> mIndices; // chỉ số trong mResult.Nodes
 			std::vector<std::pair<const Node*, const CoreEngine::AnimatorComponent*>> mAnimators;
 			ImportedScene mResult;

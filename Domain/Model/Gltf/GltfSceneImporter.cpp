@@ -35,12 +35,13 @@ namespace Model {
 
 		// Các extension mà bỏ qua chỉ làm hình khác đi. Đặc tả đòi từ chối, nhưng mở được vẫn có ích hơn: có cảnh báo.
 		bool IsIgnorable(std::string_view extension) {
-			return extension.starts_with("KHR_materials_") || extension == "KHR_texture_transform" || extension == "KHR_node_visibility" ||
-				extension == "KHR_animation_pointer";
+			return extension.starts_with("KHR_materials_") || extension == "KHR_texture_transform"
+				|| extension == "KHR_animation_pointer";
 		}
 
 		bool IsSupported(std::string_view extension) {
-			return extension == "KHR_lights_punctual" || extension == "KHR_mesh_quantization";
+			return extension == "KHR_lights_punctual" || extension == "KHR_mesh_quantization"
+				|| extension == "KHR_node_visibility";
 		}
 
 		WrapMethod ToWrapMethod(int value) {
@@ -209,6 +210,7 @@ namespace Model {
 					ImportedNode& imported = mResult->Nodes.emplace_back();
 					imported.Name = node.Name.empty() ? std::format("nodes[{}]", source) : node.Name;
 					imported.Parent = parent;
+					imported.IsVisible = node.IsVisible;
 					glm::mat4 local;
 					if (node.Matrix) {
 						local = *node.Matrix;
@@ -231,8 +233,23 @@ namespace Model {
 			void AddFlattenedContent() {
 				ImportedNode flat;
 				flat.Name = mResult->Nodes[0].Name;
+				std::vector<bool> isHidden(mSources.size());
+				size_t hiddenCount = 0;
 				for (size_t i = 0; i < mSources.size(); ++i) {
-					if (mSources[i] >= 0) AddContent(mDocument.Nodes[static_cast<size_t>(mSources[i])], mWorldMatrices[i], flat, mResult->Nodes[i].Name);
+					const ImportedNode& imported = mResult->Nodes[i];
+					isHidden[i] =
+						!imported.IsVisible || (imported.Parent >= 0 && isHidden[static_cast<size_t>(imported.Parent)]);
+					if (mSources[i] < 0) continue;
+					const GltfNode& node = mDocument.Nodes[static_cast<size_t>(mSources[i])];
+					if (!isHidden[i]) AddContent(node, mWorldMatrices[i], flat, imported.Name);
+					else if (node.Mesh >= 0 || node.Light >= 0) ++hiddenCount;
+				}
+				if (hiddenCount > 0) {
+					Warn(
+						std::format(
+							"{} hidden node(s) are not read, because the nodes are merged into one", hiddenCount
+						)
+					);
 				}
 				const auto cameraCount = std::count_if(mSources.begin(), mSources.end(), [&](int source) {
 					return source >= 0 && mDocument.Nodes[static_cast<size_t>(source)].Camera >= 0;
