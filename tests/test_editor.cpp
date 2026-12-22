@@ -20,6 +20,7 @@
 #include <Editor/Gizmo/LightGizmo.hpp>
 #include <Editor/Gizmo/SelectionBoundsGizmo.hpp>
 #include <Editor/Gizmo/TransformGizmo.hpp>
+#include <Editor/Inspectors/DisplayColor.hpp>
 #include <Editor/Scene/MeshPrimitives.hpp>
 #include <Editor/Scene/ModelExport.hpp>
 #include <Editor/Scene/ModelImport.hpp>
@@ -1044,6 +1045,34 @@ static void TestModelImportNormalTexture()
     ECS::Shutdown();
 }
 
+// The colors of a PBR material are linear: the color picker shows them as the PBR shader encodes them.
+static void TestDisplayColor()
+{
+    const ColorRGBA shown = DisplayColor::FromLinear(ColorRGBA(1.0f, 0.2176376f, 0.0f, 0.3f));
+    CHECK(
+        NearlyEqual(shown.Red, 1.0f) && NearlyEqual(shown.Green, 0.5f) && NearlyEqual(shown.Blue, 0.0f) &&
+        shown.Alpha == 0.3f
+    );
+    const ColorRGBA linear = DisplayColor::ToLinear(ColorRGBA(1.0f, 0.5f, 0.0f, 0.3f));
+    CHECK(
+        NearlyEqual(linear.Red, 1.0f) && NearlyEqual(linear.Green, 0.2176376f) && NearlyEqual(linear.Blue, 0.0f) &&
+        linear.Alpha == 0.3f
+    );
+
+    // The picker holds bytes: a picked color comes back as it was
+    int changed = 0;
+    for (int byte = 0; byte < 256; ++byte)
+    {
+        const float picked = static_cast<float>(byte) / 255.0f;
+        const ColorRGBA back = DisplayColor::FromLinear(DisplayColor::ToLinear(ColorRGBA(picked, picked, picked)));
+        changed += std::lround(back.Red * 255.0f) == byte ? 0 : 1;
+    }
+    CHECK(changed == 0);
+
+    // Animations may bring a color below zero, which has no power
+    CHECK(DisplayColor::FromLinear(ColorRGBA(-1.0f, 0.0f, 0.0f)).Red == 0.0f);
+}
+
 // File > Open Model reports the textures of the materials and where each came from (shown by the Inspector).
 static void TestModelImportTextures()
 {
@@ -1447,6 +1476,7 @@ int main(int argc, char** argv)
         {"TextureLibrary", TestTextureLibrary},
         {"TextureLibraryRegister", TestTextureLibraryRegister},
         {"TextureLibraryOrigin", TestTextureLibraryOrigin},
+        {"DisplayColor", TestDisplayColor},
         {"ModelImportTextures", TestModelImportTextures},
         {"ModelImportNormalTexture", TestModelImportNormalTexture},
         {"ModelImportWarnings", TestModelImportWarnings},

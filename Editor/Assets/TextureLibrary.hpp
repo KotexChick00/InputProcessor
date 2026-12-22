@@ -16,8 +16,11 @@ namespace Editor
     public:
         // The renderer's resource manager (owns the textures, buffers and shaders), null when there is no renderer.
         static CoreEngine::BaseResourceManager* GetResourceManager();
-        // The texture of the file (loaded on the first call), null (logged) when it can't be loaded.
-        CoreEngine::ITexture* Load(const std::string& path);
+        // The texture of the file (loaded on the first call), null (logged) when it can't be loaded. One file has a texture
+        // for each color space: Srgb for the colors of a PBR material, Linear for its other maps and for Phong.
+        CoreEngine::ITexture* Load(
+            const std::string& path, CoreEngine::TextureColorSpace colorSpace = CoreEngine::TextureColorSpace::Linear
+        );
         // A texture decoded from an image file held in memory (png, jpg, ... e.g. embedded in a model), shown as
         // label and shared by label (decoded on the first call); null (logged) when it can't be decoded.
         CoreEngine::ITexture* LoadFromMemory(const std::string& label, const unsigned char* data, unsigned int size);

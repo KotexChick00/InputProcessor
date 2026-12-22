@@ -1368,6 +1368,9 @@ public:
         CoreEngine::PbrMaterialData& glowing = ResetMaterial();
         glowing.Emissive = CoreEngine::ColorRGBA(0.5f, 0.2f, 1.0f);
         Check("emissive", RenderAndRead(), Encode({0.5f, 0.2f, 1.0f}));
+        glowing.EmissiveStrength = 0.5f;
+        Check("half the emissive strength", RenderAndRead(), Encode({0.25f, 0.1f, 0.5f}));
+        glowing.EmissiveStrength = 1.0f;
         glowing.EmissiveTexture = CreateTexture({128, 255, 40, 255}, TextureColorSpace::Srgb);
         Check("emissive texture", RenderAndRead(), Encode({0.5f * DecodeSrgb(128), 0.2f, DecodeSrgb(40)}));
     }

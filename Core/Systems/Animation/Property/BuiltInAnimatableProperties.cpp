@@ -69,6 +69,7 @@ namespace CoreEngine
         RegisterMaterialField(registry, "Material.Metallic", &PbrMaterialData::Metallic);
         RegisterMaterialField(registry, "Material.Roughness", &PbrMaterialData::Roughness);
         RegisterMaterialField(registry, "Material.Emissive", &PbrMaterialData::Emissive);
+        RegisterMaterialField(registry, "Material.EmissiveStrength", &PbrMaterialData::EmissiveStrength);
 
         // --- Camera ---
         registry.Register<CameraComponent, float>("Camera.FovY", [](const CameraComponent& camera) { return camera.GetFovY(); }, [](CameraComponent& camera, float value) { camera.SetPerspective(value, camera.GetNearClip(), camera.GetFarClip()); });

@@ -437,7 +437,8 @@ namespace Model {
 				result.Shading = ShadingModel::Pbr;
 				result.Metallic = source.MetallicFactor;
 				result.Roughness = source.RoughnessFactor;
-				result.Emissive = source.EmissiveFactor * source.EmissiveStrength;
+				result.Emissive = source.EmissiveFactor;
+				result.EmissiveStrength = source.EmissiveStrength;
 				result.OcclusionStrength = source.OcclusionTexture.Scale;
 				result.IsUnlit = source.IsUnlit;
 				result.DiffuseTexture =

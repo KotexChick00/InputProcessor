@@ -107,6 +107,7 @@
     <ClInclude Include="$(IPRoot)Editor\Inspectors\AnimatorInspector.hpp" />
     <ClInclude Include="$(IPRoot)Editor\Inspectors\CameraInspector.hpp" />
     <ClInclude Include="$(IPRoot)Editor\Inspectors\DirectionalLightInspector.hpp" />
+    <ClInclude Include="$(IPRoot)Editor\Inspectors\DisplayColor.hpp" />
     <ClInclude Include="$(IPRoot)Editor\Inspectors\IComponentInspector.hpp" />
     <ClInclude Include="$(IPRoot)Editor\Inspectors\MaterialInspector.hpp" />
     <ClInclude Include="$(IPRoot)Editor\Inspectors\MeshConfigInspector.hpp" />

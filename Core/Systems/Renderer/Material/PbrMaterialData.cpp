@@ -27,7 +27,12 @@ namespace CoreEngine
         shader->SetUniform4f(
             PBR_UNIFORM_MATERIAL_BASE_COLOR, BaseColor.Red, BaseColor.Green, BaseColor.Blue, BaseColor.Alpha
         );
-        shader->SetUniform3f(PBR_UNIFORM_MATERIAL_EMISSIVE, Emissive.Red, Emissive.Green, Emissive.Blue);
+        shader->SetUniform3f(
+            PBR_UNIFORM_MATERIAL_EMISSIVE,
+            Emissive.Red * EmissiveStrength,
+            Emissive.Green * EmissiveStrength,
+            Emissive.Blue * EmissiveStrength
+        );
         shader->SetUniform1f(PBR_UNIFORM_MATERIAL_METALLIC, Metallic);
         shader->SetUniform1f(PBR_UNIFORM_MATERIAL_ROUGHNESS, Roughness);
         shader->SetUniform1f(PBR_UNIFORM_MATERIAL_ALPHA_CUTOFF, AlphaCutoff);

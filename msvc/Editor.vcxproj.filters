@@ -206,6 +206,9 @@
     <ClInclude Include="$(IPRoot)Editor\Inspectors\DirectionalLightInspector.hpp">
       <Filter>Editor\Inspectors</Filter>
     </ClInclude>
+    <ClInclude Include="$(IPRoot)Editor\Inspectors\DisplayColor.hpp">
+      <Filter>Editor\Inspectors</Filter>
+    </ClInclude>
     <ClInclude Include="$(IPRoot)Editor\Inspectors\IComponentInspector.hpp">
       <Filter>Editor\Inspectors</Filter>
     </ClInclude>

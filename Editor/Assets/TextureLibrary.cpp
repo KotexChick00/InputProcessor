@@ -14,7 +14,7 @@ namespace Editor
         }
     }
 
-    CoreEngine::ITexture* TextureLibrary::Load(const std::string& path)
+    CoreEngine::ITexture* TextureLibrary::Load(const std::string& path, CoreEngine::TextureColorSpace colorSpace)
     {
         if (path.empty())
         {
@@ -27,7 +27,7 @@ namespace Editor
         }
 
         CoreEngine::BaseResourceManager* resources = GetResourceManager();
-        CoreEngine::ITexture* texture = resources != nullptr ? resources->CreateTexture(path) : nullptr;
+        CoreEngine::ITexture* texture = resources != nullptr ? resources->CreateTexture(path, colorSpace) : nullptr;
         if (texture == nullptr)
         {
             IP_CLIENT_WARN("Texture '{}' couldn't be loaded", path);

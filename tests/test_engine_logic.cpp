@@ -2784,7 +2784,7 @@ void AssertPbrMaterial(
     };
     assert(isColor(material->BaseColor, {0.5f, 0.25f, 0.125f, 0.75f}));
     assert(material->Metallic == 0.25f && material->Roughness == 0.75f);
-    assert(isColor(material->Emissive, {4, 2, 0, 1}));
+    assert(isColor(material->Emissive, {0.5f, 0.25f, 0, 1}) && material->EmissiveStrength == 4);
     assert(material->NormalScale == 0.5f && material->OcclusionStrength == 0.625f);
     assert(material->AlphaCutoff == 0.375f && material->DoubleSided && !material->UseVertexColor);
     assert(isImage(material->BaseColorTexture, "color.png", TextureColorSpace::Srgb));
@@ -2813,7 +2813,7 @@ void TestGltfPbrMaterial()
         R"("materials":[{"pbrMetallicRoughness":{"baseColorFactor":[0.5,0.25,0.125,0.75],"baseColorTexture":{"index":0},)"
         R"("metallicFactor":0.25,"roughnessFactor":0.75,"metallicRoughnessTexture":{"index":1}},)"
         R"("normalTexture":{"index":0,"scale":0.5},"occlusionTexture":{"index":1,"strength":0.625},)"
-        R"("emissiveTexture":{"index":0},"emissiveFactor":[1,0.5,0],"alphaMode":"MASK","alphaCutoff":0.375,"doubleSided":true,)"
+        R"("emissiveTexture":{"index":0},"emissiveFactor":[0.5,0.25,0],"alphaMode":"MASK","alphaCutoff":0.375,"doubleSided":true,)"
         R"("extensions":{"KHR_materials_emissive_strength":{"emissiveStrength":4}}}],)"
         R"("extensionsUsed":["KHR_materials_emissive_strength"],"extensionsRequired":["KHR_materials_emissive_strength"],)"
         R"("textures":[{"source":0},{"source":1}],"images":[{"uri":"color.png"},{"uri":"data.png"}])"
@@ -2855,7 +2855,9 @@ void TestGltfPbrMaterial()
             const GltfDocument document = GltfReader::ReadFile(root / name);
             assert(document.Images.size() == 2 && document.Textures.size() == 2 && document.Materials.size() == 1);
             const Model::GltfMaterial& written = document.Materials[0];
-            assert(!written.Phong && written.EmissiveFactor == glm::vec3(1, 0.5f, 0) && written.EmissiveStrength == 4);
+            assert(
+                !written.Phong && written.EmissiveFactor == glm::vec3(0.5f, 0.25f, 0) && written.EmissiveStrength == 4
+            );
             const auto again = Model::GltfSceneImporter(&resources).ImportScene(target.c_str(), 1000);
             assert(again);
             check(*build(*again), *again);
@@ -2971,6 +2973,11 @@ void TestGltfExportPbrValues()
         [&] { material.Roughness = nan; },
         [&] { material.Emissive.g = nan; },
         [&] { material.OcclusionStrength = nan; },
+        [&] { material.EmissiveStrength = nan; },
+        [&] {
+            material.Emissive.r = 10;
+            material.EmissiveStrength = std::numeric_limits<float>::max();
+        },
     };
     for (const auto& breakMaterial : breaks)
     {
@@ -2989,6 +2996,13 @@ void TestGltfExportPbrValues()
     assert(written.MetallicFactor == 1 && written.RoughnessFactor == 0);
     assert(written.EmissiveFactor == glm::vec3(0.5f, 0, 0) && written.EmissiveStrength == 1);
     assert(ReadFileBytes(root / "scene.gltf").find("extensions") == std::string::npos);
+
+    // emissiveFactor không được quá 1: phần hơn chuyển sang độ mạnh, tích của hai số giữ nguyên.
+    material.Emissive = {4, 2, 0};
+    material.EmissiveStrength = 0.75f;
+    assert(save());
+    const Model::GltfMaterial bright = GltfReader::ReadFile(root / "scene.gltf").Materials.at(0);
+    assert(bright.EmissiveFactor == glm::vec3(1, 0.5f, 0) && bright.EmissiveStrength == 3);
     std::filesystem::remove_all(root);
     std::cout << "  -> PBR values PASS!\n";
 }

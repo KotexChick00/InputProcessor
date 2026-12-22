@@ -49,7 +49,8 @@ namespace Model {
 		// Chỉ của Pbr, mặc định như đặc tả glTF. Texture tương ứng (nếu có) nhân với các số này.
 		float Metallic = 1.0f;
 		float Roughness = 1.0f;
-		glm::vec3 Emissive{ 0.0f }; // màu tuyến tính, được lớn hơn 1
+		glm::vec3 Emissive{ 0.0f }; // màu tuyến tính
+		float EmissiveStrength = 1.0f; // nhân với Emissive, được lớn hơn 1
 		float OcclusionStrength = 1.0f; // 0: bỏ qua OcclusionTexture
 		bool IsUnlit = false; // hiện nguyên màu nền, không nhận sáng
 		// Texture thuộc resource manager của renderer (mượn, không sở hữu). nullptr nếu không có.

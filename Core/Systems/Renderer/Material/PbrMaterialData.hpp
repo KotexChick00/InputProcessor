@@ -24,8 +24,10 @@ namespace CoreEngine
         float Roughness = 1.f;                // 0 mirror .. 1 matte
         // Linear: green scales Roughness, blue scales Metallic.
         ITexture* MetallicRoughnessTexture = nullptr;
-        // Added to the light the surface reflects. Its alpha isn't used.
+        // Added to the light the surface reflects, times EmissiveStrength. Its alpha isn't used.
         ColorRGBA Emissive = ColorRGBA(0.f, 0.f, 0.f);
+        // No unit. Above 1 the color gets brighter than a screen shows without tone mapping.
+        float EmissiveStrength = 1.f;
         ITexture* EmissiveTexture = nullptr; // Srgb, scales Emissive
         // Linear. Normal map in tangent space (+X along U, +Y along V): it bends the normals that light the mesh, not its
         // shape. Needs the mesh's Tangents, ignored without them.

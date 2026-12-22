@@ -244,7 +244,9 @@ static void TestAnimatablePbrMaterial()
         const auto* emissive = registry.FindAs<ColorRGBA>("Material.Emissive");
         const auto* metallic = registry.FindAs<float>("Material.Metallic");
         const auto* roughness = registry.FindAs<float>("Material.Roughness");
-        if (baseColor == nullptr || emissive == nullptr || metallic == nullptr || roughness == nullptr)
+        const auto* emissiveStrength = registry.FindAs<float>("Material.EmissiveStrength");
+        if (baseColor == nullptr || emissive == nullptr || metallic == nullptr || roughness == nullptr ||
+            emissiveStrength == nullptr)
         {
             CHECK(!"a PBR property isn't registered");
             return;
@@ -255,6 +257,7 @@ static void TestAnimatablePbrMaterial()
         CHECK(emissive->Set(*node, ColorRGBA(0.f, 0.f, 2.f)) && NearlyEqual(material.Emissive.Blue, 2.f));
         CHECK(metallic->Set(*node, 0.25f) && NearlyEqual(material.Metallic, 0.25f));
         CHECK(roughness->Set(*node, 0.75f) && NearlyEqual(material.Roughness, 0.75f));
+        CHECK(emissiveStrength->Set(*node, 5.f) && NearlyEqual(material.EmissiveStrength, 5.f));
         float value = 0.f;
         CHECK(roughness->Get(*node, value) && NearlyEqual(value, 0.75f));
         CHECK(registry.FindAs<float>("Material.Shininess")->Get(*node, value) && value == 0.f);

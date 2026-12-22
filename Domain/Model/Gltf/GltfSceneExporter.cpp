@@ -344,10 +344,12 @@ namespace Model {
 				if (source.OcclusionTexture)
 					result.OcclusionTexture.Scale = std::clamp(source.OcclusionStrength, 0.0f, 1.0f);
 				result.EmissiveTexture = GetTexture(source.EmissiveTexture);
-				// emissiveFactor không được quá 1: phần hơn nằm ở KHR_materials_emissive_strength.
+				// emissiveFactor không được quá 1: phần hơn chuyển sang KHR_materials_emissive_strength.
 				const glm::vec3 emissive = glm::max(source.Emissive, 0.0f);
-				result.EmissiveStrength = std::max({ emissive.r, emissive.g, emissive.b, 1.0f });
-				result.EmissiveFactor = emissive / result.EmissiveStrength;
+				const float excess = std::max({ emissive.r, emissive.g, emissive.b, 1.0f });
+				result.EmissiveFactor = emissive / excess;
+				result.EmissiveStrength = std::max(source.EmissiveStrength, 0.0f) * excess;
+				CheckFinite(result.EmissiveStrength, "an emissive strength");
 				result.IsUnlit = source.IsUnlit;
 			}
 

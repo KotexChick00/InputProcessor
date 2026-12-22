@@ -382,6 +382,7 @@ namespace Model {
 				material.Metallic = source.Metallic;
 				material.Roughness = source.Roughness;
 				material.Emissive = ToVector(source.Emissive);
+				material.EmissiveStrength = source.EmissiveStrength;
 				material.OcclusionStrength = source.OcclusionStrength;
 				material.IsUnlit = source.Unlit;
 				material.DiffuseTexture = ReadTexture(node, source.BaseColorTexture, &material.DiffuseTextureSource);

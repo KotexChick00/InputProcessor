@@ -64,6 +64,7 @@ namespace Model {
 			result->Roughness = source.Roughness;
 			result->MetallicRoughnessTexture = source.MetallicRoughnessTexture;
 			result->Emissive = ToColor(source.Emissive);
+			result->EmissiveStrength = source.EmissiveStrength;
 			result->EmissiveTexture = source.EmissiveTexture;
 			result->OcclusionTexture = source.OcclusionTexture;
 			result->OcclusionStrength = source.OcclusionStrength;
