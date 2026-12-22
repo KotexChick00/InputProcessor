@@ -251,6 +251,7 @@
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Resource\IVertexBuffer.hpp" />
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\ShaderUniforms.hpp" />
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Shadow\ISoftShadowStrategy.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Shadow\LightFrustum.hpp" />
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Shadow\Opengl\OpenglHardShadowStrategy.hpp" />
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Shadow\Opengl\OpenglPcfShadowStrategy.hpp" />
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Shadow\ShadowCaster.hpp" />

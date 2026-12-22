@@ -66,6 +66,8 @@ namespace CoreEngine
         // Center of the positions' bounding box, in the mesh's own space (updated on every change).
         // The renderer sorts the transparent meshes by it.
         CORE_FORCE_INLINE const glm::vec3& GetBoundsCenter() const { return mBoundsCenter; }
+        // Half the size of that box. The ShadowRenderer skips the meshes outside a shadow map by it.
+        CORE_FORCE_INLINE const glm::vec3& GetBoundsHalfSize() const { return mBoundsHalfSize; }
 
     private:
         void OnMeshDataChanged();
@@ -77,5 +79,6 @@ namespace CoreEngine
         bool mHasDefaultIndices = true;
         bool mDirty = true; // A new mesh has never been uploaded
         glm::vec3 mBoundsCenter = glm::vec3(0.f);
+        glm::vec3 mBoundsHalfSize = glm::vec3(0.f);
     };
 }

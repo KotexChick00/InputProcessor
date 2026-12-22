@@ -82,7 +82,7 @@ Ba nguyên tắc dựng nên toàn bộ thiết kế:
 | `.../Renderer/Material/` | `IMaterialData`, `PhongMaterialData`, tên uniform | `CoreEngine` |
 | `.../Renderer/Resource/` | interface tài nguyên: `IShader`, `ITexture`, `IVertexBuffer`, `IIndexBuffer`, `IUniformBuffer`, `ICubeMap`, framebuffer (`IFrameBuffer` và `IFrameColorBuffer`, `IFrameDepthBuffer`, `IFrameDepthCubeBuffer`, `IFrameTextureAttachment`), `BaseResourceManager`, `BaseFrameBufferManager` | `CoreEngine` |
 | `.../Renderer/Resource/CubeMapLayout/` | nhận dạng bố cục cubemap từ một ảnh (chuỗi trách nhiệm): chữ thập ngang 4:3, chữ thập dọc 3:4, panorama 2:1 | `CoreEngine` |
-| `.../Renderer/Shadow/` | `ShadowRenderer`, `ShadowCaster`, `ShadowSettings`, `ISoftShadowStrategy`; `Opengl/` (lọc Hard, PCF) | `CoreEngine` |
+| `.../Renderer/Shadow/` | `ShadowRenderer`, `ShadowCaster`, `LightFrustum`, `ShadowSettings`, `ISoftShadowStrategy`; `Opengl/` (lọc Hard, PCF) | `CoreEngine` |
 | `.../Renderer/Opengl/` | cài đặt OpenGL: `OpenglRendererPlatform`, `OpenglResourceManager`, `OpenglShader`, `OpenglTexture`, ..., `OpenglDefaultShaders.hpp` | `CoreEngine` |
 | `Core/Window/` | `IWindow`, `IWindowVisitor`, `WindowPlatformFactory`; `Wx/WxWindow` | `CoreEngine` |
 | `Core/Input/` | `KeyboardInput`, `MouseInput`, `InputState`, `InputCodes`; `Wx/` | `CoreEngine` |
@@ -450,6 +450,7 @@ flowchart TD
 
 - Đèn nào trong `LightBlock` bật `CastShadows` cũng có bóng, `LightManager::BuildLightBlock` cấp chỗ theo thứ tự component: đèn Directional rồi đèn Spot mỗi đèn **một ô của atlas độ sâu** (`MAX_SHADOW_MAPS = 12`), đèn Point mỗi đèn **một cubemap trong một mảng cubemap độ sâu** (`MAX_POINT_SHADOW_MAPS = 16`, lưu khoảng cách / range; Spot cũng lưu như vậy).
 - Thêm đèn không làm bóng mất chi tiết: mỗi ô luôn rộng `AtlasSize / 2`, atlas nở từ 2×2 sang 4×2 rồi 4×3 ô khi có quá 4 rồi quá 8 đèn; mảng cubemap cũng nở theo số đèn. Cả hai chỉ nở, không co lại cho tới khi đổi kích thước trong `ShadowSettings`. Bộ nhớ ở kích thước mặc định: atlas 64, 128 hoặc 192 MB, thêm 24 MB cho mỗi đèn Point.
+- Mỗi mesh chỉ vẽ vào shadow map nhìn thấy nó: `LightFrustum` so hộp bao của mesh với sáu mặt phẳng của khối chiếu (từng mặt cubemap với đèn Point), chỉ bỏ mesh nằm hẳn bên ngoài nên ảnh không đổi. Chi phí tăng theo số đèn bật bóng: cảnh 226 mesh (440 nghìn tam giác), GPU tích hợp, bản tối ưu, 16 đèn Point có bóng tốn 31 ms mỗi khung hình, 4 đèn tốn 8,5 ms, không bóng 1,7 ms.
 - `ShadowRenderer` vẽ các mesh đục có `CastShadows` (mesh blending không bao giờ đổ bóng) rồi ghi `ShadowMatrices`/`ShadowTiles` vào `LightBlock`. Bias cộng thêm một **normal offset** theo độ rộng bộ lọc để bóng không tách khỏi vật (peter-panning).
 - `ShadowSettings` (bật/tắt, `SoftShadowSpec` Hard/PCF, bán kính PCF, kích thước atlas và cubemap, `DirectionalDistance`) là cấu hình **chung** nằm trong `LightManager` như ambient; Editor chỉnh ở panel Lighting. Riêng từng đèn chỉ có `CastShadows` và `ShadowBias`.
 - Lọc bóng là một `ISoftShadowStrategy` (tạo qua `IRendererPlatform::CreateSoftShadowStrategy`, hoặc `RendererSystem::SetSoftShadowStrategy`); hàm GLSL của nó thay các marker `// @SAMPLE_SHADOW`, `// @SAMPLE_POINT_SHADOW` trong shader Phong, mỗi chiến lược một bản Phong biên dịch sẵn.

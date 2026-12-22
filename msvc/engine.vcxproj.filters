@@ -758,6 +758,9 @@
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Shadow\ISoftShadowStrategy.hpp">
       <Filter>Core\Systems\Renderer\Shadow</Filter>
     </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Shadow\LightFrustum.hpp">
+      <Filter>Core\Systems\Renderer\Shadow</Filter>
+    </ClInclude>
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Shadow\Opengl\OpenglHardShadowStrategy.hpp">
       <Filter>Core\Systems\Renderer\Shadow\Opengl</Filter>
     </ClInclude>

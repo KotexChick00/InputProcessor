@@ -42,6 +42,7 @@ namespace CoreEngine
         mDirty = true;
 
         mBoundsCenter = glm::vec3(0.f);
+        mBoundsHalfSize = glm::vec3(0.f);
         if (!mMeshData.Positions.empty())
         {
             glm::vec3 minimum = mMeshData.Positions.front();
@@ -52,6 +53,7 @@ namespace CoreEngine
                 maximum = glm::max(maximum, position);
             }
             mBoundsCenter = (minimum + maximum) * 0.5f;
+            mBoundsHalfSize = (maximum - minimum) * 0.5f;
         }
     }
 

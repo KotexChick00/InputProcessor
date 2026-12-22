@@ -100,8 +100,9 @@ namespace CoreEngine
         depthOptions.Operation = DepthOperation::ReadAndWrite;
         mPlatform->ApplyRenderStates(depthOptions, StencilOptions{}, BlendOptions{}, CullFaceOptions{});
 
-        RenderAtlas(casters, lightBlock, meshes, camera, settings);
-        RenderPointMaps(casters, lightBlock, meshes, settings);
+        CollectCasterMeshes(meshes);
+        RenderAtlas(casters, lightBlock, camera, settings);
+        RenderPointMaps(casters, lightBlock, settings);
 
         if (mDepthShader != nullptr)
         {
@@ -119,7 +120,7 @@ namespace CoreEngine
         mPlatform->GetRendererCommand()->SetViewport(viewport.X, viewport.Y, viewport.Width, viewport.Height);
     }
 
-    void ShadowRenderer::RenderAtlas(const ShadowCasterList& casters, LightBlockData& lightBlock, ECS::ComponentView<MeshComponent>& meshes, const CameraComponent* camera, const ShadowSettings& settings)
+    void ShadowRenderer::RenderAtlas(const ShadowCasterList& casters, LightBlockData& lightBlock, const CameraComponent* camera, const ShadowSettings& settings)
     {
         if (casters.MapCount == 0)
         {
@@ -164,13 +165,12 @@ namespace CoreEngine
             }
 
             command->SetViewport(column * tileSize, row * tileSize, tileSize, tileSize);
-            shader->SetUniformMatrix4fv(SHADER_UNIFORM_LIGHT_SPACE, glm::value_ptr(lightSpace));
-            DrawCasters(meshes, shader);
+            DrawCasters(shader, lightSpace);
         }
         lightBlock.Counts.w = casters.MapCount;
     }
 
-    void ShadowRenderer::RenderPointMaps(const ShadowCasterList& casters, LightBlockData& lightBlock, ECS::ComponentView<MeshComponent>& meshes, const ShadowSettings& settings)
+    void ShadowRenderer::RenderPointMaps(const ShadowCasterList& casters, LightBlockData& lightBlock, const ShadowSettings& settings)
     {
         if (casters.PointMapCount == 0)
         {
@@ -201,17 +201,14 @@ namespace CoreEngine
                 command->ClearBuffers(ClearBufferMasks::Depth);
 
                 const glm::mat4 lightSpace = projection * glm::lookAt(caster.Position, caster.Position + CUBE_FACE_DIRECTIONS[face], CUBE_FACE_UPS[face]);
-                mPointDepthShader->SetUniformMatrix4fv(SHADER_UNIFORM_LIGHT_SPACE, glm::value_ptr(lightSpace));
-                DrawCasters(meshes, mPointDepthShader);
+                DrawCasters(mPointDepthShader, lightSpace);
             }
         }
     }
 
-    void ShadowRenderer::DrawCasters(ECS::ComponentView<MeshComponent>& meshes, IShader* shader)
+    void ShadowRenderer::CollectCasterMeshes(ECS::ComponentView<MeshComponent>& meshes)
     {
-        static const glm::mat4 IDENTITY = glm::mat4(1.f);
-        BaseRendererCommand* command = mPlatform->GetRendererCommand();
-
+        mCasterMeshes.clear();
         for (MeshComponent& mesh : meshes)
         {
             const MeshConfigComponent* config = GetEnabledComponent<MeshConfigComponent>(mesh.GetOwner());
@@ -229,22 +226,42 @@ namespace CoreEngine
             }
 
             const TransformComponent* transform = GetEnabledComponent<TransformComponent>(mesh.GetOwner());
-            const glm::mat4& model = transform != nullptr ? transform->GetModelMatrix() : IDENTITY;
-            shader->SetUniformMatrix4fv(SHADER_UNIFORM_MODEL, glm::value_ptr(model));
+            const MeshMaterialComponent* material = GetEnabledComponent<MeshMaterialComponent>(mesh.GetOwner());
+            CasterMesh caster;
+            caster.Mesh = &mesh;
+            caster.Material = material != nullptr ? material->GetMaterialData() : nullptr;
+            caster.Model = transform != nullptr ? transform->GetModelMatrix() : glm::mat4(1.f);
+            caster.Bounds = WorldBox::FromMesh(caster.Model, mesh.GetBoundsCenter(), mesh.GetBoundsHalfSize());
+            mCasterMeshes.push_back(caster);
+        }
+    }
+
+    void ShadowRenderer::DrawCasters(IShader* shader, const glm::mat4& lightSpace)
+    {
+        BaseRendererCommand* command = mPlatform->GetRendererCommand();
+        const LightFrustum frustum(lightSpace);
+        shader->SetUniformMatrix4fv(SHADER_UNIFORM_LIGHT_SPACE, glm::value_ptr(lightSpace));
+
+        for (const CasterMesh& caster : mCasterMeshes)
+        {
+            if (!frustum.Intersects(caster.Bounds))
+            {
+                continue;
+            }
+            shader->SetUniformMatrix4fv(SHADER_UNIFORM_MODEL, glm::value_ptr(caster.Model));
 
             // Alpha test: off unless the material turns it on (the previous mesh's must not stay)
             shader->SetUniform1f(SHADER_UNIFORM_SHADOW_ALPHA_CUTOFF, 0.f);
-            const MeshMaterialComponent* material = GetEnabledComponent<MeshMaterialComponent>(mesh.GetOwner());
-            if (material != nullptr && material->GetMaterialData() != nullptr)
+            if (caster.Material != nullptr)
             {
-                material->GetMaterialData()->ApplyShadowMaterial(shader);
+                caster.Material->ApplyShadowMaterial(shader);
             }
 
-            mesh.GetVertexBuffer()->Bind();
-            mesh.GetIndexBuffer()->Bind();
-            command->DrawIndex(RenderMode::Triangles, static_cast<unsigned int>(mesh.GetIndexCount()));
-            mesh.GetIndexBuffer()->UnBind();
-            mesh.GetVertexBuffer()->UnBind();
+            caster.Mesh->GetVertexBuffer()->Bind();
+            caster.Mesh->GetIndexBuffer()->Bind();
+            command->DrawIndex(RenderMode::Triangles, static_cast<unsigned int>(caster.Mesh->GetIndexCount()));
+            caster.Mesh->GetIndexBuffer()->UnBind();
+            caster.Mesh->GetVertexBuffer()->UnBind();
         }
     }
 

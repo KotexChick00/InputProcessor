@@ -38,14 +38,17 @@
 #include <Systems/Renderer/Resource/CubeMapLayout/HorizontalCrossLayoutHandler.hpp>
 #include <Systems/Renderer/Components/CameraComponent.hpp>
 #include <Systems/Renderer/Components/PointLightComponent.hpp>
+#include <Systems/Renderer/Shadow/LightFrustum.hpp>
 #include <Systems/Renderer/Components/MeshMaterialComponent.hpp>
 #include <algorithm>
 #include <functional>
 #include <glm/gtc/constants.hpp>
+#include <glm/gtc/matrix_transform.hpp>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
 #include <iostream>
+#include <random>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -1612,6 +1615,57 @@ static void TestLightBlockShadowSlots()
     ECS::Shutdown();
 }
 
+// A mesh is skipped in a shadow map only when no point of it can be drawn there: checked on random boxes, moved by random
+// matrices, against the clip space position of points all over each box.
+static void TestLightFrustum()
+{
+    std::mt19937 random(7); // NOLINT(bugprone-random-generator-seed): the same boxes on every run
+    std::uniform_real_distribution<float> unit(-1.f, 1.f);
+    const auto randomVector = [&](float scale) { return glm::vec3(unit(random), unit(random), unit(random)) * scale; };
+
+    const glm::mat4 view = glm::lookAt(glm::vec3(1.f, 5.f, 2.f), glm::vec3(0.f), glm::vec3(0.f, 1.f, 0.f));
+    const glm::mat4 projections[] = {glm::perspective(glm::radians(90.f), 1.f, .05f, 8.f), glm::ortho(-4.f, 4.f, -4.f, 4.f, 0.f, 12.f)};
+    for (const glm::mat4& projection : projections)
+    {
+        const glm::mat4 lightSpace = projection * view;
+        const LightFrustum frustum(lightSpace);
+        int keptCount = 0;
+        int skippedCount = 0;
+        int wronglySkippedCount = 0;
+        for (int index = 0; index < 2000; ++index)
+        {
+            // Rotated, scaled (also mirrored) and sheared
+            glm::mat4 model = glm::translate(glm::mat4(1.f), randomVector(12.f));
+            model = glm::rotate(model, unit(random) * 3.f, glm::normalize(randomVector(1.f) + glm::vec3(0.f, 0.f, 1.5f)));
+            model = glm::scale(model, randomVector(1.5f));
+            model[1] += model[0] * unit(random);
+            const glm::vec3 center = randomVector(1.f);
+            const glm::vec3 halfSize = glm::abs(randomVector(1.f));
+
+            bool visible = false;
+            for (int point = 0; point < 125 && !visible; ++point)
+            {
+                const glm::vec3 corner = glm::vec3(point % 5, point / 5 % 5, point / 25) * .5f - 1.f;
+                const glm::vec4 clip = lightSpace * model * glm::vec4(center + corner * halfSize, 1.f);
+                visible = glm::all(glm::lessThanEqual(glm::abs(glm::vec3(clip)), glm::vec3(clip.w)));
+            }
+            const bool kept = frustum.Intersects(WorldBox::FromMesh(model, center, halfSize));
+            keptCount += kept ? 1 : 0;
+            skippedCount += kept ? 0 : 1;
+            wronglySkippedCount += visible && !kept ? 1 : 0;
+        }
+        CHECK(wronglySkippedCount == 0);
+        CHECK(keptCount > 100 && skippedCount > 1000); // Most of the boxes are away from the light
+    }
+
+    // Around the light, but behind it or beyond its range
+    const LightFrustum down(glm::perspective(glm::radians(90.f), 1.f, .05f, 8.f) * glm::lookAt(glm::vec3(0.f), glm::vec3(0.f, -1.f, 0.f), glm::vec3(0.f, 0.f, 1.f)));
+    CHECK(down.Intersects({glm::vec3(0.f, -4.f, 0.f), glm::vec3(.5f)}));
+    CHECK(!down.Intersects({glm::vec3(0.f, 4.f, 0.f), glm::vec3(.5f)}));
+    CHECK(!down.Intersects({glm::vec3(0.f, -9.f, 0.f), glm::vec3(.5f)}));
+    CHECK(down.Intersects({glm::vec3(0.f, 4.f, 0.f), glm::vec3(20.f)})); // The light is inside it
+}
+
 // The tone mapping is a setting of the scene, the exposure one of the camera: both off by default, and the exposure
 // survives a change of projection.
 static void TestToneMappingSettings()
@@ -1657,6 +1711,7 @@ int main(int argc, char** argv)
         {"CubeMapLayoutsAgree", TestCubeMapLayoutsAgree},
         {"SceneSkybox", TestSceneSkybox},
         {"LightBlockShadowSlots", TestLightBlockShadowSlots},
+        {"LightFrustum", TestLightFrustum},
         {"ToneMappingSettings", TestToneMappingSettings},
     };
 
