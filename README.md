@@ -2,7 +2,7 @@
 
 ## Tổng quan
 
-Tài liệu chi tiết nằm trong [`docs/`](docs/README.md): [lý thuyết nền tảng](docs/01-LY-THUYET-NEN-TANG.md), [kiến trúc, luồng mã nguồn kèm sơ đồ](docs/02-KIEN-TRUC-MA-NGUON.md) và [toán học, vật lý nền tảng](docs/03-TOAN-HOC-VA-VAT-LY-NEN-TANG.md).
+Tài liệu chi tiết nằm trong [`docs/`](docs/README.md): [lý thuyết nền tảng](docs/01-LY-THUYET-NEN-TANG.md), [kiến trúc, luồng mã nguồn kèm sơ đồ](docs/02-KIEN-TRUC-MA-NGUON.md), [toán học, vật lý nền tảng](docs/03-TOAN-HOC-VA-VAT-LY-NEN-TANG.md) và [hệ thống Animation](docs/04-ANIMATION.md).
 
 Có hai chương trình chạy trên ECS của engine: `Editor` (target `Editor`, thư mục `Editor/`) là nơi mở và xem model, đọc glTF/GLB/FBX/OBJ... qua Assimp; `DomainDemo` (`main.cpp`) là cảnh mẫu dựng bằng các component (khối, đèn, robot bằng cây `Node`), không mở model. Chọn target `Editor` để mở mô hình của bạn.
 
@@ -10,7 +10,11 @@ Có hai chương trình chạy trên ECS của engine: `Editor` (target `Editor`
 
 Trong Editor, menu **File → Open Model... (Ctrl+O)** dùng hộp thoại hệ thống để chọn model (`.gltf`, `.glb`, `.fbx`, `.obj`, `.dae`, `.3ds`, `.stl`, `.ply`); model được thêm vào cảnh thành một cây node mới và Editor căn camera vào nó. Mở lỗi thì cảnh hiện tại được giữ nguyên.
 
-Model được đọc bằng Assimp (`AssimpSceneImporter` → `ModelNodeBuilder`): mesh, transform của node, normal, UV, vertex color, màu base color, texture base color/specular/normal (file ngoài hoặc PNG/JPEG nhúng; đường dẫn texture gãy, hay gặp ở FBX, được tìm lại theo tên file cạnh model hoặc trong thư mục `textures`), đèn, và `alphaMode` của glTF (`OPAQUE`, `MASK` với `alphaCutoff`, `BLEND`). Model hiển thị tĩnh với ánh sáng Phong đơn giản; chưa đọc bones/skin/animation, emissive/opacity texture và pipeline PBR đầy đủ.
+Model được đọc bằng Assimp (`AssimpSceneImporter` → `ModelNodeBuilder`): mesh, transform của node, normal, UV, vertex color, màu base color, texture base color/specular/normal (file ngoài hoặc PNG/JPEG nhúng; đường dẫn texture gãy, hay gặp ở FBX, được tìm lại theo tên file cạnh model hoặc trong thư mục `textures`), đèn, và `alphaMode` của glTF (`OPAQUE`, `MASK` với `alphaCutoff`, `BLEND`). Model hiển thị tĩnh với ánh sáng Phong đơn giản; chưa đọc bones/skin/animation của file, emissive/opacity texture và pipeline PBR đầy đủ. Chỉ tam giác được vẽ: điểm và đường trong file bị bỏ qua.
+
+Engine có hệ thống animation riêng: keyframe trên thuộc tính của component (vị trí, góc xoay, tỉ lệ, đèn, vật liệu, camera), phát bằng máy trạng thái kiểu Unity Animator. Tạo và sửa trong Editor ở khung **View → Animation**, hoặc bằng code; xem [docs/04-ANIMATION.md](docs/04-ANIMATION.md). Clip và controller chưa lưu được ra file.
+
+Thanh trạng thái của Editor hiện FPS và thời gian mỗi frame; sau khi mở model nó hiện thời gian nạp.
 
 Phần camera dùng nguyên namespace `Domain::Camera::OrbitCamera`, `InputMap` và state machine của nhánh `feat/domain` (`35c6905`). Các TODO bàn phím được hoàn thành trong `States/OrbitingState.cpp`, `PanningState.cpp` và `DollyingState.cpp`; không còn controller riêng ở `Domain/Camera/`.
 
@@ -20,7 +24,7 @@ Phần camera dùng nguyên namespace `Domain::Camera::OrbitCamera`, `InputMap` 
 
 ## Kiến trúc scene (ECS)
 
-ECS lõi nằm ở `Core/ECS/` (entity, component, system, không phụ thuộc `Domain`). Nội dung scene là cây `Node` (`Core/Scene/`), mỗi node mang các component (transform, mesh, vật liệu, đèn, camera, script) và được `RendererSystem` vẽ. Model đọc từ file được `Domain/Model` biến thành cây `Node` (`AssimpSceneImporter` → `ModelNodeBuilder`); Editor nạp model bằng File > Open Model. Mô tả chi tiết và các quy tắc thiết kế nằm trong `CLAUDE.md`.
+ECS lõi nằm ở `Core/ECS/` (entity, component, system, không phụ thuộc `Domain`). Nội dung scene là cây `Node` (`Core/Scene/`), mỗi node mang các component (transform, mesh, vật liệu, đèn, camera, script, animator) và được `RendererSystem` vẽ. Model đọc từ file được `Domain/Model` biến thành cây `Node` (`AssimpSceneImporter` → `ModelNodeBuilder`); Editor nạp model bằng File > Open Model. Mô tả chi tiết và các quy tắc thiết kế nằm trong `CLAUDE.md`.
 
 Lớp viewer cũ của nhánh `master` (`Domain/Scene/`: `SceneLoader`, `ViewState`, `ViewerController` và các system riêng) đã bị gỡ; muốn xem lại thì dùng lịch sử git.
 
@@ -133,8 +137,9 @@ Bộ kiểm thử bao gồm:
 - Input: pressed/held/released/just-pressed và reset delta/scroll theo frame.
 - Đọc GLTF thật: data URI, buffer/texture ngoài, GLB với PNG nhúng, transform node, file lỗi/không tồn tại, đuôi viết hoa và handler không có fallback, texture dùng chung và import lặp lại.
 - Tích hợp wx: event input qua cửa sổ thật, resize, mất focus, upload texture nhúng, yêu cầu đóng qua API, nút đóng cửa sổ và mở lại ứng dụng; input ổn định cho controller và framebuffer màu của nhóm. Menu File: item Open/Exit tồn tại, menu event Open đi hết đường dialog (giả lập) → callback → `EventDispatcher`.
-- Importer và cây node: hình học tương đương giữa cây và bản gộp phẳng, quy ước UV, tìm lại texture có đường dẫn gãy, `alphaMode` và blending (`test_engine_logic`); logic Editor và công cụ trên model nạp từ file (`test_editor`, chạy không cần display).
+- Importer và cây node: hình học tương đương giữa cây và bản gộp phẳng, quy ước UV, tìm lại texture có đường dẫn gãy, `alphaMode` và blending, wrap mode, `doubleSided`, normal map, điểm/đường lẫn trong mesh, alpha màu diffuse của COLLADA (`test_engine_logic`); logic Editor và công cụ trên model nạp từ file (`test_editor`, chạy không cần display).
+- Animation: nội suy, track, clip, máy trạng thái, chuyển mượt (`test_animation`, chạy không cần display).
 
 Các fixture nhỏ trong `tests/assets` chia hai nhóm: `models/<định dạng>/` (model mẫu để xem, mỗi định dạng một thư mục) và `features/` (tệp kiểm tính năng khác: glTF/GLB cho alpha, đèn, shear, texture; ảnh; skybox). Một phần lấy từ `test/models` của Assimp (giấy phép từng tệp chưa kiểm); không cần tải model khi build.
 
-Đã kiểm tra thực thi trên Linux; chạy build/test trên Windows vẫn cần thực hiện trên máy Windows. Các cấu hình IDE không chứa đường dẫn riêng của máy phát triển.
+Bản Debug trên Windows (MSVC, preset `vcpkg-debug`) đã build và đạt cả năm bộ test tại `35268b7`. Các phiên bản cũ đã chạy trên Linux; bản hiện tại chưa build lại trên Linux và chưa build Release. Các cấu hình IDE không chứa đường dẫn riêng của máy phát triển.

@@ -23,7 +23,7 @@ Tài liệu này mô tả **cái gì nằm ở đâu** và **chạy theo thứ t
 
 ## 1. Bức tranh tổng thể
 
-Repo gồm một thư viện tĩnh `engine` và hai chương trình chạy trên nó, cộng bốn bộ test.
+Repo gồm một thư viện tĩnh `engine` và hai chương trình chạy trên nó, cộng năm bộ test.
 
 ```mermaid
 flowchart TB
@@ -33,6 +33,7 @@ flowchart TB
     end
     subgraph Tests["Test"]
         T1["test_core"]
+        T5["test_animation"]
         T2["test_engine_logic"]
         T3["test_editor"]
         T4["test_wx_integration"]
@@ -45,7 +46,7 @@ flowchart TB
         App["Application"]
         ECS["ECS + SystemManager"]
         Scene["Scene: Node"]
-        Sys["Systems: Script, Transform, Renderer"]
+        Sys["Systems: Script, Animation,<br/>Transform, Renderer"]
         Plat["Window, Input, Event"]
         Misc["Memory, Logger, Time"]
     end
@@ -75,6 +76,7 @@ Ba nguyên tắc dựng nên toàn bộ thiết kế:
 | `Core/Scene/` | `Node` (cây cảnh), `NodeComponent` | `CoreEngine` |
 | `Core/Systems/Transform/` | `TransformComponent` | `CoreEngine` |
 | `Core/Systems/Script/` | `Script`, `ScriptComponent`, `ScriptSystem` | `CoreEngine` |
+| `Core/Systems/Animation/` | `AnimationSystem`, `AnimatorComponent`, `AnimationClip`, `AnimationTrack`; `Property/` (thuộc tính animate được), `Interpolation/` (kiểu nội suy), `StateMachine/` (`AnimatorController`, state, transition, điều kiện). Chi tiết: [tài liệu 04](04-ANIMATION.md) | `CoreEngine` |
 | `Core/Systems/Renderer/` | `RendererSystem`, `IRendererPlatform`, `CameraManager`, `LightManager`, `LightData`, `ShaderUniforms` | `CoreEngine` |
 | `.../Renderer/Components/` | `MeshComponent`, `MeshData`, `MeshMaterialComponent`, `MeshConfigComponent`, `CameraComponent`, 3 loại đèn, `SkyboxComponent` | `CoreEngine` |
 | `.../Renderer/Material/` | `IMaterialData`, `PhongMaterialData`, tên uniform | `CoreEngine` |
@@ -91,11 +93,12 @@ Ba nguyên tắc dựng nên toàn bộ thiết kế:
 | `Domain/Camera/` | `OrbitCamera` + máy trạng thái, `FreeCamera` (thư viện cũ) | `Domain::Camera` |
 | `Editor/` | `EditorApplication`, `main.cpp` | `Editor` |
 | `Editor/Window/` | `WxEditorWindow`, `WxEditorViewportCanvas`, input của editor | `Editor` |
-| `Editor/Panels/`, `Editor/Inspectors/` | `HierarchyPanel`, `InspectorPanel`, `LightingPanel`, các `*Inspector` | `Editor` |
-| `Editor/Gizmo/`, `Editor/Viewport/` | tay cầm di chuyển/xoay/tỉ lệ, khung chọn, lưới, đèn; chọn bằng tia | `Editor` |
+| `Editor/Panels/`, `Editor/Inspectors/` | `HierarchyPanel`, `InspectorPanel`, `LightingPanel`, `AnimatorPanel` (đồ thị `AnimatorGraphCtrl`), `AnimationPanel` (thanh thời gian `TimelineCtrl`), các `*Inspector` | `Editor` |
+| `Editor/Animation/` | phần không cần wx của hai panel animation: `AnimationEditing`, `AnimatorSelection`, `AnimatorGraphLayout` | `Editor` |
+| `Editor/Gizmo/`, `Editor/Viewport/` | tay cầm di chuyển/xoay/tỉ lệ, khung chọn, lưới, đèn; chọn bằng tia, `FrameStatistics` (FPS) | `Editor` |
 | `Editor/Scene/`, `Editor/Assets/`, `Editor/Camera/` | primitive, preset, nhập model, thư viện texture, camera editor | `Editor` |
 | `main.cpp` | `DomainDemo`: cảnh mẫu bằng component | |
-| `tests/` | 4 bộ test + `assets/` | |
+| `tests/` | 5 bộ test + `assets/` | |
 | `msvc/` | project Visual Studio sinh bởi `msvc/generate.py` | |
 | `Library/Glad/` | loader OpenGL | |
 | `src/`, `examples/` | mã cũ ngoài build (`examples/gltf_viewer.cpp` không còn được build) | |
@@ -119,7 +122,7 @@ sequenceDiagram
     A->>A: Init(): kiểm tra cấu hình, SetupLogger, SetupMemory
     A->>W: SetupWindow() (tạo qua factory hoặc InjectedWindow)
     A->>R: SetupRenderer() (tạo qua RendererPlatformFactory)
-    A->>S: SetupSystems(): AddSystem ScriptSystem, RendererSystem rồi Init()
+    A->>S: SetupSystems(): AddSystem ScriptSystem, AnimationSystem, RendererSystem rồi Init()
     A->>A: SetupEvents() nối callback cửa sổ
     A->>C: OnInitClient() dựng cảnh
     loop mỗi frame cho tới khi đóng cửa sổ
@@ -160,9 +163,10 @@ flowchart TD
     OL["OnLoopClient<br/>(client)"]
     SU["SystemManager::Update(dt)"]
     SC["ScriptSystem (Medium)<br/>OnCreate lần đầu, rồi OnUpdate<br/>(OnFixedUpdate chạy ở bước FU)"]
+    AN["AnimationSystem (Medium, sau ScriptSystem)<br/>lấy mẫu clip, ghi vào component<br/>(máy trạng thái chạy ở bước FU)"]
     RS["RendererSystem (Last)<br/>xóa màn hình rồi vẽ"]
     EL["EndLoop<br/>EndFrame: xóa trạng thái input theo frame<br/>SwapBuffers"]
-    BL --> FU --> OL --> SU --> SC --> RS --> EL
+    BL --> FU --> OL --> SU --> SC --> AN --> RS --> EL
     EL -->|"lặp"| BL
 ```
 
@@ -252,10 +256,11 @@ classDiagram
 flowchart LR
     subgraph Khai_bao["Đăng ký trong Application::SetupSystems"]
         SS["ScriptSystem<br/>priority Medium = 200"]
+        AS["AnimationSystem<br/>priority Medium = 200"]
         RS["RendererSystem<br/>priority Last = 1000"]
     end
-    SS --> RS
-    nt["Không có AddDependency nào:<br/>thứ tự đến từ priority"]
+    SS -- "AddDependency" --> AS
+    AS -- "priority" --> RS
 ```
 
 Muốn một system mới chạy trước/sau, hoặc dùng `ESystemPriority`, hoặc `AddDependency`. Hệ thống mới phải được **đăng ký trong `Application::SetupSystems`** (không thêm accessor vào `Application`).
@@ -546,7 +551,9 @@ flowchart TD
     O --> CO["Vẽ đặc, bỏ qua alpha"]
 ```
 
-**Alpha nằm trong texture không tự bật blending.** Chỉ `alphaMode` (hoặc độ mờ của vật liệu với định dạng không có khóa này) quyết định.
+**Alpha nằm trong texture không tự bật blending.** Chỉ `alphaMode` (hoặc độ mờ của vật liệu với định dạng không có khóa này) quyết định. Độ mờ là `AI_MATKEY_OPACITY`; alpha của màu diffuse bị bỏ qua, vì COLLADA để nó bằng 0 ở vật liệu đặc.
+
+**Chỉ tam giác được giữ.** `ProcessMesh` bỏ mặt là điểm hoặc đường cùng các đỉnh chỉ chúng dùng; mesh không có tam giác nào bị bỏ qua kèm cảnh báo `has no triangles (points and lines are not supported), skip`.
 
 Ngoài ra `ModelNodeBuilder`:
 
@@ -573,6 +580,7 @@ flowchart TB
         HP["HierarchyPanel<br/>wxTreeCtrl"]
         IP["InspectorPanel<br/>wxPropertyGrid + IComponentInspector"]
         LP["LightingPanel<br/>wxPropertyGrid: ambient, bóng"]
+        AP["AnimatorPanel, AnimationPanel<br/>wxNotebook: đồ thị state,<br/>thanh thời gian"]
         MN["Menu: File Edit Create Tools View"]
     end
     EA["EditorApplication<br/>(sở hữu cảnh, vùng chọn, camera editor)"]
@@ -590,6 +598,7 @@ flowchart TB
     HP -- "lệnh giữa hai frame" --> EA
     IP -- "lệnh giữa hai frame" --> EA
     LP -- "Set/GetAmbient, Set/GetShadowSettings" --> EA
+    AP -- "GetSelected, NotifyComponentsChanged" --> EA
     MN --> EA
     CV -- "input" --> EA
     EA --> SR
@@ -605,6 +614,8 @@ flowchart TB
 - **Editor là công cụ**, nên là nơi duy nhất (cùng `GridGizmo`) được tới `SystemManager::GetSystem<RendererSystem>()`: `Assets/TextureLibrary` lấy `GetResourceManager()` từ đó; phần còn lại của Editor (kể cả nhập model) hỏi `TextureLibrary`.
 - **Panel Lighting** chỉnh cấu hình chung của cả cảnh (ambient, `ShadowSettings`) qua `EditorApplication`, rồi tới `LightManager` (singleton của `Core/`, không phải system). Cấu hình này không gắn với Node gốc (khác Skybox) và `NewScene` không đặt lại nó.
 - **Không dựng lại grid sau khi một ô combo đổi** (sửa ở `635d042`): xóa wxPropertyGrid (`Clear`) khi control combo của ô vừa đổi còn sống làm nó vẽ danh sách lựa chọn đã bị giải phóng (crash). Vì vậy `IComponentInspector::Apply` không bao giờ trả `true` cho một ô `AddEnum` (Camera hiện cả Field Of View lẫn Size), và panel Lighting cập nhật giá trị tại chỗ (`RefreshShadowValues`) thay vì dựng lại.
+- **Hai panel animation** (khung dưới, View > Animation) sửa thẳng `AnimatorController` của node đang chọn hoặc node cha gần nhất có animator, và được gọi mỗi frame qua `WxEditorWindow::TickAnimationPanels`. Ai hủy node phải gọi `WxEditorWindow::NodeRemoving(node)` **trước** (`DeleteNode`, `NewScene` đã làm), để panel không giữ node đã giải phóng. Cách dùng: [mục 8 của tài liệu 04](04-ANIMATION.md#8-dùng-trong-editor).
+- **Đo hiệu năng**: ô bên phải thanh trạng thái hiện FPS và thời gian một frame (ms), trung bình mỗi 0,5 giây. Phần tính nằm trong `Viewport/FrameStatistics` (không có đồng hồ riêng, nhận `Time::GetDeltaTime()`). Thời gian nạp model hiện sau File > Open Model, đo trong `ModelImport::Load` (`ModelImportResult::LoadMilliseconds`).
 - Gizmo là mesh màu đỉnh kèm `MeshConfigComponent`: tay cầm di chuyển/xoay/tỉ lệ và tia đèn vẽ chồng lên cảnh (blending bật, kiểm tra độ sâu tắt); hộp bao vùng chọn đặc, **có** kiểm tra độ sâu và tắt `CastShadows`; lưới dùng `RenderOrder = −1` để nằm dưới các gizmo blending khác.
 
 ### Mở một model (Ctrl+O hoặc kéo thả file)
@@ -657,7 +668,7 @@ Phím chỉ tới được `EditorApplication` khi viewport đang có tiêu đi�
 
 ### Inspector
 
-`InspectorPanel::SetEditor` đăng ký một `IComponentInspector` cho mỗi loại component: `Transform`, `Mesh` (chỉ đọc: số đỉnh, số chỉ số; thêm Mesh là thêm một khối lập phương), `Material`, `MeshConfig` (hiện tên "Render States", có `Cast Shadows`), `DirectionalLight`, `PointLight`, `SpotLight` (cả ba có `Cast Shadows`, `Shadow Bias`; đèn thêm từ Editor bật sẵn `CastShadows`, đèn đọc từ file thì tắt), `Camera` (luôn hiện cả Field Of View và Size), `Skybox` (một ảnh hoặc sáu mặt, qua `TextureLibrary`). Panel tạo cho mỗi component của node đang chọn một hạng mục (kèm hộp Enabled) và gọi `Populate` để điền thuộc tính; mỗi thay đổi gửi về `Apply`. Menu "thêm component" liệt kê các inspector mà node chưa có (`Has`).
+`InspectorPanel::SetEditor` đăng ký một `IComponentInspector` cho mỗi loại component: `Transform`, `Mesh` (chỉ đọc: số đỉnh, số chỉ số; thêm Mesh là thêm một khối lập phương), `Material`, `MeshConfig` (hiện tên "Render States", có `Cast Shadows`), `DirectionalLight`, `PointLight`, `SpotLight` (cả ba có `Cast Shadows`, `Shadow Bias`; đèn thêm từ Editor bật sẵn `CastShadows`, đèn đọc từ file thì tắt), `Camera` (luôn hiện cả Field Of View và Size), `Skybox` (một ảnh hoặc sáu mặt, qua `TextureLibrary`), `Animator` (controller, `Speed`, `Play On Start`). Panel tạo cho mỗi component của node đang chọn một hạng mục (kèm hộp Enabled) và gọi `Populate` để điền thuộc tính; mỗi thay đổi gửi về `Apply`. Menu "thêm component" liệt kê các inspector mà node chưa có (`Has`).
 
 ### Preset
 
@@ -670,8 +681,9 @@ Test **không dùng framework**: mỗi file có `main()` gọi các hàm `TestXx
 | Bộ test | Cần cửa sổ/GL? | Bao phủ |
 |---|---|---|
 | `test_core` | không | `EventDispatcher`, Logger, Time, các bộ cấp phát (`Linear/Stack/Pool/MemoryManager/MemoryChunkManager`), input wx (máy trạng thái phím/chuột), vòng lặp `Application` (có renderer/cửa sổ giả), `Node`, `TransformComponent`, `Script` (kể cả `OnFixedUpdate`), `SystemManager` (kể cả `FixedUpdate`), bố cục cubemap, skybox của Node gốc, cấp ô bóng (`LightBlockShadowSlots`) |
-| `test_engine_logic` | không | camera cũ (`OrbitCamera` và điều khiển), máy trạng thái input wx, nhập model: UV, texture fallback, `alphaMode`, blending, cây node, glTF thật |
-| `test_editor` | không | `MeshPrimitives`, `NodePresets`, `NodeBounds`, `ModelImport` (kể cả texture và nguồn của chúng), `ViewportPicker`, các gizmo, `TextureLibrary` (kể cả `Register`), công cụ trên model nhập |
+| `test_animation` | không | `Core/Systems/Animation`: nội suy, track, clip, thuộc tính, điều kiện, máy trạng thái, chuyển mượt, thứ tự sau `ScriptSystem` |
+| `test_engine_logic` | không | camera cũ (`OrbitCamera` và điều khiển), máy trạng thái input wx, nhập model: UV, texture fallback, `alphaMode`, blending, wrap mode, `doubleSided`, điểm/đường lẫn trong mesh, alpha màu diffuse của COLLADA, tangent và normal map, cây node, glTF thật |
+| `test_editor` | không | `MeshPrimitives`, `NodePresets`, `NodeBounds`, `ModelImport` (kể cả texture và nguồn của chúng), `ViewportPicker`, các gizmo, `TextureLibrary` (kể cả `Register`), `FrameStatistics`, `AnimationEditing`, `AnimatorSelection`, công cụ trên model nhập |
 | `test_wx_integration` | **có** (màn hình + OpenGL 4.1) | wx + GL thật: shader, texture nhúng, input wx, framebuffer màu và độ sâu, bóng Directional/Point (Hard, PCF, đổi kích thước map) |
 
 Test nhập model dùng fixture trong `tests/assets` (đường dẫn qua `TEST_ASSET_DIR`), chia hai nhóm: `models/<định dạng>/` (model mẫu để xem, mỗi định dạng một thư mục) và `features/` (tệp kiểm tính năng khác, không phải để xem model: `gltf/`, `glb/`, `textures/`, `skybox/`). Nhóm tính năng có `features/gltf/alpha_modes.gltf`/`.bin` (ba quad: hướng UV, nền đặc, đĩa alpha `BLEND`) và bản `MASK` `features/gltf/alpha_modes_mask.gltf` (`alphaCutoff` 0,3). `tests/assets/features/skybox/` là bộ ảnh có nhãn để kiểm skybox bằng mắt (chưa test nào đọc).
@@ -679,7 +691,7 @@ Test nhập model dùng fixture trong `tests/assets` (đường dẫn qua `TEST_
 Chạy nhanh trên Windows (PowerShell, tại thư mục gốc repo):
 
 ```powershell
-foreach ($t in 'test_core','test_engine_logic','test_editor','test_wx_integration') { & ".\x64\Debug\$t.exe" *> $null; "{0}: {1}" -f $t, $LASTEXITCODE }
+foreach ($t in 'test_core','test_animation','test_engine_logic','test_editor','test_wx_integration') { & ".\x64\Debug\$t.exe" *> $null; "{0}: {1}" -f $t, $LASTEXITCODE }
 ```
 
 Mã thoát 0 là đạt. Quy trình sửa code đã có test: viết test tạm `TestXxx_temp_<WhatItChecks>` (tên trong bảng `Xxx_temp_<WhatItChecks>`, phần sau `_temp_` nói hành vi mới mà test kiểm) tương đương trước, chạy cả nhóm bằng bộ lọc `_temp_`, thay test thật sau khi người dùng xác nhận, không commit test `_temp_` (xem CLAUDE.md).
@@ -702,6 +714,10 @@ Mã thoát 0 là đạt. Quy trình sửa code đã có test: viết test tạm 
 ### Thêm logic cho client
 
 Kế thừa `Script`, ghi đè `OnCreate`/`OnUpdate`/`OnDestroy`, gắn bằng `ScriptComponent::AddTo<T>(actor, ...)`. Script không được hủy actor/Node của chính nó.
+
+### Thêm animation
+
+Animate một trường mới của component, thêm kiểu nội suy hoặc loại điều kiện: xem [mục 9 của tài liệu 04](04-ANIMATION.md#9-mở-rộng).
 
 ### Thêm một phím hay nút chuột
 
@@ -739,4 +755,4 @@ Sửa trong `ResolveTexturePath` / danh sách cờ của `AssimpSceneImporter`, 
 - **Hủy theo đúng thứ tự**: buffer GPU phải được giải phóng khi context GL còn sống ([mục 3](#3-vòng-đời-ứng-dụng)).
 - **Đường importer cũ** (`AssimpModelImporter`, `RenderModel`): chỉ test và example không build còn dùng; không mở rộng.
 - **Tài liệu cũ**: `docs/sua-loi-input-wx.md` là báo cáo lỗi có ngày, giữ nguyên làm lịch sử.
-- **Chưa có** animation/xương, emissive, opacity texture, PBR, build Release và CI (xem [mục 15 của tài liệu 01](01-LY-THUYET-NEN-TANG.md#15-giới-hạn-đã-biết)).
+- **Chưa có** xương/skin, đọc animation từ file, vẽ điểm và đường, emissive, opacity texture, PBR, build Release và CI (xem [mục 15 của tài liệu 01](01-LY-THUYET-NEN-TANG.md#15-giới-hạn-đã-biết)).

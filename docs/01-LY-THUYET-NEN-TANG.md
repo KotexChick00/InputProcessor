@@ -56,7 +56,7 @@ Cách truyền thống là kế thừa: `Cube : Mesh : GameObject`. Hệ thống
 |---|---|---|
 | Entity | Chỉ là một số định danh | `EntityID` (`size_t`), `Actor` là tay cầm bọc nó |
 | Component | Dữ liệu thuần, gắn vào entity | `TransformComponent`, `MeshComponent`, ... đều kế thừa `IComponent` |
-| System | Logic chạy trên mọi component cùng loại | `ScriptSystem`, `RendererSystem` kế thừa `ISystem` |
+| System | Logic chạy trên mọi component cùng loại | `ScriptSystem`, `AnimationSystem`, `RendererSystem` kế thừa `ISystem` |
 
 Một vật thể là "entity có `Transform` + `Mesh` + `MeshMaterial`". Muốn nó phát sáng, thêm `PointLightComponent`; không cần sửa lớp nào.
 
@@ -89,7 +89,7 @@ Các system có thể phụ thuộc nhau (`AddDependency<TSystem, TDependency>`:
 3. Lấy một system ra, đưa vào thứ tự, giảm bậc vào của những system phụ thuộc nó; cái nào về 0 thì vào hàng đợi.
 4. Nếu cuối cùng số system trong thứ tự ít hơn tổng số, còn lại là những system nằm trong chu trình: báo lỗi, `Init()` trả `false`.
 
-Khi nhiều system cùng sẵn sàng, hàng đợi là `priority_queue` theo bộ ba `(ESystemPriority, thứ tự đăng ký, typeID)`: giá trị ưu tiên nhỏ chạy trước (`High=100 < Medium=200 < Low=300 < Last=1000`), hòa thì đăng ký trước chạy trước. Vì vậy `ScriptSystem` (`Medium`) chạy trước `RendererSystem` (`Last`) mà không cần khai báo phụ thuộc.
+Khi nhiều system cùng sẵn sàng, hàng đợi là `priority_queue` theo bộ ba `(ESystemPriority, thứ tự đăng ký, typeID)`: giá trị ưu tiên nhỏ chạy trước (`High=100 < Medium=200 < Low=300 < Last=1000`), hòa thì đăng ký trước chạy trước. Vì vậy `ScriptSystem` (`Medium`) chạy trước `RendererSystem` (`Last`) mà không cần khai báo phụ thuộc. `AnimationSystem` cũng là `Medium`, nên `Application` khai báo rõ `AddDependency<AnimationSystem, ScriptSystem>()`: script đặt parameter trước, animator đọc sau.
 
 Tắt máy theo thứ tự **ngược**: kẻ phụ thuộc bị hủy trước thứ nó phụ thuộc.
 
@@ -342,7 +342,8 @@ Tách `ImportedScene` ra giữa có lý do: importer (phụ thuộc Assimp) và 
 - **Phân rã ma trận**: ma trận 4×4 của `aiNode` được tách thành TRS. Nếu file có shear mà TRS không biểu diễn được, `HasShear = true` và shear bị bỏ.
 - **Quá nhiều node**: ECS có giới hạn component, nên khi số entity cần dựng vượt `maxEntities`, scene bị **gộp thành một node** (`Flattened`), đỉnh/đèn được biến đổi sang tọa độ thế giới.
 - **Vật liệu glTF PBR → Phong**: chỉ lấy `baseColor` (hoặc màu diffuse với định dạng khác) thành `Diffuse`, cùng texture màu gốc và texture specular nếu có. Specular (0,3) và shininess (32) là **giá trị mặc định** của `ImportedMaterial`, không đọc từ file. PBR thật (metallic-roughness) không được hỗ trợ.
-- **`alphaMode`** đọc qua `AI_MATKEY_GLTF_ALPHAMODE` / `AI_MATKEY_GLTF_ALPHACUTOFF`. Định dạng không có khóa này (FBX, OBJ): `Blend` nếu độ mờ < 1, còn lại `Opaque`.
+- **`alphaMode`** đọc qua `AI_MATKEY_GLTF_ALPHAMODE` / `AI_MATKEY_GLTF_ALPHACUTOFF`. Định dạng không có khóa này (FBX, OBJ): `Blend` nếu độ mờ < 1, còn lại `Opaque`. Độ mờ chỉ lấy từ `AI_MATKEY_OPACITY` (thiếu thì là 1), **không** lấy từ alpha của màu diffuse: COLLADA để alpha đó bằng 0 ở vật liệu đặc, lấy nhầm thì model vô hình.
+- **Chỉ giữ tam giác**: `aiProcess_Triangulate` không đổi điểm và đường thành tam giác, nên một mesh có thể lẫn các mặt 1 hoặc 2 chỉ số. Importer bỏ các mặt đó cùng những đỉnh chỉ chúng dùng; mesh không còn tam giác nào thì bị bỏ qua kèm cảnh báo, phần còn lại của file vẫn nạp.
 - **Vật liệu → thành phần**: `ModelNodeBuilder::AddMesh` luôn tạo `MeshComponent` + `MeshMaterialComponent(PhongMaterialData)`; chỉ khi `Blend` mới thêm `MeshConfigComponent` bật blending; `Mask` chỉ đặt `AlphaCutoff`.
 - **Tầng**: `Core/` chỉ biết `AlphaCutoff` (một số thực), không biết `AlphaMode`. `Domain/` dịch khái niệm của file sang số cho `Core/`.
 
@@ -398,9 +399,10 @@ Thư viện `Domain/Camera` (`OrbitCamera`, `InputMap`, máy trạng thái `Idle
 |---|---|---|
 | **Entity–Component–System** | `Core/ECS` | hợp thành thay vì kế thừa; dữ liệu liền kề |
 | **Facade** | `Actor`, `Node` | một tay cầm gọn che các `ComponentManager` |
-| **Singleton** | `ComponentManager`, `EntityManager`, `SystemManager`, `Time`, `CameraManager`, `LightManager`, `GlobalMemoryManager` | trạng thái toàn cục của engine, truy cập tại chỗ |
-| **Factory + Spec** | `WindowPlatformFactory`, `RendererPlatformFactory`, `LoggerFactory` | chọn backend qua enum `*Spec`, thêm `Injection` cho test |
-| **Strategy** | `IMaterialData::ApplyMaterial`, `IRendererPlatform`, `IWindow` | thay thuật toán/backend mà không đổi chỗ gọi |
+| **Singleton** | `ComponentManager`, `EntityManager`, `SystemManager`, `Time`, `CameraManager`, `LightManager`, `GlobalMemoryManager`, `AnimatablePropertyRegistry` | trạng thái toàn cục của engine, truy cập tại chỗ |
+| **Factory + Spec** | `WindowPlatformFactory`, `RendererPlatformFactory`, `LoggerFactory`; `KeyInterpolationFactory`, `AnimatorConditionFactory` | chọn backend hoặc thuật toán qua enum `*Spec`; hai factory nền tảng có thêm `Injection` cho test |
+| **Strategy** | `IMaterialData::ApplyMaterial`, `IRendererPlatform`, `IWindow`, `IKeyInterpolation`, `IAnimatorCondition` | thay thuật toán/backend mà không đổi chỗ gọi |
+| **Registry** | `AnimatablePropertyRegistry` | animate một trường mới bằng một lần đăng ký, không sửa hệ thống Animation |
 | **Template Method** | `Script::OnCreate/OnUpdate/OnDestroy`, `ISystem` | khung vòng đời cố định, client điền phần thân |
 | **Observer** | `EventDispatcher`, callback của `IWindow` | tách bên phát khỏi bên nghe |
 | **Visitor** | `IWindowVisitor` | chạm tới cửa sổ cụ thể (ImGui) không phải ép kiểu |
@@ -412,7 +414,8 @@ Thư viện `Domain/Camera` (`OrbitCamera`, `InputMap`, máy trạng thái `Idle
 
 ## 15. Giới hạn đã biết
 
-- **Chưa có animation/xương/skin.** Model có xương vẫn hiện được ở tư thế bind, nhưng không chuyển động.
+- **Chưa có xương/skin và chưa đọc animation từ file.** Engine có animation bằng keyframe trên thuộc tính component ([tài liệu 04](04-ANIMATION.md)), nhưng model có xương chỉ hiện ở tư thế bind và không chuyển động.
+- **Chưa vẽ điểm và đường.** File chỉ có điểm hoặc đường (đám mây điểm PLY, đường OBJ) không hiện gì.
 - **Chưa có emissive, opacity texture.**
 - **Vật liệu là Phong, không phải PBR.** Metallic/roughness của glTF chỉ được xấp xỉ.
 - **Trong suốt chỉ sắp xếp theo mesh**, không theo tam giác.
