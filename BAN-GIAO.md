@@ -44,6 +44,8 @@ Nền là hệ thống Animation của `2252013/AnTruong-Claude` (clip, keyframe
 
 ## 4. Việc tiếp theo
 
+Mục tiêu kế tiếp là xem file glTF đạt tiêu chuẩn của Khronos, làm ở phiên và nhánh riêng: xem [BAN-GIAO-GLTF.md](BAN-GIAO-GLTF.md). Các việc còn lại của nhánh này:
+
 1. Chủ repo click thử các mục chưa kiểm tra ở mục 6.
 2. Khi chủ repo đồng ý, mở PR từ `claude/animation-normal-map` vào `master` (PR 22 đã đóng sau khi merge, không dùng lại được).
 3. Nếu `master` có thêm commit trước lúc đó, gộp `origin/master` vào nhánh rồi build và test lại. Hai file `msvc/*.filters` là file sinh tự động: khi xung đột, lấy một bên rồi chạy `py msvc/generate.py`.
