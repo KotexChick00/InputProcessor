@@ -136,6 +136,7 @@ namespace Model {
 				node.Scale = source.Scale;
 				AddMeshes(source, node);
 				AddLights(source, node);
+				AddCamera(source, node);
 
 				// Cha đứng trước con nên node của cha đã có, kể cả các node đèn trong Children của nó.
 				std::vector<int>& siblings = source.Parent >= 0 ? mDocument.Nodes[static_cast<size_t>(source.Parent)].Children : mDocument.Scenes[0].Nodes;
@@ -460,6 +461,29 @@ namespace Model {
 						  0
 					  );
 				return result;
+			}
+
+			void AddCamera(const ImportedNode& source, GltfNode& node) {
+				if (!source.Camera) return;
+				const ImportedCamera& camera = *source.Camera;
+				if (!camera.IsValid()) Fail("has a camera whose view can't be written");
+				GltfCamera result;
+				result.Name = source.Name;
+				if (camera.Type == CameraType::Perspective) {
+					result.Type = GltfCameraType::Perspective;
+					result.YFov = camera.FovY;
+					result.AspectRatio = camera.AspectRatio;
+				} else {
+					result.Type = GltfCameraType::Orthographic;
+					result.YMag = camera.Height * 0.5f;
+					result.XMag = result.YMag * camera.AspectRatio;
+				}
+				result.ZNear = camera.NearClip;
+				if (camera.FarClip > 0.0f) result.ZFar = camera.FarClip;
+				result.Exposure = camera.Exposure;
+				result.HasFixedAspectRatio = camera.HasFixedAspectRatio;
+				node.Camera = static_cast<int>(mDocument.Cameras.size());
+				mDocument.Cameras.push_back(std::move(result));
 			}
 
 			void AddLights(const ImportedNode& source, GltfNode& node) {

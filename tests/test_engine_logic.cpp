@@ -1446,7 +1446,7 @@ void TestGltfReaderReadsFixtures() {
     assert(embedded.Buffers[0].Data[image.ByteOffset] == 0x89 && embedded.Buffers[0].Data[image.ByteOffset + 1] == 'P');
 
     const GltfDocument fox = GltfReader::ReadFile(assets / "models/gltf/Fox.gltf"); // .bin nằm ở file riêng
-    assert(fox.SkinCount == 1 && fox.Animations.size() == 3 && fox.CameraCount == 0);
+    assert(fox.SkinCount == 1 && fox.Animations.size() == 3 && fox.Cameras.empty());
     assert(fox.Meshes[0].Primitives[0].Attributes.contains("JOINTS_0") && !fox.Buffers[0].Data.empty());
 
     const GltfDocument masked = GltfReader::ReadFile(assets / "features/gltf/alpha_modes_mask.gltf");
@@ -2286,7 +2286,8 @@ void TestGltfImportDamagedFiles() {
           "glb/shared-image.glb",
           "gltf/lights.gltf",
           "gltf/normal_map.gltf",
-          "gltf/animation.gltf"})
+          "gltf/animation.gltf",
+          "gltf/cameras.gltf"})
     {
         for (const char mask : { '\0', '\xFF', '\x01' }) runs.push_back(std::async(std::launch::async, damage, features / name, mask));
     }
@@ -2328,6 +2329,12 @@ void TestGltfWriterRoundTrip() {
     document.Nodes[0].CastMeshShadows = false;
     document.Nodes[1].Matrix = glm::translate(glm::mat4(1), { 1, 2, 3 });
     document.Nodes[2].Light = 1;
+    document.Nodes[2].Camera = 1;
+    document.Cameras = {
+        {"near", Model::GltfCameraType::Perspective, 0.7f, 1.5f, 0, 0, 0.01f, 100.0f, -1.5f, true},
+        {"", Model::GltfCameraType::Orthographic, 0, {}, 2, 1.5f, 0, 20.0f, 0, false},
+        {"endless", Model::GltfCameraType::Perspective, 1, {}, 0, 0, 0.1f, {}, 0, false},
+    };
     document.Nodes[2].CastLightShadows = true;
     GltfPrimitive primitive;
     primitive.Attributes = { { "POSITION", 0 }, { "_CUSTOM", 0 } };
@@ -2885,7 +2892,9 @@ void TestNodeTreeReaderWarnings() {
     std::cout << "[RUN] Reporting what a Node tree export leaves out...\n";
     ConfiguredTexture unknown;
     const Unique<Node> scene = Node::Create("Scene");
-    scene->CreateChild("eye")->AddComponent<CameraComponent>();
+    Node* eye = scene->CreateChild("eye");
+    eye->AddComponent<CameraComponent>();
+    eye->GetActor().DisableComponent<CameraComponent>();
     scene->CreateChild("sky")->AddComponent<SkyboxComponent>();
     scene->CreateChild("logic")->AddComponent<ScriptComponent>();
     scene->CreateChild("actor")->AddComponent<AnimatorComponent>();
@@ -2902,8 +2911,144 @@ void TestNodeTreeReaderWarnings() {
     const Model::ImportedScene read = Model::NodeTreeReader::Read(*scene, [](CoreEngine::ITexture*) { return Model::ImportedTexture(); });
     assert(read.Nodes.size() == 7 && read.CountMeshes() == 1 && read.Warnings.size() == 7);
     for (const char* name : { "'eye'", "'sky'", "'logic'", "'actor'", "'hidden'", "'dark'", "'painted'" }) assert(HasWarning(read, name));
-    assert(read.Nodes[5].Lights.empty() && read.Textures.empty() && !read.Nodes[6].Meshes[0].Material.DiffuseTexture);
+    assert(
+        !read.Nodes[0].Camera && read.Nodes[5].Lights.empty() && read.Textures.empty() &&
+        !read.Nodes[6].Meshes[0].Material.DiffuseTexture
+    );
     std::cout << "  -> Node tree warnings PASS!\n";
+}
+
+// Camera của file: số đo giữ nguyên, hướng nhìn theo node, và camera hỏng bị bỏ kèm cảnh báo.
+void TestGltfImportCameras()
+{
+    std::cout << "[RUN] Reading the cameras of a glTF file...\n";
+    const std::string file = (std::filesystem::path(TEST_ASSET_DIR) / "features/gltf/cameras.gltf").string();
+    const auto scene = Model::GltfSceneImporter(nullptr).ImportScene(file.c_str(), 1000);
+    assert(scene && scene->Nodes.size() == 5);
+    const auto hasCamera = [&](size_t node) {
+        return scene->Nodes[node].Camera.has_value();
+    };
+    assert(!hasCamera(0) && hasCamera(1) && hasCamera(2) && hasCamera(3) && !hasCamera(4));
+    const Model::ImportedCamera wide = scene->Nodes[1].Camera.value_or(Model::ImportedCamera());
+    assert(wide.Type == Model::CameraType::Perspective && FloatEqual(wide.FovY, 0.7f));
+    assert(FloatEqual(wide.NearClip, 0.01f) && FloatEqual(wide.FarClip, 50) && FloatEqual(wide.AspectRatio, 1.5f));
+    assert(FloatEqual(wide.Exposure, -1.5f) && !wide.HasFixedAspectRatio);
+    const Model::ImportedCamera endless = scene->Nodes[2].Camera.value_or(Model::ImportedCamera());
+    assert(FloatEqual(endless.FovY, 1) && endless.FarClip == 0 && endless.AspectRatio == 1 && endless.Exposure == 0);
+    const Model::ImportedCamera flat = scene->Nodes[3].Camera.value_or(Model::ImportedCamera());
+    assert(flat.Type == Model::CameraType::Orthographic && FloatEqual(flat.Height, 3)); // ymag là nửa chiều cao
+    assert(FloatEqual(flat.AspectRatio, 2) && flat.NearClip == 0 && FloatEqual(flat.FarClip, 20));
+    assert(scene->Warnings.size() == 1 && HasWarning(*scene, "'broken'"));
+
+    const Unique<Node> root = Node::Create("Scene");
+    const Node* model = Model::ModelNodeBuilder::Build(*scene, *root);
+    const auto* camera = model->FindChild("wide")->GetComponent<CameraComponent>();
+    assert(camera && camera->IsEnabled() && camera->GetProjection() == CoreEngine::CameraProjection::Perspective);
+    assert(FloatEqual(camera->GetFovY(), 0.7f) && FloatEqual(camera->GetNearClip(), 0.01f));
+    assert(FloatEqual(camera->GetFarClip(), 50) && FloatEqual(camera->GetExposure(), -1.5f));
+    assert(camera->IsAspectRatioFromViewport() && FloatEqual(camera->GetAspectRatio(), 1.5f));
+    assert(
+        Vec3Equal(camera->GetPosition(), {1, 2, 3}) && Vec3Equal(camera->GetForward(), {-1, 0, 0})
+    ); // xoay 90° quanh Y
+    assert(model->FindChild("endless")->GetComponent<CameraComponent>()->GetFarClip() == Model::UnlimitedFarClip);
+    const auto* ortho = model->FindChild("flat")->GetComponent<CameraComponent>();
+    assert(
+        ortho->GetProjection() == CoreEngine::CameraProjection::Orthographic &&
+        FloatEqual(ortho->GetOrthographicHeight(), 3)
+    );
+    assert(!model->FindChild("broken")->GetComponent<CameraComponent>());
+
+    const auto merged = Model::GltfSceneImporter(nullptr).ImportScene(file.c_str(), 1);
+    assert(merged && merged->Flattened && merged->Nodes.size() == 1 && !merged->Nodes[0].Camera);
+    assert(HasWarning(*merged, "4 camera(s)"));
+    ECS::Shutdown();
+    std::cout << "  -> Cameras PASS!\n";
+}
+
+void TestNodeTreeCameras()
+{
+    std::cout << "[RUN] Exporting cameras and opening them again...\n";
+    const auto folder = WriteModelFiles("ip_gltf_export", {});
+    const auto read = [](const Node& root) {
+        return Model::NodeTreeReader::Read(root, [](CoreEngine::ITexture*) { return Model::ImportedTexture(); });
+    };
+    const Unique<Node> scene = Node::Create("Scene");
+    Node* rig = scene->CreateChild("rig");
+    rig->AddComponent<TransformComponent>(glm::vec3(0, 5, 0), glm::angleAxis(0.5f, glm::vec3(0, 1, 0)));
+    const auto add = [&](const char* name) {
+        Node* node = rig->CreateChild(name);
+        node->AddComponent<TransformComponent>(glm::vec3(1, 2, 3), glm::angleAxis(0.3f, glm::vec3(1, 0, 0)));
+        return node->AddComponent<CameraComponent>();
+    };
+    add("perspective")->SetPerspective(0.9f, 0.25f, 300.0f);
+    add("orthographic")->SetOrthographic(7.0f, 0.0f, 40.0f);
+    CameraComponent* fixed = add("fixed");
+    fixed->SetPerspective(1.2f, 0.1f, Model::UnlimitedFarClip);
+    fixed->SetAspectRatio(1.25f);
+    fixed->SetAspectRatioFromViewport(false);
+    fixed->SetExposure(2.5f);
+    add("deep")->SetOrthographic(2.0f, 0.1f, Model::UnlimitedFarClip); // camera trực giao bắt buộc có zfar
+    rig->CreateChild("origin")
+        ->AddComponent<CameraComponent>(); // không có transform: nhìn từ gốc toạ độ, không theo rig
+
+    const Model::ImportedScene source = read(*scene);
+    assert(source.Warnings.empty() && source.Nodes.size() == 7);
+    for (const char* name : {"cameras.glb", "cameras.gltf"})
+    {
+        const std::string file = (folder / name).string();
+        assert(Model::GltfSceneExporter().ExportScene(source, file.c_str()));
+        const auto opened = Model::GltfSceneImporter(nullptr).ImportScene(file.c_str(), 1000);
+        assert(opened && opened->Warnings.empty());
+        const Unique<Node> copyRoot = Node::Create("Copy");
+        const Node* copy = Model::ModelNodeBuilder::Build(*opened, *copyRoot);
+        const Node* copiedRig = copy->FindChild("rig");
+        for (const char* camera : {"perspective", "orthographic", "fixed", "deep", "origin"})
+        {
+            const auto* expected = rig->FindChild(camera)->GetComponent<CameraComponent>();
+            const Node* node = camera == std::string("origin") ? copy->FindChild(camera) : copiedRig->FindChild(camera);
+            const auto* actual = node->GetComponent<CameraComponent>();
+            assert(actual && actual->GetProjection() == expected->GetProjection());
+            assert(actual->GetNearClip() == expected->GetNearClip() && actual->GetFarClip() == expected->GetFarClip());
+            assert(actual->GetExposure() == expected->GetExposure());
+            assert(actual->IsAspectRatioFromViewport() == expected->IsAspectRatioFromViewport());
+            const glm::mat4 before = expected->GetProjectionMatrix() * expected->GetViewMatrix();
+            const glm::mat4 after = actual->GetProjectionMatrix() * actual->GetViewMatrix();
+            for (int column = 0; column < 4; ++column) assert(glm::length(before[column] - after[column]) < 1e-4f);
+        }
+    }
+
+    // Camera mà glTF không ghi được: cảnh báo, còn node của nó vẫn được xuất.
+    const std::vector<std::function<void(CameraComponent&)>> changes{
+        [](CameraComponent& camera) { camera.SetPerspective(0.9f, 0.0f, 10.0f); },
+        [](CameraComponent& camera) { camera.SetPerspective(0.9f, 10.0f, 1.0f); },
+        [](CameraComponent& camera) { camera.SetPerspective(0.9f, 0.1f, 0.0f); },
+        [](CameraComponent& camera) { camera.SetPerspective(0.0f, 0.1f, 10.0f); },
+        [](CameraComponent& camera) { camera.SetPerspective(4.0f, 0.1f, 10.0f); },
+        [](CameraComponent& camera) { camera.SetPerspective(NAN, 0.1f, 10.0f); },
+        [](CameraComponent& camera) { camera.SetOrthographic(2.0f, -1.0f, 10.0f); },
+        [](CameraComponent& camera) { camera.SetOrthographic(0.0f, 0.1f, 10.0f); },
+        [](CameraComponent& camera) { camera.SetExposure(INFINITY); },
+    };
+    for (const auto& change : changes)
+    {
+        const Unique<Node> other = Node::Create("Scene");
+        CameraComponent* camera = other->CreateChild("eye")->AddComponent<CameraComponent>();
+        change(*camera);
+        const Model::ImportedScene result = read(*other);
+        assert(result.Nodes.size() == 1 && !result.Nodes[0].Camera);
+        assert(result.Warnings.size() == 1 && HasWarning(result, "'eye'"));
+    }
+    Model::ImportedScene broken = MakeTriangleScene(); // cảnh không đến từ cây Node: file không được ghi
+    Model::ImportedCamera camera;
+    broken.Nodes[0].Camera = camera;
+    const std::string file = (folder / "broken.glb").string();
+    assert(Model::GltfSceneExporter().ExportScene(broken, file.c_str()));
+    std::filesystem::remove(file);
+    camera.NearClip = -1;
+    broken.Nodes[0].Camera = camera;
+    assert(!Model::GltfSceneExporter().ExportScene(broken, file.c_str()) && !std::filesystem::exists(file));
+    ECS::Shutdown();
+    std::cout << "  -> Cameras of a Node tree PASS!\n";
 }
 
 // Clip của animator đi một vòng qua file glTF rồi phải cho cùng chuyển động.
@@ -3348,6 +3493,8 @@ int main(int argc, char** argv) {
         { "NodeTreeRoundTrip", TestNodeTreeRoundTrip },
         { "NodeTreeReaderWarnings", TestNodeTreeReaderWarnings },
         { "NodeTreeReaderRoot", TestNodeTreeReaderRoot },
+        { "GltfImportCameras", TestGltfImportCameras },
+        { "NodeTreeCameras", TestNodeTreeCameras },
         { "NodeTreeAnimations", TestNodeTreeAnimations },
         { "NodeTreeAnimationWarnings", TestNodeTreeAnimationWarnings },
         { "GltfExportAnimationProblems", TestGltfExportAnimationProblems },

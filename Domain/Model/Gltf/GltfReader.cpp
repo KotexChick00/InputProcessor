@@ -239,12 +239,14 @@ namespace Model {
 			return { object.GetString("name"), object.GetIndices("nodes", nodeCount) };
 		}
 
-		GltfNode ReadNode(const JsonObject& object, size_t nodeCount, size_t meshCount, size_t lightCount) {
+		GltfNode ReadNode(const JsonObject& object, size_t nodeCount, const GltfDocument& document) {
 			GltfNode node;
 			node.Name = object.GetString("name");
 			node.Children = object.GetIndices("children", nodeCount);
-			node.Mesh = object.GetIndex("mesh", meshCount);
-			if (const auto light = object.FindExtension("KHR_lights_punctual")) node.Light = light->GetRequiredIndex("light", lightCount);
+			node.Mesh = object.GetIndex("mesh", document.Meshes.size());
+			node.Camera = object.GetIndex("camera", document.Cameras.size());
+			if (const auto light = object.FindExtension("KHR_lights_punctual"))
+				node.Light = light->GetRequiredIndex("light", document.Lights.size());
 
 			if (const auto matrix = object.GetFloats<16>("matrix")) node.Matrix = glm::make_mat4(matrix->data()); // cả hai đều theo cột
 			object.ReadVector("translation", node.Translation);
@@ -393,6 +395,32 @@ namespace Model {
 			return light;
 		}
 
+		// Số thiếu thành 0: GltfSceneImporter bỏ camera không dùng được, model vẫn mở.
+		GltfCamera ReadCamera(const JsonObject& object) {
+			GltfCamera camera;
+			camera.Name = object.GetString("name");
+			camera.Type = ReadEnum<GltfCameraType>(
+				object, "type", std::to_array<std::string_view>({ "perspective", "orthographic" })
+			);
+			const bool isPerspective = camera.Type == GltfCameraType::Perspective;
+			if (const auto view = object.FindObject(isPerspective ? "perspective" : "orthographic")) {
+				if (isPerspective) {
+					camera.YFov = view->GetFloat("yfov", 0.0f);
+					if (view->Find("aspectRatio")) camera.AspectRatio = view->GetFloat("aspectRatio", 1.0f);
+				} else {
+					camera.XMag = view->GetFloat("xmag", 0.0f);
+					camera.YMag = view->GetFloat("ymag", 0.0f);
+				}
+				camera.ZNear = view->GetFloat("znear", 0.0f);
+				if (view->Find("zfar")) camera.ZFar = view->GetFloat("zfar", 0.0f);
+			}
+			if (const auto extras = object.FindOwnExtras()) {
+				camera.Exposure = extras->GetFloat("exposure", 0.0f);
+				camera.HasFixedAspectRatio = extras->GetBool("fixedAspectRatio", false);
+			}
+			return camera;
+		}
+
 		GltfAnimation ReadAnimation(const JsonObject& object, size_t accessorCount, size_t nodeCount) {
 			GltfAnimation animation;
 			animation.Name = object.GetString("name");
@@ -525,7 +553,6 @@ namespace Model {
 			document.ExtensionsUsed = root.GetStrings("extensionsUsed");
 			document.ExtensionsRequired = root.GetStrings("extensionsRequired");
 			document.SkinCount = root.GetArraySize("skins");
-			document.CameraCount = root.GetArraySize("cameras");
 
 			// Mỗi phần cần số phần tử của phần nó trỏ tới, nên phần được trỏ tới đọc trước.
 			document.Buffers = root.ReadArray("buffers", [&, first = true](const JsonObject& object) mutable {
@@ -548,9 +575,10 @@ namespace Model {
 				}) };
 			});
 			if (const auto extension = root.FindExtension("KHR_lights_punctual")) document.Lights = extension->ReadArray("lights", ReadLight);
+			document.Cameras = root.ReadArray("cameras", ReadCamera);
 			const size_t nodeCount = root.GetArraySize("nodes");
 			document.Nodes = root.ReadArray("nodes", [&](const JsonObject& object) {
-				return ReadNode(object, nodeCount, document.Meshes.size(), document.Lights.size());
+				return ReadNode(object, nodeCount, document);
 			});
 			document.Animations = root.ReadArray("animations", [&](const JsonObject& object) {
 				return ReadAnimation(object, document.Accessors.size(), nodeCount);

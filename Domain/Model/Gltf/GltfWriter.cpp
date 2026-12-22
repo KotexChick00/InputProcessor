@@ -83,6 +83,7 @@ namespace Model {
 					Text("mimeType", image.MimeType);
 					Index("bufferView", image.BufferView);
 				});
+				Array("cameras", mDocument.Cameras, [&](const GltfCamera& camera) { WriteCamera(camera); });
 				Array("animations", mDocument.Animations, [&](const GltfAnimation& animation) {
 					WriteAnimation(animation);
 				});
@@ -128,6 +129,7 @@ namespace Model {
 				Text("name", node.Name);
 				Integers("children", node.Children);
 				Index("mesh", node.Mesh);
+				Index("camera", node.Camera);
 				if (node.Matrix) Floats("matrix", { glm::value_ptr(*node.Matrix), 16 });
 				if (node.Translation != glm::vec3(0.0f)) Vector("translation", node.Translation);
 				if (node.Rotation != glm::quat(1.0f, 0.0f, 0.0f, 0.0f)) Vector("rotation", glm::vec4(node.Rotation.x, node.Rotation.y, node.Rotation.z, node.Rotation.w));
@@ -222,6 +224,29 @@ namespace Model {
 				}
 			}
 
+			void WriteCamera(const GltfCamera& camera) {
+				const bool isPerspective = camera.Type == GltfCameraType::Perspective;
+				const char* type = isPerspective ? "perspective" : "orthographic";
+				Text("name", camera.Name);
+				Text("type", type);
+				Object(type, [&] {
+					if (isPerspective) {
+						if (camera.AspectRatio) Float("aspectRatio", *camera.AspectRatio);
+						Float("yfov", camera.YFov);
+					} else {
+						Float("xmag", camera.XMag);
+						Float("ymag", camera.YMag);
+					}
+					if (camera.ZFar) Float("zfar", *camera.ZFar);
+					Float("znear", camera.ZNear);
+				});
+				if (camera.Exposure == 0.0f && !camera.HasFixedAspectRatio) return;
+				OwnExtras([&] {
+					Float("exposure", camera.Exposure, 0.0f);
+					if (camera.HasFixedAspectRatio) Bool("fixedAspectRatio", true);
+				});
+			}
+
 			void WriteAnimation(const GltfAnimation& animation) {
 				static constexpr std::array<const char*, 3> Interpolations{ "LINEAR", "STEP", "CUBICSPLINE" };
 				static constexpr std::array<const char*, 5> Paths{
@@ -292,10 +317,12 @@ namespace Model {
 			template <typename TVector>
 			void Vector(const char* key, const TVector& vector) { Floats(key, { glm::value_ptr(vector), static_cast<size_t>(TVector::length()) }); }
 
-			void Float(const char* key, float value, float defaultValue) {
-				if (value == defaultValue) return;
+			void Float(const char* key, float value) {
 				mWriter.Key(key);
 				Number(value);
+			}
+			void Float(const char* key, float value, float defaultValue) {
+				if (value != defaultValue) Float(key, value);
 			}
 
 			void Integer(const char* key, int value, int defaultValue) {

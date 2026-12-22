@@ -27,7 +27,7 @@ Cột "File mẫu" là số file có dùng tính năng đó, trên 113 file mẫ
 | A1 | Không ghi lặp dữ liệu dùng chung khi xuất | xem mục 3 | Không | **Đã xong** |
 | A2 | Nhập animation của node | 21 có animation, 7 file đủ chỉ với việc này | Không | **Đã xong** |
 | A3 | Xuất animation của node | | Không | **Đã xong** |
-| A4 | Nhập và xuất camera | 9 | Không | Vừa |
+| A4 | Nhập và xuất camera | 9 | Không | **Đã xong** |
 | A5 | Vật bị ẩn (`KHR_node_visibility`) | 3 | Không | Thấp |
 | A6 | Xuất riêng một node | | Không | Thấp |
 | A7 | Chọn scene khi file có nhiều scene | 1 | Không | Thấp |
@@ -117,7 +117,9 @@ Mỗi việc là một đợt commit riêng.
 
 ### A4. Nhập và xuất camera
 
-**Hiện nay.** `GltfReader.cpp:495` chỉ đếm, `GltfSceneImporter.cpp:177` cảnh báo; chiều xuất cảnh báo ở `NodeTreeReader.cpp:96`. Engine đã có `CameraComponent` với phối cảnh và trực giao.
+**Đã xong** (test `GltfImportCameras`, `NodeTreeCameras`, file `tests/assets/features/gltf/cameras.gltf`). Với cả 33 camera của bộ mẫu Khronos, tích ma trận chiếu và ma trận nhìn của `CameraComponent` khớp với giá trị tính thẳng từ số trong file theo công thức của đặc tả (lệch tương đối nhiều nhất 6,9e-05, ở `NodePerformanceTest`); xuất rồi mở lại giữ nguyên các số. Chưa xem bằng mắt: Editor không có lệnh nhìn qua camera của cảnh. `aspectRatio` của file được giữ làm số nhưng khung nhìn quyết định tỉ lệ khi vẽ. Phần còn lại của mục này là mô tả trước khi sửa.
+
+**Trước khi sửa.** `GltfReader.cpp:495` chỉ đếm, `GltfSceneImporter.cpp:177` cảnh báo; chiều xuất cảnh báo ở `NodeTreeReader.cpp:96`. Engine đã có `CameraComponent` với phối cảnh và trực giao.
 
 **Cần làm.** Thêm camera vào `GltfDocument`, `GltfNode`, `ImportedNode`, rồi nối ở `GltfReader`, `GltfSceneImporter`, `ModelNodeBuilder`, `NodeTreeReader`, `GltfSceneExporter`, `GltfWriter`. Hướng nhìn của glTF là -Z và +Y là hướng lên, giống engine, nên không phải xoay.
 

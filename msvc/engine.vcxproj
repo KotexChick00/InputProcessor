@@ -311,6 +311,7 @@
     <ClInclude Include="$(IPRoot)Domain\Model\IMaterial.hpp" />
     <ClInclude Include="$(IPRoot)Domain\Model\IRenderResourceFactory.hpp" />
     <ClInclude Include="$(IPRoot)Domain\Model\ISceneExporter.hpp" />
+    <ClInclude Include="$(IPRoot)Domain\Model\ImportedCamera.hpp" />
     <ClInclude Include="$(IPRoot)Domain\Model\ImportedLight.hpp" />
     <ClInclude Include="$(IPRoot)Domain\Model\ImportedScene.hpp" />
     <ClInclude Include="$(IPRoot)Domain\Model\Importers\AssimpModelImporter\AssimpBoundingBox.h" />

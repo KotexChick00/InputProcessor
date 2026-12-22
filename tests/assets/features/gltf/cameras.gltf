@@ -1,0 +1,22 @@
+{
+  "asset": { "version": "2.0" },
+  "scene": 0,
+  "scenes": [{ "nodes": [0] }],
+  "nodes": [
+    { "name": "Rig", "children": [1, 2, 3, 4] },
+    { "name": "wide", "camera": 0, "translation": [1, 2, 3], "rotation": [0, 0.70710678, 0, 0.70710678] },
+    { "name": "endless", "camera": 1 },
+    { "name": "flat", "camera": 2 },
+    { "name": "broken", "camera": 3 }
+  ],
+  "cameras": [
+    {
+      "type": "perspective",
+      "perspective": { "aspectRatio": 1.5, "yfov": 0.7, "znear": 0.01, "zfar": 50 },
+      "extras": { "InputProcessor": { "exposure": -1.5 } }
+    },
+    { "type": "perspective", "perspective": { "yfov": 1, "znear": 0.1 } },
+    { "type": "orthographic", "orthographic": { "xmag": 3, "ymag": 1.5, "znear": 0, "zfar": 20 } },
+    { "type": "orthographic", "orthographic": { "xmag": 1, "ymag": 0, "znear": 5, "zfar": 1 } }
+  ]
+}

@@ -1,6 +1,7 @@
 #include <Model/ModelNodeBuilder.hpp>
 #include <glm/gtc/quaternion.hpp>
 #include <Systems/Animation/AnimatorComponent.hpp>
+#include <Systems/Renderer/Components/CameraComponent.hpp>
 #include <Systems/Renderer/Components/DirectionalLightComponent.hpp>
 #include <Systems/Renderer/Components/MeshComponent.hpp>
 #include <Systems/Renderer/Components/MeshConfigComponent.hpp>
@@ -94,6 +95,19 @@ namespace Model {
 				transform->SetRotation(light.GetRotation());
 				AddLightComponent(*child, light);
 			}
+		}
+
+		void AddCamera(Node& node, const ImportedCamera& source) {
+			auto* camera = node.AddComponent<CoreEngine::CameraComponent>();
+			if (source.Type == CameraType::Perspective) {
+				const float farClip = source.FarClip > 0.0f ? source.FarClip : UnlimitedFarClip;
+				camera->SetPerspective(source.FovY, source.NearClip, farClip);
+			} else {
+				camera->SetOrthographic(source.Height, source.NearClip, source.FarClip);
+			}
+			camera->SetAspectRatio(source.AspectRatio);
+			camera->SetAspectRatioFromViewport(!source.HasFixedAspectRatio);
+			camera->SetExposure(source.Exposure);
 		}
 
 		// Track tìm node theo tên và lấy node anh em đầu tiên có tên đó, nên các node con trong targets phải có tên riêng, không
@@ -236,6 +250,7 @@ namespace Model {
 				}
 			}
 			AddLights(*node, imported);
+			if (imported.Camera) AddCamera(*node, *imported.Camera);
 		}
 		AddAnimations(scene, nodes);
 		return nodes[0];

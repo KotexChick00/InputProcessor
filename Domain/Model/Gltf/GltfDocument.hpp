@@ -40,6 +40,7 @@ namespace Model {
 		std::vector<int> Children;
 		int Mesh = -1;
 		int Light = -1;                  // KHR_lights_punctual
+		int Camera = -1;
 		std::optional<glm::mat4> Matrix; // có thì thay cho Translation, Rotation, Scale
 		glm::vec3 Translation{ 0.0f };
 		glm::quat Rotation{ 1.0f, 0.0f, 0.0f, 0.0f };
@@ -211,6 +212,27 @@ namespace Model {
 		bool operator==(const GltfLight&) const = default;
 	};
 
+	enum class GltfCameraType {
+		Perspective,
+		Orthographic
+	};
+
+	struct GltfCamera {
+		std::string Name;
+		GltfCameraType Type = GltfCameraType::Perspective;
+		float YFov = 0.0f; // góc nhìn dọc (radian), chỉ Perspective
+		std::optional<float> AspectRatio; // rộng / cao, chỉ Perspective
+		float XMag = 0.0f; // nửa chiều rộng và nửa chiều cao (mét), chỉ Orthographic
+		float YMag = 0.0f;
+		float ZNear = 0.0f; // mét
+		std::optional<float> ZFar; // mét; Perspective không có: xa vô hạn
+		// extras.InputProcessor
+		float Exposure = 0.0f; // EV
+		bool HasFixedAspectRatio = false;
+
+		bool operator==(const GltfCamera&) const = default;
+	};
+
 	enum class GltfInterpolation {
 		Linear,
 		Step,
@@ -271,12 +293,11 @@ namespace Model {
 		std::vector<GltfSampler> Samplers;
 		std::vector<GltfImage> Images;
 		std::vector<GltfLight> Lights;
+		std::vector<GltfCamera> Cameras;
 		std::vector<GltfAnimation> Animations;
 		std::vector<std::string> ExtensionsUsed;
 		std::vector<std::string> ExtensionsRequired;
-		// Những phần chỉ đếm để báo là không được đọc.
-		size_t SkinCount = 0;
-		size_t CameraCount = 0;
+		size_t SkinCount = 0; // chỉ đếm để báo là không được đọc
 
 		bool operator==(const GltfDocument&) const = default;
 	};

@@ -1,4 +1,5 @@
 #pragma once
+#include <Model/ImportedCamera.hpp>
 #include <Model/ImportedLight.hpp>
 #include <Systems/Renderer/Components/MeshData.hpp>
 #include <Systems/Renderer/Resource/ITexture.hpp>
@@ -7,6 +8,7 @@
 #include <glm/gtc/quaternion.hpp>
 
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -83,6 +85,7 @@ namespace Model {
 		std::vector<ImportedMesh> Meshes;
 		// Đèn gắn với node, vị trí/hướng theo toạ độ cục bộ của node.
 		std::vector<ImportedLight> Lights;
+		std::optional<ImportedCamera> Camera;
 	};
 
 	enum class AnimatedProperty {

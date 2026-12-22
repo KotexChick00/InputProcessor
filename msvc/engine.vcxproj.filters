@@ -941,6 +941,9 @@
     <ClInclude Include="$(IPRoot)Domain\Model\ISceneExporter.hpp">
       <Filter>Domain\Model</Filter>
     </ClInclude>
+    <ClInclude Include="$(IPRoot)Domain\Model\ImportedCamera.hpp">
+      <Filter>Domain\Model</Filter>
+    </ClInclude>
     <ClInclude Include="$(IPRoot)Domain\Model\ImportedLight.hpp">
       <Filter>Domain\Model</Filter>
     </ClInclude>

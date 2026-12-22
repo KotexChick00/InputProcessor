@@ -161,7 +161,10 @@ namespace Model {
 				}
 				else {
 					for (size_t i = 0; i < mSources.size(); ++i) {
-						if (mSources[i] >= 0) AddContent(mDocument.Nodes[static_cast<size_t>(mSources[i])], glm::mat4(1.0f), mResult->Nodes[i]);
+						if (mSources[i] < 0) continue;
+						const GltfNode& node = mDocument.Nodes[static_cast<size_t>(mSources[i])];
+						AddContent(node, glm::mat4(1.0f), mResult->Nodes[i]);
+						AddCamera(node, mResult->Nodes[i]);
 					}
 				}
 				AddAnimations();
@@ -184,7 +187,6 @@ namespace Model {
 
 			void ReportSkippedParts() {
 				if (mDocument.SkinCount > 0) Warn(std::format("{} skin(s) are not read, the meshes stay in their bind pose", mDocument.SkinCount));
-				if (mDocument.CameraCount > 0) Warn(std::format("{} camera(s) are not read", mDocument.CameraCount));
 				if (mDocument.Scenes.size() > 1) Warn(std::format("only scene {} of {} is read", mDocument.Scene, mDocument.Scenes.size()));
 			}
 
@@ -231,6 +233,12 @@ namespace Model {
 				flat.Name = mResult->Nodes[0].Name;
 				for (size_t i = 0; i < mSources.size(); ++i) {
 					if (mSources[i] >= 0) AddContent(mDocument.Nodes[static_cast<size_t>(mSources[i])], mWorldMatrices[i], flat, mResult->Nodes[i].Name);
+				}
+				const auto cameraCount = std::count_if(mSources.begin(), mSources.end(), [&](int source) {
+					return source >= 0 && mDocument.Nodes[static_cast<size_t>(source)].Camera >= 0;
+				});
+				if (cameraCount > 0) {
+					Warn(std::format("{} camera(s) are not read, because the nodes are merged into one", cameraCount));
 				}
 				mResult->Nodes.clear();
 				mResult->Nodes.push_back(std::move(flat));
@@ -329,6 +337,28 @@ namespace Model {
 				light.InnerConeAngle = source.InnerConeAngle;
 				light.OuterConeAngle = source.OuterConeAngle;
 				light.CastShadows = node.CastLightShadows.value_or(false);
+			}
+
+			void AddCamera(const GltfNode& node, ImportedNode& target) {
+				if (node.Camera < 0) return;
+				const GltfCamera& source = mDocument.Cameras[static_cast<size_t>(node.Camera)];
+				ImportedCamera camera;
+				if (source.Type == GltfCameraType::Perspective) {
+					camera.Type = CameraType::Perspective;
+					camera.FovY = source.YFov;
+					camera.AspectRatio = source.AspectRatio.value_or(1.0f);
+				} else {
+					camera.Type = CameraType::Orthographic;
+					camera.Height = 2.0f * source.YMag;
+					camera.AspectRatio = source.XMag / source.YMag; // YMag bằng 0 thì IsValid từ chối
+				}
+				camera.NearClip = source.ZNear;
+				camera.FarClip = source.ZFar.value_or(0.0f);
+				camera.HasFixedAspectRatio = source.HasFixedAspectRatio;
+				camera.Exposure = source.Exposure;
+				const bool isEmpty = source.ZFar && *source.ZFar <= source.ZNear;
+				if (camera.IsValid() && !isEmpty) target.Camera = camera;
+				else Warn("the camera of node '" + target.Name + "' has a view that can't be drawn and is not read");
 			}
 
 			void AddMeshes(const GltfNode& node, const glm::mat4& transform, ImportedNode& target) {

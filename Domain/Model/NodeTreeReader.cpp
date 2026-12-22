@@ -65,8 +65,12 @@ namespace Model {
 
 			// Gốc của cảnh thường là một node rỗng, chỉ để giữ các node khác. Nó chỉ thành một node của file khi mang thứ xuất được.
 			void AddRoot(const Node& root) {
-				if (root.HasComponent<CoreEngine::TransformComponent>() || root.HasComponent<CoreEngine::MeshComponent>() || root.HasComponent<CoreEngine::DirectionalLightComponent>() ||
-					root.HasComponent<CoreEngine::PointLightComponent>() || root.HasComponent<CoreEngine::SpotLightComponent>()) {
+				if (root.HasComponent<CoreEngine::TransformComponent>()
+					|| root.HasComponent<CoreEngine::MeshComponent>()
+					|| root.HasComponent<CoreEngine::DirectionalLightComponent>()
+					|| root.HasComponent<CoreEngine::PointLightComponent>()
+					|| root.HasComponent<CoreEngine::SpotLightComponent>()
+					|| root.HasComponent<CoreEngine::CameraComponent>()) {
 					AddNode(root, -1, false);
 					return;
 				}
@@ -90,11 +94,14 @@ namespace Model {
 				content.Name = result.Name;
 				AddMesh(node, content);
 				AddLights(node, content);
+				AddCamera(node, content);
 				// Renderer vẽ thứ không có transform ở gốc toạ độ thế giới, không theo node cha: nó thành một node gốc riêng.
-				const bool isAtWorldOrigin = !transform && hasParentTransform && (!content.Meshes.empty() || !content.Lights.empty());
+				const bool isAtWorldOrigin = !transform && hasParentTransform
+					&& (!content.Meshes.empty() || !content.Lights.empty() || content.Camera);
 				if (!isAtWorldOrigin) {
 					result.Meshes = std::move(content.Meshes);
 					result.Lights = std::move(content.Lights);
+					result.Camera = content.Camera;
 				}
 				const int index = static_cast<int>(mResult.Nodes.size());
 				mResult.Nodes.push_back(std::move(result));
@@ -151,11 +158,35 @@ namespace Model {
 			}
 
 			void ReportSkippedComponents(const Node& node) {
-				ReportSkipped<CoreEngine::CameraComponent>(node, "camera");
 				ReportSkipped<CoreEngine::SkyboxComponent>(node, "skybox");
 				ReportSkipped<CoreEngine::ScriptComponent>(node, "scripts");
 				if (const auto* animator = GetEnabled<CoreEngine::AnimatorComponent>(node, "animator"))
 					mAnimators.emplace_back(&node, animator);
+			}
+
+			void AddCamera(const Node& node, ImportedNode& target) {
+				const auto* source = GetEnabled<CoreEngine::CameraComponent>(node, "camera");
+				if (!source) return;
+				ImportedCamera camera;
+				const bool isPerspective = source->GetProjection() == CoreEngine::CameraProjection::Perspective;
+				camera.Type = isPerspective ? CameraType::Perspective : CameraType::Orthographic;
+				camera.FovY = source->GetFovY();
+				camera.Height = source->GetOrthographicHeight();
+				camera.NearClip = source->GetNearClip();
+				camera.FarClip =
+					isPerspective && source->GetFarClip() == UnlimitedFarClip ? 0.0f : source->GetFarClip();
+				camera.AspectRatio = source->GetAspectRatio();
+				camera.HasFixedAspectRatio = !source->IsAspectRatioFromViewport();
+				camera.Exposure = source->GetExposure();
+				const bool isEmpty = source->GetFarClip() <= source->GetNearClip();
+				if (camera.IsValid() && !isEmpty) {
+					target.Camera = camera;
+					return;
+				}
+				Warn(
+					node,
+					"its camera has a field of view, size or clip plane that a file can't hold and is not exported"
+				);
 			}
 
 			// false khi clip không có gì ghi được.
