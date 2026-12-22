@@ -48,6 +48,8 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 
 Loại: **thêm luật** (mục "Design principle") và **mô tả** (danh sách thư viện ở mục "Build & test").
 
+Commit code đi kèm (làm trước, đã build bằng MSVC, bốn bộ test đạt): `18ec207`.
+
 Đối chiếu với luật khác: không mâu thuẫn. Luật "Importer conventions" vẫn giữ (không `FlipUVs`); luật mới thêm một cờ Assimp không được dùng, vì lý do khác.
 
 | | Trước (`08f6257`) | Sau (commit này (f99313f)) |
