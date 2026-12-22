@@ -16,6 +16,8 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 
 | Luật (xếp theo lần thay đổi gần nhất, mới nhất trên cùng) | Thêm ở | Đổi ở |
 |---|---|---|
+| Đơn vị đo theo SI: mét, giây, radian, candela, lux; ô số mới của Editor phải có `PropertyUnit` (mục "Design principle") | commit này (hash chờ điền) | chưa có |
+| Importer mới không dùng `FlipUVs`; texture có đường dẫn gãy tìm theo tên file (mục "Design principle") | commit này (`ff57e6d`) | commit này (hash chờ điền) (thêm: `aiProcess_GlobalScale` đổi độ dài sang mét) |
 | `main()` của mọi executable test gọi `ExitOnFailure()` trước tiên (mục "Build & test") | commit này (1064adc) | chưa có |
 | Đèn nhập từ file: góc nón là nửa góc, FBX phải chia đôi; `range` của glTF đọc từ metadata (mục "Design principle") | commit này (1064adc) | chưa có |
 | Mô tả Renderer (mục "Core architecture") | `a2f09f9` | commit này (`01c8307`) (mô tả: skybox, bóng, framebuffer tách ba loại, depth không stencil), commit này (0b64af1) (mô tả: vật MASK chỉ đổ bóng phần đặc), commit này (6b665bf) (mô tả: framebuffer độ sâu có stencil tùy chọn), commit này (1064adc) (mô tả: mọi đèn của `LightBlock` đều có chỗ cho bóng, atlas và mảng cubemap nở theo số đèn, `LightFrustum`, texture unit 14–15, phơi sáng và tone mapping) |
@@ -35,7 +37,6 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 | Ghi chú điều kiện chạy `wx_integration`: cần display và OpenGL 4.1 (mục "Build & test") | `ffcf4ad` | commit này (`21ee250`) (mô tả: OpenGL 3.3 thành 4.1) |
 | Ghi chú về target build: không có target `InputProcessor`, các target có thật và test (mục "Build & test") | `ffcf4ad` | commit này (`b0eff0d`) (mô tả: bỏ nói README nhắc target, thêm `Editor` và bốn test) |
 | Ngoại lệ "đường import cũ" cho luật không thêm đường song song | `013afc2` | commit này (`ec89b12`) (bỏ phần nói về code chết), commit này (`b0eff0d`) (mô tả: `DomainDemo` không còn dùng đường cũ) |
-| Importer mới không dùng `FlipUVs`; texture có đường dẫn gãy tìm theo tên file (mục "Design principle") | commit này (`ff57e6d`) | chưa có |
 | Mỗi "commit này" trong changelog phải kèm hash; hash điền bằng commit nhỏ riêng | commit này (`753852b`) | chưa có |
 | Đổi luật phải ghi vào `claude-changelog.md` | `013afc2` | `ec89b12` (thêm thứ tự), commit này (`753852b`) (thêm hash) |
 | Cách chạy từng nhóm test (`test_engine_logic` có bộ lọc tên) | có sẵn (comment tạm lời gọi trong `main()`) | commit này (`ec89b12`) |
@@ -46,6 +47,21 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 | Chỉ Editor (tool) được dùng `SystemManager::GetSystem<T>()` | `ba81bb0` | `013afc2` (giới hạn vào đúng hai chỗ) |
 | Phân tầng `Core/` ← `Domain/` ← `Editor/` | `ba81bb0` (khi đó chỉ có `Core/`, `Domain/`, Editor là tool trên `Core/`) | `013afc2` |
 | Quy ước đặt tên/định dạng/namespace ("Coding rules") | `ffcf4ad` (AnTruong204) | `013afc2` (làm rõ phạm vi theo thư mục) |
+
+---
+
+## commit này (hash chờ điền): đơn vị đo theo SI
+
+Loại: **thêm luật** (đơn vị đo) và **đổi luật** (quy ước importer), đều ở mục "Design principle".
+
+Commit code đi kèm (làm trước, đã build bằng MSVC, năm bộ test đạt): `958fa15`, `0ee2c3e`.
+
+Đối chiếu với luật khác: không mâu thuẫn. Luật đèn nhập từ file (góc nón là nửa góc, `range`) giữ nguyên. Luật cũ chưa nói độ dài của engine tính bằng gì, còn hai tài liệu trong `docs/` nói khác nhau; nay cả hai nói mét.
+
+| | Trước (`0ee2c3e`) | Sau (commit này (hash chờ điền)) |
+|---|---|---|
+| Mục "Design principle", đơn vị | chưa có | SI: mét, giây, radian (Editor hiện độ), candela cho đèn point và spot, lux cho đèn directional; ô số mới của Editor truyền `PropertyUnit`; giữ `LightApplication::CheckLightUnits` đạt |
+| Mục "Design principle", quy ước importer | chỉ nói về tọa độ texture và cách tìm file texture | thêm: độ dài ra mét nhờ `aiProcess_GlobalScale`, file không ghi đơn vị thì một đơn vị là một mét, không scale model ở chỗ khác; giữ thêm `SceneImportLengthsInMeters` đạt |
 
 ---
 
