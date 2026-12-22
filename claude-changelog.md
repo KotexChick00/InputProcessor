@@ -16,17 +16,17 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 
 | Luật (xếp theo lần thay đổi gần nhất, mới nhất trên cùng) | Thêm ở | Đổi ở |
 |---|---|---|
-| glTF/GLB đọc bằng `GltfSceneImporter`, định dạng khác bằng Assimp; chọn qua `SceneImporterFactory`; giữ `Gltf*` đạt (mục "Design principle") | commit này (hash chờ điền) | chưa có |
-| Xuất glTF: thứ không ghi được phải có cảnh báo, trường mới phải được cả exporter ghi và importer đọc, xuất lỗi thì file cũ còn nguyên (mục "Design principle") | commit này (hash chờ điền) | chưa có |
+| glTF/GLB đọc bằng `GltfSceneImporter`, định dạng khác bằng Assimp; chọn qua `SceneImporterFactory`; giữ `Gltf*` đạt (mục "Design principle") | commit này (`9471549`) | chưa có |
+| Xuất glTF: thứ không ghi được phải có cảnh báo, trường mới phải được cả exporter ghi và importer đọc, xuất lỗi thì file cũ còn nguyên (mục "Design principle") | commit này (`9471549`) | chưa có |
 | Đơn vị đo theo SI: mét, giây, radian, candela, lux; ô số mới của Editor phải có `PropertyUnit` (mục "Design principle") | commit này (48e12ec) | chưa có |
-| Importer mới không dùng `FlipUVs`; texture có đường dẫn gãy tìm theo tên file (mục "Design principle") | commit này (`ff57e6d`) | commit này (48e12ec) (thêm: `aiProcess_GlobalScale` đổi độ dài sang mét), commit này (hash chờ điền) (áp cho cả hai importer: `GltfMeshReader` đổi V thành `1 - V`; `ResolveTexturePath` thành `TexturePathResolver::Resolve`) |
+| Importer mới không dùng `FlipUVs`; texture có đường dẫn gãy tìm theo tên file (mục "Design principle") | commit này (`ff57e6d`) | commit này (48e12ec) (thêm: `aiProcess_GlobalScale` đổi độ dài sang mét), commit này (`9471549`) (áp cho cả hai importer: `GltfMeshReader` đổi V thành `1 - V`; `ResolveTexturePath` thành `TexturePathResolver::Resolve`) |
 | `main()` của mọi executable test gọi `ExitOnFailure()` trước tiên (mục "Build & test") | commit này (1064adc) | chưa có |
-| Đèn nhập từ file: góc nón là nửa góc, FBX phải chia đôi; `range` của glTF đọc từ metadata (mục "Design principle") | commit này (1064adc) | commit này (hash chờ điền) (đọc thẳng từ file glTF, thêm `ImportedLight::Intensity`) |
+| Đèn nhập từ file: góc nón là nửa góc, FBX phải chia đôi; `range` của glTF đọc từ metadata (mục "Design principle") | commit này (1064adc) | commit này (`9471549`) (đọc thẳng từ file glTF, thêm `ImportedLight::Intensity`) |
 | Mô tả Renderer (mục "Core architecture") | `a2f09f9` | commit này (`01c8307`) (mô tả: skybox, bóng, framebuffer tách ba loại, depth không stencil), commit này (0b64af1) (mô tả: vật MASK chỉ đổ bóng phần đặc), commit này (6b665bf) (mô tả: framebuffer độ sâu có stencil tùy chọn), commit này (1064adc) (mô tả: mọi đèn của `LightBlock` đều có chỗ cho bóng, atlas và mảng cubemap nở theo số đèn, `LightFrustum`, texture unit 14–15, phơi sáng và tone mapping) |
-| Mô tả Editor (mục "Build & test") | `8456413` | commit này (`01c8307`) (mô tả: `SkyboxInspector`, panel Lighting, kéo thả file để mở model), commit này (75fa6c3) (mô tả: `ImportModel` đăng ký texture của model vào `TextureLibrary`), commit này (1064adc) (mô tả: panel Lighting có tone mapping và phơi sáng của camera Editor), commit này (hash chờ điền) (mô tả: File > Export Scene, `TextureOrigin`) |
+| Mô tả Editor (mục "Build & test") | `8456413` | commit này (`01c8307`) (mô tả: `SkyboxInspector`, panel Lighting, kéo thả file để mở model), commit này (75fa6c3) (mô tả: `ImportModel` đăng ký texture của model vào `TextureLibrary`), commit này (1064adc) (mô tả: panel Lighting có tone mapping và phơi sáng của camera Editor), commit này (`9471549`) (mô tả: File > Export Scene, `TextureOrigin`) |
 | Mô tả vị trí fixture test: hai nhóm `models/<định dạng>/` và `features/` (mục "Build & test", "Design principle") | commit này (0215165) | commit này (1064adc) (mô tả: thêm `features/fbx/`) |
-| Normal map: quy ước tangent, `MeshTangentGenerator`, không dùng `aiProcess_CalcTangentSpace` (mục "Design principle") | commit này (f99313f) | commit này (hash chờ điền) (thêm: glTF không có normal thì tính normal phẳng và bỏ tangent của file) |
-| Danh sách thư viện phụ thuộc (mục "Build & test") | `ffcf4ad` | commit này (f99313f) (mô tả: thêm MikkTSpace), commit này (hash chờ điền) (mô tả: thêm RapidJSON) |
+| Normal map: quy ước tangent, `MeshTangentGenerator`, không dùng `aiProcess_CalcTangentSpace` (mục "Design principle") | commit này (f99313f) | commit này (`9471549`) (thêm: glTF không có normal thì tính normal phẳng và bỏ tangent của file) |
+| Danh sách thư viện phụ thuộc (mục "Build & test") | `ffcf4ad` | commit này (f99313f) (mô tả: thêm MikkTSpace), commit này (`9471549`) (mô tả: thêm RapidJSON) |
 | Animation (`Systems/Animation/`), `AnimationSystem` chạy sau `ScriptSystem`, `AnimatorComponent::SetParameter` (mục "Core architecture") | commit này (b038bbf) | chưa có |
 | Panel Animator/Animation; node phải báo `NodeRemoving` trước khi bị hủy, panel giữ animator bằng `AnimatorSelection` (mục "Editor") | commit này (b038bbf) | chưa có |
 | Test Animation có executable riêng `test_animation`; `AnimationEditing`, `AnimatorSelection` là nguồn Editor của `test_editor` (mục "Build & test") | commit này (b038bbf) | chưa có |
@@ -38,21 +38,21 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 | Commit luật tách riêng khỏi commit code | `013afc2` | commit này (`ec89b12`) (thêm: không commit test `_temporary`), commit này (`01c8307`) (mô tả: `_temporary` thành `_temp_`) |
 | Ghi chú điều kiện chạy `wx_integration`: cần display và OpenGL 4.1 (mục "Build & test") | `ffcf4ad` | commit này (`21ee250`) (mô tả: OpenGL 3.3 thành 4.1) |
 | Ghi chú về target build: không có target `InputProcessor`, các target có thật và test (mục "Build & test") | `ffcf4ad` | commit này (`b0eff0d`) (mô tả: bỏ nói README nhắc target, thêm `Editor` và bốn test) |
-| Ngoại lệ "đường import cũ" cho luật không thêm đường song song | `013afc2` | commit này (`ec89b12`) (bỏ phần nói về code chết), commit này (`b0eff0d`) (mô tả: `DomainDemo` không còn dùng đường cũ), commit này (hash chờ điền) (mô tả: code mới đi qua `SceneImporterFactory`) |
+| Ngoại lệ "đường import cũ" cho luật không thêm đường song song | `013afc2` | commit này (`ec89b12`) (bỏ phần nói về code chết), commit này (`b0eff0d`) (mô tả: `DomainDemo` không còn dùng đường cũ), commit này (`9471549`) (mô tả: code mới đi qua `SceneImporterFactory`) |
 | Mỗi "commit này" trong changelog phải kèm hash; hash điền bằng commit nhỏ riêng | commit này (`753852b`) | chưa có |
 | Đổi luật phải ghi vào `claude-changelog.md` | `013afc2` | `ec89b12` (thêm thứ tự), commit này (`753852b`) (thêm hash) |
 | Cách chạy từng nhóm test (`test_engine_logic` có bộ lọc tên) | có sẵn (comment tạm lời gọi trong `main()`) | commit này (`ec89b12`) |
 | Không mang lại lớp viewer của `master` (`Domain/Scene/*`) | `ba81bb0` | commit này (`ec89b12`) (lớp đó đã bị gỡ khỏi repo) |
 | Tôn trọng thiết kế gốc của nhánh AnTruong-Claude (mục "Design principle") | `ba81bb0` | `013afc2`, commit này (`ec89b12`) |
-| `test_editor` là nơi đặt logic Editor | `b17b4b4` | `013afc2` (mô tả: thêm `ModelImport`, `NodeBounds`), commit này (hash chờ điền) (mô tả: thêm `ModelExport`) |
+| `test_editor` là nơi đặt logic Editor | `b17b4b4` | `013afc2` (mô tả: thêm `ModelImport`, `NodeBounds`), commit này (`9471549`) (mô tả: thêm `ModelExport`) |
 | Editor chỉ chạm hệ thống ở `TextureLibrary` (sau đó thêm `GridGizmo`) | `58d28d1` (AnTruong204) | `013afc2` (ghi rõ `ImportModel` đi qua `TextureLibrary`) |
 | Chỉ Editor (tool) được dùng `SystemManager::GetSystem<T>()` | `ba81bb0` | `013afc2` (giới hạn vào đúng hai chỗ) |
-| Phân tầng `Core/` ← `Domain/` ← `Editor/` | `ba81bb0` (khi đó chỉ có `Core/`, `Domain/`, Editor là tool trên `Core/`) | `013afc2`, commit này (hash chờ điền) (Editor được dùng `Domain/` ở thêm một chỗ: `ModelExport`; header chung cũng không được chứa RapidJSON) |
+| Phân tầng `Core/` ← `Domain/` ← `Editor/` | `ba81bb0` (khi đó chỉ có `Core/`, `Domain/`, Editor là tool trên `Core/`) | `013afc2`, commit này (`9471549`) (Editor được dùng `Domain/` ở thêm một chỗ: `ModelExport`; header chung cũng không được chứa RapidJSON) |
 | Quy ước đặt tên/định dạng/namespace ("Coding rules") | `ffcf4ad` (AnTruong204) | `013afc2` (làm rõ phạm vi theo thư mục) |
 
 ---
 
-## commit này (hash chờ điền): importer và exporter glTF riêng
+## commit này (`9471549`): importer và exporter glTF riêng
 
 Loại: **thêm luật** (chọn importer, xuất glTF), **đổi luật** (phân tầng, quy ước importer, đèn nhập từ file, normal map), đều ở mục "Design principle", và **mô tả** (thư viện, Editor, `test_editor`).
 
@@ -60,7 +60,7 @@ Commit code đi kèm (làm trước, đã build bằng MSVC, năm bộ test đ�
 
 Đối chiếu với luật khác: luật phân tầng và mục Editor nói `ModelImport` là chỗ duy nhất Editor dùng `Domain/`, mâu thuẫn với File > Export Scene, nên sửa cả hai trong cùng thay đổi. Luật "không thêm đường song song" không bị phạm: hai importer cho ra cùng `ImportedScene` và đi chung `ModelNodeBuilder`.
 
-| | Trước (`d269528`) | Sau (commit này (hash chờ điền)) |
+| | Trước (`d269528`) | Sau (commit này (`9471549`)) |
 |---|---|---|
 | Mục "Design principle", chọn importer | mọi định dạng đi qua `AssimpSceneImporter` | `.gltf`, `.glb` đi qua `GltfSceneImporter`, còn lại qua `AssimpSceneImporter`; nơi mở file hỏi `SceneImporterFactory`; file glTF bị từ chối thì không thử lại bằng Assimp; giữ `Gltf*` đạt |
 | Mục "Design principle", xuất glTF | chưa có | `NodeTreeReader` rồi `GltfSceneExporter`; thứ không ghi được phải vào `Warnings`; trường mới được cả exporter ghi và importer đọc; xuất lỗi thì file cũ còn nguyên; giữ `GltfExport*`, `NodeTree*`, `ModelExport*` đạt |
