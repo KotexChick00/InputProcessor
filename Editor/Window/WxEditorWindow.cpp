@@ -16,6 +16,7 @@
 #include <wx/evtloop.h>
 #include <wx/tglbtn.h>
 #include <wx/notebook.h>
+#include <wx/choicdlg.h>
 #include <wx/filedlg.h>
 #include <stdexcept>
 
@@ -382,6 +383,22 @@ namespace Editor
         {
             mEditor->CreateNode(static_cast<NodePreset>(id - ID_CreateFirst), nullptr);
         }
+    }
+
+    std::optional<size_t> WxEditorWindow::AskForScene(const std::vector<std::string>& names, size_t defaultScene)
+    {
+        wxArrayString choices;
+        for (const std::string& name : names)
+        {
+            choices.Add(wxString::FromUTF8(name.c_str()));
+        }
+        wxSingleChoiceDialog dialog(mFrame, "This file has several scenes. Open which one?", "Open Model", choices);
+        dialog.SetSelection(static_cast<int>(defaultScene));
+        if (dialog.ShowModal() != wxID_OK)
+        {
+            return std::nullopt;
+        }
+        return static_cast<size_t>(dialog.GetSelection());
     }
 
     void WxEditorWindow::ShowExportDialog(bool onlySelected)

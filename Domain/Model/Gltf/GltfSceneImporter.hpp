@@ -5,6 +5,7 @@
 
 #include <filesystem>
 #include <memory>
+#include <utility>
 
 namespace Model {
 	// Đọc file .gltf và .glb (glTF 2.0) thành ImportedScene.
@@ -13,8 +14,11 @@ namespace Model {
 	// người dùng cần biết nằm trong ImportedScene::Warnings.
 	class GltfSceneImporter : public ISceneImporter {
 	public:
-		// resourceManager tạo texture của vật liệu; nullptr thì bỏ qua texture.
-		explicit GltfSceneImporter(CoreEngine::BaseResourceManager* resourceManager) : mResourceManager(resourceManager) {}
+		// resourceManager tạo texture của vật liệu; nullptr thì bỏ qua texture. chooseScene chỉ được gọi khi file có nhiều
+		// scene; không có nó thì đọc scene mặc định của file.
+		explicit GltfSceneImporter(CoreEngine::BaseResourceManager* resourceManager, SceneChooser chooseScene = {})
+			: mResourceManager(resourceManager)
+			, mChooseScene(std::move(chooseScene)) {}
 
 		std::unique_ptr<ImportedScene> ImportScene(const char* file, size_t maxEntities) override;
 		// Phần sau khi đã đọc file. directory: nơi tìm các file ảnh. Ném GltfError khi document không dùng được.
@@ -22,5 +26,6 @@ namespace Model {
 
 	private:
 		CoreEngine::BaseResourceManager* mResourceManager; // mượn
+		SceneChooser mChooseScene;
 	};
 }

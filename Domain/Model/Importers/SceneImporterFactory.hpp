@@ -15,7 +15,10 @@ namespace Model {
 	public:
 		// Theo đuôi file, không phân biệt hoa thường. file là UTF-8.
 		static SceneImporterSpec GetSpec(const std::string& file);
-		// resourceManager tạo texture của vật liệu; nullptr thì bỏ qua texture.
-		static std::unique_ptr<ISceneImporter> Create(SceneImporterSpec spec, CoreEngine::BaseResourceManager* resourceManager);
+		// resourceManager tạo texture của vật liệu; nullptr thì bỏ qua texture. chooseScene: chỉ glTF có nhiều scene, xem
+		// GltfSceneImporter.
+		static std::unique_ptr<ISceneImporter> Create(
+			SceneImporterSpec spec, CoreEngine::BaseResourceManager* resourceManager, SceneChooser chooseScene = {}
+		);
 	};
 }

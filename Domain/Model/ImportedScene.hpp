@@ -7,6 +7,7 @@
 #include <glm/glm.hpp>
 #include <glm/gtc/quaternion.hpp>
 
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -142,6 +143,11 @@ namespace Model {
 			return count;
 		}
 	};
+
+	// Hỏi người dùng muốn đọc scene nào của một file có nhiều scene. names: tên của từng scene; defaultScene: scene mà file
+	// muốn hiện. Trả về chỉ số trong names, hoặc nullopt khi người dùng không muốn mở file nữa.
+	using SceneChooser =
+		std::function<std::optional<size_t>(const std::vector<std::string>& names, size_t defaultScene)>;
 
 	class ISceneImporter {
 	public:

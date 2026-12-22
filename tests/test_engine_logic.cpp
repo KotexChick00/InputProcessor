@@ -3624,6 +3624,42 @@ void TestNodeTreeSingleNode()
     std::cout << "  -> Single node PASS!\n";
 }
 
+// File có nhiều scene: người gọi được hỏi một lần, và chỉ khi có gì để chọn.
+void TestGltfImportChooseScene()
+{
+    std::cout << "[RUN] Choosing the scene of a glTF file...\n";
+    const std::string folder = (std::filesystem::path(TEST_ASSET_DIR) / "features/gltf/").string();
+    int calls = 0;
+    std::optional<size_t> answer;
+    const Model::SceneChooser choose = [&](const std::vector<std::string>& names, size_t defaultScene) {
+        ++calls;
+        assert((names == std::vector<std::string>{"one", "Scene 1", "three"}) && defaultScene == 1);
+        return answer;
+    };
+    const auto load = [&](const char* name, const Model::SceneChooser& chooser) {
+        return Model::SceneImporterFactory::Create(Model::SceneImporterSpec::Gltf, nullptr, chooser)
+            ->ImportScene((folder + name).c_str(), 1000);
+    };
+    for (const size_t scene : {size_t{0}, size_t{1}, size_t{2}})
+    {
+        answer = scene;
+        const auto chosen = load("scenes.gltf", choose);
+        assert(chosen && chosen->CountMeshes() == scene + 1); // scene thứ i của file có i + 1 mesh
+        assert(HasWarning(*chosen, "only scene " + std::to_string(scene) + " of 3"));
+    }
+    assert(calls == 3);
+    answer = 3; // không có scene này
+    const auto outside = load("scenes.gltf", choose);
+    answer = std::nullopt; // người dùng bỏ
+    const auto cancelled = load("scenes.gltf", choose);
+    assert(!outside && !cancelled && calls == 5);
+    const auto standard = load("scenes.gltf", {}); // không ai chọn: scene mặc định của file
+    assert(standard && standard->CountMeshes() == 2 && HasWarning(*standard, "only scene 1 of 3"));
+    const auto single = load("triangle.gltf", choose); // chỉ một scene: không hỏi
+    assert(single && calls == 5);
+    std::cout << "  -> Choosing a scene PASS!\n";
+}
+
 int main(int argc, char** argv) {
     ExitOnFailure();
     // Temporary tests (see CLAUDE.md) are added here with the suffix _temporary and removed once the change is confirmed.
@@ -3683,6 +3719,7 @@ int main(int argc, char** argv) {
         { "GltfImportNodeVisibility", TestGltfImportNodeVisibility },
         { "NodeTreeVisibility", TestNodeTreeVisibility },
         { "NodeTreeSingleNode", TestNodeTreeSingleNode },
+        { "GltfImportChooseScene", TestGltfImportChooseScene },
         { "NodeTreeAnimations", TestNodeTreeAnimations },
         { "NodeTreeAnimationWarnings", TestNodeTreeAnimationWarnings },
         { "GltfExportAnimationProblems", TestGltfExportAnimationProblems },

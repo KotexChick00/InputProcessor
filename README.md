@@ -8,7 +8,7 @@ Có hai chương trình chạy trên ECS của engine: `Editor` (target `Editor`
 
 Ứng dụng dùng backend wxWidgets làm nền window/input duy nhất, qua các interface window/input/application có sẵn. Một vòng lặp của engine dispatch sự kiện wx, cập nhật camera, render, reset input rồi swap buffers. Backend GLFW cũ đã bị xóa hoàn toàn khỏi repo (cả `Core/Window/GLFW` lẫn `Core/Input/GLFW`).
 
-Trong Editor, menu **File → Open Model... (Ctrl+O)** dùng hộp thoại hệ thống để chọn model (`.gltf`, `.glb`, `.fbx`, `.obj`, `.dae`, `.3ds`, `.stl`, `.ply`); model được thêm vào cảnh thành một cây node mới và Editor căn camera vào nó. Mở lỗi thì cảnh hiện tại được giữ nguyên.
+Trong Editor, menu **File → Open Model... (Ctrl+O)** dùng hộp thoại hệ thống để chọn model (`.gltf`, `.glb`, `.fbx`, `.obj`, `.dae`, `.3ds`, `.stl`, `.ply`); model được thêm vào cảnh thành một cây node mới và Editor căn camera vào nó. File glTF có nhiều scene thì Editor hỏi mở scene nào. Mở lỗi thì cảnh hiện tại được giữ nguyên.
 
 Menu **File → Export Scene... (Ctrl+E)** ghi cả cảnh ra `.glb` (một file) hoặc `.gltf` (kèm `.bin` và thư mục `_textures`); mở lại trong Editor vẫn như cũ. **File → Export Selected Node... (Ctrl+Shift+E)** chỉ ghi node đang chọn và cây con của nó, ở đúng chỗ của nó trong cảnh. Clip của animator được ghi khi nó đổi vị trí, góc xoay hay tỉ lệ. Skybox, script, máy trạng thái và track khác của animator không được ghi, thanh trạng thái sẽ báo khi cảnh có chúng.
 

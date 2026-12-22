@@ -263,13 +263,23 @@ namespace Editor
         try
         {
             const std::string name = MakeUniqueChildName(*mSceneRoot, ModelImport::GetModelName(path));
-            result = ModelImport::Load(path, *mSceneRoot, name, resources, EntityCapacity - EntityMargin - used);
+            const SceneChooser chooseScene = [this](const std::vector<std::string>& names, size_t defaultScene) {
+                return mWindow->AskForScene(names, defaultScene);
+            };
+            result = ModelImport::Load(
+                path, *mSceneRoot, name, resources, EntityCapacity - EntityMargin - used, chooseScene
+            );
         }
         catch (const std::exception& error)
         {
             IP_CLIENT_ERROR("Importing '{}' failed: {}", path, error.what());
         }
 
+        if (result.Cancelled)
+        {
+            mWindow->SetStatusText(std::format("Opening '{}' was cancelled", path));
+            return true;
+        }
         if (result.Root == nullptr)
         {
             mWindow->SetStatusText(std::format("Couldn't open '{}'", path));

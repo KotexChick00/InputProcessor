@@ -6,7 +6,7 @@ Cập nhật: 2026-12-22. Code được đối chiếu ở commit `7b890f5`, nh�
 
 ## 1. Hiện trạng
 
-**Đã có:** đọc và ghi `.gltf`, `.glb` không qua Assimp; cây node, hình học, normal, tangent, màu đỉnh, vật liệu Phong, texture, ba kiểu alpha, đèn; Editor mở bằng File > Open Model và xuất bằng File > Export Scene.
+**Đã có:** đọc và ghi `.gltf`, `.glb` không qua Assimp; cây node, hình học, normal, tangent, màu đỉnh, vật liệu Phong, texture, ba kiểu alpha, đèn, animation của node, camera, node ẩn; Editor mở bằng File > Open Model (chọn được scene), xuất bằng File > Export Scene hoặc Export Selected Node.
 
 **Đã kiểm:**
 
@@ -14,7 +14,7 @@ Cập nhật: 2026-12-22. Code được đối chiếu ở commit `7b890f5`, nh�
 - 252 file do exporter ghi ra: glTF Validator 2.0.0-dev.3.10 báo 0 lỗi, 8 cảnh báo; file gốc của Khronos cũng cho đúng các loại cảnh báo đó. Đây là tự kiểm, không phải chứng nhận của Khronos.
 - Năm bộ test đạt; clang-tidy sạch theo cấu hình của nhánh `claude/strange-torvalds-be9d51`.
 
-**Chưa kiểm:** xuất từ cửa sổ Editor sau bản sửa cuối của exporter (`606e0fa`); build trên Linux với gói `rapidjson-dev`.
+**Chưa kiểm:** thao tác bằng tay trong cửa sổ Editor sau A2 đến A7 (phát animation, xem node ẩn, hai menu xuất, hộp thoại chọn scene); build trên Linux với gói `rapidjson-dev`.
 
 **Nhánh:** đã gộp vào `claude/merge-importer-exporter-clang-389bab` (`427d7cc`), chưa push, theo quyết định của chủ repo.
 
@@ -30,7 +30,7 @@ Cột "File mẫu" là số file có dùng tính năng đó, trên 113 file mẫ
 | A4 | Nhập và xuất camera | 9 | Không | **Đã xong** |
 | A5 | Vật bị ẩn (`KHR_node_visibility`) | 3 | Không | **Đã xong** |
 | A6 | Xuất riêng một node | | Không | **Đã xong** |
-| A7 | Chọn scene khi file có nhiều scene | 1 | Không | Thấp |
+| A7 | Chọn scene khi file có nhiều scene | 1 | Không | **Đã xong** |
 | B1 | Vật liệu PBR | 38 metallic-roughness, 33 emissive, 20 occlusion | Có | Cao nhất |
 | B2 | Bộ UV thứ hai, `KHR_texture_transform` | 3 và 6 | Có | Cao |
 | B3 | Skin | 7 | Có | Vừa |
@@ -157,7 +157,9 @@ Mỗi việc là một đợt commit riêng.
 
 ### A7. Chọn scene
 
-Importer chỉ đọc scene mặc định và cảnh báo (`GltfSceneImporter.cpp:178`). Chỉ `MultipleScenes` có nhiều scene. Chưa nên làm khi chưa có nhu cầu thật.
+**Đã xong** (test `GltfImportChooseScene` trong `test_engine_logic`, `ModelImportChooseScene` trong `test_editor`, file `tests/assets/features/gltf/scenes.gltf`). File có từ hai scene thì Editor hiện hộp thoại chọn scene, scene mặc định được chọn sẵn; bấm Cancel thì không mở file. Mỗi lần mở một scene; muốn có cả hai thì mở file hai lần. Cảnh báo `only scene ... is read` vẫn còn. Chưa bấm thử hộp thoại bằng tay.
+
+**Trước khi sửa.** Importer chỉ đọc scene mặc định và cảnh báo (`GltfSceneImporter.cpp:178`). Chỉ `MultipleScenes` có nhiều scene. Chưa nên làm khi chưa có nhu cầu thật.
 
 ## 4. Nhóm B: cần renderer
 
@@ -246,11 +248,9 @@ Bộ mẫu đang có trên máy không có file nào bắt buộc dùng bốn th
 
 ## 8. Thứ tự đề xuất
 
-1. A1 (đã xong).
-2. A2 rồi A3: animation nhập được và lưu được.
-3. A4.
-4. B1 và B2, khi phiên renderer xong phần shader.
-5. B3, B4 (cần A2 và một thiết kế riêng), rồi các việc còn lại.
+1. A1 đến A7 (đã xong).
+2. B1 và B2, khi phiên renderer xong phần shader.
+3. B3, B4 (cần một thiết kế riêng), rồi các việc còn lại.
 
 ## 9. Luật và cách kiểm
 
@@ -258,8 +258,8 @@ Bộ mẫu đang có trên máy không có file nào bắt buộc dùng bốn th
 
 - Không push, không mở PR, không tải file, không thêm thư viện khi chủ repo chưa đồng ý.
 - Thứ gì bị bỏ phải có trong `Warnings`; file không ghi đúng được thì không ghi.
-- Mỗi trường mới của `ImportedMaterial`, `ImportedMesh`, `ImportedLight` phải ghi được và đọc lại được.
-- `CLAUDE.md` đang liệt kê animation, skin, camera và morph target là thứ importer bỏ qua. Làm xong việc nào thì sửa câu đó, kèm `claude-changelog.md`, trong commit riêng.
+- Mỗi trường mới của `ImportedMaterial`, `ImportedMesh`, `ImportedLight`, `ImportedCamera`, `ImportedAnimation` phải ghi được và đọc lại được.
+- `CLAUDE.md` đang liệt kê skin, morph target, điểm và đường là thứ importer bỏ qua. Làm xong việc nào thì sửa câu đó, kèm `claude-changelog.md`, trong commit riêng.
 
 **Lệnh** (x64 Developer PowerShell, đã đặt `VCPKG_ROOT`):
 
@@ -275,7 +275,7 @@ ctest --preset vcpkg-debug
 build/vcpkg-debug/test_engine_logic Gltf
 ```
 
-**Test liên quan:** `Gltf*`, `NodeTree*`, `SceneImport*` trong `test_engine_logic`; `ModelExport*` trong `test_editor`. `NodeTreeReaderWarnings` khẳng định camera và animator bị cảnh báo khi xuất, nên A3 và A4 phải sửa nó theo quy trình `_temp_`.
+**Test liên quan:** `Gltf*`, `NodeTree*`, `SceneImport*` trong `test_engine_logic`; `ModelImport*` và `ModelExport*` trong `test_editor`.
 
 **Công cụ tạm trên máy.** Các file này nằm trong thư mục tạm, có thể bị dọn, và không thuộc repo:
 

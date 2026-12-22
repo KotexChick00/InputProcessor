@@ -7,12 +7,32 @@
 
 namespace Editor
 {
-    ModelImportResult ModelImport::Load(const std::string& path, CoreEngine::Node& parent, const std::string& name, CoreEngine::BaseResourceManager* resources, size_t maxEntities)
+    ModelImportResult ModelImport::Load(
+        const std::string& path,
+        CoreEngine::Node& parent,
+        const std::string& name,
+        CoreEngine::BaseResourceManager* resources,
+        size_t maxEntities,
+        const SceneChooser& chooseScene
+    )
     {
         ModelImportResult result;
         const auto loadStart = std::chrono::steady_clock::now();
+        std::chrono::steady_clock::duration waited{};
+        Model::SceneChooser choose;
+        if (chooseScene)
+        {
+            choose = [&](const std::vector<std::string>& names, size_t defaultScene) {
+                const auto waitStart = std::chrono::steady_clock::now();
+                const std::optional<size_t> chosen = chooseScene(names, defaultScene);
+                waited = std::chrono::steady_clock::now() - waitStart;
+                result.Cancelled = !chosen.has_value();
+                return chosen;
+            };
+        }
 
-        const std::unique_ptr<Model::ISceneImporter> importer = Model::SceneImporterFactory::Create(Model::SceneImporterFactory::GetSpec(path), resources);
+        const std::unique_ptr<Model::ISceneImporter> importer =
+            Model::SceneImporterFactory::Create(Model::SceneImporterFactory::GetSpec(path), resources, choose);
         const std::unique_ptr<Model::ImportedScene> scene = importer->ImportScene(path.c_str(), maxEntities);
         if (scene == nullptr)
         {
@@ -43,7 +63,8 @@ namespace Editor
             result.TextureOrigins.push_back({texture.EmbeddedBytes, texture.Sampler});
         }
         root->Traverse([&result](const CoreEngine::Node&) { ++result.NodeCount; });
-        result.LoadMilliseconds = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - loadStart).count();
+        result.LoadMilliseconds =
+            std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - loadStart - waited).count();
         return result;
     }
 

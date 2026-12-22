@@ -550,7 +550,22 @@ namespace Model {
 		if (!file || !*file) return nullptr;
 		try {
 			const std::filesystem::path path = PathFromUtf8(file);
-			auto result = ImportDocument(GltfReader::ReadFile(path), path.parent_path(), maxEntities);
+			GltfDocument document = GltfReader::ReadFile(path);
+			if (mChooseScene && document.Scenes.size() > 1) {
+				std::vector<std::string> names;
+				names.reserve(document.Scenes.size());
+				for (const GltfScene& scene : document.Scenes) {
+					names.push_back(scene.Name.empty() ? std::format("Scene {}", names.size()) : scene.Name);
+				}
+				const std::optional<size_t> chosen = mChooseScene(names, static_cast<size_t>(document.Scene));
+				if (!chosen) {
+					IP_ENGINE_DEBUG("GltfSceneImporter::ImportScene: No scene of '{}' was chosen", file);
+					return nullptr;
+				}
+				if (*chosen >= names.size()) throw GltfError(std::format("it has no scene {}", *chosen));
+				document.Scene = static_cast<int>(*chosen);
+			}
+			auto result = ImportDocument(document, path.parent_path(), maxEntities);
 			for (const std::string& warning : result->Warnings) IP_ENGINE_WARN("GltfSceneImporter::ImportScene: '{}': {}", file, warning);
 			IP_ENGINE_DEBUG("GltfSceneImporter::ImportScene: Read {} nodes, {} meshes from '{}'", result->Nodes.size(), result->CountMeshes(), file);
 			return result;

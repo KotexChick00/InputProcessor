@@ -7,6 +7,7 @@
 #include <array>
 #include <glm/glm.hpp>
 #include <chrono>
+#include <optional>
 
 class wxFrame;
 class wxGLContext;
@@ -84,6 +85,8 @@ namespace Editor
         // Checks the tool of the mode in the toolbar and the Tools menu.
         void ShowGizmoMode(GizmoMode mode);
         void SetStatusText(const std::string& text);
+        // Shows the names of a model file's scenes, defaultScene selected. The chosen index, nullopt when cancelled.
+        std::optional<size_t> AskForScene(const std::vector<std::string>& names, size_t defaultScene);
         // The right field of the status bar: frames per second and frame time.
         void SetFrameStatisticsText(const std::string& text);
         // Size of the viewport in logical pixels (the mouse coordinates).

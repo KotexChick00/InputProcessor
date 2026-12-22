@@ -43,6 +43,7 @@
 #include <Systems/Transform/TransformComponent.hpp>
 #include <glm/gtc/constants.hpp>
 #include <glm/gtc/quaternion.hpp>
+#include <chrono>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
@@ -50,10 +51,12 @@
 #include <iterator>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <set>
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <vector>
 
 using namespace CoreEngine;
@@ -1391,6 +1394,28 @@ static void TestModelExportFileName()
     CHECK(ModelExport::GetFileName("") == "node" && ModelExport::GetFileName(" .") == "node");
 }
 
+static void TestModelImportChooseScene()
+{
+    const Unique<Node> root = Node::Create("Scene");
+    const std::string path = (std::filesystem::path(TEST_ASSET_DIR) / "features/gltf/scenes.gltf").string();
+    const auto wait = std::chrono::milliseconds(400);
+    const ModelImportResult chosen =
+        ModelImport::Load(path, *root, "", nullptr, 1000, [&](const std::vector<std::string>& names, size_t) {
+            std::this_thread::sleep_for(wait);
+            return std::optional<size_t>(names.size() - 1);
+        });
+    CHECK(chosen.Root != nullptr && chosen.MeshCount == 3 && !chosen.Cancelled);
+    CHECK(chosen.LoadMilliseconds < static_cast<double>(wait.count())); // the time the user takes isn't load time
+
+    const size_t before = root->GetChildren().size();
+    const ModelImportResult cancelled = ModelImport::Load(
+        path, *root, "", nullptr, 1000, [](const std::vector<std::string>&, size_t) { return std::optional<size_t>(); }
+    );
+    CHECK(cancelled.Root == nullptr && cancelled.Cancelled && root->GetChildren().size() == before);
+    CHECK(ModelImport::Load(path, *root, "", nullptr, 1000).MeshCount == 2); // nobody to ask: the file's default scene
+    CHECK(!ModelImport::Load("missing.gltf", *root, "", nullptr, 1000).Cancelled);
+}
+
 int main(int argc, char** argv)
 {
     ExitOnFailure();
@@ -1414,6 +1439,7 @@ int main(int argc, char** argv)
         {"ModelImportTextures", TestModelImportTextures},
         {"ModelImportNormalTexture", TestModelImportNormalTexture},
         {"ModelImportWarnings", TestModelImportWarnings},
+        {"ModelImportChooseScene", TestModelImportChooseScene},
         {"ModelExportScene", TestModelExportScene},
         {"ModelExportNode", TestModelExportNode},
         {"ModelExportFileName", TestModelExportFileName},
