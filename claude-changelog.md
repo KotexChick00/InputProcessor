@@ -16,8 +16,8 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 
 | Luật (xếp theo lần thay đổi gần nhất, mới nhất trên cùng) | Thêm ở | Đổi ở |
 |---|---|---|
-| glTF/GLB đọc bằng `GltfSceneImporter`, định dạng khác bằng Assimp; chọn qua `SceneImporterFactory`; giữ `Gltf*` đạt (mục "Design principle") | commit này (`9471549`) | commit này (hash chờ điền) (nêu rõ thứ gì có cảnh báo) |
-| Xuất glTF: thứ không ghi được phải có cảnh báo, trường mới phải được cả exporter ghi và importer đọc, xuất lỗi thì file cũ còn nguyên (mục "Design principle") | commit này (`9471549`) | commit này (hash chờ điền) (thêm: không ghi đè ảnh nguồn đang dùng) |
+| glTF/GLB đọc bằng `GltfSceneImporter`, định dạng khác bằng Assimp; chọn qua `SceneImporterFactory`; giữ `Gltf*` đạt (mục "Design principle") | commit này (`9471549`) | commit này (`19c9264`) (nêu rõ thứ gì có cảnh báo) |
+| Xuất glTF: thứ không ghi được phải có cảnh báo, trường mới phải được cả exporter ghi và importer đọc, xuất lỗi thì file cũ còn nguyên (mục "Design principle") | commit này (`9471549`) | commit này (`19c9264`) (thêm: không ghi đè ảnh nguồn đang dùng) |
 | Đơn vị đo theo SI: mét, giây, radian, candela, lux; ô số mới của Editor phải có `PropertyUnit` (mục "Design principle") | commit này (48e12ec) | chưa có |
 | Importer mới không dùng `FlipUVs`; texture có đường dẫn gãy tìm theo tên file (mục "Design principle") | commit này (`ff57e6d`) | commit này (48e12ec) (thêm: `aiProcess_GlobalScale` đổi độ dài sang mét), commit này (`9471549`) (áp cho cả hai importer: `GltfMeshReader` đổi V thành `1 - V`; `ResolveTexturePath` thành `TexturePathResolver::Resolve`) |
 | `main()` của mọi executable test gọi `ExitOnFailure()` trước tiên (mục "Build & test") | commit này (1064adc) | chưa có |
@@ -52,7 +52,7 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 
 ---
 
-## commit này (hash chờ điền): cảnh báo khi nhập và ảnh nguồn khi xuất glTF
+## commit này (`19c9264`): cảnh báo khi nhập và ảnh nguồn khi xuất glTF
 
 Loại: **đổi luật** (hai luật glTF ở mục "Design principle").
 
@@ -60,7 +60,7 @@ Commit code đi kèm (làm trước, đã build bằng MSVC, năm bộ test đ�
 
 Đối chiếu với luật khác: không mâu thuẫn. Câu cũ về cảnh báo nói quá: importer chưa bao giờ báo các map PBR và extension không bắt buộc.
 
-| | Trước (`606e0fa`) | Sau (commit này (hash chờ điền)) |
+| | Trước (`606e0fa`) | Sau (commit này (`19c9264`)) |
 |---|---|---|
 | Luật "Model importers" | mọi thứ trong file mà không hiện ra đều có mục trong `ImportedScene::Warnings` | liệt kê những thứ có cảnh báo; map PBR mà vật liệu Phong không có chỗ chứa và extension chỉ nằm trong `extensionsUsed` thì không |
 | Luật "glTF export" | xuất lỗi thì file cũ còn nguyên | nói rõ gồm cả `.bin` và ảnh; ảnh cảnh còn đọc từ thư mục texture không bị ảnh khác ghi đè |
