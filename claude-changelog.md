@@ -16,11 +16,11 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 
 | Luật (xếp theo lần thay đổi gần nhất, mới nhất trên cùng) | Thêm ở | Đổi ở |
 |---|---|---|
-| Animation, camera và node ẩn của glTF: `ImportedScene` chỉ giữ dữ liệu thô, model mở ra không tự phát, kiểu nội suy bên kia không có thì lấy mẫu thành key tuyến tính, `visible: false` tắt mesh và đèn của cả cây con (mục "Design principle") | commit này (hash chờ điền) | chưa có |
-| glTF/GLB đọc bằng `GltfSceneImporter`, định dạng khác bằng Assimp; chọn qua `SceneImporterFactory`; giữ `Gltf*` đạt (mục "Design principle") | commit này (`9471549`) | commit này (`19c9264`) (nêu rõ thứ gì có cảnh báo), commit này (hash chờ điền) (animation của node, camera và scene được chọn không còn bị bỏ) |
-| Xuất glTF: thứ không ghi được phải có cảnh báo, trường mới phải được cả exporter ghi và importer đọc, xuất lỗi thì file cũ còn nguyên (mục "Design principle") | commit này (`9471549`) | commit này (`19c9264`) (thêm: không ghi đè ảnh nguồn đang dùng), commit này (hash chờ điền) (thêm: `ImportedCamera`, `ImportedAnimation`; node xuất riêng giữ đúng chỗ trong cảnh) |
-| Mô tả Editor (mục "Build & test") | `8456413` | commit này (`01c8307`) (mô tả: `SkyboxInspector`, panel Lighting, kéo thả file để mở model), commit này (75fa6c3) (mô tả: `ImportModel` đăng ký texture của model vào `TextureLibrary`), commit này (1064adc) (mô tả: panel Lighting có tone mapping và phơi sáng của camera Editor), commit này (`9471549`) (mô tả: File > Export Scene, `TextureOrigin`), commit này (hash chờ điền) (mô tả: Export Selected Node, chọn scene) |
-| Animation (`Systems/Animation/`), `AnimationSystem` chạy sau `ScriptSystem`, `AnimatorComponent::SetParameter` (mục "Core architecture") | commit này (b038bbf) | commit này (hash chờ điền) (mô tả: xuất glTF giữ được track vị trí, góc xoay và tỉ lệ) |
+| Animation, camera và node ẩn của glTF: `ImportedScene` chỉ giữ dữ liệu thô, model mở ra không tự phát, kiểu nội suy bên kia không có thì lấy mẫu thành key tuyến tính, `visible: false` tắt mesh và đèn của cả cây con (mục "Design principle") | commit này (`6c8106e`) | chưa có |
+| glTF/GLB đọc bằng `GltfSceneImporter`, định dạng khác bằng Assimp; chọn qua `SceneImporterFactory`; giữ `Gltf*` đạt (mục "Design principle") | commit này (`9471549`) | commit này (`19c9264`) (nêu rõ thứ gì có cảnh báo), commit này (`6c8106e`) (animation của node, camera và scene được chọn không còn bị bỏ) |
+| Xuất glTF: thứ không ghi được phải có cảnh báo, trường mới phải được cả exporter ghi và importer đọc, xuất lỗi thì file cũ còn nguyên (mục "Design principle") | commit này (`9471549`) | commit này (`19c9264`) (thêm: không ghi đè ảnh nguồn đang dùng), commit này (`6c8106e`) (thêm: `ImportedCamera`, `ImportedAnimation`; node xuất riêng giữ đúng chỗ trong cảnh) |
+| Mô tả Editor (mục "Build & test") | `8456413` | commit này (`01c8307`) (mô tả: `SkyboxInspector`, panel Lighting, kéo thả file để mở model), commit này (75fa6c3) (mô tả: `ImportModel` đăng ký texture của model vào `TextureLibrary`), commit này (1064adc) (mô tả: panel Lighting có tone mapping và phơi sáng của camera Editor), commit này (`9471549`) (mô tả: File > Export Scene, `TextureOrigin`), commit này (`6c8106e`) (mô tả: Export Selected Node, chọn scene) |
+| Animation (`Systems/Animation/`), `AnimationSystem` chạy sau `ScriptSystem`, `AnimatorComponent::SetParameter` (mục "Core architecture") | commit này (b038bbf) | commit này (`6c8106e`) (mô tả: xuất glTF giữ được track vị trí, góc xoay và tỉ lệ) |
 | Quy ước đặt tên/định dạng/namespace ("Coding rules") | `ffcf4ad` (AnTruong204) | `013afc2` (làm rõ phạm vi theo thư mục), commit này (`e49c6b4`) (thêm: tên hằng số theo thư mục), commit này (`eb23cf5`) (thêm: clang-format cho mọi module, giới hạn 120 cột, file cũ chỉ định dạng dòng vừa sửa) |
 | Chạy `tools/tidy.ps1` trước khi commit, chỉ sửa dòng vừa đổi, `NOLINT` ghi tên check và lý do (mục "Coding rules") | commit này (`e49c6b4`) | chưa có |
 | Đơn vị đo theo SI: mét, giây, radian, candela, lux; ô số mới của Editor phải có `PropertyUnit` (mục "Design principle") | commit này (48e12ec) | chưa có |
@@ -54,13 +54,13 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 
 ---
 
-## commit này (hash chờ điền): animation, camera, node ẩn, xuất riêng node và chọn scene
+## commit này (`6c8106e`): animation, camera, node ẩn, xuất riêng node và chọn scene
 
 Loại: **đổi luật** (mục "Design principle") và **mô tả** (mục "Build & test", "Core architecture").
 
 Commit gốc của luật "Model importers" và "glTF export": `9471549`; của mô tả Editor: `8456413`; của mô tả Animation: `b038bbf`. Commit code đi kèm (làm trước): `bd5f2bd` và `b33f27b` (animation), `c9d9a12` (camera), `5e2c903` (node ẩn), `0a59192` (xuất riêng một node), `242d0f0` (chọn scene).
 
-| | Trước (`19c9264`) | Sau (commit này (hash chờ điền)) |
+| | Trước (`19c9264`) | Sau (commit này (`6c8106e`)) |
 |---|---|---|
 | Luật "Model importers" | animation, camera và mọi scene ngoài scene mặc định bị bỏ kèm cảnh báo | trong ba thứ đó chỉ còn bị bỏ: scene không được chọn, animation đổi thứ khác vị trí, góc xoay, tỉ lệ, camera không vẽ được; animation, camera và node ẩn của model bị gộp thành một node |
 | Animation, camera, node ẩn của glTF | chưa có luật | `ImportedScene` chỉ giữ dữ liệu thô; một `AnimatorComponent` ở node gốc, không tự phát; lấy mẫu thành key tuyến tính khi bên kia không có kiểu nội suy đó; `visible: false` tắt mesh và đèn của cả cây con |
