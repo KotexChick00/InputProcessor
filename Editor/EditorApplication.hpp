@@ -45,6 +45,9 @@ namespace Editor
         // materials and lights), selects it and frames it with the camera. False (logged, shown in the status bar) when
         // the file can't be read.
         bool ImportModel(const std::string& path);
+        // Writes the scene to a .glb or .gltf file (see ModelExport). False (logged, shown in the status bar) when it
+        // can't be written.
+        bool ExportScene(const std::string& path);
         // A new node under parent (null: the selected node, else the root), selected. Returns it.
         CoreEngine::Node* CreateNode(NodePreset preset, CoreEngine::Node* parent);
         // Destroys the node and its subtree; the root can't be deleted.

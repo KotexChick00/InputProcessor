@@ -25,6 +25,17 @@ namespace Model {
 		public:
 			explicit TreeReader(const NodeTreeReader::TextureLookup& findTexture) : mFindTexture(findTexture) {}
 
+			// Gốc của cảnh thường là một node rỗng, chỉ để giữ các node khác. Nó chỉ thành một node của file khi mang thứ xuất được.
+			void AddRoot(const Node& root) {
+				if (root.HasComponent<CoreEngine::TransformComponent>() || root.HasComponent<CoreEngine::MeshComponent>() || root.HasComponent<CoreEngine::DirectionalLightComponent>() ||
+					root.HasComponent<CoreEngine::PointLightComponent>() || root.HasComponent<CoreEngine::SpotLightComponent>()) {
+					AddNode(root, -1, false);
+					return;
+				}
+				ReportSkippedComponents(root);
+				for (const auto& child : root.GetChildren()) AddNode(*child, -1, false);
+			}
+
 			// hasParentTransform: có node cha nào mang TransformComponent hay không.
 			void AddNode(const Node& node, int parent, bool hasParentTransform) {
 				ReportSkippedComponents(node);
@@ -164,7 +175,7 @@ namespace Model {
 
 	ImportedScene NodeTreeReader::Read(const CoreEngine::Node& root, const TextureLookup& findTexture) {
 		TreeReader reader(findTexture);
-		for (const auto& child : root.GetChildren()) reader.AddNode(*child, -1, false);
+		reader.AddRoot(root);
 		return reader.TakeResult();
 	}
 }

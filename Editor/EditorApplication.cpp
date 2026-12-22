@@ -1,5 +1,6 @@
 #include <Editor/EditorApplication.hpp>
 #include <Editor/Camera/EditorCameraScript.hpp>
+#include <Editor/Scene/ModelExport.hpp>
 #include <Editor/Scene/ModelImport.hpp>
 #include <Editor/Scene/NodeBounds.hpp>
 #include <Editor/Viewport/FrameStatistics.hpp>
@@ -31,6 +32,12 @@ namespace Editor
         // that doesn't fit is merged into one node. The margin is for the editor's actors and what the user adds next.
         constexpr size_t EntityCapacity = CoreEngine::ECS::COMPONENT_COUNT_PER_CHUNK * CoreEngine::ECS::MAX_COMPONENT_CHUNK_COUNT;
         constexpr size_t EntityMargin = 64;
+
+        // ", 2 warnings (see the log)" for the status bar, nothing when there are none.
+        std::string DescribeWarnings(size_t count)
+        {
+            return count == 0 ? std::string() : std::format(", {} warning{} (see the log)", count, count == 1 ? "" : "s");
+        }
     }
 
     EditorApplication::EditorApplication(CoreEngine::ApplicationConfiguration& configuration, WxEditorWindow& window)
@@ -270,20 +277,43 @@ namespace Editor
         }
 
         // The importer made the textures itself: tell the library where they came from, so the Inspector shows them
-        for (const auto& [texture, source] : result.Textures)
+        for (size_t i = 0; i < result.Textures.size(); ++i)
         {
-            mTextures.Register(texture, source);
+            mTextures.Register(result.Textures[i].first, result.Textures[i].second, result.TextureOrigins[i]);
         }
 
         mSelected = result.Root;
         mWindow->RefreshScene();
         FocusSelected();
-        std::string notes = result.Flattened ? " (merged into one node: too many nodes)" : "";
-        if (!result.Warnings.empty())
-        {
-            notes += std::format(", {} warning{} (see the log)", result.Warnings.size(), result.Warnings.size() == 1 ? "" : "s");
-        }
+        const std::string notes = (result.Flattened ? " (merged into one node: too many nodes)" : "") + DescribeWarnings(result.Warnings.size());
         mWindow->SetStatusText(std::format("Opened '{}' in {:.1f} ms: {} nodes, {} meshes, {} vertices, {} triangles{}", result.Root->GetName(), result.LoadMilliseconds, result.NodeCount, result.MeshCount, result.VertexCount, result.TriangleCount, notes));
+        return true;
+    }
+
+    bool EditorApplication::ExportScene(const std::string& path)
+    {
+        if (!mSceneRoot)
+        {
+            return false;
+        }
+
+        ModelExportResult result;
+        try
+        {
+            result = ModelExport::Save(path, *mSceneRoot, mTextures);
+        }
+        catch (const std::exception& error)
+        {
+            IP_CLIENT_ERROR("Exporting '{}' failed: {}", path, error.what());
+        }
+
+        if (!result.Succeeded)
+        {
+            mWindow->SetStatusText(std::format("Couldn't export '{}'", path));
+            return false;
+        }
+        const std::string name = path.substr(path.find_last_of("/\\") + 1);
+        mWindow->SetStatusText(std::format("Exported '{}': {} nodes, {} meshes{}", name, result.NodeCount, result.MeshCount, DescribeWarnings(result.Warnings.size())));
         return true;
     }
 

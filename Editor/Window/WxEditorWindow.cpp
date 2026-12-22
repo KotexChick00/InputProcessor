@@ -6,6 +6,7 @@
 #include <Editor/Panels/LightingPanel.hpp>
 #include <Editor/Panels/AnimatorPanel.hpp>
 #include <Editor/Panels/AnimationPanel.hpp>
+#include <Editor/Scene/ModelExport.hpp>
 #include <Editor/Scene/NodePresets.hpp>
 #include <Window/IWindowVisitor.hpp>
 #include <Logger/Logger.hpp>
@@ -32,6 +33,7 @@ namespace Editor
         enum MenuID
         {
             ID_OpenModel = wxID_HIGHEST + 1,
+            ID_ExportScene,
             ID_Rename,
             ID_Delete,
             ID_Focus,
@@ -50,6 +52,7 @@ namespace Editor
         const char* const ControlsHelp = "Viewport: RMB + mouse look, WASD move, Q/E down/up, Shift faster | MMB orbit, Shift + MMB pan, "
                                          "wheel zoom | LMB select / drag handles (Ctrl snaps) | W move, E rotate, R scale, F focus, Del delete";
         const char* const ModelWildcard = "3D models (*.gltf;*.glb;*.fbx;*.obj;*.dae;*.3ds;*.stl;*.ply)|*.gltf;*.glb;*.fbx;*.obj;*.dae;*.3ds;*.stl;*.ply|All files (*.*)|*.*";
+        const char* const ExportWildcard = "glTF Binary (*.glb)|*.glb|glTF (*.gltf)|*.gltf";
         const char* const ToolLabels[3] = {"Move (W)", "Rotate (E)", "Scale (R)"};
     }
 
@@ -199,6 +202,7 @@ namespace Editor
         auto* file = new wxMenu();
         file->Append(wxID_NEW, "&New Scene\tCtrl+N");
         file->Append(ID_OpenModel, "&Open Model...\tCtrl+O");
+        file->Append(ID_ExportScene, "&Export Scene...\tCtrl+E");
         file->AppendSeparator();
         file->Append(wxID_EXIT, "E&xit");
 
@@ -340,6 +344,10 @@ namespace Editor
                 }
             }
         }
+        else if (id == ID_ExportScene)
+        {
+            ShowExportDialog();
+        }
         else if (id == ID_Rename)
         {
             mHierarchy->BeginRename(mEditor->GetSelected());
@@ -367,6 +375,28 @@ namespace Editor
         else if (id >= ID_CreateFirst && id < ID_CreateFirst + static_cast<int>(NodePreset::Count))
         {
             mEditor->CreateNode(static_cast<NodePreset>(id - ID_CreateFirst), nullptr);
+        }
+    }
+
+    void WxEditorWindow::ShowExportDialog()
+    {
+        wxFileDialog dialog(mFrame, "Export Scene", wxEmptyString, "scene", ExportWildcard, wxFD_SAVE | wxFD_OVERWRITE_PROMPT);
+        if (dialog.ShowModal() != wxID_OK)
+        {
+            return;
+        }
+        const std::string chosen(dialog.GetPath().ToUTF8().data());
+        const std::string file = ModelExport::AddExtension(chosen, dialog.GetFilterIndex() == 1 ? ".gltf" : ".glb");
+        const wxString path = wxString::FromUTF8(file.c_str());
+        // The dialog asked before replacing the file it knows of, not the one with the extension added.
+        if (file != chosen && wxFileExists(path)
+            && wxMessageBox(wxString::Format("'%s' already exists. Replace it?", path), "Export Scene", wxYES_NO | wxICON_QUESTION, mFrame) != wxYES)
+        {
+            return;
+        }
+        if (!mEditor->ExportScene(file))
+        {
+            wxMessageBox(wxString::Format("Couldn't export '%s'. See the log for details.", path), "Export Scene", wxOK | wxICON_WARNING, mFrame);
         }
     }
 

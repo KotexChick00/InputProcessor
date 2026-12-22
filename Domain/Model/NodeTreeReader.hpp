@@ -15,7 +15,7 @@ namespace Model {
 		// Nguồn của một texture (ImportedTexture::Source rỗng khi không biết): ITexture không cho đọc lại điểm ảnh.
 		using TextureLookup = std::function<ImportedTexture(CoreEngine::ITexture*)>;
 
-		// Các node con của root thành node gốc của cảnh; bản thân root không được đọc.
+		// Các node con của root thành node gốc của cảnh. Bản thân root chỉ thành một node khi nó mang transform, mesh hoặc đèn.
 		static ImportedScene Read(const CoreEngine::Node& root, const TextureLookup& findTexture);
 	};
 }

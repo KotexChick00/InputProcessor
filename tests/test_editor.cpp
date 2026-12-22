@@ -1,7 +1,7 @@
 // Headless test program for the logic of the Editor (Editor/): the parts that don't need a window or OpenGL.
 //
 // Covers: AnimationEditing, AnimatorSelection, MeshPrimitives, NodePresets, NodeBounds, ModelImport (File > Open Model), FrameStatistics, ViewportPicker, TransformGizmo (hover and drag math), SelectionBoundsGizmo,
-// LightGizmo, TextureLibrary, the textures a model import reports, and the editor tools working on a model imported as a Node tree.
+// LightGizmo, TextureLibrary, the textures a model import reports, ModelExport (File > Export Scene), and the editor tools working on a model imported as a Node tree.
 // The panels and the window (wx) are checked by running the Editor.
 //
 // Usage:
@@ -21,6 +21,7 @@
 #include <Editor/Gizmo/SelectionBoundsGizmo.hpp>
 #include <Editor/Gizmo/TransformGizmo.hpp>
 #include <Editor/Scene/MeshPrimitives.hpp>
+#include <Editor/Scene/ModelExport.hpp>
 #include <Editor/Scene/ModelImport.hpp>
 #include <Editor/Scene/NodeBounds.hpp>
 #include <Editor/Scene/NodePresets.hpp>
@@ -44,7 +45,9 @@
 #include <glm/gtc/quaternion.hpp>
 #include <cmath>
 #include <filesystem>
+#include <fstream>
 #include <iostream>
+#include <iterator>
 #include <limits>
 #include <memory>
 #include <set>
@@ -992,6 +995,34 @@ static void TestTextureLibraryRegister()
     CHECK(textures.GetPath(&first).empty());
 }
 
+// The library also keeps what an export needs and a texture can't give back: the bytes of an embedded image, the sampler.
+static void TestTextureLibraryOrigin()
+{
+    TextureLibrary textures;
+    FakeTexture known;
+    FakeTexture unknown;
+    TextureOrigin origin;
+    origin.EmbeddedBytes = std::make_shared<const std::vector<unsigned char>>(std::vector<unsigned char>{1, 2, 3});
+    origin.Sampler.WrapSMethod = WrapMethod::ClampToEdge;
+
+    textures.Register(&known, "embedded image 0", origin);
+    CHECK(textures.GetPath(&known) == "embedded image 0");
+    CHECK(textures.GetOrigin(&known).EmbeddedBytes == origin.EmbeddedBytes);
+    CHECK(textures.GetOrigin(&known).Sampler.WrapSMethod == WrapMethod::ClampToEdge);
+    for (const ITexture* texture : {static_cast<const ITexture*>(&unknown), static_cast<const ITexture*>(nullptr)})
+    {
+        CHECK(textures.GetOrigin(texture).EmbeddedBytes == nullptr);
+        CHECK(textures.GetOrigin(texture).Sampler.WrapSMethod == TextureConfiguration().WrapSMethod);
+    }
+
+    // What it already knows stays, as with the source
+    textures.Register(&known, "other.png");
+    CHECK(textures.GetPath(&known) == "embedded image 0" && textures.GetOrigin(&known).EmbeddedBytes == origin.EmbeddedBytes);
+
+    textures.Clear();
+    CHECK(textures.GetOrigin(&known).EmbeddedBytes == nullptr);
+}
+
 // The normal map of a material is reported too, so the Inspector shows its file.
 static void TestModelImportNormalTexture()
 {
@@ -1081,6 +1112,110 @@ static void TestModelImportWarnings()
     const std::vector<std::string> warnings = load("models/gltf/Fox.gltf").Warnings;
     CHECK(warnings.size() == 2); // its animations and its skin aren't read
     CHECK(load("features/gltf/triangle.gltf").Warnings.empty());
+}
+
+// -----------------------------------------------------------------------------
+// ModelExport (File > Export Scene)
+// -----------------------------------------------------------------------------
+
+// Hands out a new texture for every image.
+class SeparateTextures : public FakeResources
+{
+public:
+    std::vector<std::unique_ptr<FakeTexture>> Textures;
+
+    ITexture* CreateTexture(const std::string&) override { return Textures.emplace_back(std::make_unique<FakeTexture>()).get(); }
+    ITexture* CreateTextureFromMemory(const unsigned char*, unsigned int) override { return Textures.emplace_back(std::make_unique<FakeTexture>()).get(); }
+};
+
+static void TestModelExportScene()
+{
+    const std::filesystem::path assets = TEST_ASSET_DIR;
+    const std::filesystem::path folder = std::filesystem::temp_directory_path() / "ip_model_export";
+    std::filesystem::remove_all(folder);
+    std::filesystem::create_directories(folder);
+    using Bytes = std::vector<unsigned char>;
+    // The bytes of the image each texture of an imported model came from
+    const auto readImages = [](const ModelImportResult& model)
+    {
+        std::vector<Bytes> images;
+        for (size_t i = 0; i < model.Textures.size(); ++i)
+        {
+            if (model.TextureOrigins[i].EmbeddedBytes != nullptr)
+            {
+                images.push_back(*model.TextureOrigins[i].EmbeddedBytes);
+                continue;
+            }
+            std::ifstream stream(model.Textures[i].second, std::ios::binary);
+            images.emplace_back(std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>());
+        }
+        return images;
+    };
+    {
+        SeparateTextures resources;
+        TextureLibrary library;
+        Unique<Node> root = Node::Create("Scene");
+        std::vector<Bytes> images;
+        size_t nodeCount = 0;
+        size_t meshCount = 0;
+        size_t vertexCount = 0;
+        for (const char* file : {"features/glb/embedded.glb", "features/gltf/textured.gltf"})
+        {
+            const ModelImportResult model = ModelImport::Load((assets / file).string(), *root, "", &resources, 1000);
+            CHECK(model.Root != nullptr && model.Textures.size() == 1 && model.TextureOrigins.size() == 1);
+            if (model.TextureOrigins.size() != 1)
+            {
+                return;
+            }
+            library.Register(model.Textures[0].first, model.Textures[0].second, model.TextureOrigins[0]);
+            images.push_back(readImages(model)[0]);
+            CHECK(!images.back().empty());
+            nodeCount += model.NodeCount;
+            meshCount += model.MeshCount;
+            vertexCount += model.VertexCount;
+        }
+
+        for (const char* name : {"scene.glb", "scene.gltf"})
+        {
+            const std::string path = (folder / name).string();
+            const ModelExportResult saved = ModelExport::Save(path, *root, library);
+            CHECK(saved.Succeeded && saved.Warnings.empty());
+            CHECK(saved.NodeCount == nodeCount && saved.MeshCount == meshCount);
+
+            Unique<Node> again = Node::Create("Again");
+            const ModelImportResult opened = ModelImport::Load(path, *again, "", &resources, 1000);
+            CHECK(opened.Root != nullptr && opened.Warnings.empty());
+            CHECK(opened.NodeCount == nodeCount + 1); // the two models get one node above them
+            CHECK(opened.MeshCount == meshCount && opened.VertexCount == vertexCount);
+            // Both models hold the same image, or each its own: the export writes an image once
+            const std::vector<Bytes> openedImages = readImages(opened);
+            for (const Bytes& image : images)
+            {
+                CHECK(std::find(openedImages.begin(), openedImages.end(), image) != openedImages.end());
+            }
+        }
+
+        CHECK(!ModelExport::Save((folder / "missing" / "scene.glb").string(), *root, library).Succeeded);
+        CHECK(!ModelExport::Save("", *root, library).Succeeded);
+        const Unique<Node> empty = Node::Create("Empty");
+        CHECK(!ModelExport::Save((folder / "empty.glb").string(), *empty, library).Succeeded);
+
+        // Textures the library knows nothing about are left out, with a warning each
+        const ModelExportResult untextured = ModelExport::Save((folder / "untextured.glb").string(), *root, TextureLibrary());
+        CHECK(untextured.Succeeded && untextured.Warnings.size() == 2);
+    }
+    std::filesystem::remove_all(folder);
+    ECS::Shutdown();
+}
+
+static void TestModelExportAddExtension()
+{
+    CHECK(ModelExport::AddExtension("D:/scene", ".glb") == "D:/scene.glb");
+    CHECK(ModelExport::AddExtension("D:/scene.v2", ".gltf") == "D:/scene.v2.gltf");
+    CHECK(ModelExport::AddExtension("D:/scene.gltf", ".glb") == "D:/scene.gltf");
+    CHECK(ModelExport::AddExtension("D:/SCENE.GLB", ".gltf") == "D:/SCENE.GLB");
+    CHECK(ModelExport::AddExtension("D:/a.glb/scene", ".glb") == "D:/a.glb/scene.glb");
+    CHECK(ModelExport::AddExtension("D:/c\xE1\xBA\xA3nh 1", ".glb") == "D:/c\xE1\xBA\xA3nh 1.glb");
 }
 
 // -----------------------------------------------------------------------------
@@ -1221,9 +1356,12 @@ int main(int argc, char** argv)
         {"LightGizmo", TestLightGizmo},
         {"TextureLibrary", TestTextureLibrary},
         {"TextureLibraryRegister", TestTextureLibraryRegister},
+        {"TextureLibraryOrigin", TestTextureLibraryOrigin},
         {"ModelImportTextures", TestModelImportTextures},
         {"ModelImportNormalTexture", TestModelImportNormalTexture},
         {"ModelImportWarnings", TestModelImportWarnings},
+        {"ModelExportScene", TestModelExportScene},
+        {"ModelExportAddExtension", TestModelExportAddExtension},
         {"EditorToolsOnImportedModel", TestEditorToolsOnImportedModel},
     };
 

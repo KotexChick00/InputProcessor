@@ -78,6 +78,7 @@
     <ClCompile Include="$(IPRoot)Editor\Panels\LightingPanel.cpp" />
     <ClCompile Include="$(IPRoot)Editor\Panels\TimelineCtrl.cpp" />
     <ClCompile Include="$(IPRoot)Editor\Scene\MeshPrimitives.cpp" />
+    <ClCompile Include="$(IPRoot)Editor\Scene\ModelExport.cpp" />
     <ClCompile Include="$(IPRoot)Editor\Scene\ModelImport.cpp" />
     <ClCompile Include="$(IPRoot)Editor\Scene\NodeBounds.cpp" />
     <ClCompile Include="$(IPRoot)Editor\Scene\NodePresets.cpp" />
@@ -94,6 +95,7 @@
     <ClInclude Include="$(IPRoot)Editor\Animation\AnimatorGraphLayout.hpp" />
     <ClInclude Include="$(IPRoot)Editor\Animation\AnimatorSelection.hpp" />
     <ClInclude Include="$(IPRoot)Editor\Assets\TextureLibrary.hpp" />
+    <ClInclude Include="$(IPRoot)Editor\Assets\TextureOrigin.hpp" />
     <ClInclude Include="$(IPRoot)Editor\Camera\EditorCameraScript.hpp" />
     <ClInclude Include="$(IPRoot)Editor\EditorApplication.hpp" />
     <ClInclude Include="$(IPRoot)Editor\Gizmo\GizmoMeshes.hpp" />
@@ -122,6 +124,7 @@
     <ClInclude Include="$(IPRoot)Editor\Panels\LightingPanel.hpp" />
     <ClInclude Include="$(IPRoot)Editor\Panels\TimelineCtrl.hpp" />
     <ClInclude Include="$(IPRoot)Editor\Scene\MeshPrimitives.hpp" />
+    <ClInclude Include="$(IPRoot)Editor\Scene\ModelExport.hpp" />
     <ClInclude Include="$(IPRoot)Editor\Scene\ModelImport.hpp" />
     <ClInclude Include="$(IPRoot)Editor\Scene\NodeBounds.hpp" />
     <ClInclude Include="$(IPRoot)Editor\Scene\NodePresets.hpp" />

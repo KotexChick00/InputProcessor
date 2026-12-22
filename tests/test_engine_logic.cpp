@@ -2613,6 +2613,26 @@ void TestNodeTreeReaderWarnings() {
     std::cout << "  -> Node tree warnings PASS!\n";
 }
 
+// Node gốc thường rỗng và không được xuất. Có thứ gì trên nó thì không được mất trong im lặng.
+void TestNodeTreeReaderRoot() {
+    std::cout << "[RUN] Reading what the root Node itself carries...\n";
+    const auto read = [](const Node& root) { return Model::NodeTreeReader::Read(root, [](CoreEngine::ITexture*) { return Model::ImportedTexture(); }); };
+    Unique<Node> scene = Node::Create("Scene");
+    scene->CreateChild("child")->AddComponent<TransformComponent>(glm::vec3(1, 0, 0));
+    assert(read(*scene).Nodes.size() == 1 && read(*scene).Warnings.empty());
+
+    scene->AddComponent<SkyboxComponent>();
+    assert(read(*scene).Nodes.size() == 1 && read(*scene).Warnings.size() == 1 && HasWarning(read(*scene), "'Scene'"));
+
+    // Transform của gốc dời mọi node con, nên gốc phải thành một node của file.
+    scene->AddComponent<TransformComponent>(glm::vec3(0, 5, 0));
+    scene->AddComponent<PointLightComponent>();
+    const Model::ImportedScene moved = read(*scene);
+    assert(moved.Nodes.size() == 2 && moved.Nodes[0].Name == "Scene" && moved.Nodes[0].Position.y == 5 && moved.Nodes[0].Lights.size() == 1);
+    assert(moved.Nodes[1].Name == "child" && moved.Nodes[1].Parent == 0 && moved.Warnings.size() == 1);
+    std::cout << "  -> Root Node PASS!\n";
+}
+
 struct TestCase {
     const char* Name;
     void (*Run)();
@@ -2667,6 +2687,7 @@ int main(int argc, char** argv) {
         { "GltfExportFiles", TestGltfExportFiles },
         { "NodeTreeRoundTrip", TestNodeTreeRoundTrip },
         { "NodeTreeReaderWarnings", TestNodeTreeReaderWarnings },
+        { "NodeTreeReaderRoot", TestNodeTreeReaderRoot },
         { "CameraBoundariesAndKeyboard", TestCameraBoundariesAndKeyboard },
         { "CameraBindingsAndGestures", TestCameraBindingsAndGestures },
     };

@@ -123,6 +123,9 @@
     <ClCompile Include="$(IPRoot)Editor\Scene\MeshPrimitives.cpp">
       <Filter>Editor\Scene</Filter>
     </ClCompile>
+    <ClCompile Include="$(IPRoot)Editor\Scene\ModelExport.cpp">
+      <Filter>Editor\Scene</Filter>
+    </ClCompile>
     <ClCompile Include="$(IPRoot)Editor\Scene\ModelImport.cpp">
       <Filter>Editor\Scene</Filter>
     </ClCompile>
@@ -165,6 +168,9 @@
       <Filter>Editor\Animation</Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Editor\Assets\TextureLibrary.hpp">
+      <Filter>Editor\Assets</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Editor\Assets\TextureOrigin.hpp">
       <Filter>Editor\Assets</Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Editor\Camera\EditorCameraScript.hpp">
@@ -249,6 +255,9 @@
       <Filter>Editor\Panels</Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Editor\Scene\MeshPrimitives.hpp">
+      <Filter>Editor\Scene</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Editor\Scene\ModelExport.hpp">
       <Filter>Editor\Scene</Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Editor\Scene\ModelImport.hpp">

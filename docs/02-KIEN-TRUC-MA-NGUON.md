@@ -97,7 +97,7 @@ Ba nguyên tắc dựng nên toàn bộ thiết kế:
 | `Editor/Panels/`, `Editor/Inspectors/` | `HierarchyPanel`, `InspectorPanel`, `LightingPanel`, `AnimatorPanel` (đồ thị `AnimatorGraphCtrl`), `AnimationPanel` (thanh thời gian `TimelineCtrl`), các `*Inspector` | `Editor` |
 | `Editor/Animation/` | phần không cần wx của hai panel animation: `AnimationEditing`, `AnimatorSelection`, `AnimatorGraphLayout` | `Editor` |
 | `Editor/Gizmo/`, `Editor/Viewport/` | tay cầm di chuyển/xoay/tỉ lệ, khung chọn, lưới, đèn; chọn bằng tia, `FrameStatistics` (FPS) | `Editor` |
-| `Editor/Scene/`, `Editor/Assets/`, `Editor/Camera/` | primitive, preset, nhập model, thư viện texture, camera editor | `Editor` |
+| `Editor/Scene/`, `Editor/Assets/`, `Editor/Camera/` | primitive, preset, nhập model, xuất cảnh, thư viện texture, camera editor | `Editor` |
 | `main.cpp` | `DomainDemo`: cảnh mẫu bằng component | |
 | `tests/` | 5 bộ test + `assets/` | |
 | `msvc/` | project Visual Studio sinh bởi `msvc/generate.py` | |
@@ -635,6 +635,7 @@ flowchart LR
 - **Ảnh.** PNG và JPEG giữ nguyên từng byte; loại khác đổi sang PNG vì glTF không nhận. Ảnh giống nhau chỉ ghi một lần; ảnh khác nhau trùng tên thì được thêm số.
 - **Đèn.** Màu lớn hơn 1 chuyển bớt sang cường độ; `Range` từ `UnlimitedLightRange` trở lên nghĩa là không giới hạn nên không ghi. Đèn lệch với node, hoặc node có nhiều đèn, thành node con.
 - **Phần `NodeTreeReader` không đọc**: component bị tắt, camera, skybox, script, animator, shader riêng, texture không rõ nguồn. Mỗi thứ có một mục trong `ImportedScene::Warnings`.
+- **Node gốc của cảnh** không thành node trong file, trừ khi chính nó mang transform, mesh hoặc đèn.
 - **Mesh hoặc đèn trên Node không có `TransformComponent`** được renderer đặt ở gốc toạ độ thế giới, không theo Node cha. Khi có Node cha mang transform, nó được xuất thành một node gốc riêng để vẫn ở đúng chỗ đó.
 - **Không tròn vòng tuyệt đối**: `FaceSides::Unspecified` đọc lại thành `Double` (glTF chỉ có có/không), `ClampToBorder` thành `ClampToEdge`, mesh trong node có nhiều mesh mất tên riêng.
 
@@ -686,7 +687,7 @@ flowchart TB
 ### Điều cần nhớ
 
 - **Hai nhóm entity**: *cảnh* (cây `Node` dưới `mSceneRoot`, thứ người dùng chỉnh sửa) và *actor của editor* (camera, gizmo, lưới) nằm ngoài cây, không bao giờ được chọn, lưu hay liệt kê.
-- **Lệnh giữa hai frame**: panel và menu chạy trong `PollEvents`, gọi các lệnh của `EditorApplication` (`CreateNode`, `DeleteNode`, `RenameNode`, `ReparentNode`, `ImportModel`, `Select`, `FocusSelected`, ...). Sau mỗi lệnh, editor báo cửa sổ làm tươi những gì nó hiển thị.
+- **Lệnh giữa hai frame**: panel và menu chạy trong `PollEvents`, gọi các lệnh của `EditorApplication` (`CreateNode`, `DeleteNode`, `RenameNode`, `ReparentNode`, `ImportModel`, `ExportScene`, `Select`, `FocusSelected`, ...). Sau mỗi lệnh, editor báo cửa sổ làm tươi những gì nó hiển thị.
 - **Editor là công cụ**, nên là nơi duy nhất (cùng `GridGizmo`) được tới `SystemManager::GetSystem<RendererSystem>()`: `Assets/TextureLibrary` lấy `GetResourceManager()` từ đó; phần còn lại của Editor (kể cả nhập model) hỏi `TextureLibrary`.
 - **Panel Lighting** chỉnh cấu hình chung của cả cảnh (ambient, `ShadowSettings`) qua `EditorApplication`, rồi tới `LightManager` (singleton của `Core/`, không phải system). Cấu hình này không gắn với Node gốc (khác Skybox) và `NewScene` không đặt lại nó.
 - **Không dựng lại grid sau khi một ô combo đổi** (sửa ở `635d042`): xóa wxPropertyGrid (`Clear`) khi control combo của ô vừa đổi còn sống làm nó vẽ danh sách lựa chọn đã bị giải phóng (crash). Vì vậy `IComponentInspector::Apply` không bao giờ trả `true` cho một ô `AddEnum` (Camera hiện cả Field Of View lẫn Size), và panel Lighting cập nhật giá trị tại chỗ (`RefreshShadowValues`) thay vì dựng lại.
@@ -723,7 +724,13 @@ sequenceDiagram
 
 Kéo thả file model vào cửa sổ Editor đi đúng đường này (`wxEVT_DROP_FILES` gọi `ImportModel`). Model mới được thêm **dưới gốc cảnh** (`mSceneRoot`), với tên không trùng. Thất bại thì node cha không đổi và thanh trạng thái báo lỗi. File có phần không đọc được (animation, skin, extension bị bỏ qua...) thì thanh trạng thái thêm `N warnings (see the log)`, nội dung nằm trong log.
 
-Texture của material do importer tự tạo qua resource manager, còn `TextureLibrary` chỉ nhớ nguồn của texture do nó nạp. Vì thế importer ghi thêm nguồn của từng texture vào `ImportedMaterial` (`DiffuseTextureSource`, `SpecularTextureSource`: đường dẫn file đã tìm được, hoặc nhãn ảnh nhúng như `embedded image 0`, không chứa ký tự cấm trong tên file vì ô chọn file của property grid từ chối chúng), `ModelImport::Load` trả danh sách (texture, nguồn) trong `ModelImportResult::Textures`, và `ImportModel` đăng ký chúng bằng `TextureLibrary::Register`: nhờ đó ô Diffuse/Specular Texture của Inspector hiện được nguồn của texture model nhập.
+Texture của material do importer tự tạo qua resource manager, còn `TextureLibrary` chỉ nhớ nguồn của texture do nó nạp. Vì thế importer ghi thêm nguồn của từng texture vào `ImportedMaterial` (`DiffuseTextureSource`, `SpecularTextureSource`: đường dẫn file đã tìm được, hoặc nhãn ảnh nhúng như `embedded image 0`, không chứa ký tự cấm trong tên file vì ô chọn file của property grid từ chối chúng), `ModelImport::Load` trả danh sách (texture, nguồn) trong `ModelImportResult::Textures` (kèm `TextureOrigins`: byte ảnh nhúng và cách lấy mẫu, để xuất lại), và `ImportModel` đăng ký chúng bằng `TextureLibrary::Register`: nhờ đó ô Diffuse/Specular Texture của Inspector hiện được nguồn của texture model nhập.
+
+### Xuất cảnh (Ctrl+E)
+
+File > Export Scene gọi `EditorApplication::ExportScene` → `ModelExport::Save`: `NodeTreeReader` đọc cây dưới `mSceneRoot`, hỏi `TextureLibrary` (`GetPath`, `GetOrigin`) nguồn của từng texture, rồi `GltfSceneExporter` ghi file (xem [mục 10](#10-domain-nhập-và-xuất-model)). Camera, gizmo và lưới của Editor nằm ngoài cây nên không bị xuất. Ambient, tone mapping và cấu hình bóng là của cả cảnh, không thuộc Node nào, nên cũng không được ghi.
+
+Gõ tên không có đuôi `.glb` hay `.gltf` thì đuôi của bộ lọc đang chọn được thêm vào. Có phần không xuất được thì thanh trạng thái thêm `N warnings (see the log)`.
 
 ### Điều khiển trong viewport
 

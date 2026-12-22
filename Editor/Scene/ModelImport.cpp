@@ -37,29 +37,10 @@ namespace Editor
         }
         result.Flattened = scene->Flattened;
         result.Warnings = scene->Warnings;
-        const auto addTexture = [&result](CoreEngine::ITexture* texture, const std::string& source)
+        for (const Model::ImportedTexture& texture : scene->Textures)
         {
-            if (texture == nullptr || source.empty())
-            {
-                return;
-            }
-            for (const auto& known : result.Textures)
-            {
-                if (known.first == texture)
-                {
-                    return;
-                }
-            }
-            result.Textures.emplace_back(texture, source);
-        };
-        for (const Model::ImportedNode& node : scene->Nodes)
-        {
-            for (const Model::ImportedMesh& mesh : node.Meshes)
-            {
-                addTexture(mesh.Material.DiffuseTexture, mesh.Material.DiffuseTextureSource);
-                addTexture(mesh.Material.SpecularTexture, mesh.Material.SpecularTextureSource);
-                addTexture(mesh.Material.NormalTexture, mesh.Material.NormalTextureSource);
-            }
+            result.Textures.emplace_back(texture.Texture, texture.Source);
+            result.TextureOrigins.push_back({texture.EmbeddedBytes, texture.Sampler});
         }
         root->Traverse([&result](const CoreEngine::Node&) { ++result.NodeCount; });
         result.LoadMilliseconds = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - loadStart).count();

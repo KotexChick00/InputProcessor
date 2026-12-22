@@ -102,6 +102,7 @@ namespace Editor
         void CreateMenuBar();
         wxWindow* CreateToolBar();
         void OnMenu(wxCommandEvent& event);
+        void ShowExportDialog();
 
     private:
         // wx objects: the frame owns its children (canvas, panels); the window owns the frame and the GL context.
