@@ -395,9 +395,9 @@ namespace Editor
         {
             const glm::mat4& model = transform->GetModelMatrix();
             target = glm::vec3(model[3]);
-            radius = 0.5f * std::max({glm::length(glm::vec3(model[0])), glm::length(glm::vec3(model[1])), glm::length(glm::vec3(model[2]))});
+            radius = std::max(0.5f, 0.5f * std::max({glm::length(glm::vec3(model[0])), glm::length(glm::vec3(model[1])), glm::length(glm::vec3(model[2]))}));
         }
-        mCameraScript->Focus(target, std::max(radius, 0.5f));
+        mCameraScript->Focus(target, radius);
     }
 
     void EditorApplication::ResetCamera()

@@ -370,12 +370,12 @@ Kéo mũi tên dịch chuyển phải đổi chuyển động 2D của chuột t
 
 - **Xoay**: tia cắt **mặt phẳng vuông góc trục xoay** đi qua tâm; góc giữa hai hướng (tâm → điểm cắt) trước và sau là góc xoay.
 - **Kích thước không đổi trên màn hình**: kích thước thế giới của tay cầm tỉ lệ với khoảng cách tới camera, nên gần hay xa nó đều to như nhau.
-- **Bước nhảy**: giữ Ctrl để làm tròn (0,25 đơn vị; 0,1 tỉ lệ; 15 độ).
+- **Bước nhảy**: giữ Ctrl để làm tròn (0,25 m; 0,1 tỉ lệ; 15°).
 - Gizmo là **actor ngoài cây cảnh**: mesh màu đỉnh + `MeshConfigComponent` tắt kiểm tra độ sâu để luôn nổi lên trên, và không bao giờ bị chọn, lưu hay liệt kê.
 
 ### Lưới nền
 
-`GridGizmo` vẽ **một quad** theo camera trên mặt phẳng y = 0, còn các đường kẻ được **fragment shader tìm theo từng pixel**: đường chống răng cưa, bề rộng không đổi trên màn hình, mức lưới (1, 10, 100 đơn vị) mờ dần khi ô quá nhỏ, và mờ theo khoảng cách. Rẻ hơn nhiều so với vẽ hàng nghìn đoạn thẳng.
+`GridGizmo` vẽ **một quad** theo camera trên mặt phẳng y = 0, còn các đường kẻ được **fragment shader tìm theo từng pixel**: đường chống răng cưa, bề rộng không đổi trên màn hình, mức lưới (1, 10, 100 m) mờ dần khi ô quá nhỏ, và mờ theo khoảng cách. Rẻ hơn nhiều so với vẽ hàng nghìn đoạn thẳng.
 
 ## 13. Camera của Editor
 
@@ -419,7 +419,7 @@ Thư viện `Domain/Camera` (`OrbitCamera`, `InputMap`, máy trạng thái `Idle
 - **Chưa có emissive, opacity texture.**
 - **Vật liệu là Phong, không phải PBR.** Metallic/roughness của glTF chỉ được xấp xỉ.
 - **Trong suốt chỉ sắp xếp theo mesh**, không theo tam giác.
-- **Chưa chuẩn hóa đơn vị**: FBX thường tính bằng cm, glTF bằng m; hai model cùng cảnh có thể lệch cỡ 100 lần.
+- **OBJ, STL, PLY, 3DS không ghi đơn vị**: 1 đơn vị của file được coi là 1 m. Model làm bằng mm hay cm sẽ to gấp 1000 hoặc 100 lần; sửa bằng Scale của node gốc.
 - **Chọn theo hộp bao**, không theo tam giác.
 - **Chỉ backend OpenGL 4.1** (enum có `DirectX`, `Vulkan` nhưng chưa cài đặt) và **chỉ cửa sổ wxWidgets**.
 - **Chưa có build Release hay CI**; test chỉ chạy tay trên Debug.

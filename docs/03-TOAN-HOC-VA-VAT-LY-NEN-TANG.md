@@ -54,7 +54,7 @@ Các con số ví dụ dưới đây được tính lại bằng script (Python/
 
 Hệ tay phải nghĩa là: nếu +X chỉ sang phải và +Y chỉ lên thì +Z chỉ **về phía người nhìn** (ra khỏi màn hình). Vì thế "phía trước" của camera là −Z.
 
-Đơn vị độ dài: **đơn vị cảnh** tùy ý (không gắn với mét). File glTF dùng mét, file FBX thường dùng centimet, nên hai model cùng cảnh có thể chênh 100 lần (một giới hạn đã biết).
+Đơn vị độ dài là **mét**: 1 đơn vị trong cảnh là 1 m. Model được đổi sang mét khi nhập (tài liệu 02, mục nhập model).
 
 ## 2. Vector
 
@@ -251,7 +251,7 @@ Phụ thuộc theo `1/d`: **gần camera, độ sâu thay đổi rất nhanh; xa
 | 100 | 0,9991 | 0,9996 |
 | 1000 (mặt xa) | 1,0000 | 1,0000 |
 
-**95% dải độ sâu đã dùng hết trong 1 đơn vị đầu tiên.** Hệ quả thực tế: độ chính xác độ sâu ở xa kém. Với bộ đệm 24-bit (phụ thuộc phần cứng), tại `d = 100` hai bề mặt phải cách nhau khoảng `0,012` đơn vị mới phân biệt được; gần hơn sẽ **z-fighting** (hai mặt chập chờn). Hai cách giảm: tăng `N` (near xa camera hơn) và giảm `F`. Tỉ lệ `F/N` mới là thứ quyết định độ chính xác, không phải riêng `F`.
+**95% dải độ sâu đã dùng hết trong 1 m đầu tiên.** Hệ quả thực tế: độ chính xác độ sâu ở xa kém. Với bộ đệm 24-bit (phụ thuộc phần cứng), tại `d = 100` hai bề mặt phải cách nhau khoảng `0,012` m mới phân biệt được; gần hơn sẽ **z-fighting** (hai mặt chập chờn). Hai cách giảm: tăng `N` (near xa camera hơn) và giảm `F`. Tỉ lệ `F/N` mới là thứ quyết định độ chính xác, không phải riêng `F`.
 
 ### Bỏ chiếu (unproject)
 
@@ -566,10 +566,10 @@ Các hằng số liên quan trong `EditorCameraScript`:
 
 | Đại lượng | Giá trị | Ghi chú |
 |---|---|---|
-| Tốc độ bay | 5 đơn vị/giây | Shift ×3; con lăn khi giữ chuột phải nhân `1,2^nấc` |
+| Tốc độ bay | 5 m/s | Shift ×3; con lăn khi giữ chuột phải nhân `1,2^nấc` |
 | Độ nhạy nhìn | 0,005 rad/pixel | chuyển động chuột (pixel) → góc: ánh xạ **tuyến tính**; nhìn quanh dựa trên **độ dời chuột**, không nhân `deltaTime` |
 | Thu phóng | `khoảng_cách × 0,88^nấc` | thay đổi theo tỉ lệ (mục 8) |
-| Dịch ngang (pan) | `2 · d · tan(fovY/2) / H` đơn vị mỗi pixel | cùng công thức "một pixel rộng bao nhiêu" ở mục 6, nên điểm dưới con trỏ **bám theo chuột** ở độ sâu của điểm trục |
+| Dịch ngang (pan) | `2 · d · tan(fovY/2) / H` mét mỗi pixel | cùng công thức "một pixel rộng bao nhiêu" ở mục 6, nên điểm dưới con trỏ **bám theo chuột** ở độ sâu của điểm trục |
 | Giới hạn pitch | ±89° | tránh `forward ∥ up` |
 
 Hướng nhìn từ hai góc (tọa độ cầu):

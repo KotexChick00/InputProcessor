@@ -453,7 +453,7 @@ void TestSceneImportFbxSpotCone() {
         std::cout << "  half-angles " << glm::degrees(light.InnerConeAngle) << " and " << glm::degrees(light.OuterConeAngle) << " degrees, expected 20 and 30\n";
         assert(FloatEqual(light.InnerConeAngle, glm::radians(20.0f)) && FloatEqual(light.OuterConeAngle, glm::radians(30.0f)));
         const TransformComponent* transform = ECS::ComponentManager::GetInstance().GetComponentByEntityID<TransformComponent>(light.GetOwner());
-        assert(transform && Vec3Equal(transform->GetWorldPosition(), { 0, 3, 0 }) && Vec3Equal(transform->GetForward(), { 0, -1, 0 }));
+        assert(transform && Vec3Equal(transform->GetWorldPosition(), { 0, 0.03f, 0 }) && Vec3Equal(transform->GetForward(), { 0, -1, 0 }));
         ++spotCount;
     }
     assert(spotCount == 1);
@@ -579,9 +579,10 @@ void TestSceneImportKeepsGeometry() {
         assert(flat);
         Model::AssimpBoundingBox expected;
         size_t expectedVertices = 0;
+        const float unit = file == cube ? 0.01f : 1.0f; // The old import keeps the file's centimeters
         for (const auto& mesh : flat->GetMeshes()) {
             expectedVertices += mesh.Vertices.size();
-            for (const auto& vertex : mesh.Vertices) expected.expand(vertex.Position);
+            for (const auto& vertex : mesh.Vertices) expected.expand(vertex.Position * unit);
         }
         assert(expectedVertices > 0);
         const float tolerance = 1e-3f * std::max(1.0f, glm::length(expected.getMax() - expected.getMin()));
@@ -615,6 +616,45 @@ void TestSceneImportKeepsGeometry() {
     }
     ECS::Shutdown();
     std::cout << "  -> Node tree geometry PASS!\n";
+}
+
+// Every length is in meters (SI). An FBX file says how many centimeters its unit is (Cube.fbx is Blender's default cube, 2 m
+// wide, stored as 200), a COLLADA file how many meters (cube_with_2UVs.DAE is 2 inches wide), glTF is always in meters.
+// OBJ, STL, PLY and 3DS don't say: their unit counts as a meter.
+void TestSceneImportLengthsInMeters() {
+    std::cout << "[RUN] Imported lengths in meters...\n";
+    Model::AssimpSceneImporter importer(nullptr);
+    struct Sample { const char* File; glm::vec3 Size; };
+    const Sample samples[] = {
+        { "../../assets/models/Cube/Cube.fbx", { 2, 2, 2 } },
+        { "models/fbx/Wolf_One_fbx7.4_binary.fbx", { 0.225f, 0.5757f, 1.015f } },
+        { "models/fbx/cubes_with_mirroring_and_pivot.fbx", { 0.2093f, 0.305f, 0.3277f } }, // Its unit is 100 cm
+        { "models/dae/cube_with_2UVs.DAE", { 0.0508f, 0.0508f, 0.0508f } },
+        { "models/glb/TestCharacter.glb", { 0.8838f, 1.965f, 0.315f } },
+        { "models/ply/cube_uv.ply", { 2, 2, 2 } },
+    };
+    for (const Sample& sample : samples) {
+        const std::string file = (std::filesystem::path(TEST_ASSET_DIR) / sample.File).string();
+        // As a tree, then flattened into one node
+        for (size_t maxEntities : { size_t(1000), size_t(1) }) {
+            auto scene = importer.ImportScene(file.c_str(), maxEntities);
+            assert(scene);
+            Unique<Node> root = Node::Create("Scene");
+            assert(Model::ModelNodeBuilder::Build(*scene, *root, "model"));
+            Model::AssimpBoundingBox box;
+            root->Traverse([&box](Node& node) {
+                const MeshComponent* mesh = node.GetComponent<MeshComponent>();
+                if (!mesh) return;
+                const glm::mat4 world = node.GetComponent<TransformComponent>()->GetModelMatrix();
+                for (const glm::vec3& position : mesh->GetMeshData().Positions) box.expand(glm::vec3(world * glm::vec4(position, 1.0f)));
+            });
+            const glm::vec3 size = box.getMax() - box.getMin();
+            std::cout << "  " << sample.File << (scene->Flattened ? " (flattened)" : "") << ": " << size.x << " x " << size.y << " x " << size.z << " m\n";
+            assert(Vec3Equal(size, sample.Size, 1e-3f * glm::length(sample.Size)));
+        }
+    }
+    ECS::Shutdown();
+    std::cout << "  -> Lengths in meters PASS!\n";
 }
 
 // UV của mesh theo quy ước Assimp (gốc dưới-trái, V hướng lên), khớp OpenglTexture lật ảnh khi nạp: file glTF
@@ -1327,6 +1367,7 @@ int main(int argc, char** argv) {
         { "SceneImportTangentsOfModels", TestSceneImportTangentsOfModels },
         { "SceneImportLightRange", TestSceneImportLightRange },
         { "SceneImportFbxSpotCone", TestSceneImportFbxSpotCone },
+        { "SceneImportLengthsInMeters", TestSceneImportLengthsInMeters },
         { "SceneImportBuildsNodeTree", TestSceneImportBuildsNodeTree },
         { "CameraBoundariesAndKeyboard", TestCameraBoundariesAndKeyboard },
         { "CameraBindingsAndGestures", TestCameraBindingsAndGestures },
