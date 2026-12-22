@@ -1,4 +1,5 @@
 #include <Editor/Scene/MeshPrimitives.hpp>
+#include <Systems/Renderer/Components/MeshTangentGenerator.hpp>
 #include <glm/gtc/constants.hpp>
 #include <cmath>
 
@@ -73,6 +74,7 @@ namespace Editor
             }
             AddQuad(mesh, first, first + 1, first + 2, first + 3);
         }
+        CoreEngine::MeshTangentGenerator::Generate(mesh);
         return mesh;
     }
 
@@ -85,6 +87,7 @@ namespace Editor
         AddVertex(mesh, {0.5f, 0.0f, -0.5f}, up, {1, 1});
         AddVertex(mesh, {-0.5f, 0.0f, -0.5f}, up, {0, 1});
         AddQuad(mesh, 0, 1, 2, 3);
+        CoreEngine::MeshTangentGenerator::Generate(mesh);
         return mesh;
     }
 
@@ -96,11 +99,14 @@ namespace Editor
         {
             const float v = static_cast<float>(ring) / rings;
             const float polar = v * pi; // 0 at the top
+            // Exactly 0 at both poles (sin(pi) isn't): their vertices must share one position, otherwise the triangles
+            // collapsed there have a tiny, random area that turns the tangents around.
+            const float radius = ring == 0 || ring == rings ? 0.0f : std::sin(polar);
             for (unsigned int segment = 0; segment <= segments; ++segment)
             {
                 const float u = static_cast<float>(segment) / segments;
                 const float azimuth = u * 2.0f * pi;
-                const glm::vec3 normal(std::sin(polar) * std::sin(azimuth), std::cos(polar), std::sin(polar) * std::cos(azimuth));
+                const glm::vec3 normal(radius * std::sin(azimuth), std::cos(polar), radius * std::cos(azimuth));
                 AddVertex(mesh, normal * 0.5f, normal, {u, 1.0f - v});
             }
         }
@@ -115,6 +121,7 @@ namespace Editor
                 AddQuad(mesh, top, bottom, bottom + 1, top + 1);
             }
         }
+        CoreEngine::MeshTangentGenerator::Generate(mesh);
         return mesh;
     }
 
@@ -165,6 +172,7 @@ namespace Editor
                 }
             }
         }
+        CoreEngine::MeshTangentGenerator::Generate(mesh);
         return mesh;
     }
 }

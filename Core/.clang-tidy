@@ -1,0 +1,9 @@
+# Core/ writes constants in UPPER_SNAKE_CASE; everything else comes from the .clang-tidy at the repo root.
+InheritParentConfig: true
+CheckOptions:
+  readability-identifier-naming.ConstexprVariableCase: UPPER_CASE
+  readability-identifier-naming.GlobalConstantCase: UPPER_CASE
+  readability-identifier-naming.ClassConstantCase: UPPER_CASE
+  readability-identifier-naming.ClassConstantIgnoredRegexp: 's[A-Z][A-Za-z0-9]*' # Static members keep the s prefix
+  readability-identifier-naming.StaticConstantCase: UPPER_CASE
+  readability-identifier-naming.StaticConstantIgnoredRegexp: 's[A-Z][A-Za-z0-9]*'

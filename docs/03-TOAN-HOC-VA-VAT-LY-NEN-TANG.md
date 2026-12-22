@@ -31,6 +31,7 @@ Các con số ví dụ dưới đây được tính lại bằng script (Python/
 16. [Màu, alpha và trộn lớp](#16-màu-alpha-và-trộn-lớp)
 17. [Camera như máy ảnh lỗ kim](#17-camera-như-máy-ảnh-lỗ-kim)
 18. [Động học và thời gian](#18-động-học-và-thời-gian)
+19. [Vật liệu PBR metallic-roughness](#19-vật-liệu-pbr-metallic-roughness)
 
 [Bảng công thức tra nhanh](#bảng-công-thức-tra-nhanh) · [Giới hạn của mô hình](#giới-hạn-của-mô-hình) · [Tài liệu tham khảo](#tài-liệu-tham-khảo)
 
@@ -54,7 +55,19 @@ Các con số ví dụ dưới đây được tính lại bằng script (Python/
 
 Hệ tay phải nghĩa là: nếu +X chỉ sang phải và +Y chỉ lên thì +Z chỉ **về phía người nhìn** (ra khỏi màn hình). Vì thế "phía trước" của camera là −Z.
 
-Đơn vị độ dài: **đơn vị cảnh** tùy ý (không gắn với mét). File glTF dùng mét, file FBX thường dùng centimet, nên hai model cùng cảnh có thể chênh 100 lần (một giới hạn đã biết).
+### Đơn vị đo
+
+Mọi đại lượng dùng hệ **SI**. Editor hiện đơn vị ngay sau giá trị.
+
+| Đại lượng | Đơn vị | Ghi chú |
+|---|---|---|
+| Độ dài, vị trí, tầm đèn, near/far | mét (m) | model được đổi sang mét khi nhập (tài liệu 02, mục nhập model) |
+| Thời gian | giây (s) | `Time`, key của animation; thanh trạng thái ghi ms |
+| Góc | radian (rad) trong code | Editor hiện độ (°), là đơn vị ngoài SI được phép dùng cùng SI |
+| Cường độ đèn Point, Spot | candela (cd) | như `KHR_lights_punctual` của glTF |
+| Cường độ đèn Directional | lux (lx) | độ rọi trên mặt vuông góc với tia |
+
+Không có đơn vị SI: tỉ lệ, màu, độ mờ, `shininess`, metallic, roughness, emissive strength là số thuần; phơi sáng tính bằng EV, mỗi bậc gấp đôi.
 
 ## 2. Vector
 
@@ -251,7 +264,7 @@ Phụ thuộc theo `1/d`: **gần camera, độ sâu thay đổi rất nhanh; xa
 | 100 | 0,9991 | 0,9996 |
 | 1000 (mặt xa) | 1,0000 | 1,0000 |
 
-**95% dải độ sâu đã dùng hết trong 1 đơn vị đầu tiên.** Hệ quả thực tế: độ chính xác độ sâu ở xa kém. Với bộ đệm 24-bit (phụ thuộc phần cứng), tại `d = 100` hai bề mặt phải cách nhau khoảng `0,012` đơn vị mới phân biệt được; gần hơn sẽ **z-fighting** (hai mặt chập chờn). Hai cách giảm: tăng `N` (near xa camera hơn) và giảm `F`. Tỉ lệ `F/N` mới là thứ quyết định độ chính xác, không phải riêng `F`.
+**95% dải độ sâu đã dùng hết trong 1 m đầu tiên.** Hệ quả thực tế: độ chính xác độ sâu ở xa kém. Với bộ đệm 24-bit (phụ thuộc phần cứng), tại `d = 100` hai bề mặt phải cách nhau khoảng `0,012` m mới phân biệt được; gần hơn sẽ **z-fighting** (hai mặt chập chờn). Hai cách giảm: tăng `N` (near xa camera hơn) và giảm `F`. Tỉ lệ `F/N` mới là thứ quyết định độ chính xác, không phải riêng `F`.
 
 ### Bỏ chiếu (unproject)
 
@@ -369,7 +382,7 @@ Hình trụ (`MakeCylinder`) tương tự: thân dùng `(sin α, 0, cos α)` là
 smoothstep = 3t² − 2t³          (đa thức Hermite)
 ```
 
-Giá trị 0 tại `t = 0`, 1 tại `t = 1`, và **đạo hàm bằng 0 ở cả hai đầu**: chuyển tiếp trơn, không có "gãy". Dùng cho hình nón spot và độ mờ của lưới. Ví dụ với nón trong 20°, nón ngoài 30°, điểm lệch 25° ⇒ `smoothstep(cos30°, cos20°, cos25°) ≈ 0,570`.
+Giá trị 0 tại `t = 0`, 1 tại `t = 1`, và **đạo hàm bằng 0 ở cả hai đầu**: chuyển tiếp trơn, không có "gãy". Dùng cho độ mờ của lưới. Ví dụ `smoothstep(0, 1, 0,25) ≈ 0,156`.
 
 - **Hàm mũ cho thu phóng**: `distance ← distance · 0,88^cuộn` và `tốc độ bay ← tốc độ · 1,2^cuộn`. Nhân cùng một hệ số mỗi nấc cho cảm giác **đều theo tỉ lệ** (mỗi nấc giảm 12% khoảng cách), không phải cộng một lượng cố định: cộng cố định thì gần thì quá nhạy mà xa thì quá chậm.
 
@@ -406,7 +419,7 @@ Hai điểm đáng chú ý: (1) mỗi lần chọn, picker tính lại hộp bao
 
 ## 11. Ánh sáng như tia và định luật nghịch đảo bình phương
 
-Engine dùng **quang học hình học**: ánh sáng đi thẳng từ nguồn tới bề mặt, không có nhiễu xạ, phản xạ nhiều lần (ánh sáng gián tiếp) hay bóng đổ. Mỗi pixel chỉ hỏi "mỗi đèn chiếu vào điểm này mạnh bao nhiêu" rồi cộng lại.
+Engine dùng **quang học hình học**: ánh sáng đi thẳng từ nguồn tới bề mặt, không có nhiễu xạ hay phản xạ nhiều lần (ánh sáng gián tiếp). Mỗi pixel chỉ hỏi "mỗi đèn chiếu vào điểm này mạnh bao nhiêu" rồi cộng lại; bóng đổ được tính riêng bằng shadow map (tài liệu 02, mục Bóng).
 
 **Định luật nghịch đảo bình phương.** Một nguồn điểm phát công suất `Φ` đều mọi hướng. Năng lượng lan trên mặt cầu bán kính `d` có diện tích `4π d²`, nên **công suất trên một đơn vị diện tích** (độ rọi, *irradiance*) tại khoảng cách `d`, trên mặt vuông góc với tia, là:
 
@@ -422,7 +435,9 @@ Nhân đôi khoảng cách thì độ rọi còn 1/4.
 | **Point** | nguồn điểm, đẳng hướng | suy giảm theo `d`, tầm `range` |
 | **Spot** | nguồn điểm bị chắn thành hình nón | suy giảm theo `d` và theo góc |
 
-Cường độ trong engine là **đại lượng không đơn vị** (`Color × Intensity`, đã nhân sẵn khi gửi lên GPU), không phải watt hay lumen. Nó chỉ có nghĩa tương đối giữa các đèn.
+Cường độ của Point và Spot tính bằng **candela**, của Directional bằng **lux** (`Color × Intensity`, đã nhân sẵn khi gửi lên GPU). Hai đơn vị khớp nhau qua `E = I / d²`: đèn 2 cd ở cách 2 m rọi 0,5 lx, sáng đúng bằng đèn Directional 0,5 lx (`CheckLightUnits` trong `test_wx_integration`). Mức hiển thị: 1 lx chiếu thẳng vào mặt trắng cho pixel trắng khi phơi sáng 0 EV.
+
+> **Giới hạn.** Phong cộng ánh sáng trên màu đã mã hóa gamma, nên gấp đôi số lux không bằng tăng 1 EV (bằng 2,2 EV). Vì vậy chưa thể nhập số đo ngoài đời, như nắng 100 000 lx, rồi bù bằng phơi sáng. Vật liệu PBR (mục 19) cộng ánh sáng tuyến tính nên không bị giới hạn này: gấp đôi số lux đúng bằng tăng 1 EV.
 
 ## 12. Định luật cosin Lambert và phản xạ khuếch tán
 
@@ -440,7 +455,7 @@ diffuse = base · max(N·L, 0) · bức_xạ_đèn
 
 Giải thích `max(·, 0)`: khi `N·L < 0` đèn ở phía sau mặt phẳng, bề mặt quay lưng với nó và không nhận ánh sáng. Không có "ánh sáng âm", nên kẹp về 0. Shader cũng dùng điều kiện này (`diffuseFactor > 0`) để quyết định có tính phản chiếu hay không.
 
-> **Quy ước.** Phản xạ Lambert đúng vật lý có thừa số `1/π` (`BRDF = albedo/π`). Code **không** nhân `1/π`: coi cường độ đèn đã gộp hằng số này, để đèn cường độ 1 chiếu thẳng vào vật albedo 1 cho đúng pixel trắng 1. Đây là quy ước phổ biến của mô hình Phong cổ điển.
+> **Quy ước.** Phản xạ Lambert đúng vật lý có thừa số `1/π` (`BRDF = albedo/π`). Code **không** nhân `1/π`: coi cường độ đèn đã gộp hằng số này, để đèn cường độ 1 chiếu thẳng vào vật albedo 1 cho đúng pixel trắng 1. Đây là quy ước phổ biến của mô hình Phong cổ điển. Vật liệu PBR theo cùng quy ước (mục 19).
 
 ## 13. Định luật phản xạ và thành phần phản chiếu Phong
 
@@ -475,22 +490,23 @@ Chi tiết cài đặt:
 Nghịch đảo bình phương thuần túy `1/d²` có hai vấn đề: **→ ∞ khi `d → 0`** (đèn sát bề mặt làm cháy sáng) và **không bao giờ về 0** (mọi đèn ảnh hưởng mọi pixel, không thể bỏ qua đèn ở xa). Engine dùng công thức (`Attenuation` trong shader Phong):
 
 ```
-atten(d) = clamp(1 − (d/range)⁴, 0, 1)²  /  (d² + 1)
+atten(d) = clamp(1 − (d/range)⁴, 0, 1)²  /  max(d², 0,0001)
 ```
 
-- Mẫu `d² + 1` giữ hữu hạn tại `d = 0` (giá trị lớn nhất là 1).
+- Mẫu `max(d², 0,0001)` là đúng `d²` từ 1 cm trở ra; dưới 1 cm giá trị đứng ở 10 000 thay vì tới vô cực.
 - Tử số là một **cửa sổ trơn** bằng 1 gần đèn và về đúng **0 tại `d = range`** với đạo hàm cũng bằng 0 (vì lũy thừa bốn rồi bình phương), nên không có "mép" lộ ra khi đèn vừa chạm tới vật.
 
 Ví dụ với `range = 10`:
 
-| `d` | `1/(d²+1)` thuần | `atten(d)` có cửa sổ |
+| `d` | `1/d²` thuần | `atten(d)` có cửa sổ |
 |---|---|---|
-| 1 | 0,5000 | 0,4999 |
-| 5 | 0,0385 | 0,0338 |
-| 9 | 0,0122 | 0,0014 |
-| 10 | 0,0099 | **0** |
+| 0,5 | 4,0000 | 4,0000 |
+| 1 | 1,0000 | 0,9998 |
+| 5 | 0,0400 | 0,0352 |
+| 9 | 0,0123 | 0,0015 |
+| 10 | 0,0100 | **0** |
 
-Gần đèn gần như trùng với `1/d²`; chỉ gần `range` mới bị ép về 0. Dạng công thức này được dùng trong bộ máy Unreal Engine 4 (Brian Karis, *Real Shading in Unreal Engine 4*, SIGGRAPH 2013).
+Gần đèn trùng với `1/d²`; chỉ gần `range` mới bị ép về 0. Cửa sổ lấy từ Unreal Engine 4 (Brian Karis, *Real Shading in Unreal Engine 4*, SIGGRAPH 2013). Mẫu gốc ở đó là `d² + 1` vì Unreal tính bằng **cm**: `+1` chỉ có tác dụng trong khoảng 1 cm quanh đèn. Engine này tính bằng mét, nên cùng số `+1` làm đèn cách bề mặt 1 m chỉ còn một nửa độ sáng; vì vậy không dùng.
 
 ## 15. Đèn chiếu hình nón
 
@@ -503,18 +519,24 @@ cos θ = (−L) · s
 Vì `cos` **giảm** trên [0, π], `θ < α ⇔ cos θ > cos α`. Do đó chỉ cần so cosin, không phải gọi `acos` cho từng pixel:
 
 ```
-hình_nón = smoothstep( cos αₒ,  cos αᵢ,  cos θ )
+t        = clamp( (cos θ − cos αₒ) / max(cos αᵢ − cos αₒ, 0,001), 0, 1 )
+hình_nón = t²
 ```
 
-Bằng 0 ngoài nón ngoài, 1 trong nón trong, chuyển trơn ở giữa (mục 8). Cần `αᵢ ≤ αₒ` (tức `cos αₒ ≤ cos αᵢ`); nếu ngược lại, `smoothstep` của GLSL không xác định. Hệ số cuối là `hình_nón × suy_giảm_theo_khoảng_cách`.
+Bằng 0 ngoài nón ngoài, 1 trong nón trong, ở giữa giảm nhanh gần nón trong rồi thoải dần ra rìa. Đây là mã tham khảo của `KHR_lights_punctual`, nên một file glTF ra cùng nón với các trình xem khác. Ví dụ nón trong 20°, nón ngoài 30°, điểm lệch 25° ⇒ `t² ≈ 0,299`. Hai nón bằng nhau thì `max` chặn chia cho 0 và nón có mép sắc. Hệ số cuối là `hình_nón × suy_giảm_theo_khoảng_cách`.
 
 ## 16. Màu, alpha và trộn lớp
 
 ### Màu
 
-Màu là bộ ba (đỏ, lục, lam) trong [0, 1], nhân từng kênh: `base = Diffuse × texture × màu_đỉnh`. Tổng ánh sáng cộng từng kênh và có thể **vượt 1**; giá trị > 1 bị phần cứng cắt về 1 khi ghi vào ảnh 8 bit (đèn mạnh làm "cháy" màu).
+Màu là bộ ba (đỏ, lục, lam) trong [0, 1], nhân từng kênh: `base = Diffuse × texture × màu_đỉnh` (PBR: `BaseColor` thay cho `Diffuse`). Tổng ánh sáng cộng từng kênh và có thể **vượt 1**; giá trị > 1 bị phần cứng cắt về 1 khi ghi vào ảnh 8 bit (đèn mạnh làm "cháy" màu).
 
-> **Gamma.** Màn hình không hiển thị tuyến tính: giá trị điểm ảnh `x` hiển thị độ sáng xấp xỉ `x^2,2`. Các phép chiếu sáng đúng vật lý phải làm trong **không gian tuyến tính** rồi mã hóa lại. Tìm theo từ khóa `gamma`/`srgb` không thấy mã nào trong `Core/`, `Domain/`, `Editor/` xử lý gamma: texture nạp dạng `GL_RGBA8` (không phải sRGB) và framebuffer không bật sRGB. Hệ quả là phép chiếu sáng chạy trên giá trị đã mã hóa gamma: một pixel "0,5" hiển thị tối hơn độ sáng 0,5 tuyến tính (`0,5^2,2 ≈ 0,22`), và vùng chuyển sáng-tối trông gắt hơn. Đây là giới hạn đã biết, không phải lỗi logic; sửa đúng cần đổi cả cách nạp texture (sRGB) lẫn bước ghi ra màn hình.
+> **Gamma.** Màn hình không hiển thị tuyến tính: giá trị điểm ảnh `x` hiển thị độ sáng xấp xỉ `x^2,2`. Các phép chiếu sáng đúng vật lý phải làm trong **không gian tuyến tính** rồi mã hóa lại. Hai loại vật liệu của engine làm khác nhau:
+>
+> - **PBR** làm đúng như vậy: texture màu nạp dạng `GL_SRGB8_ALPHA8` để GPU giải mã khi lấy mẫu, ánh sáng cộng trên số tuyến tính, và cuối shader mã hóa `x^(1/2,2)`. GPU giải mã bằng đường cong sRGB thật còn shader mã hóa bằng số mũ 2,2, nên một màu không chiếu sáng đi qua shader lệch nhiều nhất khoảng 2/255 ở mức từ 64 trở lên và 9/255 ở vùng rất tối.
+> - **Phong** chiếu sáng thẳng trên giá trị đã mã hóa: texture nạp dạng `GL_RGBA8`, không giải mã, không mã hóa. Một pixel "0,5" hiển thị tối hơn độ sáng 0,5 tuyến tính (`0,5^2,2 ≈ 0,22`), và vùng chuyển sáng-tối trông gắt hơn. Đây là giới hạn đã biết, giữ lại để cảnh cũ không đổi màu.
+>
+> Framebuffer không bật sRGB, nên trộn alpha của cả hai loại làm trên màu đã mã hóa.
 
 ### Hợp lớp "over" (Porter–Duff)
 
@@ -544,7 +566,7 @@ B rồi A:  B over nền = 0,5·0,2 + 0,5·0 = 0,1; A over đó = 0,5·1  + 0,5�
 
 ### Texture và bộ lọc
 
-Texture nạp `GL_RGBA8` kèm `glGenerateMipmap`: các mức thu nhỏ (**mipmap**) là trung bình các pixel mức trên. Với ảnh có alpha, trung bình làm alpha **thấp đi ở vùng mảnh** (lông, lá), nên tấm lông xa trông "mỏng" hơn. Với alpha test, vật có thể biến mất dần khi ra xa. Màu cũng bị trung bình **không nhân với alpha** (alpha thẳng, *straight alpha*), nên viền có thể ám màu của pixel trong suốt ở rìa.
+Texture nạp `GL_RGBA8` hoặc `GL_SRGB8_ALPHA8` (mục Màu ở trên) kèm `glGenerateMipmap`: các mức thu nhỏ (**mipmap**) là trung bình các pixel mức trên. Với ảnh có alpha, trung bình làm alpha **thấp đi ở vùng mảnh** (lông, lá), nên tấm lông xa trông "mỏng" hơn. Với alpha test, vật có thể biến mất dần khi ra xa. Màu cũng bị trung bình **không nhân với alpha** (alpha thẳng, *straight alpha*), nên viền có thể ám màu của pixel trong suốt ở rìa.
 
 ## 17. Camera như máy ảnh lỗ kim
 
@@ -565,10 +587,10 @@ Các hằng số liên quan trong `EditorCameraScript`:
 
 | Đại lượng | Giá trị | Ghi chú |
 |---|---|---|
-| Tốc độ bay | 5 đơn vị/giây | Shift ×3; con lăn khi giữ chuột phải nhân `1,2^nấc` |
+| Tốc độ bay | 5 m/s | Shift ×3; con lăn khi giữ chuột phải nhân `1,2^nấc` |
 | Độ nhạy nhìn | 0,005 rad/pixel | chuyển động chuột (pixel) → góc: ánh xạ **tuyến tính**; nhìn quanh dựa trên **độ dời chuột**, không nhân `deltaTime` |
 | Thu phóng | `khoảng_cách × 0,88^nấc` | thay đổi theo tỉ lệ (mục 8) |
-| Dịch ngang (pan) | `2 · d · tan(fovY/2) / H` đơn vị mỗi pixel | cùng công thức "một pixel rộng bao nhiêu" ở mục 6, nên điểm dưới con trỏ **bám theo chuột** ở độ sâu của điểm trục |
+| Dịch ngang (pan) | `2 · d · tan(fovY/2) / H` mét mỗi pixel | cùng công thức "một pixel rộng bao nhiêu" ở mục 6, nên điểm dưới con trỏ **bám theo chuột** ở độ sâu của điểm trục |
 | Giới hạn pitch | ±89° | tránh `forward ∥ up` |
 
 Hướng nhìn từ hai góc (tọa độ cầu):
@@ -581,6 +603,50 @@ vị trí camera = pivot − forward · distance
 Kiểm tra: `yaw = 0`, `pitch = 0` cho `forward = (0, 0, −1)`: nhìn dọc −Z, khớp quy ước ở mục 1.
 
 `Application` **không kẹp** `deltaTime`: sau một lần đứng hình dài (kéo cửa sổ, điểm dừng debug) bước thời gian đầu tiên rất lớn, camera có thể nhảy xa. Với script mới cần cân nhắc tự kẹp.
+
+## 19. Vật liệu PBR metallic-roughness
+
+Vật liệu của file glTF được vẽ bằng `PbrMaterialData`, theo mô hình trong phụ lục B của đặc tả glTF 2.0. Số trong ngoặc là số công thức trong *Real-Time Rendering* (bản 4), cũng là số ghi trong chú thích của shader.
+
+**Ý tưởng.** Bề mặt gồm vô số mặt gương nhỏ (*microfacet*) nghiêng quanh pháp tuyến. Roughness càng lớn thì chúng càng nghiêng lung tung và vệt sáng càng rộng. Vệt sáng chỉ do các mặt gương hướng đúng vào vector nửa `h = normalize(l + v)`. Kim loại phản chiếu ánh sáng theo màu của nó và không khuếch tán; chất điện môi (nhựa, gỗ, đá) phản chiếu 4% không màu khi nhìn thẳng, phần còn lại khuếch tán theo màu nền.
+
+Với `α = roughness²`, `n` pháp tuyến, `l` hướng tới đèn, `v` hướng tới camera:
+
+```
+π·D = α² / ((n·h)²(α² − 1) + 1)²                                              (9.41)  phân bố GGX
+V   = 0,5 / ( n·l √(α² + (n·v)²(1 − α²)) + n·v √(α² + (n·l)²(1 − α²)) )       (9.43)  che khuất Smith, đã chia 4 (n·l)(n·v)
+F   = F₀ + (1 − F₀)(1 − v·h)⁵                                                 (9.16)  Fresnel, xấp xỉ Schlick
+
+phản_chiếu = (π·D) · V
+điện_môi   = mix(màu_nền, phản_chiếu, F với F₀ = 0,04)
+kim_loại   = phản_chiếu · (F với F₀ = màu_nền)
+
+ánh_sáng = Σ_đèn  bức_xạ · (n·l) · mix(điện_môi, kim_loại, metallic)
+```
+
+`F₀ = 0,04` là phản xạ khi nhìn thẳng của chất có chiết suất 1,5: `((1,5 − 1)/(1,5 + 1))²` (9.17).
+
+> **Quy ước.** BRDF trong đặc tả có `1/π` ở phần khuếch tán và ở `D`. Code nhân cả BRDF với π, giống Phong (mục 12): đèn 1 lx chiếu thẳng vào mặt trắng nhám cho ánh sáng 0,97 (điểm ảnh 251/255, với Phong là 255), nên hai loại vật liệu sáng gần như nhau dưới cùng một đèn. Trình xem khác giữ `1/π` thì cùng một file có đèn sẽ tối hơn π lần.
+
+**Kiểm bằng tay** khi `l`, `v`, `n` trùng nhau (`n·h = 1`, `V = 1/4`, `F = F₀`), đèn 1 lx (`PbrMaterialApplication::CheckByHand`):
+
+| Vật liệu | Tính | Ánh sáng ra |
+|---|---|---|
+| điện môi trắng, roughness 1 | `0,96·1 + 0,04·1·¼` | 0,97 |
+| điện môi đen, roughness 0,5 (`α = 0,25`, `π·D = 16`) | `0,04·16·¼` | 0,16 |
+| kim loại xám 0,5, roughness 1 | `0,5·1·¼` | 0,125 |
+
+**Ambient** được coi là môi trường một màu, sáng đều từ mọi phía. Bề mặt trắng phản chiếu lại toàn bộ. Kim loại phản chiếu màu môi trường nhân màu của nó, nên không bị đen dù chưa có ảnh môi trường. Ở rìa vật, độ phản chiếu tăng theo `F₀ + (max(1 − roughness, F₀) − F₀)(1 − n·v)⁵` (9.18): bề mặt càng nhám thì rìa càng ít sáng lên. Màu ambient trong Editor là màu hiển thị, nên shader giải mã nó trước (`^2,2`).
+
+**Các texture.** Metallic-roughness: kênh G nhân với roughness, kênh B nhân với metallic. Occlusion: kênh R chỉ bớt **ambient**, không bớt ánh sáng của đèn. Emissive: cộng thêm vào ánh sáng ra, nhân `EmissiveStrength`.
+
+**Cuối shader:** `màu = mã_hóa(nén(ánh_sáng · 2^EV))`, với nén là Reinhard nếu bật và mã hóa là `x^(1/2,2)`.
+
+Chi tiết cài đặt:
+
+- Roughness nhỏ nhất là 0,045. Đèn của engine không có kích thước, nên dưới mức đó vệt sáng quá nhỏ để thấy, và `α²` nhỏ gần bằng sai số của `float` khi tính `(n·h)²(α² − 1) + 1`.
+- `n·v` được chặn dưới ở 10⁻⁴: ở rìa vật hoặc khi có normal map, pháp tuyến có thể quay lưng với camera.
+- Mô hình chỉ tính ánh sáng nảy một lần giữa các mặt gương nhỏ, nên kim loại rất nhám tối hơn ngoài đời một chút.
 
 ---
 
@@ -604,12 +670,15 @@ Kiểm tra: `yaw = 0`, `pitch = 0` cho `forward = (0, 0, −1)`: nhìn dọc −
 | Góc có dấu | `atan2((a×b)·n, a·b)` | 6 | `TransformGizmo::Drag` |
 | Cỡ không đổi trên màn hình | `d·tan(fovY/2)·φ` | 6 | `TransformGizmo::GetScreenScale` |
 | Mặt cầu | `(sin φ sin θ, cos φ, sin φ cos θ)` | 7 | `MeshPrimitives::MakeSphere` |
-| smoothstep | `3t² − 2t³` | 8 | shader |
+| smoothstep | `3t² − 2t³` | 8 | `GridShader` |
 | Nghịch đảo bình phương | `E = Φ/(4πd²)` | 11 | `Attenuation` |
 | Lambert | `E = I cos θ / d²`, `max(N·L,0)` | 12 | `Shade` |
 | Phong | `max(V·R,0)^shininess` | 13 | `Shade` |
-| Suy giảm có cửa sổ | `clamp(1−(d/r)⁴)²/(d²+1)` | 14 | `Attenuation` |
-| Nón spot | `smoothstep(cos αₒ, cos αᵢ, cos θ)` | 15 | shader Phong |
+| Phân bố GGX | `α²/((n·h)²(α²−1)+1)²` | 19 | `Shade` (PBR) |
+| Fresnel (Schlick) | `F₀ + (1−F₀)(1−v·h)⁵` | 19 | `Shade` (PBR) |
+| Mã hóa màu | `x^(1/2,2)` | 16, 19 | `ToDisplay` |
+| Suy giảm có cửa sổ | `clamp(1−(d/r)⁴)²/max(d²,0,0001)` | 14 | `Attenuation` |
+| Nón spot | `clamp((cos θ − cos αₒ)/(cos αᵢ − cos αₒ), 0, 1)²` | 15 | `ConeAttenuation` |
 | Over | `C_o = α_s C_s + (1−α_s) C_d` | 16 | `BlendOptions` trong `ModelNodeBuilder` |
 | FOV ngang | `2·atan(tan(fovY/2)·A)` | 17 | |
 | Tích phân chuyển động | `x += v·dt` | 18 | `EditorCameraScript` |
@@ -618,11 +687,10 @@ Kiểm tra: `yaw = 0`, `pitch = 0` cho `forward = (0, 0, −1)`: nhìn dọc −
 
 Những thứ **chưa** có, để biết khi nhìn một hình vẽ ra có vẻ "không đúng":
 
-- **Không có bóng đổ** (không shadow map): một đèn chiếu xuyên qua mọi vật.
-- **Không có ánh sáng gián tiếp**: chỉ có ambient hằng số.
-- **Không có gamma/sRGB**: chiếu sáng trên giá trị đã mã hóa gamma (mục 16).
-- **Không có PBR**: không năng lượng bảo toàn, không Fresnel, không metallic/roughness; Phong có thể phản xạ nhiều hơn năng lượng nhận vào.
-- **Không có tone mapping/HDR**: giá trị > 1 bị cắt.
+- **Không có ánh sáng gián tiếp**: chỉ có ambient hằng số. Vật liệu PBR chưa có ánh sáng từ ảnh môi trường (IBL), nên kim loại chỉ phản chiếu đèn và một màu.
+- **Phong chiếu sáng trên giá trị đã mã hóa gamma** (mục 16), không bảo toàn năng lượng và không có Fresnel: nó có thể phản xạ nhiều hơn năng lượng nhận vào. PBR thì không mắc các lỗi này (mục 19).
+- **Trộn alpha trên màu đã mã hóa** (mục 16), với cả hai loại vật liệu.
+- **Không có framebuffer HDR**: giá trị > 1 bị cắt, trừ khi bật tone mapping Reinhard hoặc giảm phơi sáng (tài liệu 02, mục Renderer).
 - **Sắp xếp trong suốt chỉ theo mesh** (mục 7, tài liệu 01).
 - **Không có mô phỏng vật lý**: không va chạm, không chuyển động có lực.
 - **Độ chính xác `float`** cho thời gian và độ sâu (mục 5, 9).
@@ -635,5 +703,6 @@ Những thứ **chưa** có, để biết khi nhìn một hình vẽ ra có vẻ
 - Eric Lengyel. *Mathematics for 3D Game Programming and Computer Graphics*. Ma trận pháp tuyến, phép chiếu, độ chính xác độ sâu.
 - Brian Karis. *Real Shading in Unreal Engine 4*, SIGGRAPH 2013 (cửa sổ suy giảm khoảng cách).
 - Joey de Vries. *LearnOpenGL* (learnopengl.com): ánh sáng Phong, UBO và std140, trộn alpha, gamma.
+- Khronos Group. *glTF 2.0 Specification*, Appendix B: BRDF Implementation (vật liệu metallic-roughness).
 - Bui Tuong Phong. *Illumination for Computer Generated Pictures*. Communications of the ACM, 1975 (mô hình Phong).
 - Thomas Porter, Tom Duff. *Compositing Digital Images*. SIGGRAPH 1984 (toán tử "over").

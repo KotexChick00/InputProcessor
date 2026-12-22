@@ -12,8 +12,8 @@ namespace Editor
     void TransformInspector::Populate(PropertyBuilder& builder, const CoreEngine::Node& node)
     {
         const TransformComponent* transform = node.GetComponent<TransformComponent>();
-        builder.AddVec3("Position", transform->GetPosition(), 0.1);
-        builder.AddVec3("Rotation", glm::degrees(transform->GetRotationEuler()), 5.0);
+        builder.AddVec3("Position", transform->GetPosition(), 0.1, PropertyUnit::Meter);
+        builder.AddVec3("Rotation", glm::degrees(transform->GetRotationEuler()), 5.0, PropertyUnit::Degree);
         builder.AddVec3("Scale", transform->GetScale(), 0.1);
     }
 

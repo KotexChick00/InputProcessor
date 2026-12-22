@@ -1,0 +1,116 @@
+# clang-tidy for the whole repo (needs LLVM 19+; Visual Studio ships it, see tools/tidy.ps1).
+# Core/.clang-tidy and Domain/.clang-tidy inherit this file and only change the naming rules.
+#
+# The bug-finding groups are enabled as a whole, minus the checks that are only noise here. The style checks are
+# listed one by one, so a Visual Studio update never adds new style warnings by itself.
+Checks:
+  - '-*'
+
+  # Bugs and performance
+  - 'bugprone-*'
+  - 'clang-analyzer-*'
+  - 'performance-*'
+  - '-bugprone-easily-swappable-parameters'
+  - '-bugprone-exception-escape'
+  - '-bugprone-implicit-widening-of-multiplication-result'
+  - '-bugprone-throwing-static-initialization'   # glm constants at namespace scope
+  - '-clang-analyzer-optin.cplusplus.VirtualCall' # Opengl* destructors call their own getters on purpose
+  - '-performance-enum-size'
+  - '-performance-no-int-to-ptr'                  # OpenGL takes buffer offsets as pointers
+  - 'cppcoreguidelines-pro-type-member-init'
+  - 'cppcoreguidelines-slicing'
+
+  # Conventions of the repo
+  - 'readability-identifier-naming'
+  - 'readability-braces-around-statements'
+  - 'misc-const-correctness'
+  - 'google-explicit-constructor'
+  - 'modernize-use-override'
+  - 'modernize-use-using'
+  - 'modernize-use-nullptr'
+  - 'modernize-use-bool-literals'
+  - 'modernize-use-emplace'
+  - 'modernize-use-default-member-init'
+  - 'modernize-use-equals-default'
+  - 'modernize-use-equals-delete'
+  - 'modernize-make-unique'
+  - 'modernize-make-shared'
+  - 'modernize-loop-convert'
+  - 'modernize-avoid-c-style-cast'
+  - 'modernize-deprecated-headers'
+  - 'modernize-redundant-void-arg'
+
+  # Dead or misleading code
+  - 'misc-definitions-in-headers'
+  - 'misc-redundant-expression'
+  - 'misc-unused-alias-decls'
+  - 'misc-unused-parameters'
+  - 'misc-unused-using-decls'
+  - 'readability-container-contains'
+  - 'readability-container-size-empty'
+  - 'readability-delete-null-pointer'
+  - 'readability-duplicate-include'
+  - 'readability-inconsistent-declaration-parameter-name'
+  - 'readability-make-member-function-const'
+  - 'readability-misleading-indentation'
+  - 'readability-qualified-auto'
+  - 'readability-redundant-*'
+  - '-readability-redundant-access-specifiers'    # A second "private:" separates methods from fields
+  - 'readability-simplify-boolean-expr'
+  - 'readability-static-accessed-through-instance'
+
+# These make clang-tidy (and tools/tidy.ps1) fail; every other check is a reminder.
+WarningsAsErrors: 'bugprone-*,clang-analyzer-*'
+
+# Report the headers of the repo, not those of vcpkg (wx, glm, assimp...) or glad.
+HeaderFilterRegex: '[\\/](Core|Domain|Editor|tests)[\\/]'
+ExcludeHeaderFilterRegex: '[\\/](vcpkg_installed|Library)[\\/]'
+FormatStyle: file
+
+CheckOptions:
+  # int -> float is everywhere in the graphics code; the other narrowings are still reported.
+  bugprone-narrowing-conversions.WarnOnIntegerToFloatingPointNarrowingConversion: false
+  # Braces are only required around a body of two lines or more.
+  readability-braces-around-statements.ShortStatementLines: 2
+  # !(a && b) is how CHECK() expands.
+  readability-simplify-boolean-expr.SimplifyDeMorgan: false
+
+  # Naming (CLAUDE.md, "Coding rules")
+  readability-identifier-naming.NamespaceCase: CamelCase
+  readability-identifier-naming.ClassCase: CamelCase
+  readability-identifier-naming.ClassIgnoredRegexp: 'wx[A-Z].*' # Forward declarations of wxWidgets
+  # Interfaces start with I. clang-tidy cannot tell an interface from another abstract class, so this covers every class
+  # with a pure virtual function; one that is only partly implemented is named Base*, and the older ones are listed.
+  readability-identifier-naming.AbstractClassCase: CamelCase
+  readability-identifier-naming.AbstractClassPrefix: I
+  readability-identifier-naming.AbstractClassIgnoredRegexp: 'Base[A-Z].*|KeyboardInput|MouseInput|MemoryAllocator|wx[A-Z].*'
+  readability-identifier-naming.StructCase: CamelCase
+  readability-identifier-naming.EnumCase: CamelCase
+  readability-identifier-naming.EnumConstantCase: CamelCase
+  readability-identifier-naming.EnumConstantIgnoredRegexp: 'ID_[A-Z][A-Za-z0-9]*' # wx command ids
+  readability-identifier-naming.TypeAliasCase: CamelCase
+  readability-identifier-naming.TypeAliasIgnoredRegexp: 'iterator_category|value_type|difference_type|pointer|reference'
+  readability-identifier-naming.TypedefCase: CamelCase
+  readability-identifier-naming.TemplateParameterCase: CamelCase
+  readability-identifier-naming.FunctionCase: CamelCase
+  readability-identifier-naming.FunctionIgnoredRegexp: 'Test[A-Za-z0-9]+_temp_[A-Z][A-Za-z0-9]*' # Temporary tests
+  readability-identifier-naming.MethodCase: CamelCase
+  readability-identifier-naming.MethodIgnoredRegexp: 'begin|end' # Range-based for
+  readability-identifier-naming.PublicMemberCase: CamelCase
+  readability-identifier-naming.PrivateMemberCase: CamelCase
+  readability-identifier-naming.PrivateMemberPrefix: m
+  readability-identifier-naming.ProtectedMemberCase: CamelCase
+  readability-identifier-naming.ProtectedMemberPrefix: m
+  readability-identifier-naming.ClassMemberCase: CamelCase
+  readability-identifier-naming.ClassMemberPrefix: s
+  readability-identifier-naming.StaticVariableCase: CamelCase
+  readability-identifier-naming.StaticVariablePrefix: s
+  readability-identifier-naming.ParameterCase: camelBack
+  readability-identifier-naming.LocalVariableCase: camelBack
+  readability-identifier-naming.MacroDefinitionCase: UPPER_CASE
+
+  # Constants (constexpr, static const, const at namespace or class scope); Core/ uses UPPER_CASE.
+  readability-identifier-naming.ConstexprVariableCase: CamelCase
+  readability-identifier-naming.GlobalConstantCase: CamelCase
+  readability-identifier-naming.ClassConstantCase: CamelCase
+  readability-identifier-naming.StaticConstantCase: CamelCase

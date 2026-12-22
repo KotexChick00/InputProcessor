@@ -14,10 +14,10 @@ namespace Editor
     {
         const SpotLightComponent* light = node.GetComponent<SpotLightComponent>();
         builder.AddColour("Color", light->Color);
-        builder.AddFloat("Intensity", light->Intensity, 0.1, 0.0, 1000.0);
-        builder.AddFloat("Range", light->Range, 0.5, 0.01, 10000.0);
-        builder.AddFloat("Inner Angle", glm::degrees(light->InnerConeAngle), 1.0, 0.0, 89.0);
-        builder.AddFloat("Outer Angle", glm::degrees(light->OuterConeAngle), 1.0, 0.0, 89.0);
+        builder.AddFloat("Intensity", light->Intensity, 0.1, 0.0, MaxLightIntensity, PropertyUnit::Candela);
+        builder.AddFloat("Range", light->Range, 0.5, 0.01, 10000.0, PropertyUnit::Meter);
+        builder.AddFloat("Inner Angle", glm::degrees(light->InnerConeAngle), 1.0, 0.0, 89.0, PropertyUnit::Degree);
+        builder.AddFloat("Outer Angle", glm::degrees(light->OuterConeAngle), 1.0, 0.0, 89.0, PropertyUnit::Degree);
         builder.AddBool("Cast Shadows", light->CastShadows);
         builder.AddFloat("Shadow Bias", light->ShadowBias, 0.001, 0.0, 1.0);
     }

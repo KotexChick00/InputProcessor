@@ -104,9 +104,9 @@ namespace CoreEngine
         return frameBuffer;
     }
 
-    IFrameDepthCubeBuffer* OpenglFrameBufferManager::CreateDepthCubeFrameBuffer(unsigned int size)
+    IFrameDepthCubeBuffer* OpenglFrameBufferManager::CreateDepthCubeFrameBuffer(unsigned int size, unsigned int cubeCount)
     {
-        OpenglFrameDepthCubeBuffer* frameBuffer = new OpenglFrameDepthCubeBuffer(size);
+        OpenglFrameDepthCubeBuffer* frameBuffer = new OpenglFrameDepthCubeBuffer(size, cubeCount);
         InsertFrameBuffer(frameBuffer);
         return frameBuffer;
     }

@@ -5,7 +5,7 @@
 
 namespace CoreEngine
 {
-    // Opengl framebuffer rendering into one face of a DEPTH_COMPONENT24 cubemap at a time, no color output.
+    // Opengl framebuffer rendering into one face of a DEPTH_COMPONENT24 cubemap array at a time, no color output.
     class OpenglFrameDepthCubeBuffer : public IFrameDepthCubeBuffer
     {
     public:
@@ -18,7 +18,8 @@ namespace CoreEngine
 
         void Bind() override;
         void Unbind() override;
-        void BindFace(unsigned int face) override;
+        void BindFace(unsigned int cube, unsigned int face) override;
+        unsigned int GetCubeCount() const override;
 
         ViewPortSize GetViewPortSize() const override;
         FrameBufferID GetFrameBufferId() const override;
@@ -26,12 +27,13 @@ namespace CoreEngine
         IFrameTextureAttachment* GetDepthAttachment() override;
 
     private:
-        explicit OpenglFrameDepthCubeBuffer(unsigned int size);
+        OpenglFrameDepthCubeBuffer(unsigned int size, unsigned int cubeCount);
 
     private:
         GLuint mFbo{0};
-        GLuint mDepthCubeMap{0};
+        GLuint mDepthCubeMaps{0};
         unsigned int mSize{0};
+        unsigned int mCubeCount{0};
         Unique<OpenglFrameTextureAttachment> mAttachment;
 
         friend class OpenglFrameBufferManager; // Only the manager creates framebuffers

@@ -7,7 +7,7 @@
 namespace CoreEngine
 {
     // Light infinitely far away (the sun): only its direction matters. Gathered every frame by the LightManager and
-    // uploaded to the shaders that declare the LightBlock (ShaderUniforms.hpp), such as the built-in Phong shader.
+    // uploaded to the shaders that declare the LightBlock (ShaderUniforms.hpp), such as the built-in lit shaders.
     // The direction it travels is the world forward (-Z) of the entity's TransformComponent; turn it with
     // TransformComponent::SetForward / LookAt. Without a TransformComponent it shines down -Z.
     struct CORE_API DirectionalLightComponent : public ECS::IComponent
@@ -18,11 +18,11 @@ namespace CoreEngine
         {
         }
 
-        // Color times Intensity.
+        // Color times Intensity, in lux.
         CORE_FORCE_INLINE glm::vec3 GetRadiance() const { return glm::vec3(Color.Red, Color.Green, Color.Blue) * Intensity; }
 
         ColorRGBA Color;          // Only RGB is used
-        float Intensity;          // Scales Color
+        float Intensity;          // Lux (lx), the illuminance of a surface facing the light, as glTF: 1 lx shows a white surface as white
         bool CastShadows = false; // Gets a tile of the shadow atlas (LightManager::BuildLightBlock)
         float ShadowBias = 0.01f; // Meters, against shadow acne (plus a normal offset growing with the filter at a grazing angle)
     };

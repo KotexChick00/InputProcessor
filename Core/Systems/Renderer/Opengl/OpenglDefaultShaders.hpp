@@ -27,17 +27,20 @@ void main()
 }
 )";
 
-    // Shader of the meshes whose MeshMaterialComponent has no shader: Phong shading with the scene ambient and
-    // every light of the LightBlock (LightData.hpp, filled by the LightManager); uniform names in
-    // ShaderUniforms.hpp and Material/PhongShaderUniforms.hpp, material set by PhongMaterialData.
-    // Attribute locations match MeshData: 0 position, 1 normal, 2 texture coordinate, 3 color.
+    // Shaders of the meshes whose MeshMaterialComponent has no shader: Phong or metallic-roughness PBR, as their
+    // IMaterialData asks (GetDefaultShaderType), with the scene ambient and every light of the LightBlock (LightData.hpp,
+    // filled by the LightManager); uniform names in ShaderUniforms.hpp, Material/PhongShaderUniforms.hpp and
+    // Material/PbrShaderUniforms.hpp, material set by PhongMaterialData and PbrMaterialData.
+    // They share the vertex shader. Attribute locations match MeshData: 0 position, 1 normal, 2 texture coordinate,
+    // 3 color, 4 tangent.
     // The pipeline uniforms default to identity matrices; the renderer sets Model/NormalMatrix from the
     // TransformComponent and View/Projection from the main camera.
-    inline constexpr const char* DEFAULT_PHONG_VERTEX_SHADER = R"(#version 330 core
+    inline constexpr const char* LIT_VERTEX_SHADER = R"(#version 410 core
 layout(location = 0) in vec3 aPosition;
 layout(location = 1) in vec3 aNormal;
 layout(location = 2) in vec2 aTextureCoordinate;
 layout(location = 3) in vec4 aColor;
+layout(location = 4) in vec4 aTangent;
 
 uniform mat4 uModel = mat4(1.0);
 uniform mat3 uNormalMatrix = mat3(1.0);
@@ -46,6 +49,8 @@ uniform mat4 uProjection = mat4(1.0);
 
 out vec3 vFragPosition;
 out vec3 vNormal;
+out vec3 vTangent;
+out vec3 vBitangent;
 out vec2 vTextureCoordinate;
 out vec4 vColor;
 
@@ -54,30 +59,29 @@ void main()
     vec4 worldPosition = uModel * vec4(aPosition, 1.0);
     vFragPosition = worldPosition.xyz;
     vNormal = uNormalMatrix * aNormal; // Zero when the mesh has no normals
+    // Zero when the mesh has no tangents. The bitangent is built in the mesh's space, then transformed like the normal
+    // (the normal map bends the mesh's own surface): a mirrored model matrix keeps it on the right side.
+    vTangent = uNormalMatrix * aTangent.xyz;
+    vBitangent = uNormalMatrix * (cross(aNormal, aTangent.xyz) * aTangent.w);
     vTextureCoordinate = aTextureCoordinate;
     vColor = aColor;
     gl_Position = uProjection * uView * worldPosition;
 }
 )";
 
-    inline constexpr const char* DEFAULT_PHONG_FRAGMENT_SHADER = R"(#version 330 core
-struct Material
-{
-    vec4 Ambient;
-    vec4 Diffuse;
-    vec4 Specular;
-    float Shininess;
-    float AlphaCutoff;
-    bool UseVertexColor;
-    bool HasDiffuseTexture;
-    bool HasSpecularTexture;
-    sampler2D DiffuseTexture;
-    sampler2D SpecularTexture;
-};
-
-uniform Material uMaterial;
-
+    // The lit fragment shaders (Phong, Pbr) only differ in their material and in how it reflects a light. Each one is put
+    // together (GetDefaultShaderSources of the OpenglRendererPlatform) from four parts:
+    //   1. LIT_FRAGMENT_INPUTS: the camera, the lights, their shadows and attenuation.
+    //   2. Its own material: `uniform Material uMaterial` (with DoubleSided, HasNormalTexture, NormalTexture and
+    //      NormalScale, which part 3 reads), `struct Surface` (with Normal, the rest is its own) and
+    //      `vec3 Shade(vec3 lightDirection, vec3 radiance, Surface surface)`: the light the surface sends to the camera
+    //      from one light. lightDirection points from the fragment to the light.
+    //   3. LIT_FRAGMENT_LIGHTING: the normals of the fragment and the sum of the lights.
+    //   4. Its own main().
+    inline constexpr const char* LIT_FRAGMENT_INPUTS = R"(#version 410 core
 uniform vec3 uViewPosition = vec3(0.0, 0.0, 1.0);
+uniform float uExposure = 1.0; // Factor, from the camera's EV
+uniform int uToneMapping = 0;  // ToneMappingSpec: 0 none, 1 Reinhard
 
 // Lights (LightData.hpp, std140): colors are premultiplied by the intensity.
 // The array sizes must match MAX_DIRECTIONAL_LIGHTS, MAX_POINT_LIGHTS, MAX_SPOT_LIGHTS and MAX_SHADOW_MAPS.
@@ -111,24 +115,23 @@ layout(std140) uniform LightBlock
     DirectionalLight uDirectionalLights[4];
     PointLight uPointLights[16];
     SpotLight uSpotLights[8];
-    mat4 uShadowMatrices[4];
-    vec4 uShadowTiles[4];
+    mat4 uShadowMatrices[12];
+    vec4 uShadowTiles[12];
 };
 
 // Shadows (Shadow/ShadowRenderer): the directional/spot maps share the tiles of one atlas, each point light has a
-// cubemap storing its distance divided by its range.
+// cubemap of the array storing its distance divided by its range.
 uniform sampler2D uShadowAtlas;
 uniform vec2 uShadowTexelSize = vec2(1.0 / 4096.0);
-uniform samplerCube uPointShadowMap0;
-uniform samplerCube uPointShadowMap1;
-// How far the ISoftShadowStrategy's samples reach around the looked-up point (set by its ApplyUniforms, 0 for one
-// sample): in atlas texels for SampleShadow, as an angle (radians) for SamplePointShadow. The normal offset of the
-// shadow lookups grows with it.
+uniform samplerCubeArray uPointShadowMaps;
+// How far SampleShadow of the ISoftShadowStrategy samples around the looked-up point, in atlas texels (set by its
+// ApplyUniforms, 0 for one sample). The normal offset of the atlas lookups grows with it.
 uniform float uShadowFilterTexels = 0.0;
-uniform float uPointShadowFilterAngle = 0.0;
 
 in vec3 vFragPosition;
 in vec3 vNormal;
+in vec3 vTangent;
+in vec3 vBitangent;
 in vec2 vTextureCoordinate;
 in vec4 vColor;
 
@@ -146,9 +149,10 @@ float ShadowDepthAt(vec2 uv, vec4 tile)
 // @SAMPLE_SHADOW
 // @SAMPLE_POINT_SHADOW
 
-// Lookup position of a shadow map, against shadow acne without detaching the shadows. footprint: how wide (in
-// meters, around the fragment, across the light's direction) the samples reach; across it a surface seen at an
-// angle theta moves by about footprint * tan(theta) along the light. The fragment is moved along its normal by
+// Lookup position of a shadow map, against shadow acne without detaching the shadows. normal: the mesh's own, not
+// bent by a normal map (the shadow map only knows the real surface). footprint: how wide (in meters, around the
+// fragment, across the light's direction) the samples reach; across it a surface seen at an angle theta moves by
+// about footprint * tan(theta) along the light. The fragment is moved along its normal by
 // footprint * sin(theta) (NORMAL_OFFSET_SCALE for margin), which puts it that much nearer to the light than the
 // surface behind it, at every sample. Unlike a depth bias, the point stays just above the surface: a caster
 // standing on it still blocks it, so its shadow starts at its foot.
@@ -209,11 +213,11 @@ float SpotShadowFactor(vec4 shadow, vec3 lightPosition, float range, float cosOu
 // 0 lit .. 1 in shadow, for a point light with a cubemap.
 float PointShadowFactor(vec4 shadow, vec3 lightPosition, float range, vec3 normal, vec3 lightDirection)
 {
-    // A face spans 90 degrees (2 units of direction) over its texels
-    float texelAngle = 2.0 / float(textureSize(uPointShadowMap0, 0).x);
-    float footprint = uPointShadowFilterAngle + texelAngle; // Radians
+    // A face spans 90 degrees (2 units of direction) over its texels. The offset only covers one texel, not the reach of
+    // the filter: it moves the lookup away from the light, so the edge of the shadow would move with a wider filter.
+    float texelAngle = 2.0 / float(textureSize(uPointShadowMaps, 0).x);
 
-    vec3 position = NormalOffsetPosition(length(lightPosition - vFragPosition) * footprint, normal, lightDirection);
+    vec3 position = NormalOffsetPosition(length(lightPosition - vFragPosition) * texelAngle, normal, lightDirection);
     vec3 fragToLight = position - lightPosition;
     float currentDepth = length(fragToLight) / max(range, 1e-4);
     if (currentDepth > 1.0)
@@ -221,37 +225,175 @@ float PointShadowFactor(vec4 shadow, vec3 lightPosition, float range, vec3 norma
         return 0.0;
     }
     float bias = currentDepth * shadow.y;
-    // A sampler array can only be indexed by a constant in GLSL 330
-    if (int(shadow.x) == 0)
-    {
-        return SamplePointShadow(uPointShadowMap0, fragToLight, currentDepth, bias);
-    }
-    return SamplePointShadow(uPointShadowMap1, fragToLight, currentDepth, bias);
+    return SamplePointShadow(uPointShadowMaps, shadow.x, fragToLight, normal, currentDepth, bias);
 }
 
-// Diffuse + specular of one light: lightDirection points from the fragment to the light.
-vec3 Shade(vec3 lightDirection, vec3 radiance, vec3 normal, vec3 viewDirection, vec3 baseColor, vec3 specularColor)
-{
-    float diffuseFactor = max(dot(normal, lightDirection), 0.0);
-    float specularFactor = 0.0;
-    if (diffuseFactor > 0.0)
-    {
-        vec3 reflectDirection = reflect(-lightDirection, normal);
-        specularFactor = pow(max(dot(viewDirection, reflectDirection), 0.0), max(uMaterial.Shininess, 1.0));
-    }
-    return radiance * (diffuseFactor * baseColor + specularFactor * specularColor);
-}
-
-// Inverse square falloff, smoothly windowed to reach 0 at range.
+// Inverse square falloff (distances in meters, as KHR_lights_punctual), smoothly windowed to reach 0 at range. Closer
+// than 1 cm it stays at the value of 1 cm, instead of growing to infinity.
 float Attenuation(float lightDistance, float range)
 {
     float ratio = lightDistance / max(range, 1e-4);
     float window = clamp(1.0 - ratio * ratio * ratio * ratio, 0.0, 1.0);
-    return window * window / (lightDistance * lightDistance + 1.0);
+    return window * window / max(lightDistance * lightDistance, 1e-4);
 }
 
+// Fade between the cones of a spot light, 1 inside the inner one and 0 outside the outer one: the reference code of
+// KHR_lights_punctual (steep at the inner cone, leveling off towards the outer one). With both cones the same it is a
+// sharp edge. cosAngle: cosine of the angle between the light's axis and the fragment.
+float ConeAttenuation(float cosAngle, float cosInner, float cosOuter)
+{
+    float fade = clamp((cosAngle - cosOuter) / max(cosInner - cosOuter, 0.001), 0.0, 1.0);
+    return fade * fade;
+}
+)";
+
+    inline constexpr const char* LIT_FRAGMENT_LIGHTING = R"(
+// Mesh: the normal of the mesh itself. Shading: what lights it, bent by the normal map (not without tangents).
+struct Normals
+{
+    vec3 Mesh;
+    vec3 Shading;
+};
+
+// Only meaningful when the mesh has normals. Call it before a discard: derivatives (texture() uses them too) are
+// undefined after it.
+Normals ReadNormals()
+{
+    // Points to the side of the face the camera sees, whatever the winding or a mirrored model matrix
+    vec3 seenSide = cross(dFdx(vFragPosition), dFdy(vFragPosition));
+
+    Normals normals;
+    normals.Mesh = normalize(vNormal);
+    normals.Shading = normals.Mesh;
+    if (uMaterial.HasNormalTexture)
+    {
+        vec3 mappedNormal = texture(uMaterial.NormalTexture, vTextureCoordinate).xyz * 2.0 - 1.0; // Tangent space
+        mappedNormal.xy *= uMaterial.NormalScale;
+        if (dot(vTangent, vTangent) > 0.0)
+        {
+            // The vectors as interpolated, not normalized one by one: MikkTSpace bakes the normal maps for that
+            normals.Shading = normalize(mat3(vTangent, vBitangent, vNormal) * mappedNormal);
+        }
+    }
+    if (uMaterial.DoubleSided && dot(normals.Mesh, seenSide) < 0.0)
+    {
+        // The back of a double-sided face, its bumps seen from behind
+        normals.Mesh = -normals.Mesh;
+        normals.Shading = -normals.Shading;
+    }
+    return normals;
+}
+
+// What the surface reflects of every light of the LightBlock, shadows included, without the ambient.
+vec3 ShadeLights(Surface surface, vec3 meshNormal)
+{
+    vec3 color = vec3(0.0);
+    for (int i = 0; i < min(uLightCounts.x, 4); ++i)
+    {
+        vec3 lightDirection = normalize(-uDirectionalLights[i].Direction.xyz);
+        float lit = uDirectionalLights[i].Shadow.x >= 0.0 ? 1.0 - ShadowFactor(uDirectionalLights[i].Shadow, meshNormal, lightDirection) : 1.0;
+        color += lit * Shade(lightDirection, uDirectionalLights[i].Color.rgb, surface);
+    }
+
+    for (int i = 0; i < min(uLightCounts.y, 16); ++i)
+    {
+        vec3 toLight = uPointLights[i].PositionRange.xyz - vFragPosition;
+        float lightDistance = length(toLight);
+        float attenuation = Attenuation(lightDistance, uPointLights[i].PositionRange.w);
+        if (attenuation > 0.0)
+        {
+            vec3 lightDirection = toLight / max(lightDistance, 1e-4);
+            if (uPointLights[i].Shadow.x >= 0.0)
+            {
+                attenuation *= 1.0 - PointShadowFactor(uPointLights[i].Shadow, uPointLights[i].PositionRange.xyz, uPointLights[i].PositionRange.w, meshNormal, lightDirection);
+            }
+            color += attenuation * Shade(lightDirection, uPointLights[i].Color.rgb, surface);
+        }
+    }
+
+    for (int i = 0; i < min(uLightCounts.z, 8); ++i)
+    {
+        vec3 toLight = uSpotLights[i].PositionRange.xyz - vFragPosition;
+        float lightDistance = length(toLight);
+        vec3 lightDirection = toLight / max(lightDistance, 1e-4);
+        float theta = dot(-lightDirection, uSpotLights[i].DirectionCosOuter.xyz);
+        float cone = ConeAttenuation(theta, uSpotLights[i].ColorCosInner.w, uSpotLights[i].DirectionCosOuter.w);
+        float attenuation = cone * Attenuation(lightDistance, uSpotLights[i].PositionRange.w);
+        if (attenuation > 0.0 && uSpotLights[i].Shadow.x >= 0.0)
+        {
+            attenuation *= 1.0 - SpotShadowFactor(uSpotLights[i].Shadow, uSpotLights[i].PositionRange.xyz, uSpotLights[i].PositionRange.w, uSpotLights[i].DirectionCosOuter.w, meshNormal, lightDirection);
+        }
+        if (attenuation > 0.0)
+        {
+            color += attenuation * Shade(lightDirection, uSpotLights[i].ColorCosInner.rgb, surface);
+        }
+    }
+    return color;
+}
+)";
+
+    inline constexpr const char* PHONG_FRAGMENT_MATERIAL = R"(
+struct Material
+{
+    vec4 Ambient;
+    vec4 Diffuse;
+    vec4 Specular;
+    float Shininess;
+    float AlphaCutoff;
+    bool DoubleSided;
+    bool UseVertexColor;
+    bool HasDiffuseTexture;
+    bool HasSpecularTexture;
+    bool HasNormalTexture;
+    float NormalScale;
+    sampler2D DiffuseTexture;
+    sampler2D SpecularTexture;
+    sampler2D NormalTexture;
+};
+
+uniform Material uMaterial;
+
+struct Surface
+{
+    vec3 Normal;
+    vec3 ViewDirection;
+    vec3 BaseColor;
+    vec3 SpecularColor;
+};
+
+vec3 Shade(vec3 lightDirection, vec3 radiance, Surface surface)
+{
+    float diffuseFactor = max(dot(surface.Normal, lightDirection), 0.0);
+    float specularFactor = 0.0;
+    if (diffuseFactor > 0.0)
+    {
+        vec3 reflectDirection = reflect(-lightDirection, surface.Normal);
+        specularFactor = pow(max(dot(surface.ViewDirection, reflectDirection), 0.0), max(uMaterial.Shininess, 1.0));
+    }
+    return radiance * (diffuseFactor * surface.BaseColor + specularFactor * surface.SpecularColor);
+}
+
+// From the sum of the lights to the displayed color. This shader lights gamma encoded colors, while exposure and tone
+// mapping work on linear light: decoded, mapped, encoded again. By default the color stays as it is (cut at 1).
+vec3 ToDisplay(vec3 color)
+{
+    if (uToneMapping == 0 && uExposure == 1.0)
+    {
+        return color;
+    }
+    vec3 light = pow(max(color, vec3(0.0)), vec3(2.2)) * uExposure;
+    if (uToneMapping == 1)
+    {
+        light = light / (1.0 + light);
+    }
+    return pow(light, vec3(1.0 / 2.2));
+}
+)";
+
+    inline constexpr const char* PHONG_FRAGMENT_MAIN = R"(
 void main()
 {
+    Normals normals = ReadNormals();
     vec4 baseColor = uMaterial.Diffuse;
     if (uMaterial.UseVertexColor)
     {
@@ -281,52 +423,176 @@ void main()
         specularColor *= texture(uMaterial.SpecularTexture, vTextureCoordinate).rgb;
     }
 
-    vec3 normal = normalize(vNormal);
-    vec3 viewDirection = normalize(uViewPosition - vFragPosition);
+    Surface surface = Surface(normals.Shading, normalize(uViewPosition - vFragPosition), baseColor.rgb, specularColor);
     vec3 color = uAmbient.rgb * uMaterial.Ambient.rgb * baseColor.rgb;
+    color += ShadeLights(surface, normals.Mesh);
+    FragColor = vec4(ToDisplay(color), baseColor.a);
+}
+)";
 
-    for (int i = 0; i < min(uLightCounts.x, 4); ++i)
+    // Metallic-roughness material of glTF 2.0 (specification, appendix B), lit in linear light. The numbers of the formulas
+    // are those of Real-Time Rendering, 4th edition. The whole BRDF is multiplied by pi, as Phong's is: a light of 1 lx
+    // facing a white surface shows it as white, not as 1 / pi.
+    inline constexpr const char* PBR_FRAGMENT_MATERIAL = R"(
+struct Material
+{
+    vec4 BaseColor;
+    vec3 Emissive;
+    float Metallic;
+    float Roughness;
+    float AlphaCutoff;
+    float NormalScale;
+    float OcclusionStrength;
+    bool DoubleSided;
+    bool UseVertexColor;
+    bool Unlit;
+    bool HasBaseColorTexture;
+    bool HasMetallicRoughnessTexture;
+    bool HasNormalTexture;
+    bool HasOcclusionTexture;
+    bool HasEmissiveTexture;
+    sampler2D BaseColorTexture;
+    sampler2D MetallicRoughnessTexture;
+    sampler2D NormalTexture;
+    sampler2D OcclusionTexture;
+    sampler2D EmissiveTexture;
+};
+
+uniform Material uMaterial;
+
+struct Surface
+{
+    vec3 Normal;
+    vec3 ViewDirection;
+    vec3 BaseColor;
+    float Metallic;
+    float Roughness;
+};
+
+// What a dielectric with a refractive index of 1.5 reflects when seen straight on (9.17)
+const float DIELECTRIC_F0 = 0.04;
+// Smoother than this, the highlight of a light without a size is too small to see, and the squares of its alpha get too
+// small for the floats
+const float MIN_ROUGHNESS = 0.045;
+
+vec3 Shade(vec3 lightDirection, vec3 radiance, Surface surface)
+{
+    float cosLight = dot(surface.Normal, lightDirection);
+    if (cosLight <= 0.0)
     {
-        vec3 lightDirection = normalize(-uDirectionalLights[i].Direction.xyz);
-        float lit = uDirectionalLights[i].Shadow.x >= 0.0 ? 1.0 - ShadowFactor(uDirectionalLights[i].Shadow, normal, lightDirection) : 1.0;
-        color += lit * Shade(lightDirection, uDirectionalLights[i].Color.rgb, normal, viewDirection, baseColor.rgb, specularColor);
+        return vec3(0.0);
+    }
+    // At the edges of a smooth mesh, or with a normal map, the normal may point away from the camera
+    float cosView = max(dot(surface.Normal, surface.ViewDirection), 1e-4);
+    vec3 halfVector = lightDirection + surface.ViewDirection;
+    halfVector /= max(length(halfVector), 1e-4);
+    float cosHalf = clamp(dot(surface.Normal, halfVector), 0.0, 1.0);
+    float cosViewHalf = clamp(dot(surface.ViewDirection, halfVector), 0.0, 1.0);
+
+    float alpha = surface.Roughness * surface.Roughness;
+    float alpha2 = alpha * alpha;
+    // GGX distribution of the microfacets' normals (9.41), times pi
+    float spread = cosHalf * cosHalf * (alpha2 - 1.0) + 1.0;
+    float distribution = alpha2 / (spread * spread);
+    // Smith height-correlated masking and shadowing, divided by 4 (n.l) (n.v) (9.43)
+    float visibility = 0.5 / (cosLight * sqrt(alpha2 + cosView * cosView * (1.0 - alpha2)) + cosView * sqrt(alpha2 + cosLight * cosLight * (1.0 - alpha2)));
+    float specular = distribution * visibility;
+
+    // Fresnel reflectance: F0 + (1 - F0) * grazing (Schlick, 9.16)
+    float grazing = pow(1.0 - cosViewHalf, 5.0);
+    vec3 dielectric = mix(surface.BaseColor, vec3(specular), mix(DIELECTRIC_F0, 1.0, grazing));
+    vec3 metal = specular * mix(surface.BaseColor, vec3(1.0), grazing);
+    return radiance * cosLight * mix(dielectric, metal, surface.Metallic);
+}
+
+// The ambient, a light of the same color from every direction: a white surface reflects all of it. The mirror image a
+// surface shows of it is that color too, times the Fresnel reflectance; the rougher the surface, the less it grows at
+// the edges (9.18, with F90 = 1 - roughness, never below F0).
+vec3 ShadeAmbient(vec3 light, Surface surface)
+{
+    float grazing = pow(1.0 - clamp(dot(surface.Normal, surface.ViewDirection), 0.0, 1.0), 5.0);
+    float smoothness = 1.0 - surface.Roughness;
+    float dielectricReflectance = mix(DIELECTRIC_F0, max(smoothness, DIELECTRIC_F0), grazing);
+    vec3 dielectric = mix(surface.BaseColor, vec3(1.0), dielectricReflectance);
+    vec3 metal = mix(surface.BaseColor, max(vec3(smoothness), surface.BaseColor), grazing);
+    return light * mix(dielectric, metal, surface.Metallic);
+}
+
+// Linear light to the gamma encoded color the framebuffer holds, and back.
+vec3 Encode(vec3 light)
+{
+    return pow(max(light, vec3(0.0)), vec3(1.0 / 2.2));
+}
+
+vec3 Decode(vec3 color)
+{
+    return pow(max(color, vec3(0.0)), vec3(2.2));
+}
+
+// From the sum of the lights to the displayed color.
+vec3 ToDisplay(vec3 light)
+{
+    light *= uExposure;
+    if (uToneMapping == 1)
+    {
+        light = light / (1.0 + light);
+    }
+    return Encode(light);
+}
+)";
+
+    inline constexpr const char* PBR_FRAGMENT_MAIN = R"(
+void main()
+{
+    // Every texture is read before the discard: derivatives are undefined after it
+    Normals normals = ReadNormals();
+    vec4 baseColor = uMaterial.BaseColor;
+    if (uMaterial.UseVertexColor)
+    {
+        baseColor *= vColor;
+    }
+    if (uMaterial.HasBaseColorTexture)
+    {
+        baseColor *= texture(uMaterial.BaseColorTexture, vTextureCoordinate);
+    }
+    float metallic = uMaterial.Metallic;
+    float roughness = uMaterial.Roughness;
+    if (uMaterial.HasMetallicRoughnessTexture)
+    {
+        vec4 stored = texture(uMaterial.MetallicRoughnessTexture, vTextureCoordinate);
+        roughness *= stored.g;
+        metallic *= stored.b;
+    }
+    float occlusion = 1.0;
+    if (uMaterial.HasOcclusionTexture)
+    {
+        occlusion += uMaterial.OcclusionStrength * (texture(uMaterial.OcclusionTexture, vTextureCoordinate).r - 1.0);
+    }
+    vec3 emissive = uMaterial.Emissive;
+    if (uMaterial.HasEmissiveTexture)
+    {
+        emissive *= texture(uMaterial.EmissiveTexture, vTextureCoordinate).rgb;
     }
 
-    for (int i = 0; i < min(uLightCounts.y, 16); ++i)
+    // Alpha test: 0 (the default) never discards
+    if (baseColor.a < uMaterial.AlphaCutoff)
     {
-        vec3 toLight = uPointLights[i].PositionRange.xyz - vFragPosition;
-        float lightDistance = length(toLight);
-        float attenuation = Attenuation(lightDistance, uPointLights[i].PositionRange.w);
-        if (attenuation > 0.0)
-        {
-            vec3 lightDirection = toLight / max(lightDistance, 1e-4);
-            if (uPointLights[i].Shadow.x >= 0.0)
-            {
-                attenuation *= 1.0 - PointShadowFactor(uPointLights[i].Shadow, uPointLights[i].PositionRange.xyz, uPointLights[i].PositionRange.w, normal, lightDirection);
-            }
-            color += attenuation * Shade(lightDirection, uPointLights[i].Color.rgb, normal, viewDirection, baseColor.rgb, specularColor);
-        }
+        discard;
     }
 
-    for (int i = 0; i < min(uLightCounts.z, 8); ++i)
+    // A mesh without normals can't be lit either
+    if (uMaterial.Unlit || dot(vNormal, vNormal) < 1e-8)
     {
-        vec3 toLight = uSpotLights[i].PositionRange.xyz - vFragPosition;
-        float lightDistance = length(toLight);
-        vec3 lightDirection = toLight / max(lightDistance, 1e-4);
-        float theta = dot(-lightDirection, uSpotLights[i].DirectionCosOuter.xyz);
-        float cone = smoothstep(uSpotLights[i].DirectionCosOuter.w, uSpotLights[i].ColorCosInner.w, theta);
-        float attenuation = cone * Attenuation(lightDistance, uSpotLights[i].PositionRange.w);
-        if (attenuation > 0.0 && uSpotLights[i].Shadow.x >= 0.0)
-        {
-            attenuation *= 1.0 - SpotShadowFactor(uSpotLights[i].Shadow, uSpotLights[i].PositionRange.xyz, uSpotLights[i].PositionRange.w, uSpotLights[i].DirectionCosOuter.w, normal, lightDirection);
-        }
-        if (attenuation > 0.0)
-        {
-            color += attenuation * Shade(lightDirection, uSpotLights[i].ColorCosInner.rgb, normal, viewDirection, baseColor.rgb, specularColor);
-        }
+        FragColor = vec4(Encode(baseColor.rgb), baseColor.a);
+        return;
     }
 
-    FragColor = vec4(color, baseColor.a);
+    Surface surface = Surface(normals.Shading, normalize(uViewPosition - vFragPosition), baseColor.rgb,
+        clamp(metallic, 0.0, 1.0), clamp(roughness, MIN_ROUGHNESS, 1.0));
+    // The scene's ambient is a displayed color, unlike the lights
+    vec3 light = occlusion * ShadeAmbient(Decode(uAmbient.rgb), surface);
+    light += ShadeLights(surface, normals.Mesh) + emissive;
+    FragColor = vec4(ToDisplay(light), baseColor.a);
 }
 )";
 

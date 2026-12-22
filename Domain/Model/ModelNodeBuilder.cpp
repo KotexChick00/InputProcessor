@@ -1,17 +1,22 @@
 #include <Model/ModelNodeBuilder.hpp>
 #include <glm/gtc/quaternion.hpp>
+#include <Systems/Animation/AnimatorComponent.hpp>
+#include <Systems/Renderer/Components/CameraComponent.hpp>
 #include <Systems/Renderer/Components/DirectionalLightComponent.hpp>
 #include <Systems/Renderer/Components/MeshComponent.hpp>
 #include <Systems/Renderer/Components/MeshConfigComponent.hpp>
 #include <Systems/Renderer/Components/MeshMaterialComponent.hpp>
 #include <Systems/Renderer/Components/PointLightComponent.hpp>
 #include <Systems/Renderer/Components/SpotLightComponent.hpp>
+#include <Systems/Renderer/Material/PbrMaterialData.hpp>
 #include <Systems/Renderer/Material/PhongMaterialData.hpp>
 #include <Systems/Transform/TransformComponent.hpp>
 
 #include <algorithm>
 #include <cmath>
 #include <format>
+#include <unordered_map>
+#include <unordered_set>
 
 namespace Model {
 	using CoreEngine::ColorRGBA;
@@ -19,27 +24,72 @@ namespace Model {
 	using CoreEngine::TransformComponent;
 
 	namespace {
-		// Tầm của đèn điểm/spot khi file không cho (đơn vị scene).
-		constexpr float DefaultLightRange = 100.0f;
+		ColorRGBA ToColor(const glm::vec4& color) {
+			return ColorRGBA(color.r, color.g, color.b, color.a);
+		}
+		ColorRGBA ToColor(const glm::vec3& color) {
+			return ColorRGBA(color.r, color.g, color.b);
+		}
+
+		// Các trường mà PhongMaterialData và PbrMaterialData cùng có.
+		template <typename TMaterialData>
+		Unique<TMaterialData> CreateMaterialData(const ImportedMesh& mesh) {
+			auto result = std::make_unique<TMaterialData>();
+			result->UseVertexColor = mesh.HasVertexColors;
+			if (mesh.Material.Alpha == AlphaMode::Mask) result->AlphaCutoff = mesh.Material.AlphaCutoff;
+			result->DoubleSided = mesh.Material.Sides == FaceSides::Double;
+			result->NormalTexture = mesh.Material.NormalTexture;
+			result->NormalScale = mesh.Material.NormalScale;
+			return result;
+		}
+
+		Unique<CoreEngine::IMaterialData> CreatePhong(const ImportedMesh& mesh) {
+			const ImportedMaterial& source = mesh.Material;
+			auto result = CreateMaterialData<CoreEngine::PhongMaterialData>(mesh);
+			result->Diffuse = ToColor(source.BaseColor);
+			result->Ambient = ToColor(source.Ambient);
+			result->Specular = ToColor(source.Specular);
+			result->Shininess = source.Shininess;
+			result->DiffuseTexture = source.DiffuseTexture;
+			result->SpecularTexture = source.SpecularTexture;
+			return result;
+		}
+
+		Unique<CoreEngine::IMaterialData> CreatePbr(const ImportedMesh& mesh) {
+			const ImportedMaterial& source = mesh.Material;
+			auto result = CreateMaterialData<CoreEngine::PbrMaterialData>(mesh);
+			result->BaseColor = ToColor(source.BaseColor);
+			result->BaseColorTexture = source.DiffuseTexture;
+			result->Metallic = source.Metallic;
+			result->Roughness = source.Roughness;
+			result->MetallicRoughnessTexture = source.MetallicRoughnessTexture;
+			result->Emissive = ToColor(source.Emissive);
+			result->EmissiveStrength = source.EmissiveStrength;
+			result->EmissiveTexture = source.EmissiveTexture;
+			result->OcclusionTexture = source.OcclusionTexture;
+			result->OcclusionStrength = source.OcclusionStrength;
+			result->Unlit = source.IsUnlit;
+			return result;
+		}
 
 		void AddMesh(Node& node, const ImportedMesh& mesh) {
 			node.AddComponent<CoreEngine::MeshComponent>(mesh.Data);
+			node.AddComponent<CoreEngine::MeshMaterialComponent>(
+				mesh.Material.Shading == ShadingModel::Pbr ? CreatePbr(mesh) : CreatePhong(mesh)
+			);
 
-			auto material = std::make_unique<CoreEngine::PhongMaterialData>();
-			material->Diffuse = ColorRGBA(mesh.Material.BaseColor.r, mesh.Material.BaseColor.g, mesh.Material.BaseColor.b, mesh.Material.BaseColor.a);
-			material->Specular = ColorRGBA(mesh.Material.Specular.r, mesh.Material.Specular.g, mesh.Material.Specular.b);
-			material->Shininess = mesh.Material.Shininess;
-			material->UseVertexColor = mesh.HasVertexColors;
-			if (mesh.Material.Alpha == AlphaMode::Mask) material->AlphaCutoff = mesh.Material.AlphaCutoff;
-			material->DiffuseTexture = mesh.Material.DiffuseTexture;
-			material->SpecularTexture = mesh.Material.SpecularTexture;
-			Unique<CoreEngine::IMaterialData> materialData = std::move(material);
-			node.AddComponent<CoreEngine::MeshMaterialComponent>(std::move(materialData));
+			// Mesh không cần trạng thái riêng thì vẽ với trạng thái của renderer.
+			const bool blend = mesh.Material.Alpha == AlphaMode::Blend;
+			const bool cullBackFaces = mesh.Material.Sides == FaceSides::Single;
+			if (!blend && !cullBackFaces && mesh.CastShadows) return;
 
+			CoreEngine::MeshConfigComponent* config = node.AddComponent<CoreEngine::MeshConfigComponent>(CoreEngine::RendererConfiguration());
+			config->DepthOptions.Enabled = true;
+			config->DepthOptions.Operation = blend ? CoreEngine::DepthOperation::ReadOnly : CoreEngine::DepthOperation::ReadAndWrite;
+			config->CullFaceOptions.Enabled = cullBackFaces;
+			config->CastShadows = mesh.CastShadows;
 			// Chỉ Blend mới blending; Opaque bỏ qua alpha, Mask do shader bỏ pixel (không cần blending).
-			if (mesh.Material.Alpha == AlphaMode::Blend) {
-				CoreEngine::MeshConfigComponent* config = node.AddComponent<CoreEngine::MeshConfigComponent>(CoreEngine::RendererConfiguration());
-				config->DepthOptions.Enabled = true;
+			if (blend) {
 				config->BlendOptions.Enabled = true;
 				config->BlendOptions.SourceFactorRGBFunc = CoreEngine::BlendRGBFactorFunc::SourceAlpha;
 				config->BlendOptions.DestinationFactorRGBFunc = CoreEngine::BlendRGBFactorFunc::OneMinusSourceAlpha;
@@ -49,34 +99,28 @@ namespace Model {
 		}
 
 		void AddLightComponent(Node& node, const ImportedLight& light) {
-			// File cho màu đã nhân cường độ: tách phần > 1 ra Intensity để Color vẫn nằm trong [0, 1].
+			// Màu đọc từ file có thể đã nhân cường độ: chuyển phần > 1 sang Intensity để Color vẫn nằm trong [0, 1].
 			const float peak = std::max({ light.Color.r, light.Color.g, light.Color.b });
-			const float intensity = peak > 1.0f ? peak : 1.0f;
-			const ColorRGBA color(light.Color.r / intensity, light.Color.g / intensity, light.Color.b / intensity);
+			const float excess = std::max(peak, 1.0f);
+			const ColorRGBA color(light.Color.r / excess, light.Color.g / excess, light.Color.b / excess);
+			const float intensity = light.Intensity * excess;
+			const float range = light.Range > 0.0f ? light.Range : UnlimitedLightRange;
 
 			switch (light.Type) {
 			case LightType::Directional:
-				node.AddComponent<CoreEngine::DirectionalLightComponent>(color, intensity);
+				node.AddComponent<CoreEngine::DirectionalLightComponent>(color, intensity)->CastShadows = light.CastShadows;
 				break;
 			case LightType::Point:
-				node.AddComponent<CoreEngine::PointLightComponent>(color, intensity, DefaultLightRange);
+				node.AddComponent<CoreEngine::PointLightComponent>(color, intensity, range)->CastShadows = light.CastShadows;
 				break;
 			case LightType::Spot:
-				node.AddComponent<CoreEngine::SpotLightComponent>(light.InnerConeAngle, light.OuterConeAngle, color, intensity, DefaultLightRange);
+				node.AddComponent<CoreEngine::SpotLightComponent>(light.InnerConeAngle, light.OuterConeAngle, color, intensity, range)->CastShadows = light.CastShadows;
 				break;
 			}
 		}
 
-		// Đèn thẳng hàng với node: ở gốc node và (trừ đèn điểm) nhìn theo -Z, như quy ước của TransformComponent.
-		bool IsAlignedWithNode(const ImportedLight& light) {
-			if (glm::dot(light.Position, light.Position) > 1e-8f) return false;
-			if (light.Type == LightType::Point) return true;
-			const glm::vec3 direction = glm::normalize(light.Direction);
-			return glm::dot(direction, glm::vec3(0.0f, 0.0f, -1.0f)) > 1.0f - 1e-4f;
-		}
-
 		void AddLights(Node& node, const ImportedNode& imported) {
-			const bool attachToNode = imported.Lights.size() == 1 && IsAlignedWithNode(imported.Lights[0]);
+			const bool attachToNode = imported.Lights.size() == 1 && imported.Lights[0].IsAlignedWithNode();
 			if (attachToNode) {
 				AddLightComponent(node, imported.Lights[0]);
 				return;
@@ -85,13 +129,142 @@ namespace Model {
 				Node* child = node.CreateChild(light.Name.empty() ? "Light" : light.Name);
 				TransformComponent* transform = child->AddComponent<TransformComponent>();
 				transform->SetPosition(light.Position);
-				if (light.Type != LightType::Point && glm::dot(light.Direction, light.Direction) > 1e-8f) {
-					const glm::vec3 direction = glm::normalize(light.Direction);
-					const glm::vec3 up = std::fabs(direction.y) > 0.99f ? glm::vec3(0.0f, 0.0f, 1.0f) : glm::vec3(0.0f, 1.0f, 0.0f);
-					transform->SetRotation(glm::quatLookAt(direction, up));
-				}
+				transform->SetRotation(light.GetRotation());
 				AddLightComponent(*child, light);
 			}
+		}
+
+		void AddCamera(Node& node, const ImportedCamera& source) {
+			auto* camera = node.AddComponent<CoreEngine::CameraComponent>();
+			if (source.Type == CameraType::Perspective) {
+				const float farClip = source.FarClip > 0.0f ? source.FarClip : UnlimitedFarClip;
+				camera->SetPerspective(source.FovY, source.NearClip, farClip);
+			} else {
+				camera->SetOrthographic(source.Height, source.NearClip, source.FarClip);
+			}
+			if (source.AspectRatio > 0.0f) camera->SetAspectRatio(source.AspectRatio);
+			camera->SetAspectRatioFromViewport(!source.HasFixedAspectRatio);
+			camera->SetExposure(source.Exposure);
+		}
+
+		// Tắt mesh và đèn của node và của các node con mà ModelNodeBuilder vừa thêm cho nó. Camera và transform không bị ẩn.
+		void HideContent(Node& node) {
+			node.Traverse([](Node& current) {
+				CoreEngine::ECS::Actor actor = current.GetActor();
+				actor.DisableComponent<CoreEngine::MeshComponent>();
+				actor.DisableComponent<CoreEngine::DirectionalLightComponent>();
+				actor.DisableComponent<CoreEngine::PointLightComponent>();
+				actor.DisableComponent<CoreEngine::SpotLightComponent>();
+			});
+		}
+
+		// Track tìm node theo tên và lấy node anh em đầu tiên có tên đó, nên các node con trong targets phải có tên riêng, không
+		// có dấu '/' (dấu ngăn cách của đường dẫn). Node khác giữ nguyên tên.
+		void MakeNamesFindable(const Node& parent, const std::unordered_set<const Node*>& targets) {
+			std::unordered_set<std::string> names, seen;
+			std::unordered_map<std::string, int> suffixes;
+			for (const auto& child : parent.GetChildren()) names.insert(child->GetName());
+			for (const auto& child : parent.GetChildren()) {
+				std::string base = child->GetName();
+				const bool isFirst = seen.insert(base).second;
+				if (!targets.contains(child.get()) || (isFirst && base.find('/') == std::string::npos)) continue;
+				std::replace(base.begin(), base.end(), '/', '_');
+				std::string name = base;
+				while (!names.insert(name).second) name = std::format("{} ({})", base, ++suffixes[base]);
+				child->SetName(name);
+			}
+		}
+
+		// Đường dẫn của track từ root tới node.
+		std::string GetTargetPath(const Node& root, const Node& node) {
+			std::string path;
+			for (const Node* current = &node; current != &root; current = current->GetParent()) {
+				path.insert(0, path.empty() ? "" : "/");
+				path.insert(0, current->GetName());
+			}
+			return path;
+		}
+
+		template <typename T, typename TConvert>
+		void AddKeys(
+			CoreEngine::AnimationClip& clip,
+			const std::string& path,
+			const char* property,
+			const ImportedAnimationChannel& channel,
+			TConvert convert
+		) {
+			CoreEngine::AnimationTrack<T>* track = clip.AddTrack<T>(path, property);
+			const auto interpolation = channel.Interpolation == AnimationInterpolation::Step
+				? CoreEngine::KeyInterpolationSpec::Step
+				: CoreEngine::KeyInterpolationSpec::Linear;
+			// AddKey gộp hai key cách nhau không quá 0,0001 s. Hai key sát nhau thường là một bước nhảy: lùi key trước lại khi còn
+			// chỗ, để giữ được cả hai giá trị.
+			constexpr float MinKeySpacing = 0.0002f;
+			float earliest = 0.0f;
+			for (size_t i = 0; i < channel.Times.size(); ++i) {
+				float time = channel.Times[i];
+				if (i + 1 < channel.Times.size()) {
+					const float latest = channel.Times[i + 1] - MinKeySpacing;
+					if (time > latest && latest >= earliest) time = latest;
+				}
+				track->AddKey(time, convert(channel.Values[i]), interpolation);
+				earliest = time + MinKeySpacing;
+			}
+		}
+
+		CoreEngine::AnimationWrapMode ToWrapMode(AnimationWrap wrap) {
+			switch (wrap) {
+			case AnimationWrap::Once:     return CoreEngine::AnimationWrapMode::Once;
+			case AnimationWrap::PingPong: return CoreEngine::AnimationWrapMode::PingPong;
+			default:                      return CoreEngine::AnimationWrapMode::Loop;
+			}
+		}
+
+		// Mỗi animation thành một clip và một state của cùng một AnimatorController; state đầu là mặc định.
+		void AddAnimations(const ImportedScene& scene, const std::vector<Node*>& nodes) {
+			if (scene.Animations.empty()) return;
+			Node& root = *nodes[0];
+			std::unordered_set<const Node*> targets, parents;
+			for (const ImportedAnimation& animation : scene.Animations) {
+				for (const ImportedAnimationChannel& channel : animation.Channels) {
+					for (const Node* node = nodes[static_cast<size_t>(channel.Node)];
+						node != &root && targets.insert(node).second;
+						node = node->GetParent())
+						parents.insert(node->GetParent());
+				}
+			}
+			for (const Node* node : nodes) {
+				if (parents.contains(node)) MakeNamesFindable(*node, targets);
+			}
+
+			const auto controller = std::make_shared<CoreEngine::AnimatorController>(root.GetName());
+			for (const ImportedAnimation& animation : scene.Animations) {
+				std::string name = animation.Name;
+				for (int i = 1; controller->FindClip(name); ++i) name = std::format("{} ({})", animation.Name, i);
+				const auto clip = controller->CreateClip(name, ToWrapMode(animation.Wrap));
+				for (const ImportedAnimationChannel& channel : animation.Channels) {
+					const std::string path = GetTargetPath(root, *nodes[static_cast<size_t>(channel.Node)]);
+					switch (channel.Property) {
+					case AnimatedProperty::Position:
+						AddKeys<glm::vec3>(*clip, path, "Transform.Position", channel, [](const glm::vec4& value) {
+							return glm::vec3(value);
+						});
+						break;
+					case AnimatedProperty::Rotation:
+						AddKeys<glm::quat>(*clip, path, "Transform.Rotation", channel, [](const glm::vec4& value) {
+							return glm::quat(value.w, value.x, value.y, value.z);
+						});
+						break;
+					case AnimatedProperty::Scale:
+						AddKeys<glm::vec3>(*clip, path, "Transform.Scale", channel, [](const glm::vec4& value) {
+							return glm::vec3(value);
+						});
+						break;
+					}
+				}
+				controller->AddState(name, clip);
+			}
+			root.AddComponent<CoreEngine::AnimatorComponent>(controller)->SetPlayOnStart(false); // người dùng bấm Play
 		}
 	}
 
@@ -99,6 +272,7 @@ namespace Model {
 		if (scene.Nodes.empty()) return nullptr;
 
 		std::vector<Node*> nodes(scene.Nodes.size(), nullptr);
+		std::vector<bool> isHidden(scene.Nodes.size()); // ẩn vì chính nó hoặc vì một node cha
 		for (size_t i = 0; i < scene.Nodes.size(); i++) {
 			const ImportedNode& imported = scene.Nodes[i];
 			const std::string name = i == 0 && !rootName.empty() ? rootName : (imported.Name.empty() ? "Node" : imported.Name);
@@ -125,7 +299,13 @@ namespace Model {
 				}
 			}
 			AddLights(*node, imported);
+			if (imported.Camera) AddCamera(*node, *imported.Camera);
+
+			isHidden[i] =
+				!imported.IsVisible || (imported.Parent >= 0 && isHidden[static_cast<size_t>(imported.Parent)]);
+			if (isHidden[i]) HideContent(*node); // các node con của file chưa được thêm
 		}
+		AddAnimations(scene, nodes);
 		return nodes[0];
 	}
 }

@@ -40,8 +40,14 @@ namespace CoreEngine
         virtual IIndexBuffer* CreateIndexBuffer() = 0;
         virtual IShader* CreateShaderFromSources(const std::string& vertexSource, const std::string& fragmentSource) = 0;
         virtual IShader* CreateShaderFromFiles(const std::string& vertexFile, const std::string& fragmentFile) = 0;
-        virtual ITexture* CreateTexture(const std::string& file) = 0;
-        virtual ITexture* CreateTextureFromMemory(const unsigned char* data, unsigned int size) = 0;
+        // The image file as a texture, the same one for every call with the same file and color space. Null (logged) when it
+        // can't be loaded.
+        virtual ITexture* CreateTexture(
+            const std::string& file, TextureColorSpace colorSpace = TextureColorSpace::Linear
+        ) = 0;
+        virtual ITexture* CreateTextureFromMemory(
+            const unsigned char* data, unsigned int size, TextureColorSpace colorSpace = TextureColorSpace::Linear
+        ) = 0;
         // One image file per face (square, all the same size). Null (logged) when a face can't be loaded.
         virtual ICubeMap* CreateCubeMap(const CubemapTextureFiles& textureFiles) = 0;
         // One image file holding the six faces, its layout recognized by the CubeMapLayoutChain (horizontal cross 4:3,

@@ -12,6 +12,7 @@ namespace CoreEngine
 {
     class MeshComponent;
     class CameraComponent;
+    class IMaterialData;
     struct MeshConfigComponent;
     struct SkyboxComponent;
 
@@ -24,13 +25,13 @@ namespace CoreEngine
     // (MeshConfigComponent with BlendOptions.Enabled), sorted from the farthest to the nearest to the camera
     // and without depth writes, so they blend over everything behind them.
     // Each mesh is uploaded when dirty and drawn with its vertex colors when the
-    // entity has no MeshMaterialComponent, otherwise with the component's shader (the built-in Phong shader
-    // when it has none, uniforms in Material/PhongShaderUniforms.hpp) and its MaterialData applied.
+    // entity has no MeshMaterialComponent, otherwise with the component's shader (when it has
+    // none, the built-in lit shader its MaterialData asks for: Phong or PBR) and its MaterialData applied.
     // Model/NormalMatrix (ShaderUniforms.hpp) come from the entity's TransformComponent, View/Projection/view
     // position from the CameraManager's main camera, and the LightBlock from the LightManager (one uniform
     // buffer, uploaded once per frame).
     // Shadows: before the draws, the ShadowRenderer draws the shadow maps of the lights with CastShadows (by the
-    // LightManager's ShadowSettings, read every frame). The Phong shader filters them with the ISoftShadowStrategy
+    // LightManager's ShadowSettings, read every frame). The lit shaders filter them with the ISoftShadowStrategy
     // of ShadowSettings::SoftShadow (or the one given to SetSoftShadowStrategy), whose functions are compiled into it.
     class CORE_API RendererSystem : public ECS::ISystem
     {
@@ -54,12 +55,24 @@ namespace CoreEngine
         CORE_FORCE_INLINE BaseFrameBufferManager* GetFrameBufferManager() const { return mPlatform->GetFrameBufferManager(); }
 
         // A shadow filtering of your own instead of the one of ShadowSettings::SoftShadow (null: back to it). The
-        // Phong shader is compiled with it on the next frame (every strategy given compiles one more shader).
+        // lit shaders are compiled with it on the next frame (every strategy given compiles them once more).
         void SetSoftShadowStrategy(Unique<ISoftShadowStrategy> strategy);
         // The filtering in use, null before the first frame.
         CORE_FORCE_INLINE const ISoftShadowStrategy* GetSoftShadowStrategy() const { return mSoftShadowStrategy.get(); }
 
     private:
+        // The built-in lit shaders, compiled with the functions of one ISoftShadowStrategy. Owned by the resource manager.
+        struct LitShaders
+        {
+            IShader* Phong = nullptr;
+            IShader* Pbr = nullptr;
+
+            // False when one of them didn't compile: the renderer doesn't work with half of them.
+            CORE_FORCE_INLINE bool AreCompiled() const { return Phong != nullptr && Pbr != nullptr; }
+            // The one a material without a shader is drawn with. Null data: Phong.
+            IShader* Get(const IMaterialData* materialData) const;
+        };
+
         // What the draws of one frame share.
         struct DrawState
         {
@@ -79,8 +92,8 @@ namespace CoreEngine
             float DistanceSquared;
         };
 
-        // Uploads the mesh when dirty, then draws it with the shader of its MeshMaterialComponent (the shared
-        // Phong shader when it has none) and its MaterialData applied, or the vertex color shader without one.
+        // Uploads the mesh when dirty, then draws it with the shader of its MeshMaterialComponent (the shared lit shader
+        // of its MaterialData when it has none) and its MaterialData applied, or the vertex color shader without one.
         // config (the mesh's enabled MeshConfigComponent, or null) is applied for this draw only: the renderer's
         // states are restored right after it. A blending config never writes depth.
         void DrawMesh(MeshComponent& mesh, const MeshConfigComponent* config, DrawState& state);
@@ -93,12 +106,16 @@ namespace CoreEngine
         TransparentDraw* AllocateTransparentDraws(size_t count);
         // Squared distance from the camera (or the default view position) to the mesh's bounds center in world space.
         static float GetDistanceSquared(const MeshComponent& mesh, const glm::vec3& viewPosition);
+        // Whether the mesh's model matrix mirrors it (an odd number of negative scales), which turns its winding around.
+        static bool IsMirrored(const MeshComponent& mesh);
 
         // Uses the shader when it isn't bound yet; the first time this frame, also sets the camera uniforms
         // and binds the LightBlock on it.
         void BindShader(IShader* shader, DrawState& state);
         // Sets the camera uniforms (ShaderUniforms.hpp) the shader declares.
         static void ApplyCamera(IShader* shader, const CameraComponent* camera);
+        // Sets the exposure and the tone mapping (ShaderUniforms.hpp) the shader declares.
+        static void ApplyToneMapping(IShader* shader, const CameraComponent* camera);
         // Sets uModel/uNormalMatrix on the bound shader from the entity's TransformComponent (identity without one).
         static void ApplyTransform(const MeshComponent& mesh, const DrawState& state);
         // Binds the shader's LightBlock (when it declares one) to the light buffer's binding point.
@@ -108,10 +125,11 @@ namespace CoreEngine
         // Binds the shadow maps and the strategy's uniforms on the shader (BindShader, once per frame).
         void ApplyShadows(IShader* shader);
         // Follows ShadowSettings::SoftShadow (or the strategy of SetSoftShadowStrategy): creates the strategy and
-        // switches to the Phong shader compiled with it, then configures it with the settings.
+        // switches to the lit shaders compiled with it, then configures it with the settings.
         void UpdateSoftShadowStrategy(const ShadowSettings& settings);
-        // The Phong shader with the strategy's functions in place of the markers. Null when it doesn't compile.
-        IShader* CreatePhongShader(const ISoftShadowStrategy& strategy);
+        // The lit shaders with the strategy's functions in place of the markers.
+        LitShaders CreateLitShaders(const ISoftShadowStrategy& strategy);
+        IShader* CreateLitShader(DefaultShaderType type, const ISoftShadowStrategy& strategy);
 
         void ApplyDefaultRenderStates();
 
@@ -126,9 +144,9 @@ namespace CoreEngine
         IRendererPlatform* mPlatform; // Borrowed, outlives the system
         RendererConfiguration mConfiguration;
         IShader* mVertexColorShader = nullptr;           // Meshes without a MeshMaterialComponent. Owned by the resource manager
-        IShader* mPhongShader = nullptr;                 // Shared by the MeshMaterialComponents without a shader, with the current shadow strategy. Owned by the resource manager
-        IShader* mPhongShaders[2] = {};                  // Compiled per SoftShadowSpec (Hard, PCF) on first use. Owned by the resource manager
-        Unique<ISoftShadowStrategy> mSoftShadowStrategy; // Filtering of mPhongShader
+        LitShaders mLitShaders;           // Shared by the materials without a shader, with the current shadow strategy
+        LitShaders mLitShadersPerSpec[2]; // Compiled per SoftShadowSpec (Hard, PCF) on first use
+        Unique<ISoftShadowStrategy> mSoftShadowStrategy; // Filtering of mLitShaders
         SoftShadowSpec mSoftShadowSpec = SoftShadowSpec::PCF;
         Unique<ISoftShadowStrategy> mCustomShadowStrategy; // SetSoftShadowStrategy, waiting for the next frame
         bool mUsingCustomShadowStrategy = false;

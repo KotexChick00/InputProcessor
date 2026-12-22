@@ -1,5 +1,6 @@
 #include <Editor/EditorApplication.hpp>
 #include <Editor/Camera/EditorCameraScript.hpp>
+#include <Editor/Scene/ModelExport.hpp>
 #include <Editor/Scene/ModelImport.hpp>
 #include <Editor/Scene/NodeBounds.hpp>
 #include <Editor/Viewport/FrameStatistics.hpp>
@@ -31,6 +32,12 @@ namespace Editor
         // that doesn't fit is merged into one node. The margin is for the editor's actors and what the user adds next.
         constexpr size_t EntityCapacity = CoreEngine::ECS::COMPONENT_COUNT_PER_CHUNK * CoreEngine::ECS::MAX_COMPONENT_CHUNK_COUNT;
         constexpr size_t EntityMargin = 64;
+
+        // ", 2 warnings (see the log)" for the status bar, nothing when there are none.
+        std::string DescribeWarnings(size_t count)
+        {
+            return count == 0 ? std::string() : std::format(", {} warning{} (see the log)", count, count == 1 ? "" : "s");
+        }
     }
 
     EditorApplication::EditorApplication(CoreEngine::ApplicationConfiguration& configuration, WxEditorWindow& window)
@@ -56,6 +63,7 @@ namespace Editor
     void EditorApplication::OnLoopClient()
     {
         HandleViewportInput();
+        mWindow->TickAnimationPanels(GetTime()->GetDeltaTime());
         if (mFrameStatistics.AddFrame(GetTime()->GetDeltaTime()))
         {
             mWindow->SetFrameStatisticsText(mFrameStatistics.Format());
@@ -193,9 +201,37 @@ namespace Editor
         CoreEngine::LightManager::GetInstance().SetShadowSettings(settings);
     }
 
+    CoreEngine::ToneMappingSpec EditorApplication::GetToneMapping() const
+    {
+        return CoreEngine::LightManager::GetInstance().GetToneMapping();
+    }
+
+    void EditorApplication::SetToneMapping(CoreEngine::ToneMappingSpec toneMapping)
+    {
+        CoreEngine::LightManager::GetInstance().SetToneMapping(toneMapping);
+    }
+
+    float EditorApplication::GetViewportExposure() const
+    {
+        const CoreEngine::CameraComponent* camera = mCameraActor.GetComponent<CoreEngine::CameraComponent>();
+        return camera != nullptr ? camera->GetExposure() : 0.0f;
+    }
+
+    void EditorApplication::SetViewportExposure(float exposure)
+    {
+        if (CoreEngine::CameraComponent* camera = mCameraActor.GetComponent<CoreEngine::CameraComponent>())
+        {
+            camera->SetExposure(exposure);
+        }
+    }
+
     void EditorApplication::NewScene(bool withDefaultContent)
     {
         mSelected = nullptr;
+        if (mSceneRoot)
+        {
+            mWindow->NodeRemoving(*mSceneRoot);
+        }
         mSceneRoot.reset();
         mSceneRoot = Node::Create("Scene");
         if (withDefaultContent)
@@ -227,13 +263,23 @@ namespace Editor
         try
         {
             const std::string name = MakeUniqueChildName(*mSceneRoot, ModelImport::GetModelName(path));
-            result = ModelImport::Load(path, *mSceneRoot, name, resources, EntityCapacity - EntityMargin - used);
+            const SceneChooser chooseScene = [this](const std::vector<std::string>& names, size_t defaultScene) {
+                return mWindow->AskForScene(names, defaultScene);
+            };
+            result = ModelImport::Load(
+                path, *mSceneRoot, name, resources, EntityCapacity - EntityMargin - used, chooseScene
+            );
         }
         catch (const std::exception& error)
         {
             IP_CLIENT_ERROR("Importing '{}' failed: {}", path, error.what());
         }
 
+        if (result.Cancelled)
+        {
+            mWindow->SetStatusText(std::format("Opening '{}' was cancelled", path));
+            return true;
+        }
         if (result.Root == nullptr)
         {
             mWindow->SetStatusText(std::format("Couldn't open '{}'", path));
@@ -241,15 +287,48 @@ namespace Editor
         }
 
         // The importer made the textures itself: tell the library where they came from, so the Inspector shows them
-        for (const auto& [texture, source] : result.Textures)
+        for (size_t i = 0; i < result.Textures.size(); ++i)
         {
-            mTextures.Register(texture, source);
+            mTextures.Register(result.Textures[i].first, result.Textures[i].second, result.TextureOrigins[i]);
         }
 
         mSelected = result.Root;
         mWindow->RefreshScene();
         FocusSelected();
-        mWindow->SetStatusText(std::format("Opened '{}' in {:.1f} ms: {} nodes, {} meshes, {} vertices, {} triangles{}", result.Root->GetName(), result.LoadMilliseconds, result.NodeCount, result.MeshCount, result.VertexCount, result.TriangleCount, result.Flattened ? " (merged into one node: too many nodes)" : ""));
+        const std::string notes = (result.Flattened ? " (merged into one node: too many nodes)" : "") + DescribeWarnings(result.Warnings.size());
+        mWindow->SetStatusText(std::format("Opened '{}' in {:.1f} ms: {} nodes, {} meshes, {} vertices, {} triangles{}", result.Root->GetName(), result.LoadMilliseconds, result.NodeCount, result.MeshCount, result.VertexCount, result.TriangleCount, notes));
+        return true;
+    }
+
+    bool EditorApplication::ExportScene(const std::string& path)
+    {
+        return mSceneRoot != nullptr && Export(path, *mSceneRoot);
+    }
+
+    bool EditorApplication::ExportSelected(const std::string& path)
+    {
+        return mSelected != nullptr && Export(path, *mSelected);
+    }
+
+    bool EditorApplication::Export(const std::string& path, const Node& node)
+    {
+        ModelExportResult result;
+        try
+        {
+            result = ModelExport::Save(path, node, mTextures);
+        }
+        catch (const std::exception& error)
+        {
+            IP_CLIENT_ERROR("Exporting '{}' failed: {}", path, error.what());
+        }
+
+        if (!result.Succeeded)
+        {
+            mWindow->SetStatusText(std::format("Couldn't export '{}'", path));
+            return false;
+        }
+        const std::string name = path.substr(path.find_last_of("/\\") + 1);
+        mWindow->SetStatusText(std::format("Exported '{}': {} nodes, {} meshes{}", name, result.NodeCount, result.MeshCount, DescribeWarnings(result.Warnings.size())));
         return true;
     }
 
@@ -296,6 +375,7 @@ namespace Editor
             mSelected = parent != mSceneRoot.get() ? parent : nullptr;
         }
         const std::string name = node->GetName();
+        mWindow->NodeRemoving(*node);
         parent->DestroyChild(node);
         mWindow->RefreshScene();
         mWindow->SetStatusText(std::format("Deleted '{}'", name));
@@ -365,9 +445,9 @@ namespace Editor
         {
             const glm::mat4& model = transform->GetModelMatrix();
             target = glm::vec3(model[3]);
-            radius = 0.5f * std::max({glm::length(glm::vec3(model[0])), glm::length(glm::vec3(model[1])), glm::length(glm::vec3(model[2]))});
+            radius = std::max(0.5f, 0.5f * std::max({glm::length(glm::vec3(model[0])), glm::length(glm::vec3(model[1])), glm::length(glm::vec3(model[2]))}));
         }
-        mCameraScript->Focus(target, std::max(radius, 0.5f));
+        mCameraScript->Focus(target, radius);
     }
 
     void EditorApplication::ResetCamera()

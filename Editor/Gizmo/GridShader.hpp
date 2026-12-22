@@ -7,7 +7,7 @@ namespace Editor
     //
     // Every line is found per pixel from the world position: the distance to the nearest line, divided by fwidth
     // (how much the coordinate changes over one pixel), is a distance in pixels, so the lines stay about the same
-    // width on screen and are anti-aliased at their edges. A level of lines (every 1, 10 or 100 units) fades out
+    // width on screen and are anti-aliased at their edges. A level of lines (every 1, 10 or 100 m) fades out
     // once its cells get smaller than a few pixels, which also removes the moire towards the horizon; the whole
     // grid fades with the distance to the camera (farther when the camera is high). Output: blended RGBA.
     inline constexpr const char* GRID_VERTEX_SHADER = R"(#version 330 core
@@ -43,7 +43,7 @@ float Coverage(float distanceInPixels, float width)
     return clamp(0.5 * width + 0.5 - distanceInPixels, 0.0, 1.0);
 }
 
-// Coverage of the lines every `spacing` units, faded out when a cell is smaller than about 4 to 12 pixels.
+// Coverage of the lines every `spacing` meters, faded out when a cell is smaller than about 4 to 12 pixels.
 float GridLevel(vec2 position, float spacing, float width)
 {
     vec2 coordinate = position / spacing;

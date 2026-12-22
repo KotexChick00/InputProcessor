@@ -10,9 +10,9 @@ float SampleShadow(vec2 uv, float currentDepth, float bias, vec4 tile)
 )";
 
     static constexpr const char* HARD_SAMPLE_POINT_SHADOW_SOURCE = R"(
-float SamplePointShadow(samplerCube map, vec3 fragToLight, float currentDepth, float bias)
+float SamplePointShadow(samplerCubeArray maps, float cube, vec3 fragToLight, vec3 normal, float currentDepth, float bias)
 {
-    return currentDepth - bias > texture(map, fragToLight).r ? 1.0 : 0.0;
+    return currentDepth - bias > texture(maps, vec4(fragToLight, cube)).r ? 1.0 : 0.0;
 }
 )";
 

@@ -42,6 +42,6 @@ namespace Editor
         float mDistance = 10.0f;
         float mYaw = 0.0f;   // Around +Y, radians; 0 looks down -Z
         float mPitch = 0.0f; // Radians, positive looks up
-        float mFlySpeed = 5.0f; // Units per second
+        float mFlySpeed = 5.0f; // Meters per second
     };
 }

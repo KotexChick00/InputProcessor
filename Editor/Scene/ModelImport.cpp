@@ -1,5 +1,5 @@
 #include <Editor/Scene/ModelImport.hpp>
-#include <Model/Importers/AssimpModelImporter/AssimpSceneImporter.hpp>
+#include <Model/Importers/SceneImporterFactory.hpp>
 #include <Model/ModelNodeBuilder.hpp>
 #include <chrono>
 #include <filesystem>
@@ -7,13 +7,33 @@
 
 namespace Editor
 {
-    ModelImportResult ModelImport::Load(const std::string& path, CoreEngine::Node& parent, const std::string& name, CoreEngine::BaseResourceManager* resources, size_t maxEntities)
+    ModelImportResult ModelImport::Load(
+        const std::string& path,
+        CoreEngine::Node& parent,
+        const std::string& name,
+        CoreEngine::BaseResourceManager* resources,
+        size_t maxEntities,
+        const SceneChooser& chooseScene
+    )
     {
         ModelImportResult result;
         const auto loadStart = std::chrono::steady_clock::now();
+        std::chrono::steady_clock::duration waited{};
+        Model::SceneChooser choose;
+        if (chooseScene)
+        {
+            choose = [&](const std::vector<std::string>& names, size_t defaultScene) {
+                const auto waitStart = std::chrono::steady_clock::now();
+                const std::optional<size_t> chosen = chooseScene(names, defaultScene);
+                waited = std::chrono::steady_clock::now() - waitStart;
+                result.Cancelled = !chosen.has_value();
+                return chosen;
+            };
+        }
 
-        Model::AssimpSceneImporter importer(resources);
-        const std::unique_ptr<Model::ImportedScene> scene = importer.ImportScene(path.c_str(), maxEntities);
+        const std::unique_ptr<Model::ISceneImporter> importer =
+            Model::SceneImporterFactory::Create(Model::SceneImporterFactory::GetSpec(path), resources, choose);
+        const std::unique_ptr<Model::ImportedScene> scene = importer->ImportScene(path.c_str(), maxEntities);
         if (scene == nullptr)
         {
             return result;
@@ -36,31 +56,15 @@ namespace Editor
             }
         }
         result.Flattened = scene->Flattened;
-        const auto addTexture = [&result](CoreEngine::ITexture* texture, const std::string& source)
+        result.Warnings = scene->Warnings;
+        for (const Model::ImportedTexture& texture : scene->Textures)
         {
-            if (texture == nullptr || source.empty())
-            {
-                return;
-            }
-            for (const auto& known : result.Textures)
-            {
-                if (known.first == texture)
-                {
-                    return;
-                }
-            }
-            result.Textures.emplace_back(texture, source);
-        };
-        for (const Model::ImportedNode& node : scene->Nodes)
-        {
-            for (const Model::ImportedMesh& mesh : node.Meshes)
-            {
-                addTexture(mesh.Material.DiffuseTexture, mesh.Material.DiffuseTextureSource);
-                addTexture(mesh.Material.SpecularTexture, mesh.Material.SpecularTextureSource);
-            }
+            result.Textures.emplace_back(texture.Texture, texture.Source);
+            result.TextureOrigins.push_back({texture.EmbeddedBytes, texture.Sampler});
         }
         root->Traverse([&result](const CoreEngine::Node&) { ++result.NodeCount; });
-        result.LoadMilliseconds = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - loadStart).count();
+        result.LoadMilliseconds =
+            std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - loadStart - waited).count();
         return result;
     }
 

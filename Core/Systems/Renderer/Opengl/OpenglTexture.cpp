@@ -61,7 +61,7 @@ namespace CoreEngine
         return mTextureIdx;
     }
 
-    OpenglTexture* OpenglTexture::FromFile(const std::string& file)
+    OpenglTexture* OpenglTexture::FromFile(const std::string& file, TextureColorSpace colorSpace)
     {
         stbi_set_flip_vertically_on_load(true);
         int width = 0, height = 0, channels = 0;
@@ -71,10 +71,10 @@ namespace CoreEngine
             IP_ENGINE_ERROR("Failed to load texture '{}'", file);
             return nullptr;
         }
-        return Upload(pixels, width, height);
+        return Upload(pixels, width, height, colorSpace);
     }
 
-    OpenglTexture* OpenglTexture::FromMemory(const unsigned char* data, unsigned int size)
+    OpenglTexture* OpenglTexture::FromMemory(const unsigned char* data, unsigned int size, TextureColorSpace colorSpace)
     {
         if (!data || !size || size > static_cast<unsigned int>(std::numeric_limits<int>::max())) return nullptr;
         stbi_set_flip_vertically_on_load(true);
@@ -85,15 +85,16 @@ namespace CoreEngine
             IP_ENGINE_ERROR("Failed to decode embedded texture");
             return nullptr;
         }
-        return Upload(pixels, width, height);
+        return Upload(pixels, width, height, colorSpace);
     }
 
-    OpenglTexture* OpenglTexture::Upload(unsigned char* pixels, int width, int height)
+    OpenglTexture* OpenglTexture::Upload(unsigned char* pixels, int width, int height, TextureColorSpace colorSpace)
     {
         GLuint id = 0;
         glGenTextures(1, &id);
         glBindTexture(GL_TEXTURE_2D, id);
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
+        const GLint format = colorSpace == TextureColorSpace::Srgb ? GL_SRGB8_ALPHA8 : GL_RGBA8;
+        glTexImage2D(GL_TEXTURE_2D, 0, format, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
         glGenerateMipmap(GL_TEXTURE_2D);
         glBindTexture(GL_TEXTURE_2D, 0);
         stbi_image_free(pixels);

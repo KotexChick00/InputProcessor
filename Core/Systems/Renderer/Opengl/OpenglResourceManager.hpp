@@ -75,8 +75,10 @@ namespace CoreEngine
         IIndexBuffer* CreateIndexBuffer() override;
         IShader* CreateShaderFromSources(const std::string& vertexSource, const std::string& fragmentSource) override;
         IShader* CreateShaderFromFiles(const std::string& vertexFile, const std::string& fragmentFile) override;
-        ITexture* CreateTexture(const std::string& file) override;
-        ITexture* CreateTextureFromMemory(const unsigned char* data, unsigned int size) override;
+        ITexture* CreateTexture(const std::string& file, TextureColorSpace colorSpace) override;
+        ITexture* CreateTextureFromMemory(
+            const unsigned char* data, unsigned int size, TextureColorSpace colorSpace
+        ) override;
         ICubeMap* CreateCubeMap(const CubemapTextureFiles& textureFiles) override;
         ICubeMap* CreateCubeMapFromFile(const std::string& file) override;
         ICubeMap* CreateCubeMapFromFaces(const CubeMapFaceImages& faces) override;
@@ -129,7 +131,8 @@ namespace CoreEngine
         std::unordered_map<UniformBufferID, OpenglUniformBuffer*> mUniformBuffers;
 
         ///
-        std::unordered_map<std::string, TextureID> mTexturePathCache;
+        std::map<std::pair<std::string, TextureColorSpace>, TextureID>
+            mTexturePathCache; // One texture per file and color space
         ///
 
         Unique<ICubeMapLayoutHandler> mCubeMapLayoutChain; // CreateCubeMapFromFile, built on the first use

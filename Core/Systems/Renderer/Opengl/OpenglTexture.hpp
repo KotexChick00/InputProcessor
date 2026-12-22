@@ -26,10 +26,10 @@ namespace CoreEngine
         GLuint mTextureIdx;
 
     public:
-        static OpenglTexture* FromFile(const std::string& file);
-        static OpenglTexture* FromMemory(const unsigned char* data, unsigned int size);
+        static OpenglTexture* FromFile(const std::string& file, TextureColorSpace colorSpace);
+        static OpenglTexture* FromMemory(const unsigned char* data, unsigned int size, TextureColorSpace colorSpace);
 
     private:
-        static OpenglTexture* Upload(unsigned char* pixels, int width, int height);
+        static OpenglTexture* Upload(unsigned char* pixels, int width, int height, TextureColorSpace colorSpace);
     };
 }

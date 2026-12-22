@@ -13,7 +13,7 @@ Tài liệu này mô tả **cái gì nằm ở đâu** và **chạy theo thứ t
 7. [Renderer](#7-renderer)
 8. [Cửa sổ, nhập liệu và sự kiện](#8-cửa-sổ-nhập-liệu-và-sự-kiện)
 9. [Bộ nhớ](#9-bộ-nhớ)
-10. [Domain: nhập model](#10-domain-nhập-model)
+10. [Domain: nhập và xuất model](#10-domain-nhập-và-xuất-model)
 11. [Editor](#11-editor)
 12. [Test](#12-test)
 13. [Công thức mở rộng](#13-công-thức-mở-rộng)
@@ -23,7 +23,7 @@ Tài liệu này mô tả **cái gì nằm ở đâu** và **chạy theo thứ t
 
 ## 1. Bức tranh tổng thể
 
-Repo gồm một thư viện tĩnh `engine` và hai chương trình chạy trên nó, cộng bốn bộ test.
+Repo gồm một thư viện tĩnh `engine` và hai chương trình chạy trên nó, cộng năm bộ test.
 
 ```mermaid
 flowchart TB
@@ -33,19 +33,20 @@ flowchart TB
     end
     subgraph Tests["Test"]
         T1["test_core"]
+        T5["test_animation"]
         T2["test_engine_logic"]
         T3["test_editor"]
         T4["test_wx_integration"]
     end
     subgraph Domain["Domain/ (đọc model, camera cũ)"]
-        Model["Model: ImportedScene,<br/>AssimpSceneImporter,<br/>ModelNodeBuilder"]
+        Model["Model: ImportedScene,<br/>GltfSceneImporter,<br/>AssimpSceneImporter,<br/>ModelNodeBuilder,<br/>NodeTreeReader,<br/>GltfSceneExporter"]
         Cam["Camera: OrbitCamera,<br/>InputMap"]
     end
     subgraph Core["Core/ (thư viện engine, namespace CoreEngine)"]
         App["Application"]
         ECS["ECS + SystemManager"]
         Scene["Scene: Node"]
-        Sys["Systems: Script, Transform, Renderer"]
+        Sys["Systems: Script, Animation,<br/>Transform, Renderer"]
         Plat["Window, Input, Event"]
         Misc["Memory, Logger, Time"]
     end
@@ -75,27 +76,30 @@ Ba nguyên tắc dựng nên toàn bộ thiết kế:
 | `Core/Scene/` | `Node` (cây cảnh), `NodeComponent` | `CoreEngine` |
 | `Core/Systems/Transform/` | `TransformComponent` | `CoreEngine` |
 | `Core/Systems/Script/` | `Script`, `ScriptComponent`, `ScriptSystem` | `CoreEngine` |
+| `Core/Systems/Animation/` | `AnimationSystem`, `AnimatorComponent`, `AnimationClip`, `AnimationTrack`; `Property/` (thuộc tính animate được), `Interpolation/` (kiểu nội suy), `StateMachine/` (`AnimatorController`, state, transition, điều kiện). Chi tiết: [tài liệu 04](04-ANIMATION.md) | `CoreEngine` |
 | `Core/Systems/Renderer/` | `RendererSystem`, `IRendererPlatform`, `CameraManager`, `LightManager`, `LightData`, `ShaderUniforms` | `CoreEngine` |
 | `.../Renderer/Components/` | `MeshComponent`, `MeshData`, `MeshMaterialComponent`, `MeshConfigComponent`, `CameraComponent`, 3 loại đèn, `SkyboxComponent` | `CoreEngine` |
-| `.../Renderer/Material/` | `IMaterialData`, `PhongMaterialData`, tên uniform | `CoreEngine` |
+| `.../Renderer/Material/` | `IMaterialData`, `PhongMaterialData`, `PbrMaterialData`, tên uniform | `CoreEngine` |
 | `.../Renderer/Resource/` | interface tài nguyên: `IShader`, `ITexture`, `IVertexBuffer`, `IIndexBuffer`, `IUniformBuffer`, `ICubeMap`, framebuffer (`IFrameBuffer` và `IFrameColorBuffer`, `IFrameDepthBuffer`, `IFrameDepthCubeBuffer`, `IFrameTextureAttachment`), `BaseResourceManager`, `BaseFrameBufferManager` | `CoreEngine` |
 | `.../Renderer/Resource/CubeMapLayout/` | nhận dạng bố cục cubemap từ một ảnh (chuỗi trách nhiệm): chữ thập ngang 4:3, chữ thập dọc 3:4, panorama 2:1 | `CoreEngine` |
-| `.../Renderer/Shadow/` | `ShadowRenderer`, `ShadowCaster`, `ShadowSettings`, `ISoftShadowStrategy`; `Opengl/` (lọc Hard, PCF) | `CoreEngine` |
+| `.../Renderer/Shadow/` | `ShadowRenderer`, `ShadowCaster`, `LightFrustum`, `ShadowSettings`, `ISoftShadowStrategy`; `Opengl/` (lọc Hard, PCF) | `CoreEngine` |
 | `.../Renderer/Opengl/` | cài đặt OpenGL: `OpenglRendererPlatform`, `OpenglResourceManager`, `OpenglShader`, `OpenglTexture`, ..., `OpenglDefaultShaders.hpp` | `CoreEngine` |
 | `Core/Window/` | `IWindow`, `IWindowVisitor`, `WindowPlatformFactory`; `Wx/WxWindow` | `CoreEngine` |
 | `Core/Input/` | `KeyboardInput`, `MouseInput`, `InputState`, `InputCodes`; `Wx/` | `CoreEngine` |
 | `Core/Event/` | `EventDispatcher`, `EventContext`, `EventAction` | `CoreEngine` |
 | `Core/Memory/` | `LinearAllocator`, `StackAllocator`, `PoolAllocator`, `MemoryManager`, `MemoryChunkManager` | `CoreEngine` |
 | `Core/Logger/`, `Core/Time/`, `Core/UI/` | log (spdlog), thời gian, ImGui | `CoreEngine` |
-| `Domain/Model/` | `ImportedScene`, `ModelNodeBuilder`, importer; `RenderModel`, `AdsMaterial` (đường cũ) | `Model` |
+| `Domain/Model/` | `ImportedScene`, `ModelNodeBuilder` (→ cây `Node`), `NodeTreeReader` (chiều ngược lại), `AnimationTrackReader`, importer; `RenderModel`, `AdsMaterial` (đường cũ) | `Model` |
+| `Domain/Model/Gltf/` | đọc và ghi glTF/GLB không qua Assimp: `GltfReader` (file → `GltfDocument`), `GltfAccessorReader`, `GltfMeshReader`, `GltfAnimationReader`, `GltfSceneImporter` (→ `ImportedScene`); `GltfSceneExporter` (`ImportedScene` →), `GltfImageFile`, `GltfWriter` (`GltfDocument` → file); `GltfUri`, `GltfError` | `Model` |
 | `Domain/Camera/` | `OrbitCamera` + máy trạng thái, `FreeCamera` (thư viện cũ) | `Domain::Camera` |
 | `Editor/` | `EditorApplication`, `main.cpp` | `Editor` |
 | `Editor/Window/` | `WxEditorWindow`, `WxEditorViewportCanvas`, input của editor | `Editor` |
-| `Editor/Panels/`, `Editor/Inspectors/` | `HierarchyPanel`, `InspectorPanel`, `LightingPanel`, các `*Inspector` | `Editor` |
-| `Editor/Gizmo/`, `Editor/Viewport/` | tay cầm di chuyển/xoay/tỉ lệ, khung chọn, lưới, đèn; chọn bằng tia | `Editor` |
-| `Editor/Scene/`, `Editor/Assets/`, `Editor/Camera/` | primitive, preset, nhập model, thư viện texture, camera editor | `Editor` |
+| `Editor/Panels/`, `Editor/Inspectors/` | `HierarchyPanel`, `InspectorPanel`, `LightingPanel`, `AnimatorPanel` (đồ thị `AnimatorGraphCtrl`), `AnimationPanel` (thanh thời gian `TimelineCtrl`), các `*Inspector` | `Editor` |
+| `Editor/Animation/` | phần không cần wx của hai panel animation: `AnimationEditing`, `AnimatorSelection`, `AnimatorGraphLayout` | `Editor` |
+| `Editor/Gizmo/`, `Editor/Viewport/` | tay cầm di chuyển/xoay/tỉ lệ, khung chọn, lưới, đèn; chọn bằng tia, `FrameStatistics` (FPS) | `Editor` |
+| `Editor/Scene/`, `Editor/Assets/`, `Editor/Camera/` | primitive, preset, nhập model, xuất cảnh, thư viện texture, camera editor | `Editor` |
 | `main.cpp` | `DomainDemo`: cảnh mẫu bằng component | |
-| `tests/` | 4 bộ test + `assets/` | |
+| `tests/` | 5 bộ test + `assets/` | |
 | `msvc/` | project Visual Studio sinh bởi `msvc/generate.py` | |
 | `Library/Glad/` | loader OpenGL | |
 | `src/`, `examples/` | mã cũ ngoài build (`examples/gltf_viewer.cpp` không còn được build) | |
@@ -119,7 +123,7 @@ sequenceDiagram
     A->>A: Init(): kiểm tra cấu hình, SetupLogger, SetupMemory
     A->>W: SetupWindow() (tạo qua factory hoặc InjectedWindow)
     A->>R: SetupRenderer() (tạo qua RendererPlatformFactory)
-    A->>S: SetupSystems(): AddSystem ScriptSystem, RendererSystem rồi Init()
+    A->>S: SetupSystems(): AddSystem ScriptSystem, AnimationSystem, RendererSystem rồi Init()
     A->>A: SetupEvents() nối callback cửa sổ
     A->>C: OnInitClient() dựng cảnh
     loop mỗi frame cho tới khi đóng cửa sổ
@@ -160,9 +164,10 @@ flowchart TD
     OL["OnLoopClient<br/>(client)"]
     SU["SystemManager::Update(dt)"]
     SC["ScriptSystem (Medium)<br/>OnCreate lần đầu, rồi OnUpdate<br/>(OnFixedUpdate chạy ở bước FU)"]
+    AN["AnimationSystem (Medium, sau ScriptSystem)<br/>lấy mẫu clip, ghi vào component<br/>(máy trạng thái chạy ở bước FU)"]
     RS["RendererSystem (Last)<br/>xóa màn hình rồi vẽ"]
     EL["EndLoop<br/>EndFrame: xóa trạng thái input theo frame<br/>SwapBuffers"]
-    BL --> FU --> OL --> SU --> SC --> RS --> EL
+    BL --> FU --> OL --> SU --> SC --> AN --> RS --> EL
     EL -->|"lặp"| BL
 ```
 
@@ -252,10 +257,11 @@ classDiagram
 flowchart LR
     subgraph Khai_bao["Đăng ký trong Application::SetupSystems"]
         SS["ScriptSystem<br/>priority Medium = 200"]
+        AS["AnimationSystem<br/>priority Medium = 200"]
         RS["RendererSystem<br/>priority Last = 1000"]
     end
-    SS --> RS
-    nt["Không có AddDependency nào:<br/>thứ tự đến từ priority"]
+    SS -- "AddDependency" --> AS
+    AS -- "priority" --> RS
 ```
 
 Muốn một system mới chạy trước/sau, hoặc dùng `ESystemPriority`, hoặc `AddDependency`. Hệ thống mới phải được **đăng ký trong `Application::SetupSystems`** (không thêm accessor vào `Application`).
@@ -359,9 +365,12 @@ classDiagram
     class CameraComponent
     class IMaterialData {
         <<interface>>
+        +GetDefaultShaderType()
         +ApplyMaterial(shader)
+        +ApplyShadowMaterial(shader)
     }
     class PhongMaterialData
+    class PbrMaterialData
     RendererSystem --> IRendererPlatform : mượn
     IRendererPlatform <|.. OpenglRendererPlatform
     IRendererPlatform --> BaseRendererCommand
@@ -374,6 +383,7 @@ classDiagram
     RendererSystem ..> MeshComponent : vẽ
     MeshMaterialComponent o-- IMaterialData
     IMaterialData <|.. PhongMaterialData
+    IMaterialData <|.. PbrMaterialData
     CameraManager ..> CameraComponent
 ```
 
@@ -383,18 +393,18 @@ Vai trò:
 |---|---|
 | `RendererSystem` | mặt tiền độc lập API: duyệt `MeshComponent`, kết hợp transform/material/config/camera/đèn, vẽ |
 | `IRendererPlatform` | mọi thứ phụ thuộc API: trạng thái render, clear/viewport, mã nguồn shader dựng sẵn, các manager |
-| `BaseResourceManager` | tạo và **sở hữu** buffer/shader/texture/cubemap; tra theo id; chia sẻ texture theo đường dẫn |
+| `BaseResourceManager` | tạo và **sở hữu** buffer/shader/texture/cubemap; tra theo id; chia sẻ texture theo đường dẫn **và không gian màu** |
 | `CameraManager` | camera chính (đặt tường minh, hoặc camera bật đầu tiên) |
 | `LightManager` | gom đèn thành `LightBlockData`; đèn mặc định nếu cảnh không có đèn; cấp ô bóng; giữ ambient và `ShadowSettings` (cấu hình **chung cho cả cảnh**) |
-| `BaseFrameBufferManager` | tạo framebuffer: `IFrameColorBuffer` (texture màu), `IFrameDepthBuffer` (texture độ sâu, **mặc định không stencil**: atlas bóng; `CreateDepthFrameBuffer(w, h, true)` tạo một texture `DEPTH24_STENCIL8` gộp cả hai, `HasStencil()` báo có hay không), `IFrameDepthCubeBuffer` (cubemap độ sâu, vẽ từng mặt: bóng đèn Point) |
+| `BaseFrameBufferManager` | tạo framebuffer: `IFrameColorBuffer` (texture màu), `IFrameDepthBuffer` (texture độ sâu, **mặc định không stencil**: atlas bóng; `CreateDepthFrameBuffer(w, h, true)` tạo một texture `DEPTH24_STENCIL8` gộp cả hai, `HasStencil()` báo có hay không), `IFrameDepthCubeBuffer` (mảng cubemap độ sâu, vẽ từng mặt: bóng đèn Point) |
 | `ShadowRenderer` | vẽ bóng trước cảnh (không phải system; `RendererSystem` sở hữu) |
-| `ISoftShadowStrategy` | cách lọc bóng (Hard, PCF): hàm GLSL chèn vào shader Phong |
+| `ISoftShadowStrategy` | cách lọc bóng (Hard, PCF): hàm GLSL chèn vào shader Phong và PBR |
 | `SkyboxComponent` | cubemap của bầu trời; chỉ skybox của Node **gốc** được vẽ |
 | `MeshComponent` | `MeshData` phía CPU + vertex/index buffer phía GPU; cờ bẩn để nạp lại |
-| `MeshMaterialComponent` | shader (null = Phong mặc định) + `IMaterialData` |
+| `MeshMaterialComponent` | shader (null = shader dựng sẵn mà dữ liệu vật liệu yêu cầu: Phong hoặc PBR) + `IMaterialData` |
 | `MeshConfigComponent` | trạng thái render **riêng của mesh này** (depth, stencil, blend, cull) + `RenderOrder` + `CastShadows` |
 
-Quy ước thuộc tính đỉnh (`MeshData.hpp`): vị trí = location 0, pháp tuyến 1, UV 2, màu 3. Tất cả shader dùng chung quy ước này.
+Quy ước thuộc tính đỉnh (`MeshData.hpp`): vị trí = location 0, pháp tuyến 1, UV 2, màu 3, tangent 4 (`xyz` theo chiều U, `w` là phía của bitangent). Tất cả shader dùng chung quy ước này. Mesh tự dựng có UV gọi `MeshTangentGenerator::Generate` để dùng được normal map; mesh không có tangent thì shader bỏ qua normal map.
 
 Các đối tượng OpenGL (`OpenglVertexBuffer`, `OpenglShader`, ...) được cấp từ `MemoryChunkManager` của `OpenglResourceManager` thông qua `operator new/delete` riêng của lớp, nên `delete` thường vẫn giải phóng đúng.
 
@@ -405,9 +415,9 @@ flowchart TD
     Start["RendererSystem::OnUpdate"] --> Clear["Clear màu + độ sâu"]
     Clear --> Any{"Có MeshComponent được bật<br/>hoặc skybox?"}
     Any -- không --> End["xong frame"]
-    Any -- có --> Res["CreateDefaultResources<br/>(UBO đèn, shader VertexColor, Phong,<br/>skybox, ShadowRenderer)"]
+    Any -- có --> Res["CreateDefaultResources<br/>(UBO đèn, shader VertexColor, Phong, PBR,<br/>skybox, ShadowRenderer)"]
     Res --> Cam["Lấy camera chính,<br/>đặt aspect theo viewport"]
-    Cam --> SS["Chọn chiến lược lọc bóng<br/>(Phong biên dịch sẵn cho Hard / PCF)"]
+    Cam --> SS["Chọn chiến lược lọc bóng<br/>(Phong và PBR biên dịch sẵn cho Hard / PCF)"]
     SS --> UL["UploadLights: LightManager dựng LightBlock,<br/>ShadowRenderer vẽ atlas + cubemap bóng,<br/>khôi phục framebuffer, viewport, trạng thái;<br/>LightBlock lên UBO"]
     UL --> Sky["Skybox của Node gốc<br/>(không depth, không cull)"]
     Sky --> Loop["Duyệt từng MeshComponent"]
@@ -424,21 +434,49 @@ flowchart TD
 `DrawMesh` làm theo thứ tự:
 
 1. Nạp lại GPU nếu `mesh.IsDirty()`.
-2. Chọn shader: không có material → shader màu đỉnh; có material → shader của nó hoặc Phong mặc định.
+2. Chọn shader: không có material → shader màu đỉnh; có material → shader của nó, không có thì shader dựng sẵn theo `IMaterialData::GetDefaultShaderType()` (Phong hoặc PBR).
 3. `BindShader`: đổi shader chỉ khi cần; camera và khối đèn nạp **một lần mỗi frame mỗi shader**.
 4. `IMaterialData::ApplyMaterial(shader)` (mỗi mesh có material riêng dù chung shader).
 5. `uModel`/`uNormalMatrix` từ `TransformComponent` (đơn vị nếu không có).
 6. Nếu có `MeshConfigComponent`: áp trạng thái riêng (blending thì độ sâu **chỉ đọc**), vẽ, rồi **khôi phục** trạng thái của renderer.
 7. Bind buffer, `DrawIndex(Triangles, indexCount)`.
 
+### Hai loại vật liệu
+
+| | `PhongMaterialData` | `PbrMaterialData` |
+|---|---|---|
+| Dùng cho | FBX, OBJ và định dạng khác, vật liệu tạo trong Editor, glTF do engine xuất từ Phong | vật liệu của file glTF |
+| Số trong màu | đã mã hóa gamma, như hiện trên màn hình | tuyến tính |
+| Texture | mọi texture nạp `Linear` (giữ nguyên số trong ảnh) | màu nền và emissive nạp `Srgb`; normal, metallic-roughness, occlusion nạp `Linear` |
+| Cuối shader | màu đi thẳng ra, trừ khi có phơi sáng hoặc tone mapping | luôn mã hóa `^1/2,2` |
+| Ambient của cảnh | nhân thẳng | giải mã `^2,2`, coi như môi trường một màu |
+
+- Phần GLSL về đèn, hình nón, bóng và normal map là chung (`OpenglDefaultShaders.hpp`); mỗi shader chỉ có phần vật liệu và `main` riêng. Công thức PBR ở [tài liệu 03](03-TOAN-HOC-VA-VAT-LY-NEN-TANG.md), mục 19.
+- Không gian màu (`TextureColorSpace`) là tham số khi tạo texture: `Srgb` thì GPU tự giải mã khi lấy mẫu (`GL_SRGB8_ALPHA8`), `Linear` thì giữ nguyên số (`GL_RGBA8`). Nó nằm trong khóa của mọi bộ nhớ đệm, vì một ảnh có thể vừa là màu vừa là số đo.
+- `PbrMaterialData::Unlit` (`KHR_materials_unlit`) hiện đúng màu nền: đèn, bóng, emissive, phơi sáng và tone mapping không đổi nó.
+- Kiểm bằng `PbrMaterialApplication` (`test_wx_integration`): so điểm ảnh với giá trị tính tay và với BRDF viết lại trong C++.
+
+### Phơi sáng và tone mapping
+
+- Tổng ánh sáng của nhiều đèn vượt quá 1, còn màn hình chỉ hiện tới 1: mặc định phần vượt bị cắt, và bóng nằm trong vùng đó biến mất. Hai cài đặt sau xử lý việc này ở cuối shader Phong và PBR (`ToDisplay`), không cần framebuffer HDR:
+  - `CameraComponent::SetExposure(EV)`: phơi sáng của camera, mỗi +1 EV gấp đôi ánh sáng; mặc định 0.
+  - `LightManager::SetToneMapping(ToneMappingSpec)`: cài đặt **chung** của cảnh, mặc định `None` (cắt ở 1); `Reinhard` là `x / (1 + x)` từng kênh, không bao giờ chạm 1.
+- Shader Phong chiếu sáng trên màu đã mã hóa gamma, nên `ToDisplay` giải mã (`^2,2`), nhân phơi sáng, nén, rồi mã hóa lại (`^1/2,2`). Cả hai để mặc định thì màu đi thẳng ra, không đổi điểm ảnh nào. Shader PBR đã tính tuyến tính, nên chỉ nhân phơi sáng, nén rồi mã hóa.
+- Không áp cho skybox, mesh vẽ bằng màu đỉnh (gizmo, lưới), mesh không có pháp tuyến và vật liệu `Unlit`.
+- Trong Editor: panel Lighting, mục Display. `Viewport Exposure` là của camera Editor; camera trong cảnh có ô `Exposure` riêng ở Inspector.
+- Kiểm bằng `CheckToneMapping` trong `LightApplication` (`test_wx_integration`).
+
 ### Bóng
 
-- Đèn nào bật `CastShadows` thì được cấp chỗ trong `LightManager::BuildLightBlock`: đèn Directional trước, rồi đèn Spot **gần camera nhất** chia các ô còn lại của **một atlas độ sâu 2×2** (`MAX_SHADOW_MAPS = 4`); đèn Point gần nhất nhận **một cubemap độ sâu** mỗi đèn (`MAX_POINT_SHADOW_MAPS = 2`, lưu khoảng cách / range; Spot cũng lưu như vậy). Đèn thừa vẫn chiếu sáng nhưng không có bóng (log WARN một lần).
-- `ShadowRenderer` vẽ các mesh đục có `CastShadows` (mesh blending không bao giờ đổ bóng) rồi ghi `ShadowMatrices`/`ShadowTiles` vào `LightBlock`. Bias cộng thêm một **normal offset** theo độ rộng bộ lọc để bóng không tách khỏi vật (peter-panning).
+- Đèn nào trong `LightBlock` bật `CastShadows` cũng có bóng, `LightManager::BuildLightBlock` cấp chỗ theo thứ tự component: đèn Directional rồi đèn Spot mỗi đèn **một ô của atlas độ sâu** (`MAX_SHADOW_MAPS = 12`), đèn Point mỗi đèn **một cubemap trong một mảng cubemap độ sâu** (`MAX_POINT_SHADOW_MAPS = 16`, lưu khoảng cách / range; Spot cũng lưu như vậy).
+- Thêm đèn không làm bóng mất chi tiết: mỗi ô luôn rộng `AtlasSize / 2`, atlas nở từ 2×2 sang 4×2 rồi 4×3 ô khi có quá 4 rồi quá 8 đèn; mảng cubemap cũng nở theo số đèn. Cả hai chỉ nở, không co lại cho tới khi đổi kích thước trong `ShadowSettings`. Bộ nhớ ở kích thước mặc định: atlas 64, 128 hoặc 192 MB, thêm 24 MB cho mỗi đèn Point.
+- Mỗi mesh chỉ vẽ vào shadow map nhìn thấy nó: `LightFrustum` so hộp bao của mesh với sáu mặt phẳng của khối chiếu (từng mặt cubemap với đèn Point), chỉ bỏ mesh nằm hẳn bên ngoài nên ảnh không đổi. Chi phí tăng theo số đèn bật bóng: cảnh 226 mesh (440 nghìn tam giác), GPU tích hợp, bản tối ưu, 16 đèn Point có bóng tốn 31 ms mỗi khung hình, 4 đèn tốn 8,5 ms, không bóng 1,7 ms.
+- `ShadowRenderer` vẽ các mesh đục có `CastShadows` (mesh blending không bao giờ đổ bóng) rồi ghi `ShadowMatrices`/`ShadowTiles` vào `LightBlock`. Bias cộng thêm một **normal offset** để bóng không tách khỏi vật (peter-panning): theo độ rộng bộ lọc với atlas, chỉ một texel với đèn point.
+- Bộ lọc PCF của đèn point rộng hơn nhiều (mặc định 0,01 rad, khoảng 7 cm ở cách đèn 4 m), nên nếu nhấc điểm tra theo cả độ rộng đó thì mép bóng bị kéo lùi. Thay vào đó mỗi mẫu so với chỗ tia của nó gặp **mặt phẳng của bề mặt** (receiver plane), nên mép bóng đứng yên khi chỉnh độ mờ. Mẫu trúng chỗ thấp sát bề mặt (chân tường, chân vật) chỉ tính theo mức pixel đó nằm trong bóng, nếu không chân tường phía được chiếu sáng sẽ có vệt tối.
 - `ShadowSettings` (bật/tắt, `SoftShadowSpec` Hard/PCF, bán kính PCF, kích thước atlas và cubemap, `DirectionalDistance`) là cấu hình **chung** nằm trong `LightManager` như ambient; Editor chỉnh ở panel Lighting. Riêng từng đèn chỉ có `CastShadows` và `ShadowBias`.
-- Lọc bóng là một `ISoftShadowStrategy` (tạo qua `IRendererPlatform::CreateSoftShadowStrategy`, hoặc `RendererSystem::SetSoftShadowStrategy`); hàm GLSL của nó thay các marker `// @SAMPLE_SHADOW`, `// @SAMPLE_POINT_SHADOW` trong shader Phong, mỗi chiến lược một bản Phong biên dịch sẵn.
-- Texture unit: cubemap bóng Point 13, 14; atlas 15. Texture vật liệu xoay vòng trong unit 0..12 (`OpenglShader`), nên không đè bóng.
-- Vật `MASK` đổ bóng đúng phần đặc của nó: hai shader độ sâu cũng thử alpha như shader Phong (alpha = `Diffuse.a` × alpha màu đỉnh × alpha texture, `discard` khi dưới `uAlphaCutoff`). `ShadowRenderer::DrawCasters` đặt `uAlphaCutoff = 0` trước mỗi mesh rồi gọi `IMaterialData::ApplyShadowMaterial` (`PhongMaterialData` ghi các uniform `SHADER_UNIFORM_SHADOW_ALPHA_*` khi `AlphaCutoff > 0`); material kiểu khác không ghi gì thì đổ bóng đầy. Kiểm bằng `ShadowApplication` trong `test_wx_integration` (alpha phẳng và alpha texture, đèn point và directional).
+- Lọc bóng là một `ISoftShadowStrategy` (tạo qua `IRendererPlatform::CreateSoftShadowStrategy`, hoặc `RendererSystem::SetSoftShadowStrategy`); hàm GLSL của nó thay các marker `// @SAMPLE_SHADOW`, `// @SAMPLE_POINT_SHADOW` trong shader Phong và PBR, mỗi chiến lược một bản biên dịch sẵn của mỗi shader (`RendererSystem::CreateLitShader`).
+- Texture unit: mảng cubemap bóng Point 14; atlas 15. Texture vật liệu xoay vòng trong unit 0..13 (`OpenglShader`), nên không đè bóng.
+- Vật `MASK` đổ bóng đúng phần đặc của nó: hai shader độ sâu cũng thử alpha như shader chiếu sáng (alpha = alpha của `Diffuse` hoặc `BaseColor` × alpha màu đỉnh × alpha texture, `discard` khi dưới `uAlphaCutoff`). `ShadowRenderer::DrawCasters` đặt `uAlphaCutoff = 0` trước mỗi mesh rồi gọi `IMaterialData::ApplyShadowMaterial` (`PhongMaterialData` và `PbrMaterialData` ghi các uniform `SHADER_UNIFORM_SHADOW_ALPHA_*` khi `AlphaCutoff > 0`); material kiểu khác không ghi gì thì đổ bóng đầy. Kiểm bằng `ShadowApplication` trong `test_wx_integration` (alpha phẳng và alpha texture, đèn point và directional).
 
 ### Skybox
 
@@ -516,17 +554,22 @@ classDiagram
 
 Ai dùng gì: `ComponentContainer<T>` và `OpenglResourceManager` dùng `MemoryChunkManager`; `RendererSystem` lấy bộ nhớ per-frame từ `GlobalMemoryManager`. Mọi bộ cấp phát **không sao chép được**.
 
-## 10. Domain: nhập model
+## 10. Domain: nhập và xuất model
 
 ```mermaid
 flowchart LR
-    F["file .gltf .glb .fbx .obj"] --> AS["Assimp<br/>aiScene"]
-    AS --> SI["AssimpSceneImporter<br/>ImportScene(file, maxEntities)"]
-    SI --> IS["ImportedScene<br/>ImportedNode: TRS cục bộ,<br/>ImportedMesh, ImportedLight"]
+    F["file model"] --> FA{"SceneImporterFactory<br/>theo đuôi file"}
+    FA -- ".gltf .glb" --> GI["GltfSceneImporter"]
+    FA -- ".fbx .obj .dae ..." --> SI["Assimp → aiScene →<br/>AssimpSceneImporter"]
+    GI --> IS["ImportedScene<br/>ImportedNode: TRS cục bộ,<br/>ImportedMesh, ImportedLight"]
+    SI --> IS
     IS --> NB["ModelNodeBuilder::Build<br/>(scene, parent, tên)"]
     NB --> TREE["Cây Node dưới parent"]
-    TEX["BaseResourceManager<br/>CreateTexture"] -. "texture mượn" .-> SI
+    TEX["BaseResourceManager<br/>CreateTexture"] -. "texture mượn" .-> GI
+    TEX -. "texture mượn" .-> SI
 ```
+
+Hai importer cùng cài đặt `ISceneImporter`; nơi cần đọc một file (`Editor/Scene/ModelImport`) hỏi `SceneImporterFactory`, không gọi thẳng một importer.
 
 `AssimpSceneImporter` (mới) khác `AssimpModelImporter` (cũ): giữ **cây node** với transform cục bộ, trong khi bản cũ nướng transform vào đỉnh và trả `RenderModel`.
 
@@ -542,22 +585,101 @@ flowchart TD
     Op -- có --> B
     Op -- không --> O
     B --> CB["MeshConfigComponent bật blending,<br/>độ sâu chỉ đọc, sắp xếp xa → gần"]
-    K --> CK["PhongMaterialData.AlphaCutoff > 0<br/>shader Phong và shader độ sâu của bóng<br/>discard pixel alpha thấp"]
+    K --> CK["AlphaCutoff > 0 trong dữ liệu vật liệu<br/>shader Phong, PBR và shader độ sâu của bóng<br/>discard pixel alpha thấp"]
     O --> CO["Vẽ đặc, bỏ qua alpha"]
 ```
 
-**Alpha nằm trong texture không tự bật blending.** Chỉ `alphaMode` (hoặc độ mờ của vật liệu với định dạng không có khóa này) quyết định.
+**Alpha nằm trong texture không tự bật blending.** Chỉ `alphaMode` (hoặc độ mờ của vật liệu với định dạng không có khóa này) quyết định. Độ mờ là `AI_MATKEY_OPACITY`; alpha của màu diffuse bị bỏ qua, vì COLLADA để nó bằng 0 ở vật liệu đặc.
+
+**Chỉ tam giác được giữ.** `ProcessMesh` bỏ mặt là điểm hoặc đường cùng các đỉnh chỉ chúng dùng; mesh không có tam giác nào bị bỏ qua kèm cảnh báo `has no triangles (points and lines are not supported), skip`.
 
 Ngoài ra `ModelNodeBuilder`:
 
 - Node có **đúng một mesh**: mesh nằm ngay trên node; nhiều mesh: mỗi mesh là node con.
 - Node có đúng một đèn đã thẳng hàng −Z và đặt tại gốc node: đèn nằm trên node; ngược lại mỗi đèn là một node con có vị trí/hướng riêng.
-- Màu đèn của file có thể > 1 (đã nhân cường độ): phần vượt 1 tách ra thành `Intensity`, `Color` giữ trong [0, 1].
-- Đèn điểm/spot không có tầm trong file dùng `DefaultLightRange = 100`.
+- Màu đèn của file có thể > 1 (đã nhân cường độ): phần vượt 1 tách ra thành `Intensity`, `Color` giữ trong [0, 1]. Cường độ của glTF đã là candela và lux nên giữ nguyên; FBX không ghi đơn vị, 100% của nó coi là 1 cd hoặc 1 lx.
+- Tầm (`range`) của đèn điểm/spot lấy từ file glTF. File không cho thì đèn chiếu xa vô hạn theo `KHR_lights_punctual`; engine dùng `UnlimitedLightRange = 1000`, ở cách 100 m vẫn còn 99,9% ánh sáng.
+- Góc nón của đèn spot trong engine là **nửa góc** như glTF. FBX ghi cả góc, nên importer chia đôi khi file là FBX.
+- **Độ dài ra mét.** Sau khi nhập, 1 đơn vị là 1 m, và node gốc không mang thêm tỉ lệ nào (trừ COLLADA). Kiểm bằng `SceneImportLengthsInMeters`.
+
+  | Định dạng | File ghi gì | Đổi ở đâu |
+  |---|---|---|
+  | glTF, GLB | luôn là mét | không cần đổi |
+  | FBX | `UnitScaleFactor`: 1 đơn vị bằng mấy cm, thường là 1 | `aiProcess_GlobalScale` nhân đỉnh và vị trí node với `UnitScaleFactor / 100` |
+  | COLLADA | `<unit meter="...">` | Assimp đặt tỉ lệ vào node gốc |
+  | OBJ, STL, PLY, 3DS | không ghi đơn vị | 1 đơn vị của file coi là 1 m |
+- `ImportedMaterial::Shading` chọn `PbrMaterialData` hay `PhongMaterialData`. Normal map và `normalTexture.scale` có ở cả hai; tangent đã có sẵn trong `MeshData` (của file, hoặc do `MeshTangentGenerator` tính lúc nạp).
+
+### Importer glTF riêng
+
+`GltfSceneImporter` đọc `.gltf` và `.glb` (glTF 2.0) thẳng từ JSON, không qua Assimp, và cho ra cùng `ImportedScene`.
+
+```mermaid
+flowchart LR
+    F["file .gltf .glb"] --> R["GltfReader<br/>JSON + chunk BIN,<br/>kiểm mọi chỉ số"]
+    R --> D["GltfDocument<br/>gần như nguyên văn file"]
+    D --> SI["GltfSceneImporter<br/>cây node, đèn, vật liệu, texture"]
+    A["GltfAccessorReader<br/>số thực, chỉ số, sparse"] --> M["GltfMeshReader<br/>tam giác, lật V, normal, tangent"]
+    M --> SI
+    A --> AR["GltfAnimationReader<br/>key theo giây,<br/>CUBICSPLINE → LINEAR"]
+    AR --> SI
+    SI --> IS["ImportedScene"]
+```
+
+- **File hỏng không làm hỏng chương trình.** Mọi lớp trên ném `GltfError` khi dữ liệu sai; `ImportScene` bắt lấy, ghi log và trả null. `GltfImportDamagedFiles` cắt và đổi từng byte của các file mẫu.
+- **`extensionsRequired`.** `KHR_lights_punctual`, `KHR_mesh_quantization`, `KHR_node_visibility`, `KHR_materials_emissive_strength`, `KHR_materials_unlit`: đọc được. Các `KHR_materials_*` khác, `KHR_texture_transform`, `KHR_animation_pointer`: mở và cảnh báo, vì bỏ qua chỉ làm hình khác đi. Còn lại (Draco, meshopt, Basis Universal, extension lạ): từ chối, vì không đọc được dữ liệu.
+- **Animation của node** (`translation`, `rotation`, `scale`) thành `ImportedScene::Animations`. `ModelNodeBuilder` đặt một `AnimatorComponent` trên node gốc của model: mỗi animation là một clip và một state, state đầu là mặc định, lặp lại trừ khi `extras.InputProcessor.wrapMode` nói khác, và **không tự phát** (người dùng bấm Play). `CUBICSPLINE` được lấy mẫu thành key `LINEAR` (120 mẫu mỗi giây, tối đa 32 mẫu giữa hai key). Hai key cách nhau dưới 0,2 ms là một bước nhảy: key trước lùi lại một chút, vì `AnimationTrack::AddKey` gộp key cách nhau không quá 0,1 ms.
+- **Tên node chuyển động.** Track tìm node theo tên, còn glTF theo chỉ số. Node chuyển động (và các node cha của nó) trùng tên với node anh em, kể cả node con mà `ModelNodeBuilder` tự thêm, được thêm ` (1)`, ` (2)`...; dấu `/` trong tên thành `_`. Node khác giữ nguyên tên.
+- **Animation hỏng không làm hỏng model.** Thời gian không tăng, thiếu giá trị, số vô hạn: animation đó bị bỏ kèm cảnh báo, model vẫn mở. Chỉ số trỏ ra ngoài file thì từ chối cả file, như mọi phần khác. Animation đổi `weights` hoặc dùng `KHR_animation_pointer`, và mọi animation khi model bị gộp thành một node, cũng bị bỏ kèm cảnh báo.
+- **Nhiều scene**: importer chỉ đọc một scene mỗi lần và luôn có cảnh báo về các scene còn lại. `SceneChooser` (tham số của `SceneImporterFactory::Create`) được hỏi khi file có từ hai scene, nhận tên của từng scene và scene mặc định; không có nó thì đọc scene mặc định. Editor truyền vào hộp thoại `WxEditorWindow::AskForScene`; thời gian chờ người dùng không tính vào thời gian nạp model.
+- **Node ẩn** (`KHR_node_visibility`) giữ cờ riêng của nó trong `ImportedNode::IsVisible`. `Node` của engine không có trạng thái ẩn, nên `ModelNodeBuilder` tắt `MeshComponent` và component đèn của node đó và của mọi node con. Camera không bị ẩn. Model bị gộp thành một node thì phần ẩn bị bỏ kèm cảnh báo.
+- **Camera** thành `ImportedNode::Camera`, rồi `CameraComponent` trên node đó. `ymag` là nửa chiều cao còn `SetOrthographic` nhận cả chiều cao. Camera phối cảnh không có `zfar` thì mặt cắt xa là `UnlimitedFarClip` (100 km). `aspectRatio` chỉ được giữ làm số: khung nhìn quyết định tỉ lệ khi vẽ, trừ khi `extras.InputProcessor.fixedAspectRatio` là `true`; camera không có `aspectRatio` thì `ImportedCamera::AspectRatio` là 0. Camera có số đo không vẽ được (`ImportedCamera::IsValid`), và mọi camera khi model bị gộp thành một node, bị bỏ kèm cảnh báo.
+- **Camera chính.** Khi chưa ai gọi `CameraManager::SetMainCamera`, renderer lấy camera đang bật đầu tiên, có thể là camera của model. Editor và `DomainDemo` tự chọn camera chính nên không bị ảnh hưởng.
+- **Vật liệu** thành `ShadingModel::Pbr`: màu nền, metallic, roughness, normal, occlusion, emissive (kèm `KHR_materials_emissive_strength`) và `KHR_materials_unlit`. Thành `ShadingModel::Phong` chỉ khi có khối vật liệu trong `extras.InputProcessor`, hoặc khi vật liệu chỉ có `KHR_materials_pbrSpecularGlossiness` (vẽ gần đúng bằng diffuse và texture specular; occlusion và emissive của nó bị bỏ).
+- **Một ảnh, hai không gian màu.** Ảnh vừa là màu vừa là số đo thành hai texture; exporter gộp lại thành một ảnh vì so theo nội dung.
+- **Không đọc**: skin, morph target, điểm và đường, bộ UV thứ hai, `KHR_texture_transform`, các phần mở rộng vật liệu khác (clearcoat, transmission...). Phần nào người dùng cần biết thì có một mục trong `ImportedScene::Warnings`.
+- **Normal và tangent theo đặc tả**: thiếu `NORMAL` thì tính normal phẳng và bỏ `TANGENT` của file; thiếu `TANGENT` thì `MeshTangentGenerator` tính.
+- **Ảnh.** URI tương đối (kể cả bắt đầu bằng `../`) được tìm bằng `TexturePathResolver`. URI là đường dẫn mạng, đường dẫn tuyệt đối hay `http:` không được mở; importer chỉ tìm tên file của nó cạnh model. Ảnh không đọc được chỉ làm mất texture đó, kèm cảnh báo.
+- **Cường độ đèn** nằm riêng ở `ImportedLight::Intensity`. Assimp thì nhân sẵn vào `Color`.
+- `ImportedScene::Textures` ghi nguồn, byte gốc của ảnh nhúng và cách lấy mẫu của mỗi texture, đủ để xuất lại. Cả hai importer đều điền.
+- **Đường dẫn ảnh có chữ ngoài ASCII** (`ảnh gỗ.png`): importer tự đọc byte rồi gọi `CreateTextureFromMemory`, vì `OpenglTexture::FromFile` mở file bằng bảng mã ANSI của Windows nên không thấy nó.
+
+### Exporter glTF
+
+```mermaid
+flowchart LR
+    T["Cây Node"] --> NR["NodeTreeReader::Read<br/>(root, nguồn của texture)"]
+    NR --> IS["ImportedScene"]
+    IM["Importer bất kỳ"] -.-> IS
+    IS --> SE["GltfSceneExporter<br/>dựng GltfDocument,<br/>ghi file"]
+    IMG["GltfImageFile<br/>byte gốc của ảnh"] --> SE
+    SE --> W["GltfWriter"]
+    W --> F1[".gltf + .bin +<br/>thư mục _textures"]
+    W --> F2[".glb"]
+```
+
+- **Đuôi file chọn dạng ghi.** `.glb`: một file chứa tất cả. Đuôi khác: `<tên>.gltf`, `<tên>.bin` và ảnh trong `<tên>_textures/`.
+- **Không để lại file dở.** Mọi file được ghi ra tên tạm trước rồi mới thay file cũ. Một file không thay được (chương trình khác đang mở, chỉ đọc) thì các file đã thay trước nó được trả lại từ bản sao. Mọi ảnh được đọc xong trước khi ghi, nên xuất đè lên chính file đang mở vẫn đúng.
+- **Từ chối thay vì ghi file sai.** Số không hữu hạn, chỉ số đỉnh sai, ảnh không đọc được: `ExportScene` trả `false`, log nêu tên node hoặc ảnh.
+- **Phong → PBR.** Chương trình khác đọc `metallicFactor = 0` và `roughnessFactor = (2 / (shininess + 2))^(1/4)`. Giá trị Phong đúng nằm trong `extras.InputProcessor` (`ambient`, `specular`, `shininess`, `specularTexture`) và **luôn được ghi**, kể cả khi toàn giá trị mặc định: importer dựa vào khối này để mở lại thành Phong chứ không phải PBR. File engine xuất trước khi có luật này mà vật liệu toàn giá trị mặc định thì không có khối đó, nên mở ra thành PBR. `castShadows` của mesh và đèn cũng nằm trong `extras.InputProcessor` của node.
+- **PBR** ghi thẳng vào chỗ của glTF. `emissiveFactor` không được quá 1, nên phần hơn chuyển sang `KHR_materials_emissive_strength`. `KHR_materials_unlit` được liệt kê ở `extensionsUsed`, không bắt buộc, để chương trình không biết nó vẫn mở được file.
+- **Ảnh.** PNG và JPEG giữ nguyên từng byte; loại khác đổi sang PNG vì glTF không nhận. Ảnh giống nhau chỉ ghi một lần; ảnh khác nhau trùng tên thì được thêm số. Ảnh nguồn đã nằm trong `<tên>_textures/` giữ tên của nó và không bị ảnh khác ghi đè, vì lần xuất sau còn đọc nó.
+- **Dữ liệu dùng chung chỉ ghi một lần.** Hai mảng giống từng byte, cùng kiểu và cùng vai trò (vị trí, normal, chỉ số...) dùng chung một accessor. Hai mesh giống nhau cả vật liệu và tên thì là một mesh; khác tên thì vẫn là hai mesh, để không mất tên, nhưng trỏ tới cùng accessor.
+- **Đèn.** Màu lớn hơn 1 chuyển bớt sang cường độ; `Range` từ `UnlimitedLightRange` trở lên nghĩa là không giới hạn nên không ghi. Đèn lệch với node, hoặc node có nhiều đèn, thành node con.
+- **Animation.** `NodeTreeReader` đọc mọi clip của các `AnimatorComponent` đang bật; `AnimationTrackReader` đổi từng track. Chỉ `Transform.Position`, `Transform.Rotation`, `Transform.RotationEuler` (thành quaternion) và `Transform.Scale` có chỗ trong file. Engine đặt cách nội suy cho từng key, glTF cho cả track: track trộn nhiều kiểu, có kiểu `Ease*`, hoặc xoay bằng góc Euler được lấy mẫu thành `LINEAR` (64 đoạn cho một đoạn `Ease*`, một đoạn cho mỗi π/32 góc Euler). Bước nhảy trong track như thế dài 0,5 ms. Key đứng sau `Length` của clip bị cắt. Cách lặp nằm trong `extras.InputProcessor.wrapMode` (`once`, `pingPong`; không ghi khi là `Loop`).
+- **Mở lại thì chỉ còn một animator**, trên node gốc của model, với mỗi clip một state. Vì vậy máy trạng thái khác thế (tham số, transition, tốc độ, Play On Start...) và cảnh có từ hai animator đều bị cảnh báo.
+- **Camera.** Mặt cắt xa bằng `UnlimitedFarClip` của camera phối cảnh nghĩa là không giới hạn nên không ghi. Camera phối cảnh theo khung nhìn và còn tỉ lệ ban đầu (1) thì không ghi `aspectRatio`, vì glTF hiểu thiếu trường này là theo khung nhìn; `CameraComponent` không nhớ file gốc có nêu tỉ lệ hay không, nên file nêu đúng 1 cũng mất trường này khi đi qua cây `Node`. Độ phơi sáng (`exposure`, EV) và tỉ lệ cố định (`fixedAspectRatio`) nằm trong `extras.InputProcessor` của camera. Camera có số đo mà glTF không cho phép (mặt cắt gần bằng 0, góc nhìn từ π trở lên...) bị bỏ kèm cảnh báo.
+- **Mesh và đèn bị tắt** được ghi với `KHR_node_visibility`. `visible: false` ẩn cả node con, còn tắt component thì không. Vì vậy cây con mà mọi mesh và đèn đều bị tắt thì ẩn ở node trên cùng của nó; nếu trong cây con còn thứ đang hiện, mesh và đèn bị tắt của một node ra một node con riêng, tên `<tên node> (hidden)`.
+- **Xuất riêng một node**: `NodeTreeReader::Read` nhận một node không phải gốc thì chỉ đọc nó và cây con của nó, ở đúng chỗ của nó trong cảnh. Mỗi node cha có transform khác đơn vị thành một node rỗng ở trên. Không gộp chúng vào transform của node: tỉ lệ không đều của node cha làm xiên node con đã xoay, và một bộ vị trí, góc xoay, tỉ lệ không giữ được phép xiên; track của clip cũng tính theo node cha. Animator của node cha không được xuất cùng, có cảnh báo.
+- **Phần `NodeTreeReader` không đọc**: transform, camera, vật liệu và animator bị tắt, skybox, script, máy trạng thái và track khác của animator, shader riêng, texture không rõ nguồn, và các trạng thái vẽ của `MeshConfigComponent` ngoài trong suốt, bỏ mặt sau và đổ bóng (tắt depth, stencil, `RenderOrder`...). Mỗi thứ có một mục trong `ImportedScene::Warnings`.
+- **Node gốc của cảnh** không thành node trong file, trừ khi chính nó mang transform, mesh, đèn hoặc camera.
+- **Mesh, đèn hoặc camera trên Node không có `TransformComponent`** được renderer đặt ở gốc toạ độ thế giới, không theo Node cha. Khi có Node cha mang transform, nó được xuất thành một node gốc riêng để vẫn ở đúng chỗ đó.
+- **Không tròn vòng tuyệt đối**: `FaceSides::Unspecified` đọc lại thành `Double` (glTF chỉ có có/không), `ClampToBorder` thành `ClampToEdge`, mesh trong node có nhiều mesh mất tên riêng.
+
 
 ### Đường cũ còn lại
 
-`AssimpModelImporter` → `RenderModel`/`AdsMaterial` (vẽ riêng) vẫn còn trong `Domain/Model`. **Chỉ còn test (`test_engine_logic`, `test_wx_integration`) và `examples/gltf_viewer.cpp` (không build) dùng nó**; `main.cpp` (`DomainDemo`) và Editor không dùng. Code mới đi qua `AssimpSceneImporter` → `ModelNodeBuilder`; đường cũ là để di chuyển rồi gỡ, không mở rộng.
+`AssimpModelImporter` → `RenderModel`/`AdsMaterial` (vẽ riêng) vẫn còn trong `Domain/Model`. **Chỉ còn test (`test_engine_logic`, `test_wx_integration`) và `examples/gltf_viewer.cpp` (không build) dùng nó**; `main.cpp` (`DomainDemo`) và Editor không dùng. Code mới đi qua `SceneImporterFactory` → `ModelNodeBuilder`; đường cũ là để di chuyển rồi gỡ, không mở rộng.
 
 ## 11. Editor
 
@@ -571,7 +693,8 @@ flowchart TB
         CV["WxEditorViewportCanvas<br/>wxGLCanvas: nhận chuột/phím,<br/>cấp GL context"]
         HP["HierarchyPanel<br/>wxTreeCtrl"]
         IP["InspectorPanel<br/>wxPropertyGrid + IComponentInspector"]
-        LP["LightingPanel<br/>wxPropertyGrid: ambient, bóng"]
+        LP["LightingPanel<br/>wxPropertyGrid: ambient, tone mapping, bóng"]
+        AP["AnimatorPanel, AnimationPanel<br/>wxNotebook: đồ thị state,<br/>thanh thời gian"]
         MN["Menu: File Edit Create Tools View"]
     end
     EA["EditorApplication<br/>(sở hữu cảnh, vùng chọn, camera editor)"]
@@ -589,6 +712,7 @@ flowchart TB
     HP -- "lệnh giữa hai frame" --> EA
     IP -- "lệnh giữa hai frame" --> EA
     LP -- "Set/GetAmbient, Set/GetShadowSettings" --> EA
+    AP -- "GetSelected, NotifyComponentsChanged" --> EA
     MN --> EA
     CV -- "input" --> EA
     EA --> SR
@@ -600,10 +724,12 @@ flowchart TB
 ### Điều cần nhớ
 
 - **Hai nhóm entity**: *cảnh* (cây `Node` dưới `mSceneRoot`, thứ người dùng chỉnh sửa) và *actor của editor* (camera, gizmo, lưới) nằm ngoài cây, không bao giờ được chọn, lưu hay liệt kê.
-- **Lệnh giữa hai frame**: panel và menu chạy trong `PollEvents`, gọi các lệnh của `EditorApplication` (`CreateNode`, `DeleteNode`, `RenameNode`, `ReparentNode`, `ImportModel`, `Select`, `FocusSelected`, ...). Sau mỗi lệnh, editor báo cửa sổ làm tươi những gì nó hiển thị.
+- **Lệnh giữa hai frame**: panel và menu chạy trong `PollEvents`, gọi các lệnh của `EditorApplication` (`CreateNode`, `DeleteNode`, `RenameNode`, `ReparentNode`, `ImportModel`, `ExportScene`, `ExportSelected`, `Select`, `FocusSelected`, ...). Sau mỗi lệnh, editor báo cửa sổ làm tươi những gì nó hiển thị.
 - **Editor là công cụ**, nên là nơi duy nhất (cùng `GridGizmo`) được tới `SystemManager::GetSystem<RendererSystem>()`: `Assets/TextureLibrary` lấy `GetResourceManager()` từ đó; phần còn lại của Editor (kể cả nhập model) hỏi `TextureLibrary`.
 - **Panel Lighting** chỉnh cấu hình chung của cả cảnh (ambient, `ShadowSettings`) qua `EditorApplication`, rồi tới `LightManager` (singleton của `Core/`, không phải system). Cấu hình này không gắn với Node gốc (khác Skybox) và `NewScene` không đặt lại nó.
 - **Không dựng lại grid sau khi một ô combo đổi** (sửa ở `635d042`): xóa wxPropertyGrid (`Clear`) khi control combo của ô vừa đổi còn sống làm nó vẽ danh sách lựa chọn đã bị giải phóng (crash). Vì vậy `IComponentInspector::Apply` không bao giờ trả `true` cho một ô `AddEnum` (Camera hiện cả Field Of View lẫn Size), và panel Lighting cập nhật giá trị tại chỗ (`RefreshShadowValues`) thay vì dựng lại.
+- **Hai panel animation** (khung dưới, View > Animation) sửa thẳng `AnimatorController` của node đang chọn hoặc node cha gần nhất có animator, và được gọi mỗi frame qua `WxEditorWindow::TickAnimationPanels`. Ai hủy node phải gọi `WxEditorWindow::NodeRemoving(node)` **trước** (`DeleteNode`, `NewScene` đã làm), để panel không giữ node đã giải phóng. Cách dùng: [mục 8 của tài liệu 04](04-ANIMATION.md#8-dùng-trong-editor).
+- **Đo hiệu năng**: ô bên phải thanh trạng thái hiện FPS và thời gian một frame (ms), trung bình mỗi 0,5 giây. Phần tính nằm trong `Viewport/FrameStatistics` (không có đồng hồ riêng, nhận `Time::GetDeltaTime()`). Thời gian nạp model hiện sau File > Open Model, đo trong `ModelImport::Load` (`ModelImportResult::LoadMilliseconds`).
 - Gizmo là mesh màu đỉnh kèm `MeshConfigComponent`: tay cầm di chuyển/xoay/tỉ lệ và tia đèn vẽ chồng lên cảnh (blending bật, kiểm tra độ sâu tắt); hộp bao vùng chọn đặc, **có** kiểm tra độ sâu và tắt `CastShadows`; lưới dùng `RenderOrder = −1` để nằm dưới các gizmo blending khác.
 
 ### Mở một model (Ctrl+O hoặc kéo thả file)
@@ -614,7 +740,7 @@ sequenceDiagram
     participant W as WxEditorWindow
     participant E as EditorApplication
     participant MI as ModelImport
-    participant SI as AssimpSceneImporter
+    participant SI as ISceneImporter
     participant B as ModelNodeBuilder
     participant TL as TextureLibrary
     U->>W: Ctrl+O, chọn file
@@ -622,19 +748,26 @@ sequenceDiagram
     E->>E: kiểm tra còn chỗ trong ECS (EntityCapacity)
     E->>TL: GetResourceManager()
     E->>MI: Load(path, mSceneRoot, tên duy nhất, resources, maxEntities)
+    MI->>MI: SceneImporterFactory chọn importer theo đuôi file
     MI->>SI: ImportScene(path, maxEntities)
     SI-->>MI: ImportedScene (hoặc null)
     MI->>B: Build(scene, parent, tên)
     B-->>MI: Node gốc của model
-    MI-->>E: ModelImportResult (node, mesh, đỉnh, tam giác, texture và nguồn của chúng)
+    MI-->>E: ModelImportResult (node, mesh, đỉnh, tam giác, texture và nguồn của chúng, cảnh báo)
     E->>TL: Register(texture, nguồn) cho từng texture
     E->>E: Select(gốc), RefreshScene, FocusSelected
     E->>W: SetStatusText("Opened ...")
 ```
 
-Kéo thả file model vào cửa sổ Editor đi đúng đường này (`wxEVT_DROP_FILES` gọi `ImportModel`). Model mới được thêm **dưới gốc cảnh** (`mSceneRoot`), với tên không trùng. Thất bại thì node cha không đổi và thanh trạng thái báo lỗi.
+Kéo thả file model vào cửa sổ Editor đi đúng đường này (`wxEVT_DROP_FILES` gọi `ImportModel`). Model mới được thêm **dưới gốc cảnh** (`mSceneRoot`), với tên không trùng. Thất bại thì node cha không đổi và thanh trạng thái báo lỗi. File có phần không đọc được (morph target, skin, extension bị bỏ qua...) thì thanh trạng thái thêm `N warnings (see the log)`, nội dung nằm trong log.
 
-Texture của material do importer tự tạo qua resource manager, còn `TextureLibrary` chỉ nhớ nguồn của texture do nó nạp. Vì thế importer ghi thêm nguồn của từng texture vào `ImportedMaterial` (`DiffuseTextureSource`, `SpecularTextureSource`: đường dẫn file đã tìm được, hoặc nhãn ảnh nhúng như `embedded image 0`, không chứa ký tự cấm trong tên file vì ô chọn file của property grid từ chối chúng), `ModelImport::Load` trả danh sách (texture, nguồn) trong `ModelImportResult::Textures`, và `ImportModel` đăng ký chúng bằng `TextureLibrary::Register`: nhờ đó ô Diffuse/Specular Texture của Inspector hiện được nguồn của texture model nhập.
+Texture của material do importer tự tạo qua resource manager, còn `TextureLibrary` chỉ nhớ nguồn của texture do nó nạp. Vì thế importer ghi thêm nguồn của từng texture vào `ImportedMaterial` (`DiffuseTextureSource`, `SpecularTextureSource`: đường dẫn file đã tìm được, hoặc nhãn ảnh nhúng như `embedded image 0`, không chứa ký tự cấm trong tên file vì ô chọn file của property grid từ chối chúng), `ModelImport::Load` trả danh sách (texture, nguồn) trong `ModelImportResult::Textures` (kèm `TextureOrigins`: byte ảnh nhúng và cách lấy mẫu, để xuất lại), và `ImportModel` đăng ký chúng bằng `TextureLibrary::Register`: nhờ đó ô Diffuse/Specular Texture của Inspector hiện được nguồn của texture model nhập.
+
+### Xuất cảnh (Ctrl+E)
+
+File > Export Scene gọi `EditorApplication::ExportScene` → `ModelExport::Save`: `NodeTreeReader` đọc cây dưới `mSceneRoot`, hỏi `TextureLibrary` (`GetPath`, `GetOrigin`) nguồn của từng texture, rồi `GltfSceneExporter` ghi file (xem [mục 10](#10-domain-nhập-và-xuất-model)). Camera, gizmo và lưới của Editor nằm ngoài cây nên không bị xuất. File > Export Selected Node (`ExportSelected`) đi cùng đường, nhưng đưa cho `ModelExport::Save` node đang chọn thay cho gốc của cảnh. Ambient, tone mapping và cấu hình bóng là của cả cảnh, không thuộc Node nào, nên cũng không được ghi.
+
+Gõ tên không có đuôi `.glb` hay `.gltf` thì đuôi của bộ lọc đang chọn được thêm vào. Có phần không xuất được thì thanh trạng thái thêm `N warnings (see the log)`.
 
 ### Điều khiển trong viewport
 
@@ -656,7 +789,7 @@ Phím chỉ tới được `EditorApplication` khi viewport đang có tiêu đi�
 
 ### Inspector
 
-`InspectorPanel::SetEditor` đăng ký một `IComponentInspector` cho mỗi loại component: `Transform`, `Mesh` (chỉ đọc: số đỉnh, số chỉ số; thêm Mesh là thêm một khối lập phương), `Material`, `MeshConfig` (hiện tên "Render States", có `Cast Shadows`), `DirectionalLight`, `PointLight`, `SpotLight` (cả ba có `Cast Shadows`, `Shadow Bias`; đèn thêm từ Editor bật sẵn `CastShadows`, đèn đọc từ file thì tắt), `Camera` (luôn hiện cả Field Of View và Size), `Skybox` (một ảnh hoặc sáu mặt, qua `TextureLibrary`). Panel tạo cho mỗi component của node đang chọn một hạng mục (kèm hộp Enabled) và gọi `Populate` để điền thuộc tính; mỗi thay đổi gửi về `Apply`. Menu "thêm component" liệt kê các inspector mà node chưa có (`Has`).
+`InspectorPanel::SetEditor` đăng ký một `IComponentInspector` cho mỗi loại component: `Transform`, `Mesh` (chỉ đọc: số đỉnh, số chỉ số; thêm Mesh là thêm một khối lập phương), `Material` (ô của Phong hoặc của PBR, tùy dữ liệu vật liệu; màu tuyến tính của PBR hiện dạng đã mã hóa qua `DisplayColor`, ảnh nạp theo không gian màu của ô), `MeshConfig` (hiện tên "Render States", có `Cast Shadows`), `DirectionalLight`, `PointLight`, `SpotLight` (cả ba có `Cast Shadows`, `Shadow Bias`; đèn thêm từ Editor bật sẵn `CastShadows`, đèn đọc từ file thì tắt), `Camera` (luôn hiện cả Field Of View và Size), `Skybox` (một ảnh hoặc sáu mặt, qua `TextureLibrary`), `Animator` (controller, `Speed`, `Play On Start`). Panel tạo cho mỗi component của node đang chọn một hạng mục (kèm hộp Enabled) và gọi `Populate` để điền thuộc tính; mỗi thay đổi gửi về `Apply`. Menu "thêm component" liệt kê các inspector mà node chưa có (`Has`).
 
 ### Preset
 
@@ -669,16 +802,17 @@ Test **không dùng framework**: mỗi file có `main()` gọi các hàm `TestXx
 | Bộ test | Cần cửa sổ/GL? | Bao phủ |
 |---|---|---|
 | `test_core` | không | `EventDispatcher`, Logger, Time, các bộ cấp phát (`Linear/Stack/Pool/MemoryManager/MemoryChunkManager`), input wx (máy trạng thái phím/chuột), vòng lặp `Application` (có renderer/cửa sổ giả), `Node`, `TransformComponent`, `Script` (kể cả `OnFixedUpdate`), `SystemManager` (kể cả `FixedUpdate`), bố cục cubemap, skybox của Node gốc, cấp ô bóng (`LightBlockShadowSlots`) |
-| `test_engine_logic` | không | camera cũ (`OrbitCamera` và điều khiển), máy trạng thái input wx, nhập model: UV, texture fallback, `alphaMode`, blending, cây node, glTF thật |
-| `test_editor` | không | `MeshPrimitives`, `NodePresets`, `NodeBounds`, `ModelImport` (kể cả texture và nguồn của chúng), `ViewportPicker`, các gizmo, `TextureLibrary` (kể cả `Register`), công cụ trên model nhập |
-| `test_wx_integration` | **có** (màn hình + OpenGL 4.1) | wx + GL thật: shader, texture nhúng, input wx, framebuffer màu và độ sâu, bóng Directional/Point (Hard, PCF, đổi kích thước map) |
+| `test_animation` | không | `Core/Systems/Animation`: nội suy, track, clip, thuộc tính, điều kiện, máy trạng thái, chuyển mượt, thứ tự sau `ScriptSystem` |
+| `test_engine_logic` | không | camera cũ (`OrbitCamera` và điều khiển), máy trạng thái input wx, nhập model: UV, texture fallback, `alphaMode`, blending, vật liệu PBR và `KHR_materials_unlit` của glTF, wrap mode, `doubleSided`, điểm/đường lẫn trong mesh, alpha màu diffuse của COLLADA, tangent và normal map, cây node, animation của node, camera, node ẩn, glTF thật; ghi glTF, xuất rồi mở lại (`GltfExport*`), đọc cây `Node` và clip của animator (`NodeTree*`) |
+| `test_editor` | không | `MeshPrimitives`, `NodePresets`, `NodeBounds`, `ModelImport` (kể cả texture và nguồn của chúng), `ViewportPicker`, các gizmo, `TextureLibrary` (kể cả `Register`), `FrameStatistics`, `AnimationEditing`, `AnimatorSelection`, công cụ trên model nhập |
+| `test_wx_integration` | **có** (màn hình + OpenGL 4.1) | wx + GL thật: shader Phong và PBR, texture nhúng, input wx, framebuffer màu và độ sâu, bóng Directional/Point (Hard, PCF, đổi kích thước map) |
 
-Test nhập model dùng fixture trong `tests/assets` (đường dẫn qua `TEST_ASSET_DIR`), chia hai nhóm: `models/<định dạng>/` (model mẫu để xem, mỗi định dạng một thư mục) và `features/` (tệp kiểm tính năng khác, không phải để xem model: `gltf/`, `glb/`, `textures/`, `skybox/`). Nhóm tính năng có `features/gltf/alpha_modes.gltf`/`.bin` (ba quad: hướng UV, nền đặc, đĩa alpha `BLEND`) và bản `MASK` `features/gltf/alpha_modes_mask.gltf` (`alphaCutoff` 0,3). `tests/assets/features/skybox/` là bộ ảnh có nhãn để kiểm skybox bằng mắt (chưa test nào đọc).
+Test nhập model dùng fixture trong `tests/assets` (đường dẫn qua `TEST_ASSET_DIR`), chia hai nhóm: `models/<định dạng>/` (model mẫu để xem, mỗi định dạng một thư mục) và `features/` (tệp kiểm tính năng khác, không phải để xem model: `gltf/`, `glb/`, `textures/`, `skybox/`). Nhóm tính năng có `features/gltf/alpha_modes.gltf`/`.bin` (ba quad: hướng UV, nền đặc, đĩa alpha `BLEND`) và bản `MASK` `features/gltf/alpha_modes_mask.gltf` (`alphaCutoff` 0,3), và `features/gltf/animation.gltf` (hai animation: `LINEAR`, `STEP` và `CUBICSPLINE`, có node trùng tên và tên có `/`). `tests/assets/features/skybox/` là bộ ảnh có nhãn để kiểm skybox bằng mắt (chưa test nào đọc).
 
 Chạy nhanh trên Windows (PowerShell, tại thư mục gốc repo):
 
 ```powershell
-foreach ($t in 'test_core','test_engine_logic','test_editor','test_wx_integration') { & ".\x64\Debug\$t.exe" *> $null; "{0}: {1}" -f $t, $LASTEXITCODE }
+foreach ($t in 'test_core','test_animation','test_engine_logic','test_editor','test_wx_integration') { & ".\x64\Debug\$t.exe" *> $null; "{0}: {1}" -f $t, $LASTEXITCODE }
 ```
 
 Mã thoát 0 là đạt. Quy trình sửa code đã có test: viết test tạm `TestXxx_temp_<WhatItChecks>` (tên trong bảng `Xxx_temp_<WhatItChecks>`, phần sau `_temp_` nói hành vi mới mà test kiểm) tương đương trước, chạy cả nhóm bằng bộ lọc `_temp_`, thay test thật sau khi người dùng xác nhận, không commit test `_temp_` (xem CLAUDE.md).
@@ -702,6 +836,10 @@ Mã thoát 0 là đạt. Quy trình sửa code đã có test: viết test tạm 
 
 Kế thừa `Script`, ghi đè `OnCreate`/`OnUpdate`/`OnDestroy`, gắn bằng `ScriptComponent::AddTo<T>(actor, ...)`. Script không được hủy actor/Node của chính nó.
 
+### Thêm animation
+
+Animate một trường mới của component, thêm kiểu nội suy hoặc loại điều kiện: xem [mục 9 của tài liệu 04](04-ANIMATION.md#9-mở-rộng).
+
 ### Thêm một phím hay nút chuột
 
 Cập nhật **cả**: `WindowKeyboardKey` (`Core/Window/IWindow.hpp`), `KeyboardKey` (`Core/Input/InputCodes.hpp`), các hàm ánh xạ trong `Application.cpp`, và mỗi backend cửa sổ/input (kể cả `Editor/Window/WxEditorViewportCanvas.cpp`).
@@ -714,7 +852,7 @@ Cập nhật **cả**: `WindowKeyboardKey` (`Core/Window/IWindow.hpp`), `Keyboar
 
 ### Thêm cách tìm texture hoặc đổi cờ importer
 
-Sửa trong `ResolveTexturePath` / danh sách cờ của `AssimpSceneImporter`, **không** ở nơi gọi. Phải giữ `SceneImportTextureCoordinates` và `SceneImportTextureFallback` đạt, và kiểm tra trên một model glTF và một model FBX. Đừng bật `aiProcess_FlipUVs`.
+Sửa trong `TexturePathResolver::Resolve` (hai importer dùng chung) / danh sách cờ của `AssimpSceneImporter`, **không** ở nơi gọi. Phải giữ `SceneImportTextureCoordinates` và `SceneImportTextureFallback` đạt, và kiểm tra trên một model glTF và một model FBX. Đừng bật `aiProcess_FlipUVs` hay `aiProcess_CalcTangentSpace`.
 
 ### Thêm file nguồn
 
@@ -726,7 +864,7 @@ Sửa trong `ResolveTexturePath` / danh sách cờ của `AssimpSceneImporter`, 
 ### Quy ước mã (tóm tắt, bản đầy đủ trong CLAUDE.md)
 
 - Tên: `PascalCase` cho lớp, hàm (kể cả private), enum và giá trị enum, trường public của struct; `mPascalCase` cho biến thành viên; `sPascalCase` cho static; `camelCase` cho biến cục bộ và tham số; macro `UPPER_SNAKE` có tiền tố (`CORE_*`, `IP_*`). Interface bắt đầu bằng `I`.
-- `Core/` và `Editor/`: 4 dấu cách, ngoặc **Allman**; sau khi sửa file trong `Core/` chạy `clang-format -i --style=file <file>` (nó không định dạng thân lambda truyền làm đối số: viết tay theo Allman). `Domain/` có kiểu riêng (tab, ngoặc K&R) và namespace riêng (`Model`, `Domain::Camera`).
+- `Core/` và `Editor/`: 4 dấu cách, ngoặc **Allman**; dòng dài tối đa 120 cột, ngắt gần giống CSharpier. File mới thì chạy `clang-format -i --style=file <file>` (bản 22 trở lên), file cũ ở mọi thư mục chỉ định dạng các dòng vừa sửa bằng `--lines=<đầu>:<cuối>` (clang-format không định dạng thân lambda truyền làm đối số: viết tay theo Allman). `Domain/` có kiểu riêng (tab, ngoặc K&R; riêng `Domain/Camera/` đặt ngoặc ở dòng mới) và namespace riêng (`Model`, `Domain::Camera`). Cấu hình: `.clang-format` ở gốc repo, `Domain/.clang-format`, `Domain/Camera/.clang-format`.
 - Một lớp chính mỗi file, `.hpp` + `#pragma once`, tên file = tên lớp.
 - Sở hữu: `Unique<T>`/`Shared<T>`; **con trỏ thô nghĩa là mượn**, trừ khi API nói rõ nhận quyền sở hữu (như `InjectedWindow`).
 - Log qua macro `IP_ENGINE_*` / `IP_CLIENT_*`, không gọi `Logger` trực tiếp. TRACE/DEBUG biến mất ở bản Release.
@@ -738,4 +876,4 @@ Sửa trong `ResolveTexturePath` / danh sách cờ của `AssimpSceneImporter`, 
 - **Hủy theo đúng thứ tự**: buffer GPU phải được giải phóng khi context GL còn sống ([mục 3](#3-vòng-đời-ứng-dụng)).
 - **Đường importer cũ** (`AssimpModelImporter`, `RenderModel`): chỉ test và example không build còn dùng; không mở rộng.
 - **Tài liệu cũ**: `docs/sua-loi-input-wx.md` là báo cáo lỗi có ngày, giữ nguyên làm lịch sử.
-- **Chưa có** animation/xương, emissive, opacity texture, normal map, PBR, build Release và CI (xem [mục 15 của tài liệu 01](01-LY-THUYET-NEN-TANG.md#15-giới-hạn-đã-biết)).
+- **Chưa có** xương/skin, đọc animation từ file ngoài glTF, vẽ điểm và đường, ánh sáng từ ảnh môi trường (IBL), opacity texture, build Release và CI (xem [mục 15 của tài liệu 01](01-LY-THUYET-NEN-TANG.md#15-giới-hạn-đã-biết)).

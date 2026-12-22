@@ -13,9 +13,9 @@ namespace Editor
     {
         const DirectionalLightComponent* light = node.GetComponent<DirectionalLightComponent>();
         builder.AddColour("Color", light->Color);
-        builder.AddFloat("Intensity", light->Intensity, 0.1, 0.0, 1000.0);
+        builder.AddFloat("Intensity", light->Intensity, 0.1, 0.0, MaxLightIntensity, PropertyUnit::Lux);
         builder.AddBool("Cast Shadows", light->CastShadows);
-        builder.AddFloat("Shadow Bias", light->ShadowBias, 0.001, 0.0, 1.0);
+        builder.AddFloat("Shadow Bias", light->ShadowBias, 0.001, 0.0, 1.0, PropertyUnit::Meter);
     }
 
     bool DirectionalLightInspector::Apply(CoreEngine::Node& node, const PropertyChange& change)

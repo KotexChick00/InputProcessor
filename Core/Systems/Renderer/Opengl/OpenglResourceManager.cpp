@@ -187,27 +187,29 @@ namespace CoreEngine
         return shader;
     }
 
-    ITexture* OpenglResourceManager::CreateTexture(const std::string& file)
+    ITexture* OpenglResourceManager::CreateTexture(const std::string& file, TextureColorSpace colorSpace)
     {
-        auto it = mTexturePathCache.find(file);
+        auto it = mTexturePathCache.find({file, colorSpace});
         if (it != mTexturePathCache.end())
         {
             return GetTexture(it->second);
         }
 
-        OpenglTexture* texture = OpenglTexture::FromFile(file);
+        OpenglTexture* texture = OpenglTexture::FromFile(file, colorSpace);
 
         if (texture != nullptr)
         {
-            mTexturePathCache[file] = texture->GetTextureId();
+            mTexturePathCache[{file, colorSpace}] = texture->GetTextureId();
         }
 
         return texture; // ham nay da bi sua
     }
 
-    ITexture* OpenglResourceManager::CreateTextureFromMemory(const unsigned char* data, unsigned int size)
+    ITexture* OpenglResourceManager::CreateTextureFromMemory(
+        const unsigned char* data, unsigned int size, TextureColorSpace colorSpace
+    )
     {
-        return OpenglTexture::FromMemory(data, size);
+        return OpenglTexture::FromMemory(data, size, colorSpace);
     }
 
     ICubeMap* OpenglResourceManager::CreateCubeMap(const CubemapTextureFiles& textureFiles)

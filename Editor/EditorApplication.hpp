@@ -3,6 +3,7 @@
 #include <ECS/ECS.hpp>
 #include <Scene/Node.hpp>
 #include <Systems/Renderer/RendererPrimitives.hpp>
+#include <Systems/Renderer/ToneMappingSpec.hpp>
 #include <Systems/Renderer/Shadow/ShadowSettings.hpp>
 #include <Editor/Assets/TextureLibrary.hpp>
 #include <Editor/Gizmo/GridGizmo.hpp>
@@ -41,9 +42,14 @@ namespace Editor
         // withDefaultContent.
         void NewScene(bool withDefaultContent = false);
         // Adds a model file to the scene as a tree of nodes under the root (one node per node of the file, with its meshes,
-        // materials and lights), selects it and frames it with the camera. False (logged, shown in the status bar) when
-        // the file can't be read.
+        // materials and lights), selects it and frames it with the camera. A file with several scenes: the user chooses one.
+        // False (logged, shown in the status bar) when the file can't be read; true when the user cancelled that choice.
         bool ImportModel(const std::string& path);
+        // Writes the scene to a .glb or .gltf file (see ModelExport). False (logged, shown in the status bar) when it
+        // can't be written.
+        bool ExportScene(const std::string& path);
+        // The same for the selected node and its subtree, which keep their place in the scene. False when none is selected.
+        bool ExportSelected(const std::string& path);
         // A new node under parent (null: the selected node, else the root), selected. Returns it.
         CoreEngine::Node* CreateNode(NodePreset preset, CoreEngine::Node* parent);
         // Destroys the node and its subtree; the root can't be deleted.
@@ -77,11 +83,18 @@ namespace Editor
         // Stored clamped to the supported values (CoreEngine::LightManager::SetShadowSettings).
         const CoreEngine::ShadowSettings& GetShadowSettings() const;
         void SetShadowSettings(const CoreEngine::ShadowSettings& settings);
+        CoreEngine::ToneMappingSpec GetToneMapping() const;
+        void SetToneMapping(CoreEngine::ToneMappingSpec toneMapping);
+        // Exposure (EV) of the editor camera; a Camera node of the scene has its own in the Inspector.
+        float GetViewportExposure() const;
+        void SetViewportExposure(float exposure);
 
     private:
         void CreateEditorCamera();
         void HandleViewportInput();
         static std::string MakeUniqueChildName(const CoreEngine::Node& parent, const std::string& name);
+        // node: the scene root, or the node to write alone.
+        bool Export(const std::string& path, const CoreEngine::Node& node);
 
     private:
         WxEditorWindow* mWindow;            // Borrowed (owned by the Application)

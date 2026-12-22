@@ -9,10 +9,11 @@ namespace CoreEngine
 {
     // Material the renderer draws the MeshComponent of the same entity with: a shader and the MaterialData
     // applied to it (IMaterialData::ApplyMaterial) before each draw.
-    // A null shader means the renderer's default Phong shader; the MaterialData starts as a PhongMaterialData.
+    // A null shader means the renderer's default shader of the MaterialData (IMaterialData::GetDefaultShaderType): Phong for
+    // a PhongMaterialData, which the MaterialData starts as, PBR for a PbrMaterialData.
     // A custom shader must declare the uniforms its MaterialData sets (a PhongMaterialData sets the ones in
-    // PhongShaderUniforms.hpp). An entity without this component (or with it disabled) is drawn with its
-    // vertex colors and no material.
+    // PhongShaderUniforms.hpp, a PbrMaterialData the ones in PbrShaderUniforms.hpp). An entity without this component
+    // (or with it disabled) is drawn with its vertex colors and no material.
     class CORE_API MeshMaterialComponent : public ECS::IComponent
     {
     public:
@@ -33,7 +34,7 @@ namespace CoreEngine
         MeshMaterialComponent(const MeshMaterialComponent&) = delete;
         MeshMaterialComponent& operator=(const MeshMaterialComponent&) = delete;
 
-        // The shader is borrowed: it belongs to the resource manager and may be shared. Null = default Phong.
+        // The shader is borrowed: it belongs to the resource manager and may be shared. Null = the MaterialData's default.
         CORE_FORCE_INLINE IShader* GetShader() const { return mShader; }
         CORE_FORCE_INLINE void SetShader(IShader* shader) { mShader = shader; }
 

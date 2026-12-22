@@ -109,12 +109,22 @@ namespace CoreEngine
         }
     }
 
+    // The fragment shader of a lit material, put together from the parts of OpenglDefaultShaders.hpp.
+    static std::string BuildLitFragmentShader(const char* material, const char* main)
+    {
+        return std::string(LIT_FRAGMENT_INPUTS) + material + LIT_FRAGMENT_LIGHTING + main;
+    }
+
     ShaderSources OpenglRendererPlatform::GetDefaultShaderSources(DefaultShaderType type) const
     {
+        static const std::string PHONG_FRAGMENT_SHADER =
+            BuildLitFragmentShader(PHONG_FRAGMENT_MATERIAL, PHONG_FRAGMENT_MAIN);
+        static const std::string PBR_FRAGMENT_SHADER = BuildLitFragmentShader(PBR_FRAGMENT_MATERIAL, PBR_FRAGMENT_MAIN);
         switch (type)
         {
         case DefaultShaderType::VertexColor:      return {DEFAULT_VERTEX_COLOR_VERTEX_SHADER, DEFAULT_VERTEX_COLOR_FRAGMENT_SHADER};
-        case DefaultShaderType::Phong:            return {DEFAULT_PHONG_VERTEX_SHADER, DEFAULT_PHONG_FRAGMENT_SHADER};
+        case DefaultShaderType::Phong:            return {LIT_VERTEX_SHADER, PHONG_FRAGMENT_SHADER.c_str()};
+        case DefaultShaderType::Pbr:              return {LIT_VERTEX_SHADER, PBR_FRAGMENT_SHADER.c_str()};
         case DefaultShaderType::Skybox:           return {DEFAULT_SKYBOX_VERTEX_SHADER, DEFAULT_SKYBOX_FRAGMENT_SHADER};
         case DefaultShaderType::ShadowDepth:      return {DEFAULT_SHADOW_DEPTH_VERTEX_SHADER, DEFAULT_SHADOW_DEPTH_FRAGMENT_SHADER};
         case DefaultShaderType::PointShadowDepth: return {DEFAULT_POINT_SHADOW_DEPTH_VERTEX_SHADER, DEFAULT_POINT_SHADOW_DEPTH_FRAGMENT_SHADER};

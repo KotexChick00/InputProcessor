@@ -9,9 +9,10 @@ namespace Editor
 {
     class EditorApplication;
 
-    // Scene-wide lighting settings (View > Lighting): the ambient and the shadow
-    // settings (CoreEngine::ShadowSettings: on/off, Hard / PCF filtering and its
-    // radii, shadow map sizes, directional shadow distance). Edits go to the editor
+    // Scene-wide lighting settings (View > Lighting): the ambient, the tone mapping
+    // with the exposure of the viewport's camera, and the shadow settings
+    // (CoreEngine::ShadowSettings: on/off, Hard / PCF filtering and its radii, shadow
+    // map sizes, directional shadow distance). Edits go to the editor
     // right away, so the viewport shows them on the next frame.
     class LightingPanel : public wxPanel
     {

@@ -56,6 +56,14 @@ namespace CoreEngine
         }
     };
 
+    // What the shader reads from a texture. An image of colors (sRGB encoded, as nearly all are) can be read either way;
+    // data (normal maps, roughness...) is always Linear.
+    enum class CORE_API TextureColorSpace
+    {
+        Linear, // The stored numbers as they are. Also the colors of the Phong shader, which lights encoded colors
+        Srgb    // Colors decoded to linear light by the GPU, before it filters them; the alpha stays as it is
+    };
+
     typedef unsigned int TextureID;
 
     class CORE_API ITexture

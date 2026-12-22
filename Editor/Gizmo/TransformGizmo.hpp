@@ -25,7 +25,7 @@ namespace Editor
     //   Translate  3 arrows (world X red, Y green, Z blue): drag along the axis.
     //   Scale      3 arrows with square tips along the node's own axes, and a center cube for a uniform scale.
     //   Rotate     3 rings around the world axes: drag along the ring.
-    // Hold Ctrl while dragging to snap (0.25 units, 0.1 scale steps, 15 degrees).
+    // Hold Ctrl while dragging to snap (0.25 m, 0.1 scale steps, 15 degrees).
     // The handles are editor actors (MeshComponent drawn with its vertex colors, MeshConfigComponent without depth
     // test so they stay visible), outside the scene tree. Their size stays the same on screen.
     class TransformGizmo

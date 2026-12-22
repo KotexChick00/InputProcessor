@@ -20,6 +20,7 @@ namespace Editor
         constexpr float ZoomPerStep = 0.88f;
         constexpr float MinDistance = 0.05f;
         constexpr float MaxDistance = 2000.0f;
+        constexpr float MinFocusDistance = 0.1f; // Twice the near plane: a part of a few centimeters still fills the view
     }
 
     EditorCameraScript::EditorCameraScript(const CoreEngine::InputState& input, const WxEditorWindow& window)
@@ -36,7 +37,7 @@ namespace Editor
     void EditorCameraScript::Focus(const glm::vec3& target, float radius)
     {
         mPivot = target;
-        mDistance = std::clamp(radius * 3.0f, 1.0f, MaxDistance);
+        mDistance = std::clamp(radius * 3.0f, MinFocusDistance, MaxDistance);
         ApplyToTransform();
     }
 

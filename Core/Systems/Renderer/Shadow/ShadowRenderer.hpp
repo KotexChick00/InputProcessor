@@ -3,6 +3,7 @@
 #include <ECS/ComponentManager.hpp>
 #include <Systems/Renderer/IRendererPlatform.hpp>
 #include <Systems/Renderer/LightData.hpp>
+#include <Systems/Renderer/Shadow/LightFrustum.hpp>
 #include <Systems/Renderer/Shadow/ShadowCaster.hpp>
 #include <Systems/Renderer/Shadow/ShadowSettings.hpp>
 #include <glm/glm.hpp>
@@ -11,18 +12,22 @@ namespace CoreEngine
 {
     class MeshComponent;
     class CameraComponent;
+    class IMaterialData;
 
     // Shadow pass of the RendererSystem (which owns it): draws the depth of the scene seen by each light that got a
     // shadow map this frame (LightManager::BuildLightBlock), and binds the maps for the lit shaders.
-    // - Directional/spot lights: one tile each of a square depth atlas (IFrameDepthBuffer, ShadowSettings::AtlasSize,
-    //   2x2 tiles). A directional light covers DirectionalDistance around the main camera (orthographic, snapped to
+    // - Directional/spot lights: one tile each of a depth atlas (IFrameDepthBuffer) of 2x2 tiles, or 4x2 then 4x3 for
+    //   more lights. A tile is always ShadowSettings::AtlasSize / 2 wide, so a shadow keeps its details however many
+    //   lights there are. A directional light covers DirectionalDistance around the main camera (orthographic, snapped to
     //   the texels so the edges don't shimmer when the camera moves); a spot light its cone (perspective).
-    // - Point lights: a depth cubemap each (IFrameDepthCubeBuffer, ShadowSettings::PointMapSize), its 6 faces drawn
-    //   one after the other, storing the distance to the light divided by its range.
-    // Only the enabled, opaque MeshComponents whose MeshConfigComponent doesn't turn CastShadows off are drawn.
+    // - Point lights: a cubemap each of a depth cubemap array (IFrameDepthCubeBuffer, ShadowSettings::PointMapSize), its
+    //   6 faces drawn one after the other, storing the distance to the light divided by its range.
+    // Only the enabled, opaque MeshComponents whose MeshConfigComponent doesn't turn CastShadows off are drawn, each one
+    // only in the maps it can reach (LightFrustum).
     // A material with an alpha cutoff (IMaterialData::ApplyShadowMaterial) casts the shadow of its opaque part only.
-    // The framebuffers are created on the first need and recreated when their size setting changes; they are freed
-    // with the ShadowRenderer (the GL context is still current then).
+    // The framebuffers are created on the first need, and recreated when their size setting changes or when more lights
+    // need a map (not when there are fewer, so a light turned off and on doesn't recreate them); they are freed with the
+    // ShadowRenderer (the GL context is still current then).
     class ShadowRenderer
     {
     public:
@@ -46,18 +51,30 @@ namespace CoreEngine
         void BindForShader(IShader* shader);
 
     private:
-        void RenderAtlas(const ShadowCasterList& casters, LightBlockData& lightBlock, ECS::ComponentView<MeshComponent>& meshes, const CameraComponent* camera, const ShadowSettings& settings);
-        void RenderPointMaps(const ShadowCasterList& casters, LightBlockData& lightBlock, ECS::ComponentView<MeshComponent>& meshes, const ShadowSettings& settings);
-        // Draws every shadow-casting mesh with the bound depth shader (uModel set per mesh).
-        void DrawCasters(ECS::ComponentView<MeshComponent>& meshes, IShader* shader);
+        // A mesh that casts shadows this frame: what every map needs of it, looked up once.
+        struct CasterMesh
+        {
+            const MeshComponent* Mesh;
+            const IMaterialData* Material; // Null without one
+            glm::mat4 Model;
+            WorldBox Bounds;
+        };
+
+        // Fills mCasterMeshes, uploading the dirty meshes.
+        void CollectCasterMeshes(ECS::ComponentView<MeshComponent>& meshes);
+        void RenderAtlas(const ShadowCasterList& casters, LightBlockData& lightBlock, const CameraComponent* camera, const ShadowSettings& settings);
+        void RenderPointMaps(const ShadowCasterList& casters, LightBlockData& lightBlock, const ShadowSettings& settings);
+        // Draws the mCasterMeshes that lightSpace sees with the bound depth shader (uLightSpace, and uModel per mesh).
+        void DrawCasters(IShader* shader, const glm::mat4& lightSpace);
 
         // World to the light's clip space.
         static glm::mat4 GetDirectionalMatrix(const ShadowCaster& caster, const CameraComponent* camera, const ShadowSettings& settings, unsigned int tileSize);
         static glm::mat4 GetSpotMatrix(const ShadowCaster& caster);
 
-        // The framebuffers at the settings' sizes (recreated when they changed). Null when they can't be created.
-        IFrameDepthBuffer* GetAtlas(unsigned int size);
-        IFrameDepthCubeBuffer* GetPointMap(int slot, unsigned int size);
+        // The framebuffers at the settings' sizes with room for the maps (recreated when they don't fit). Null when they
+        // can't be created. GetAtlas also sets mAtlasColumns and mAtlasRows.
+        IFrameDepthBuffer* GetAtlas(unsigned int tileSize, int mapCount);
+        IFrameDepthCubeBuffer* GetPointMaps(unsigned int size, int mapCount);
 
         // The lights of the type lose their shadow map: lit without a shadow.
         static void DropShadows(LightBlockData& lightBlock, bool atlasLights, bool pointLights);
@@ -66,8 +83,12 @@ namespace CoreEngine
         IRendererPlatform* mPlatform;         // Borrowed
         IShader* mDepthShader = nullptr;      // Owned by the resource manager
         IShader* mPointDepthShader = nullptr; // Owned by the resource manager
-        Unique<IFrameDepthBuffer> mAtlas; // Replaced when the size changes
-        Unique<IFrameDepthCubeBuffer> mPointMaps[MAX_POINT_SHADOW_MAPS];
+        Unique<IFrameDepthBuffer> mAtlas;
+        unsigned int mAtlasTileSize = 0; // Texels per side of a tile, 0 without an atlas
+        int mAtlasColumns = 0;
+        int mAtlasRows = 0;
+        Unique<IFrameDepthCubeBuffer> mPointMaps;
+        std::vector<CasterMesh> mCasterMeshes; // Rebuilt every frame (reused, no allocation)
         bool mFailureLogged = false;
     };
 }
