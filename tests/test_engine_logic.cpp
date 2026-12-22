@@ -1089,6 +1089,84 @@ void TestSceneImportColladaDiffuseAlpha() {
     std::cout << "  -> COLLADA diffuse alpha PASS!\n";
 }
 
+// Những gì file có mà AssimpSceneImporter bỏ qua phải nằm trong ImportedScene::Warnings, để Editor báo cho người dùng.
+void TestSceneImportWarnings()
+{
+    std::cout << "[RUN] The parts of a file that Assimp reads and the importer skips are reported...\n";
+    const std::string collada = R"(<?xml version="1.0" encoding="utf-8"?>
+<COLLADA xmlns="http://www.collada.org/2005/11/COLLADASchema" version="1.4.1">
+<asset><up_axis>Y_UP</up_axis></asset>
+<library_cameras><camera id="cam" name="Shot"><optics><technique_common><perspective>
+<yfov>45</yfov><aspect_ratio>1</aspect_ratio><znear>0.1</znear><zfar>10</zfar></perspective></technique_common></optics></camera></library_cameras>
+<library_lights><light id="sky" name="Sky"><technique_common><ambient><color>1 1 1</color></ambient></technique_common></light></library_lights>
+<library_geometries><geometry id="geo"><mesh>
+<source id="pos"><float_array id="pos-array" count="9">0 0 0 1 0 0 0 1 0</float_array>
+<technique_common><accessor source="#pos-array" count="3" stride="3"><param name="X" type="float"/><param name="Y" type="float"/><param name="Z" type="float"/></accessor></technique_common></source>
+<vertices id="vert"><input semantic="POSITION" source="#pos"/></vertices>
+<triangles count="1"><input semantic="VERTEX" source="#vert" offset="0"/><p>0 1 2</p></triangles>
+</mesh></geometry></library_geometries>
+<library_animations><animation id="move">
+<source id="in"><float_array id="in-array" count="2">0 1</float_array>
+<technique_common><accessor source="#in-array" count="2" stride="1"><param name="TIME" type="float"/></accessor></technique_common></source>
+<source id="out"><float_array id="out-array" count="6">0 0 0 1 0 0</float_array>
+<technique_common><accessor source="#out-array" count="2" stride="3"><param name="X" type="float"/><param name="Y" type="float"/><param name="Z" type="float"/></accessor></technique_common></source>
+<source id="curve"><Name_array id="curve-array" count="2">LINEAR LINEAR</Name_array>
+<technique_common><accessor source="#curve-array" count="2" stride="1"><param name="INTERPOLATION" type="name"/></accessor></technique_common></source>
+<sampler id="sampler"><input semantic="INPUT" source="#in"/><input semantic="OUTPUT" source="#out"/><input semantic="INTERPOLATION" source="#curve"/></sampler>
+<channel source="#sampler" target="node/translate"/></animation></library_animations>
+<library_visual_scenes><visual_scene id="scene">
+<node id="node"><translate sid="translate">0 0 0</translate><instance_geometry url="#geo"/></node>
+<node id="eye"><instance_camera url="#cam"/></node><node id="air"><instance_light url="#sky"/></node>
+</visual_scene></library_visual_scenes>
+<scene><instance_visual_scene url="#scene"/></scene>
+</COLLADA>
+)";
+    const auto root = WriteModelFiles(
+        "ip_import_warnings",
+        {{"skipped.dae", collada},
+         {"clean.obj", "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n"},
+         {"line.obj", "o part\nv 0 0 0\nv 1 0 0\nv 0 1 0\nl 1 2\nf 1 2 3\n"},
+         {"missing.obj", "mtllib missing.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nvt 0 0\nusemtl paint\nf 1/1 2/1 3/1\n"},
+         {"missing.mtl", "newmtl paint\nmap_Kd nowhere.png\n"}}
+    );
+    // Như resource manager thật: ảnh không có thì trả về nullptr.
+    class NoImages : public TestResources
+    {
+    public:
+        CoreEngine::ITexture* CreateTexture(const std::string&, CoreEngine::TextureColorSpace) override
+        {
+            return nullptr;
+        }
+    };
+    NoImages resources;
+    Model::AssimpSceneImporter importer(&resources);
+    // Các cảnh báo của file, mỗi cảnh báo phải chứa đúng một trong các đoạn chữ mong đợi.
+    const auto check =
+        [&](const std::filesystem::path& file, size_t maxEntities, const std::vector<std::string>& parts) {
+            const auto scene = importer.ImportScene(file.string().c_str(), maxEntities);
+            assert(scene && scene->Warnings.size() == parts.size());
+            for (const std::string& part : parts)
+            {
+                const auto matches = std::ranges::count_if(scene->Warnings, [&](const std::string& warning) {
+                    return warning.find(part) != std::string::npos;
+                });
+                assert(matches == 1);
+            }
+        };
+    check(root / "skipped.dae", 1000, {"1 animation(s)", "1 camera(s)", "light 'air'"});
+    check(root / "skipped.dae", 1, {"1 animation(s)", "1 camera(s)", "light 'air'", "merged into one node"});
+    check(root / "clean.obj", 1000, {});
+    check(root / "line.obj", 1000, {"points or lines"});
+    check(root / "missing.obj", 1000, {"nowhere.png"});
+    std::filesystem::remove_all(root);
+
+    const std::filesystem::path models = std::filesystem::path(TEST_ASSET_DIR) / "models";
+    Model::AssimpSceneImporter withoutTextures(nullptr);
+    const auto fox = withoutTextures.ImportScene((models / "gltf/Fox.gltf").string().c_str(), 1000);
+    assert(fox && fox->Warnings.size() == 2); // 3 animation và skin của mesh
+    std::cout << "  -> Import warnings PASS!\n";
+}
+
 // Quad 2x2 trên mặt XY, normal +Z, UV của đỉnh (x, y) cho bởi textureCoordinate.
 template <typename TTextureCoordinate>
 MeshData MakeQuad(TTextureCoordinate&& textureCoordinate) {
@@ -4086,6 +4164,7 @@ int main(int argc, char** argv) {
         {"SceneImportMixedPrimitives", TestSceneImportMixedPrimitives},
         {"SceneImportWithoutTriangles", TestSceneImportWithoutTriangles},
         {"SceneImportColladaDiffuseAlpha", TestSceneImportColladaDiffuseAlpha},
+        {"SceneImportWarnings", TestSceneImportWarnings},
         {"MeshTangentsFollowTextureCoordinates", TestMeshTangentsFollowTextureCoordinates},
         {"MeshTangentsSplitMirroredSeam", TestMeshTangentsSplitMirroredSeam},
         {"MeshTangentsNeedTheirInputs", TestMeshTangentsNeedTheirInputs},

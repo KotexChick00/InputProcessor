@@ -175,10 +175,7 @@ namespace Model {
 			}
 
 		private:
-			void Warn(const std::string& message) {
-				std::vector<std::string>& warnings = mResult->Warnings;
-				if (std::find(warnings.begin(), warnings.end(), message) == warnings.end()) warnings.push_back(message);
-			}
+			void Warn(const std::string& message) { mResult->Warn(message); }
 
 			void CheckExtensions() {
 				for (const std::string& extension : mDocument.ExtensionsRequired) {

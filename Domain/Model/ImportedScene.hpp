@@ -7,6 +7,7 @@
 #include <glm/glm.hpp>
 #include <glm/gtc/quaternion.hpp>
 
+#include <algorithm>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -153,8 +154,13 @@ namespace Model {
 		std::vector<ImportedAnimation> Animations;
 		// Các texture mà vật liệu trong Nodes dùng, mỗi texture một lần.
 		std::vector<ImportedTexture> Textures;
-		// Những gì file có mà không được đọc hoặc không thể hiện được, để báo cho người dùng.
+		// Những gì file có mà không được đọc hoặc không thể hiện được, để báo cho người dùng (xem Warn).
 		std::vector<std::string> Warnings;
+
+		// Thêm một câu vào Warnings; mỗi câu chỉ có một lần dù nhiều mesh hay vật liệu cùng gặp.
+		void Warn(const std::string& message) {
+			if (std::find(Warnings.begin(), Warnings.end(), message) == Warnings.end()) Warnings.push_back(message);
+		}
 
 		size_t CountMeshes() const {
 			size_t count = 0;
