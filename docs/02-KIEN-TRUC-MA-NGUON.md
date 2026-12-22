@@ -560,7 +560,7 @@ Ngoài ra `ModelNodeBuilder`:
 - Node có **đúng một mesh**: mesh nằm ngay trên node; nhiều mesh: mỗi mesh là node con.
 - Node có đúng một đèn đã thẳng hàng −Z và đặt tại gốc node: đèn nằm trên node; ngược lại mỗi đèn là một node con có vị trí/hướng riêng.
 - Màu đèn của file có thể > 1 (đã nhân cường độ): phần vượt 1 tách ra thành `Intensity`, `Color` giữ trong [0, 1].
-- Đèn điểm/spot không có tầm trong file dùng `DefaultLightRange = 100`.
+- Tầm (`range`) của đèn điểm/spot lấy từ file glTF. File không cho thì đèn chiếu xa vô hạn theo `KHR_lights_punctual`; engine dùng `UnlimitedLightRange = 1000`, ở cách 100 m vẫn còn 99,9% ánh sáng.
 - Normal map và `normalTexture.scale` chép sang `PhongMaterialData`; tangent đã có sẵn trong `MeshData` (của file, hoặc do `MeshTangentGenerator` tính lúc nạp).
 
 ### Đường cũ còn lại

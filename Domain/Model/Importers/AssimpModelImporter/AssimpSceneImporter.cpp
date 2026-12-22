@@ -69,7 +69,8 @@ namespace Model {
 		}
 
 		// Đổi aiLight sang ImportedLight, áp `transform` lên vị trí/hướng. false nếu loại đèn không hỗ trợ.
-		bool ConvertLight(const aiLight* light, const aiMatrix4x4& transform, ImportedLight& result) {
+		// node: node chứa đèn.
+		bool ConvertLight(const aiLight* light, const aiNode* node, const aiMatrix4x4& transform, ImportedLight& result) {
 			result.Name = light->mName.C_Str();
 			switch (light->mType) {
 			case aiLightSource_DIRECTIONAL: result.Type = LightType::Directional; break;
@@ -90,6 +91,9 @@ namespace Model {
 			result.Color = glm::vec3(light->mColorDiffuse.r, light->mColorDiffuse.g, light->mColorDiffuse.b);
 			result.InnerConeAngle = light->mAngleInnerCone;
 			result.OuterConeAngle = light->mAngleOuterCone;
+			// aiLight không có chỗ cho `range` của glTF: Assimp để nó trong metadata của node.
+			float range = 0.0f;
+			if (node && node->mMetaData && node->mMetaData->Get("PBR_LightRange", range)) result.Range = range;
 			return true;
 		}
 
@@ -175,7 +179,7 @@ namespace Model {
 			const aiLight* light = scene->mLights[i];
 			if (scene->mRootNode->FindNode(light->mName) != node) continue;
 			ImportedLight converted;
-			if (ConvertLight(light, aiMatrix4x4(), converted)) imported.Lights.push_back(std::move(converted));
+			if (ConvertLight(light, node, aiMatrix4x4(), converted)) imported.Lights.push_back(std::move(converted));
 		}
 
 		const int index = static_cast<int>(result.Nodes.size());
@@ -204,8 +208,9 @@ namespace Model {
 
 		for (unsigned int i = 0; i < scene->mNumLights; i++) {
 			const aiLight* light = scene->mLights[i];
+			const aiNode* node = scene->mRootNode->FindNode(light->mName);
 			ImportedLight converted;
-			if (ConvertLight(light, WorldMatrix(scene->mRootNode->FindNode(light->mName)), converted)) flat.Lights.push_back(std::move(converted));
+			if (ConvertLight(light, node, WorldMatrix(node), converted)) flat.Lights.push_back(std::move(converted));
 		}
 
 		result.Nodes.push_back(std::move(flat));

@@ -32,6 +32,7 @@
 #include <Systems/Renderer/Components/MeshTangentGenerator.hpp>
 #include <Systems/Renderer/Components/PointLightComponent.hpp>
 #include <Systems/Renderer/Components/SpotLightComponent.hpp>
+#include <Systems/Renderer/LightManager.hpp>
 #include <Systems/Renderer/Material/PhongMaterialData.hpp>
 #include <Systems/Transform/TransformComponent.hpp>
 
@@ -401,6 +402,40 @@ void TestRealGltfImports() {
     assert(!importer.Import(nullptr));
     assert(!importer.Import(""));
     std::cout << "  -> Real GLTF/GLB imports PASS!\n";
+}
+
+// KHR_lights_punctual: the light reaches no farther than its range; without one it is infinite, so its light must not
+// be cut near the scene (100 m away the falloff window still lets 99.9 % through).
+void TestSceneImportLightRange() {
+    std::cout << "[RUN] Range of the imported lights...\n";
+    TestResources resources;
+    Model::AssimpSceneImporter importer(&resources);
+    const std::string file = (std::filesystem::path(TEST_ASSET_DIR) / "features/gltf/lights.gltf").string();
+    // As a tree, then flattened into one node (at most 2 entities)
+    for (size_t maxEntities : { size_t(1000), size_t(2) }) {
+        auto scene = importer.ImportScene(file.c_str(), maxEntities);
+        assert(scene);
+        Unique<Node> root = Node::Create("Scene");
+        assert(Model::ModelNodeBuilder::Build(*scene, *root, "lights"));
+
+        // The point light has "range": 8; the spot light has none
+        const auto points = LightManager::GetInstance().GetPointLights();
+        int pointCount = 0;
+        for (const PointLightComponent& light : points) {
+            assert(FloatEqual(light.Range, 8.0f));
+            ++pointCount;
+        }
+        assert(pointCount == 1);
+        int spotCount = 0;
+        for (const SpotLightComponent& light : LightManager::GetInstance().GetSpotLights()) {
+            const float ratio = 100.0f / light.Range;
+            const float window = 1.0f - ratio * ratio * ratio * ratio;
+            assert(window * window > 0.999f);
+            ++spotCount;
+        }
+        assert(spotCount == 1);
+    }
+    std::cout << "  -> Light range PASS!\n";
 }
 
 void TestSceneImportBuildsNodeTree() {
@@ -1268,6 +1303,7 @@ int main(int argc, char** argv) {
         { "MeshTangentsNeedTheirInputs", TestMeshTangentsNeedTheirInputs },
         { "SceneImportNormalMap", TestSceneImportNormalMap },
         { "SceneImportTangentsOfModels", TestSceneImportTangentsOfModels },
+        { "SceneImportLightRange", TestSceneImportLightRange },
         { "SceneImportBuildsNodeTree", TestSceneImportBuildsNodeTree },
         { "CameraBoundariesAndKeyboard", TestCameraBoundariesAndKeyboard },
         { "CameraBindingsAndGestures", TestCameraBindingsAndGestures },

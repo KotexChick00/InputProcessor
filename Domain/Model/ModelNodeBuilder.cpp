@@ -19,8 +19,9 @@ namespace Model {
 	using CoreEngine::TransformComponent;
 
 	namespace {
-		// Tầm của đèn điểm/spot khi file không cho (đơn vị scene).
-		constexpr float DefaultLightRange = 100.0f;
+		// Tầm của đèn điểm/spot khi file không cho (đơn vị scene). Theo KHR_lights_punctual đèn đó chiếu xa vô hạn; engine cần
+		// một số hữu hạn, đủ lớn để ở cách 100 đơn vị vẫn còn 99,9% ánh sáng.
+		constexpr float UnlimitedLightRange = 1000.0f;
 
 		void AddMesh(Node& node, const ImportedMesh& mesh) {
 			node.AddComponent<CoreEngine::MeshComponent>(mesh.Data);
@@ -63,16 +64,17 @@ namespace Model {
 			const float peak = std::max({ light.Color.r, light.Color.g, light.Color.b });
 			const float intensity = peak > 1.0f ? peak : 1.0f;
 			const ColorRGBA color(light.Color.r / intensity, light.Color.g / intensity, light.Color.b / intensity);
+			const float range = light.Range > 0.0f ? light.Range : UnlimitedLightRange;
 
 			switch (light.Type) {
 			case LightType::Directional:
 				node.AddComponent<CoreEngine::DirectionalLightComponent>(color, intensity);
 				break;
 			case LightType::Point:
-				node.AddComponent<CoreEngine::PointLightComponent>(color, intensity, DefaultLightRange);
+				node.AddComponent<CoreEngine::PointLightComponent>(color, intensity, range);
 				break;
 			case LightType::Spot:
-				node.AddComponent<CoreEngine::SpotLightComponent>(light.InnerConeAngle, light.OuterConeAngle, color, intensity, DefaultLightRange);
+				node.AddComponent<CoreEngine::SpotLightComponent>(light.InnerConeAngle, light.OuterConeAngle, color, intensity, range);
 				break;
 			}
 		}

@@ -97,7 +97,7 @@ Nguồn, đã đọc bản gốc ngày 2026-12-22:
 
 ## 3. Hiện trạng
 
-**Đã đạt, phải giữ:** cây node và TRS, `alphaMode` ba kiểu, `doubleSided`, wrap mode, normal map với tangent MikkTSpace, màu đỉnh, texture nhúng và texture ngoài, bóng đổ, vị trí, hướng và màu của đèn `KHR_lights_punctual`.
+**Đã đạt, phải giữ:** cây node và TRS, `alphaMode` ba kiểu, `doubleSided`, wrap mode, normal map với tangent MikkTSpace, màu đỉnh, texture nhúng và texture ngoài, bóng đổ, vị trí, hướng, màu, nghịch đảo bình phương và `range` của đèn `KHR_lights_punctual`.
 
 | Thiếu | Dẫn chứng |
 |---|---|
@@ -108,7 +108,6 @@ Nguồn, đã đọc bản gốc ngày 2026-12-22:
 | UV thứ hai, texture transform, filter | `ProcessMesh` chỉ đọc `mTextureCoords[0]`; `LoadTexture` bỏ qua `uvIndex`, transform và filter |
 | Skin, morph target, animation, camera | Importer không đọc `mBones`, `mAnimMeshes`, `mAnimations`, `mCameras` |
 | Điểm và đường | `RenderMode` chỉ có `Triangles` (`RendererPrimitives.hpp:23`); importer bỏ các mặt không có ba đỉnh |
-| Suy giảm đèn theo `KHR_lights_punctual` | `OpenglDefaultShaders.hpp:263-264` tính `window² / (d² + 1)`; chuẩn là `window / d²`. Mọi đèn dùng tầm 100 (`ModelNodeBuilder.cpp:23`), không đọc `range` trong file |
 | Lọc cubemap liền các mặt | Không nơi nào bật `GL_TEXTURE_CUBE_MAP_SEAMLESS`. WebGL2 luôn lọc liền, nên IBL ở mip thấp sẽ lộ đường nối nếu không bật |
 | Khử răng cưa | `wxGLAttributes` ở `WxEditorWindow.cpp:132` và `WxWindow.cpp:423` không bật multisample |
 

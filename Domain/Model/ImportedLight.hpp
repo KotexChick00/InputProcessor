@@ -20,6 +20,8 @@ namespace Model {
 		glm::vec3 Direction{ 0.0f, 0.0f, -1.0f };
 		// Màu đã nhân sẵn cường độ (Assimp gộp glTF `intensity` vào màu).
 		glm::vec3 Color{ 1.0f };
+		// Tầm chiếu của đèn điểm/spot: xa hơn thì không còn ánh sáng. 0: file không cho, đèn chiếu xa vô hạn.
+		float Range = 0.0f;
 		// Nửa góc nón (radian) như glTF KHR_lights_punctual. Chỉ dùng cho spot light.
 		float InnerConeAngle = 0.0f;
 		float OuterConeAngle = 0.0f;
