@@ -16,8 +16,8 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 
 | Luật (xếp theo lần thay đổi gần nhất, mới nhất trên cùng) | Thêm ở | Đổi ở |
 |---|---|---|
-| Normal map: quy ước tangent, `MeshTangentGenerator`, không dùng `aiProcess_CalcTangentSpace` (mục "Design principle") | commit này (hash chờ điền) | chưa có |
-| Danh sách thư viện phụ thuộc (mục "Build & test") | `ffcf4ad` | commit này (hash chờ điền) (mô tả: thêm MikkTSpace) |
+| Normal map: quy ước tangent, `MeshTangentGenerator`, không dùng `aiProcess_CalcTangentSpace` (mục "Design principle") | commit này (f99313f) | chưa có |
+| Danh sách thư viện phụ thuộc (mục "Build & test") | `ffcf4ad` | commit này (f99313f) (mô tả: thêm MikkTSpace) |
 | Ô thống kê khung hình và thời gian nạp model của Editor (mục "Build & test", "Editor") | commit này (b5c91cd) | chưa có |
 | Mô tả vị trí fixture test: hai nhóm `models/<định dạng>/` và `features/` (mục "Build & test", "Design principle") | commit này (0215165) | chưa có |
 | Mô tả Renderer (mục "Core architecture") | `a2f09f9` | commit này (`01c8307`) (mô tả: skybox, bóng, framebuffer tách ba loại, depth không stencil), commit này (0b64af1) (mô tả: vật MASK chỉ đổ bóng phần đặc), commit này (6b665bf) (mô tả: framebuffer độ sâu có stencil tùy chọn) |
@@ -44,13 +44,13 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 
 ---
 
-## commit này (hash chờ điền): normal map
+## commit này (f99313f): normal map
 
 Loại: **thêm luật** (mục "Design principle") và **mô tả** (danh sách thư viện ở mục "Build & test").
 
 Đối chiếu với luật khác: không mâu thuẫn. Luật "Importer conventions" vẫn giữ (không `FlipUVs`); luật mới thêm một cờ Assimp không được dùng, vì lý do khác.
 
-| | Trước (`08f6257`) | Sau (commit này (hash chờ điền)) |
+| | Trước (`08f6257`) | Sau (commit này (f99313f)) |
 |---|---|---|
 | Mục "Design principle" | không có luật về normal map; importer bật `aiProcess_CalcTangentSpace` nhưng không ai đọc tangent | tangent giữ theo file, thiếu thì `MeshTangentGenerator` (MikkTSpace) tính; không dùng `aiProcess_CalcTangentSpace` (bitangent ngược chiều V ở Assimp 6.0.6); mesh tự dựng có UV cũng phải gọi generator; pháp tuyến gốc của mesh quyết định mặt sau và độ lệch bóng; nêu test và model phải kiểm |
 | Mục "Build & test", thư viện | wxWidgets, Assimp, spdlog, glm, stb | thêm MikkTSpace (vcpkg; không có package thì CMake tải) |
