@@ -629,12 +629,12 @@ flowchart LR
 ```
 
 - **Đuôi file chọn dạng ghi.** `.glb`: một file chứa tất cả. Đuôi khác: `<tên>.gltf`, `<tên>.bin` và ảnh trong `<tên>_textures/`.
-- **Không để lại file dở.** Mọi file được ghi ra `.tmp` trước rồi mới đổi tên; lỗi trước bước đổi tên thì file cũ còn nguyên. Mọi ảnh được đọc xong trước khi ghi, nên xuất đè lên chính file đang mở vẫn đúng.
+- **Không để lại file dở.** Mọi file được ghi ra tên tạm trước rồi mới thay file cũ. Một file không thay được (chương trình khác đang mở, chỉ đọc) thì các file đã thay trước nó được trả lại từ bản sao. Mọi ảnh được đọc xong trước khi ghi, nên xuất đè lên chính file đang mở vẫn đúng.
 - **Từ chối thay vì ghi file sai.** Số không hữu hạn, chỉ số đỉnh sai, ảnh không đọc được: `ExportScene` trả `false`, log nêu tên node hoặc ảnh.
 - **Phong → PBR.** Chương trình khác đọc `metallicFactor = 0` và `roughnessFactor = (2 / (shininess + 2))^(1/4)`. Giá trị Phong đúng nằm trong `extras.InputProcessor` (`ambient`, `specular`, `shininess`, `specularTexture`) và chỉ được ghi khi khác mặc định của `ImportedMaterial`. `castShadows` của mesh và đèn cũng nằm trong `extras.InputProcessor` của node.
-- **Ảnh.** PNG và JPEG giữ nguyên từng byte; loại khác đổi sang PNG vì glTF không nhận. Ảnh giống nhau chỉ ghi một lần; ảnh khác nhau trùng tên thì được thêm số.
+- **Ảnh.** PNG và JPEG giữ nguyên từng byte; loại khác đổi sang PNG vì glTF không nhận. Ảnh giống nhau chỉ ghi một lần; ảnh khác nhau trùng tên thì được thêm số. Ảnh nguồn đã nằm trong `<tên>_textures/` giữ tên của nó và không bị ảnh khác ghi đè, vì lần xuất sau còn đọc nó.
 - **Đèn.** Màu lớn hơn 1 chuyển bớt sang cường độ; `Range` từ `UnlimitedLightRange` trở lên nghĩa là không giới hạn nên không ghi. Đèn lệch với node, hoặc node có nhiều đèn, thành node con.
-- **Phần `NodeTreeReader` không đọc**: component bị tắt, camera, skybox, script, animator, shader riêng, texture không rõ nguồn. Mỗi thứ có một mục trong `ImportedScene::Warnings`.
+- **Phần `NodeTreeReader` không đọc**: component bị tắt, camera, skybox, script, animator, shader riêng, texture không rõ nguồn, và các trạng thái vẽ của `MeshConfigComponent` ngoài trong suốt, bỏ mặt sau và đổ bóng (tắt depth, stencil, `RenderOrder`...). Mỗi thứ có một mục trong `ImportedScene::Warnings`.
 - **Node gốc của cảnh** không thành node trong file, trừ khi chính nó mang transform, mesh hoặc đèn.
 - **Mesh hoặc đèn trên Node không có `TransformComponent`** được renderer đặt ở gốc toạ độ thế giới, không theo Node cha. Khi có Node cha mang transform, nó được xuất thành một node gốc riêng để vẫn ở đúng chỗ đó.
 - **Không tròn vòng tuyệt đối**: `FaceSides::Unspecified` đọc lại thành `Double` (glTF chỉ có có/không), `ClampToBorder` thành `ClampToEdge`, mesh trong node có nhiều mesh mất tên riêng.

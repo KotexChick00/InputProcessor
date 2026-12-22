@@ -76,8 +76,16 @@ namespace Model {
 		// Đổi một ImportedScene thành GltfDocument cùng các ảnh của nó. Ném GltfError khi cảnh có thứ không ghi được.
 		class DocumentBuilder {
 		public:
-			// textureFolder: thư mục ảnh so với file .gltf; rỗng thì ảnh được nhúng vào buffer.
-			DocumentBuilder(const ImportedScene& scene, std::string textureFolder) : mScene(scene), mTextureFolder(std::move(textureFolder)) {}
+			// textureFolder: thư mục ảnh, nằm cạnh file .gltf; rỗng thì ảnh được nhúng vào buffer.
+			DocumentBuilder(const ImportedScene& scene, const std::filesystem::path& textureFolder) : mScene(scene), mTextureFolder(PathToUtf8(textureFolder.filename())) {
+				if (textureFolder.empty()) return;
+				for (const ImportedTexture& texture : scene.Textures) {
+					if (texture.EmbeddedBytes) continue;
+					const std::filesystem::path source = PathFromUtf8(texture.Source);
+					std::error_code error;
+					if (std::filesystem::equivalent(source.parent_path(), textureFolder, error)) mSourcesInFolder.emplace_back(FoldFileName(PathToUtf8(source.filename())), texture.Source);
+				}
+			}
 
 			GltfDocument Build() {
 				if (mScene.Nodes.empty()) throw GltfError("the scene has no nodes");
@@ -294,21 +302,24 @@ namespace Model {
 				const auto source = std::find_if(mScene.Textures.begin(), mScene.Textures.end(), [&](const ImportedTexture& known) { return known.Texture == texture; });
 				if (source == mScene.Textures.end()) Fail("has a texture whose image is unknown");
 				GltfTexture result;
-				result.Source = AddImage(GltfImageFile::Load(*source));
+				result.Source = AddImage(GltfImageFile::Load(*source), source->Source);
 				const GltfSampler sampler = ToGltf(source->Sampler);
 				// Cách lấy mẫu mặc định của engine cũng là của importer khi file không nêu sampler.
 				if (sampler != ToGltf(CoreEngine::TextureConfiguration())) result.Sampler = FindOrAdd(mDocument.Samplers, sampler);
 				return FindOrAdd(mDocument.Textures, result);
 			}
 
-			int AddImage(GltfImageFile image) {
+			// source: ImportedTexture::Source của ảnh này.
+			int AddImage(GltfImageFile image, const std::string& source) {
 				for (size_t i = 0; i < mImages.size(); ++i) {
 					if (*mImages[i].Bytes == *image.Bytes) return static_cast<int>(i);
 				}
 				const size_t dot = image.Name.rfind('.');
 				const std::string stem = image.Name.substr(0, dot), extension = image.Name.substr(dot);
 				const auto isTaken = [&] {
-					return std::any_of(mImages.begin(), mImages.end(), [&](const GltfImageFile& other) { return FoldFileName(other.Name) == FoldFileName(image.Name); });
+					const std::string name = FoldFileName(image.Name);
+					return std::any_of(mImages.begin(), mImages.end(), [&](const GltfImageFile& other) { return FoldFileName(other.Name) == name; }) ||
+						std::any_of(mSourcesInFolder.begin(), mSourcesInFolder.end(), [&](const auto& other) { return other.first == name && other.second != source; });
 				};
 				for (int i = 1; isTaken(); ++i) image.Name = std::format("{}_{}{}", stem, i, extension);
 
@@ -374,14 +385,30 @@ namespace Model {
 			}
 
 			const ImportedScene& mScene;
-			std::string mTextureFolder;
+			std::string mTextureFolder; // tên của thư mục ảnh
+			// Tên (qua FoldFileName) và đường dẫn các ảnh nguồn đang nằm trong thư mục ảnh. Ảnh khác không được ghi đè chúng: cảnh
+			// vẫn đọc ảnh từ đó ở lần xuất sau.
+			std::vector<std::pair<std::string, std::string>> mSourcesInFolder;
 			GltfDocument mDocument;
 			std::vector<GltfImageFile> mImages; // cùng thứ tự với GltfDocument::Images
 			std::map<const CoreEngine::ITexture*, int> mTextures;
 			std::string mNodeName; // node đang được ghi, để lỗi nêu tên nó
 		};
 
-		// Các file được ghi ra tên tạm trước, rồi mới thay file cũ khi mọi file đã ghi xong. Ném GltfError khi không ghi được.
+		// Tên chưa có file nào mang: file và suffix, thêm số khi cần.
+		std::filesystem::path FindFreeName(const std::filesystem::path& file, const std::string& suffix) {
+			std::error_code error;
+			std::filesystem::path result = file;
+			result += suffix;
+			for (int i = 1; std::filesystem::exists(result, error); ++i) {
+				result = file;
+				result += std::format("{}{}", suffix, i);
+			}
+			return result;
+		}
+
+		// Các file được ghi ra tên tạm trước, rồi mới thay file cũ khi mọi file đã ghi xong. Ném GltfError khi không ghi được; khi
+		// đó, hoặc khi không gọi Commit, mọi file cũ được trả lại như trước.
 		class PendingFiles {
 		public:
 			PendingFiles() = default;
@@ -390,8 +417,15 @@ namespace Model {
 
 			~PendingFiles() {
 				std::error_code error;
-				for (const auto& [temporary, target] : mFiles) std::filesystem::remove(temporary, error);
-				if (!mNewFolder.empty()) std::filesystem::remove(mNewFolder, error); // chỉ xoá được khi còn rỗng
+				for (const File& file : mFiles) {
+					std::filesystem::remove(file.Temporary, error);
+					if (mIsCommitted || !file.IsReplaced) {
+						if (!file.Backup.empty()) std::filesystem::remove(file.Backup, error);
+					}
+					else if (file.Backup.empty()) std::filesystem::remove(file.Target, error);
+					else std::filesystem::rename(file.Backup, file.Target, error); // lỗi thì để lại bản sao: nó là dữ liệu của người dùng
+				}
+				if (!mIsCommitted && !mNewFolder.empty()) std::filesystem::remove(mNewFolder, error); // chỉ xoá được khi còn rỗng
 			}
 
 			void CreateFolder(const std::filesystem::path& folder) {
@@ -402,27 +436,42 @@ namespace Model {
 
 			void Add(const std::filesystem::path& target, std::span<const std::byte> bytes) {
 				if (std::filesystem::is_directory(target)) throw GltfError("'" + PathToUtf8(target) + "' is a folder");
-				std::filesystem::path temporary = target;
-				temporary += ".tmp";
+				const std::filesystem::path temporary = FindFreeName(target, ".tmp");
 				std::ofstream stream(temporary, std::ios::binary | std::ios::trunc);
-				if (stream) mFiles.emplace_back(temporary, target);
+				if (stream) mFiles.push_back({ temporary, target, {}, false });
 				stream.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
 				stream.close();
 				if (!stream) throw GltfError("'" + PathToUtf8(target) + "' can't be written");
 			}
 
 			void Commit() {
-				for (const auto& [temporary, target] : mFiles) {
+				for (File& file : mFiles) {
 					std::error_code error;
-					std::filesystem::rename(temporary, target, error);
-					if (error) throw GltfError("'" + PathToUtf8(target) + "' can't be replaced");
+					// Thay file có thể hỏng (chương trình khác đang mở nó, file chỉ đọc). Sau file cuối không còn gì để hỏng, nên nó
+					// không cần bản sao.
+					if (&file != &mFiles.back() && std::filesystem::exists(file.Target, error)) {
+						file.Backup = FindFreeName(file.Target, ".old");
+						std::filesystem::copy_file(file.Target, file.Backup, error);
+						if (error) throw GltfError("'" + PathToUtf8(file.Target) + "' can't be backed up");
+					}
+					std::filesystem::rename(file.Temporary, file.Target, error);
+					if (error) throw GltfError("'" + PathToUtf8(file.Target) + "' can't be replaced");
+					file.IsReplaced = true;
 				}
-				mNewFolder.clear();
+				mIsCommitted = true;
 			}
 
 		private:
-			std::vector<std::pair<std::filesystem::path, std::filesystem::path>> mFiles; // tên tạm, tên thật
+			struct File {
+				std::filesystem::path Temporary;
+				std::filesystem::path Target;
+				std::filesystem::path Backup; // bản sao của file cũ; rỗng khi không có
+				bool IsReplaced = false;
+			};
+
+			std::vector<File> mFiles;
 			std::filesystem::path mNewFolder;
+			bool mIsCommitted = false;
 		};
 
 		void Save(const ImportedScene& scene, const std::filesystem::path& file) {
@@ -438,11 +487,11 @@ namespace Model {
 				return;
 			}
 
-			const std::string textureFolder = stem + "_textures";
+			const std::filesystem::path textureFolder = directory / PathFromUtf8(stem + "_textures");
 			DocumentBuilder builder(scene, textureFolder);
 			GltfDocument document = builder.Build();
-			if (!builder.GetImages().empty()) files.CreateFolder(directory / PathFromUtf8(textureFolder));
-			for (const GltfImageFile& image : builder.GetImages()) files.Add(directory / PathFromUtf8(textureFolder) / PathFromUtf8(image.Name), std::as_bytes(std::span(*image.Bytes)));
+			if (!builder.GetImages().empty()) files.CreateFolder(textureFolder);
+			for (const GltfImageFile& image : builder.GetImages()) files.Add(textureFolder / PathFromUtf8(image.Name), std::as_bytes(std::span(*image.Bytes)));
 			if (!document.Buffers.empty()) {
 				document.Buffers[0].Uri = GltfUri::Encode(stem + ".bin");
 				files.Add(directory / PathFromUtf8(stem + ".bin"), std::as_bytes(std::span(document.Buffers[0].Data)));

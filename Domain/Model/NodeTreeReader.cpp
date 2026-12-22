@@ -21,6 +21,16 @@ namespace Model {
 
 		glm::vec3 ToVector(const CoreEngine::ColorRGBA& color) { return { color.Red, color.Green, color.Blue }; }
 
+		// Khác trạng thái mà ModelNodeBuilder đặt khi mở lại file: glTF chỉ ghi được trong suốt, vẽ một hay hai mặt.
+		bool HasOtherRenderStates(const CoreEngine::MeshConfigComponent& config) {
+			const CoreEngine::BlendOptions& blend = config.BlendOptions;
+			const CoreEngine::DepthOptions& depth = config.DepthOptions;
+			const bool isAlphaBlending = blend.SourceFactorRGBFunc == CoreEngine::BlendRGBFactorFunc::SourceAlpha && blend.DestinationFactorRGBFunc == CoreEngine::BlendRGBFactorFunc::OneMinusSourceAlpha;
+			const auto depthOperation = blend.Enabled ? CoreEngine::DepthOperation::ReadOnly : CoreEngine::DepthOperation::ReadAndWrite;
+			return !depth.Enabled || depth.PassFunc != CoreEngine::DepthPassFunc::Less || depth.Operation != depthOperation || config.StencilOptions.Enabled || config.RenderOrder != 0 ||
+				(blend.Enabled && !isAlphaBlending) || (config.CullFaceOptions.Enabled && config.CullFaceOptions.CullFaceMode != CoreEngine::CullFaceMode::Back);
+		}
+
 		class TreeReader {
 		public:
 			explicit TreeReader(const NodeTreeReader::TextureLookup& findTexture) : mFindTexture(findTexture) {}
@@ -98,7 +108,11 @@ namespace Model {
 				result.Data = mesh->GetMeshData();
 				ReadMaterial(node, result);
 				if (const auto* config = GetEnabled<CoreEngine::MeshConfigComponent>(node, "mesh configuration")) {
-					if (config->BlendOptions.Enabled) result.Material.Alpha = AlphaMode::Blend;
+					if (HasOtherRenderStates(*config)) Warn(node, "some of its render states (depth, stencil, blending, culling or draw order) are not exported");
+					if (config->BlendOptions.Enabled) {
+						if (result.Material.Alpha == AlphaMode::Mask) Warn(node, "it is transparent, so its alpha cutoff is not exported");
+						result.Material.Alpha = AlphaMode::Blend;
+					}
 					if (config->CullFaceOptions.Enabled && config->CullFaceOptions.CullFaceMode == CoreEngine::CullFaceMode::Back) result.Material.Sides = FaceSides::Single;
 					result.CastShadows = config->CastShadows;
 				}
