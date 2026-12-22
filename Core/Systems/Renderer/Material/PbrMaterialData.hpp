@@ -36,6 +36,8 @@ namespace CoreEngine
         float OcclusionStrength = 1.f; // 0 = no occlusion .. 1 = as the texture says
         float AlphaCutoff = 0.f;       // 0 = no alpha test; > 0 discards the pixels with alpha < AlphaCutoff
         bool DoubleSided = false;      // The back of a face is lit with its normal turned around (it is drawn anyway)
+        // The base color is shown as it is: no light, shadow, emissive, exposure or tone mapping changes it.
+        bool Unlit = false;
         bool UseVertexColor = false;   // Only for meshes with colors (a missing color attribute reads black)
 
         DefaultShaderType GetDefaultShaderType() const override { return DefaultShaderType::Pbr; }

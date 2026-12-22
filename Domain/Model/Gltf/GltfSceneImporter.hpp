@@ -10,8 +10,7 @@
 namespace Model {
 	// Đọc file .gltf và .glb (glTF 2.0) thành ImportedScene.
 	//
-	// Không đọc: skin, morph target, điểm và đường, metallic-roughness, occlusion, emissive. Những gì bị bỏ mà
-	// người dùng cần biết nằm trong ImportedScene::Warnings.
+	// Không đọc: skin, morph target, điểm và đường. Những gì bị bỏ mà người dùng cần biết nằm trong ImportedScene::Warnings.
 	class GltfSceneImporter : public ISceneImporter {
 	public:
 		// resourceManager tạo texture của vật liệu; nullptr thì bỏ qua texture. chooseScene chỉ được gọi khi file có nhiều

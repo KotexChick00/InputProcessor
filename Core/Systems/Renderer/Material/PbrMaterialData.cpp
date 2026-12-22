@@ -35,6 +35,7 @@ namespace CoreEngine
         shader->SetUniform1f(PBR_UNIFORM_MATERIAL_OCCLUSION_STRENGTH, OcclusionStrength);
         shader->SetUniform1i(PBR_UNIFORM_MATERIAL_DOUBLE_SIDED, DoubleSided ? 1 : 0);
         shader->SetUniform1i(PBR_UNIFORM_MATERIAL_USE_VERTEX_COLOR, UseVertexColor ? 1 : 0);
+        shader->SetUniform1i(PBR_UNIFORM_MATERIAL_UNLIT, Unlit ? 1 : 0);
 
         SetOptionalTexture(
             shader,

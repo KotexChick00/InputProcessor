@@ -42,7 +42,8 @@ namespace Model {
 
 		bool IsSupported(std::string_view extension) {
 			return extension == "KHR_lights_punctual" || extension == "KHR_mesh_quantization"
-				|| extension == "KHR_node_visibility" || extension == "KHR_materials_emissive_strength";
+				|| extension == "KHR_node_visibility" || extension == "KHR_materials_emissive_strength"
+				|| extension == "KHR_materials_unlit";
 		}
 
 		WrapMethod ToWrapMethod(int value) {
@@ -425,7 +426,8 @@ namespace Model {
 					LoadTexture(source.NormalTexture, name, TextureColorSpace::Linear, &result.NormalTextureSource);
 				result.NormalScale = source.NormalTexture.Scale;
 				// Khối extras là dấu của vật liệu Phong do engine xuất. Vật liệu chỉ có specular-glossiness được vẽ gần đúng bằng Phong.
-				const bool isPhong = source.Phong || (source.SpecularGlossiness && !source.HasMetallicRoughness);
+				const bool hasOnlyGloss = source.SpecularGlossiness && !source.HasMetallicRoughness && !source.IsUnlit;
+				const bool isPhong = source.Phong || hasOnlyGloss;
 				if (isPhong) ReadPhong(source, name, result);
 				else ReadMetallicRoughness(source, name, result);
 				return result;
@@ -437,6 +439,7 @@ namespace Model {
 				result.Roughness = source.RoughnessFactor;
 				result.Emissive = source.EmissiveFactor * source.EmissiveStrength;
 				result.OcclusionStrength = source.OcclusionTexture.Scale;
+				result.IsUnlit = source.IsUnlit;
 				result.DiffuseTexture =
 					LoadTexture(source.BaseColorTexture, name, TextureColorSpace::Srgb, &result.DiffuseTextureSource);
 				result.MetallicRoughnessTexture =

@@ -1410,6 +1410,38 @@ public:
         SetNormal(up);
     }
 
+    // Unlit: the base color as it is, whatever the lights, the exposure and the other factors are.
+    void CheckUnlit()
+    {
+        using CoreEngine::TextureColorSpace;
+        const glm::vec3 up(0, 1, 0);
+        auto& lights = CoreEngine::LightManager::GetInstance();
+        lights.SetAmbient(CoreEngine::ColorRGBA(0.5f, 0.25f, 1.0f));
+        camera->SetExposure(-1.0f);
+        SetSun(up, 5.0f);
+
+        CoreEngine::PbrMaterialData& material = ResetMaterial();
+        material.Unlit = true;
+        material.BaseColor = CoreEngine::ColorRGBA(0.5f, 0.2f, 0.1f, 0.4f);
+        material.Metallic = 1.0f;
+        material.Emissive = CoreEngine::ColorRGBA(1, 1, 1);
+        Check("unlit", RenderAndRead(), Encode({0.5f, 0.2f, 0.1f}));
+        SetNormal(-up);
+        Check("unlit, back of a face", RenderAndRead(), Encode({0.5f, 0.2f, 0.1f}));
+        SetNormal(up);
+
+        material.BaseColorTexture = CreateTexture({128, 200, 60, 255}, TextureColorSpace::Srgb);
+        material.UseVertexColor = true;
+        const glm::vec3 base = glm::vec3(0.5f, 0.2f, 0.1f) * glm::vec3(0.25f, 0.5f, 1.0f) *
+            glm::vec3(DecodeSrgb(128), DecodeSrgb(200), DecodeSrgb(60));
+        Check("unlit texture and vertex color", RenderAndRead(), Encode(base));
+        material.AlphaCutoff = 0.5f;
+        Check("unlit alpha below the cutoff", RenderAndRead(), glm::ivec3(0));
+
+        camera->SetExposure(0.0f);
+        lights.SetAmbient(CoreEngine::ColorRGBA(0, 0, 0));
+    }
+
     // A cube above the plane and a light at 45 degrees: its shadow is around (2, 0, 0). It darkens the PBR plane with every
     // filter, and a cube below its alpha cutoff casts none.
     void CheckShadows()
@@ -1470,6 +1502,7 @@ public:
         CheckAmbientAndEmissive();
         CheckDisplay();
         CheckSurface();
+        CheckUnlit();
         CheckShadows();
         std::cout.flush(); // The table above, even when the assert ends the program
         assert(allMatch);

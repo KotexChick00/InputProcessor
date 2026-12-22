@@ -122,6 +122,7 @@ namespace Model {
 					addTransform({ &material.BaseColorTexture, &material.MetallicRoughnessTexture, &material.NormalTexture, &material.OcclusionTexture, &material.EmissiveTexture });
 					if (material.Phong) addTransform({ &material.Phong->SpecularTexture });
 					if (material.EmissiveStrength != 1.0f) used.insert("KHR_materials_emissive_strength");
+					if (material.IsUnlit) used.insert("KHR_materials_unlit");
 					if (!material.SpecularGlossiness) continue;
 					used.insert("KHR_materials_pbrSpecularGlossiness");
 					addTransform({ &material.SpecularGlossiness->DiffuseTexture, &material.SpecularGlossiness->SpecularGlossinessTexture });
@@ -226,13 +227,14 @@ namespace Model {
 
 			// Mọi extension của một vật liệu nằm trong cùng một khối.
 			void WriteMaterialExtensions(const GltfMaterial& material) {
-				if (material.EmissiveStrength == 1.0f && !material.SpecularGlossiness) return;
+				if (material.EmissiveStrength == 1.0f && !material.IsUnlit && !material.SpecularGlossiness) return;
 				Object("extensions", [&] {
 					if (material.EmissiveStrength != 1.0f) {
 						Object("KHR_materials_emissive_strength", [&] {
 							Float("emissiveStrength", material.EmissiveStrength);
 						});
 					}
+					if (material.IsUnlit) Object("KHR_materials_unlit", [] {});
 					if (!material.SpecularGlossiness) return;
 					const GltfSpecularGlossiness& source = *material.SpecularGlossiness;
 					Object("KHR_materials_pbrSpecularGlossiness", [&] {

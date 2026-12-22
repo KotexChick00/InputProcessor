@@ -2186,12 +2186,13 @@ void TestGltfImportExtensions() {
         return ImportGltf(std::string(triangle).insert(triangle.find('{') + 1, members), nullptr, assets);
     };
     for (const char* refused : { "KHR_draco_mesh_compression", "EXT_meshopt_compression", "KHR_texture_basisu", "ACME_unknown" }) assert(!require(refused));
-    for (const char* ignored : {"KHR_materials_unlit", "KHR_texture_transform", "KHR_animation_pointer"})
+    for (const char* ignored : {"KHR_materials_clearcoat", "KHR_texture_transform", "KHR_animation_pointer"})
     {
         const auto scene = require(ignored);
         assert(scene && scene->CountMeshes() == 1 && scene->Warnings.size() == 1 && HasWarning(*scene, ignored));
     }
-    for (const char* supported : {"KHR_mesh_quantization", "KHR_lights_punctual", "KHR_node_visibility"})
+    for (const char* supported :
+         {"KHR_mesh_quantization", "KHR_lights_punctual", "KHR_node_visibility", "KHR_materials_unlit"})
         assert(require(supported)->Warnings.empty());
 
     // File nén bằng meshopt có buffer không có dữ liệu: lỗi phải nêu extension chứ không phải buffer.
@@ -3007,6 +3008,59 @@ void TestGltfMaterialExtensions()
     const size_t first = json.find("\"extensions\"");
     assert(first != std::string::npos && json.find("\"extensions\"", first + 1) == std::string::npos);
     std::cout << "  -> Material extensions PASS!\n";
+}
+
+// KHR_materials_unlit: vật liệu PBR không nhận sáng. Các hệ số còn lại chỉ dành cho trình xem không biết extension này, nên
+// vẫn phải giữ khi xuất lại.
+void TestGltfUnlitMaterial()
+{
+    std::cout << "[RUN] Importing and exporting an unlit material...\n";
+    const auto root = WriteModelFiles("ip_gltf_unlit", {});
+    GlbBuilder file;
+    const int positions = file.AddFloats({0, 0, 0, 1, 0, 0, 0, 1, 0}, "VEC3");
+    const auto import = [&](const std::string& material) {
+        const std::string mesh = std::format(
+            R"("nodes":[{{"name":"model","mesh":0}}],"meshes":[{{"primitives":[{{"attributes":{{"POSITION":{}}},"material":0}}]}}],)",
+            positions
+        );
+        auto scene = ImportGltf(file.Write(mesh + "\"materials\":[" + material + "]"));
+        assert(scene && scene->Warnings.empty());
+        return scene;
+    };
+    const auto materialOf = [](const Node& tree) {
+        const auto* material =
+            tree.FindChild("model", true)->GetComponent<MeshMaterialComponent>()->GetMaterialDataAs<PbrMaterialData>();
+        assert(material);
+        return *material;
+    };
+    const std::string factors =
+        R"("pbrMetallicRoughness":{"baseColorFactor":[0.5,0.25,1,1],"metallicFactor":0,"roughnessFactor":0.875})";
+    {
+        const auto lit = import("{" + factors + "}");
+        const auto unlit = import("{" + factors + R"(,"extensions":{"KHR_materials_unlit":{}}})");
+        const Unique<Node> litTree = Node::Create("Lit"), tree = Node::Create("Unlit");
+        assert(Model::ModelNodeBuilder::Build(*lit, *litTree) && Model::ModelNodeBuilder::Build(*unlit, *tree));
+        assert(!materialOf(*litTree).Unlit && materialOf(*tree).Unlit && materialOf(*tree).BaseColor.Green == 0.25f);
+
+        const Model::ImportedScene read = Model::NodeTreeReader::Read(*tree, [](CoreEngine::ITexture*) {
+            return Model::ImportedTexture();
+        });
+        assert(read.Warnings.empty());
+        assert(Model::GltfSceneExporter().ExportScene(read, (root / "unlit.gltf").string().c_str()));
+        const GltfDocument document = GltfReader::ReadFile(root / "unlit.gltf");
+        assert(document.ExtensionsUsed == std::vector<std::string>{"KHR_materials_unlit"});
+        assert(document.ExtensionsRequired.empty()); // trình xem khác vẽ được bằng các hệ số còn lại
+        const Model::GltfMaterial& written = document.Materials.at(0);
+        assert(written.IsUnlit && written.MetallicFactor == 0 && written.RoughnessFactor == 0.875f);
+
+        const auto again = Model::GltfSceneImporter(nullptr).ImportDocument(document, root, 1000);
+        const Unique<Node> reopened = Node::Create("Again");
+        assert(Model::ModelNodeBuilder::Build(*again, *reopened));
+        assert(materialOf(*reopened).Unlit && materialOf(*reopened).Roughness == 0.875f);
+    }
+    ECS::Shutdown();
+    std::filesystem::remove_all(root);
+    std::cout << "  -> Unlit material PASS!\n";
 }
 
 void TestGltfExportFiles() {
@@ -4053,6 +4107,7 @@ int main(int argc, char** argv) {
         {"GltfExportDefaultPhong", TestGltfExportDefaultPhong},
         {"GltfExportPbrValues", TestGltfExportPbrValues},
         {"GltfMaterialExtensions", TestGltfMaterialExtensions},
+        {"GltfUnlitMaterial", TestGltfUnlitMaterial},
         {"GltfExportFiles", TestGltfExportFiles},
         {"NodeTreeRoundTrip", TestNodeTreeRoundTrip},
         {"NodeTreeReaderWarnings", TestNodeTreeReaderWarnings},

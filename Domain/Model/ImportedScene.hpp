@@ -51,6 +51,7 @@ namespace Model {
 		float Roughness = 1.0f;
 		glm::vec3 Emissive{ 0.0f }; // màu tuyến tính, được lớn hơn 1
 		float OcclusionStrength = 1.0f; // 0: bỏ qua OcclusionTexture
+		bool IsUnlit = false; // hiện nguyên màu nền, không nhận sáng
 		// Texture thuộc resource manager của renderer (mượn, không sở hữu). nullptr nếu không có.
 		CoreEngine::ITexture* DiffuseTexture = nullptr; // Phong: màu khuếch tán. Pbr: màu nền
 		CoreEngine::ITexture* SpecularTexture = nullptr; // chỉ của Phong

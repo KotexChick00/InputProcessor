@@ -348,6 +348,7 @@ namespace Model {
 				const glm::vec3 emissive = glm::max(source.Emissive, 0.0f);
 				result.EmissiveStrength = std::max({ emissive.r, emissive.g, emissive.b, 1.0f });
 				result.EmissiveFactor = emissive / result.EmissiveStrength;
+				result.IsUnlit = source.IsUnlit;
 			}
 
 			void AddPhong(const ImportedMaterial& source, GltfMaterial& result) {

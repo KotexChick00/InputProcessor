@@ -14,6 +14,7 @@ namespace CoreEngine
     inline constexpr const char* PBR_UNIFORM_MATERIAL_OCCLUSION_STRENGTH = "uMaterial.OcclusionStrength";       // float
     inline constexpr const char* PBR_UNIFORM_MATERIAL_DOUBLE_SIDED = "uMaterial.DoubleSided";                   // bool
     inline constexpr const char* PBR_UNIFORM_MATERIAL_USE_VERTEX_COLOR = "uMaterial.UseVertexColor";            // bool
+    inline constexpr const char* PBR_UNIFORM_MATERIAL_UNLIT = "uMaterial.Unlit";                                // bool
     inline constexpr const char* PBR_UNIFORM_MATERIAL_HAS_BASE_COLOR_TEXTURE = "uMaterial.HasBaseColorTexture"; // bool
     inline constexpr const char* PBR_UNIFORM_MATERIAL_HAS_METALLIC_ROUGHNESS_TEXTURE =
         "uMaterial.HasMetallicRoughnessTexture";                                                               // bool

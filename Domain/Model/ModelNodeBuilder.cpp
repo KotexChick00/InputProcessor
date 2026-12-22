@@ -67,6 +67,7 @@ namespace Model {
 			result->EmissiveTexture = source.EmissiveTexture;
 			result->OcclusionTexture = source.OcclusionTexture;
 			result->OcclusionStrength = source.OcclusionStrength;
+			result->Unlit = source.IsUnlit;
 			return result;
 		}
 

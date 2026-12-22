@@ -445,6 +445,7 @@ struct Material
     float OcclusionStrength;
     bool DoubleSided;
     bool UseVertexColor;
+    bool Unlit;
     bool HasBaseColorTexture;
     bool HasMetallicRoughnessTexture;
     bool HasNormalTexture;
@@ -579,8 +580,8 @@ void main()
         discard;
     }
 
-    // No normals: unlit
-    if (dot(vNormal, vNormal) < 1e-8)
+    // A mesh without normals can't be lit either
+    if (uMaterial.Unlit || dot(vNormal, vNormal) < 1e-8)
     {
         FragColor = vec4(Encode(baseColor.rgb), baseColor.a);
         return;

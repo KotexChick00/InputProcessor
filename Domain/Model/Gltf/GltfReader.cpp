@@ -355,6 +355,7 @@ namespace Model {
 			if (const auto extension = object.FindExtension("KHR_materials_emissive_strength")) {
 				material.EmissiveStrength = extension->GetFloat("emissiveStrength", 1.0f);
 			}
+			material.IsUnlit = object.FindExtension("KHR_materials_unlit").has_value();
 			if (object.Find("alphaMode")) {
 				material.Alpha = ReadEnum<GltfAlphaMode>(object, "alphaMode", std::to_array<std::string_view>({ "OPAQUE", "MASK", "BLEND" }));
 			}

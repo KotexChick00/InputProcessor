@@ -167,6 +167,7 @@ namespace Model {
 		GltfTextureInfo EmissiveTexture;
 		glm::vec3 EmissiveFactor{ 0.0f };
 		float EmissiveStrength = 1.0f; // KHR_materials_emissive_strength: nhân với EmissiveFactor
+		bool IsUnlit = false; // KHR_materials_unlit
 		GltfAlphaMode Alpha = GltfAlphaMode::Opaque;
 		float AlphaCutoff = 0.5f;
 		bool DoubleSided = false;
