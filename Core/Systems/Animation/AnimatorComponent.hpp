@@ -97,7 +97,8 @@ namespace CoreEngine
 
         struct StatePlayback
         {
-            size_t State = NoIndex;
+            size_t State = NoIndex; // Index in the controller, as of the last rebind
+            size_t StateId = 0;     // Its AnimatorState::Id: finds the state again when the indices have shifted
             float Time = 0.f;
         };
 
@@ -118,6 +119,8 @@ namespace CoreEngine
         // Rebinds when the controller changed; false without a controller.
         bool SyncController();
         Node* GetNode() const;
+        // The state at index of the controller (NoIndex: none), at time 0.
+        StatePlayback StartState(size_t index) const;
         const AnimationClip* GetClip(size_t state) const;
         float GetNormalizedTime(const StatePlayback& playback) const;
         void ResetParameters();

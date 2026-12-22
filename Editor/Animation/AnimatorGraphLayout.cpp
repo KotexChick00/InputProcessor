@@ -1,9 +1,9 @@
 #include <Editor/Animation/AnimatorGraphLayout.hpp>
-#include <iterator>
 
 namespace Editor
 {
     using CoreEngine::AnimatorController;
+    using CoreEngine::AnimatorState;
 
     namespace
     {
@@ -36,21 +36,25 @@ namespace Editor
     glm::vec2 AnimatorGraphLayout::GetStatePosition(const Shared<AnimatorController>& controller, size_t state) const
     {
         const ControllerLayout* layout = Find(controller);
-        if (layout != nullptr && state < layout->States.size() && layout->States[state].has_value())
+        const AnimatorState* placed = layout != nullptr ? controller->GetState(state) : nullptr;
+        if (placed != nullptr)
         {
-            return *layout->States[state];
+            const auto position = layout->States.find(placed->Id);
+            if (position != layout->States.end())
+            {
+                return position->second;
+            }
         }
         return GetDefaultStatePosition(state);
     }
 
     void AnimatorGraphLayout::SetStatePosition(const Shared<AnimatorController>& controller, size_t state, glm::vec2 position)
     {
-        ControllerLayout& layout = FindOrCreate(controller);
-        if (state >= layout.States.size())
+        const AnimatorState* placed = controller->GetState(state);
+        if (placed != nullptr)
         {
-            layout.States.resize(state + 1);
+            FindOrCreate(controller).States[placed->Id] = position;
         }
-        layout.States[state] = position;
     }
 
     glm::vec2 AnimatorGraphLayout::GetAnyStatePosition(const Shared<AnimatorController>& controller) const
@@ -62,16 +66,5 @@ namespace Editor
     void AnimatorGraphLayout::SetAnyStatePosition(const Shared<AnimatorController>& controller, glm::vec2 position)
     {
         FindOrCreate(controller).AnyState = position;
-    }
-
-    void AnimatorGraphLayout::RemoveState(const Shared<AnimatorController>& controller, size_t state)
-    {
-        const ControllerLayout* found = Find(controller);
-        if (found == nullptr || state >= found->States.size())
-        {
-            return;
-        }
-        ControllerLayout& layout = FindOrCreate(controller);
-        layout.States.erase(std::next(layout.States.begin(), static_cast<std::ptrdiff_t>(state)));
     }
 }

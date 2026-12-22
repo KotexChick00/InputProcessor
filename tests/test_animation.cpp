@@ -515,6 +515,47 @@ static void TestAnimatorStateMachine()
     ECS::Shutdown();
 }
 
+// The states left keep their identity when another one is removed, although their indices shift.
+static void TestAnimatorRemoveState()
+{
+    {
+        // The state an animator is in once the state called removed is gone, when it was in the one called current.
+        const auto stateAfter = [](const char* current, const char* removed) {
+            const Unique<Node> root = Node::Create("Hero");
+            root->AddComponent<TransformComponent>();
+            const Shared<AnimatorController> controller = MakeLocomotionController();
+            AnimatorComponent* animator = root->AddComponent<AnimatorComponent>(controller);
+            AnimationSystem system;
+            CHECK(animator->Play(current));
+            animator->Pause();
+            animator->SetTime(0.25f);
+            CHECK(controller->RemoveState(controller->FindState(removed)));
+            system.OnFixedUpdate(0.02f); // Rebinds
+            // The time goes on in a state that is still there; another one starts at 0.
+            CHECK(
+                NearlyEqual(animator->GetCurrentStateTime(), animator->GetCurrentStateName() == current ? 0.25f : 0.f)
+            );
+            return animator->GetCurrentStateName();
+        };
+        CHECK(stateAfter("Run", "Idle") == "Run");
+        CHECK(stateAfter("Jump", "Idle") == "Jump");
+        CHECK(stateAfter("Idle", "Jump") == "Idle");
+        // The current state itself goes: back to the default one.
+        CHECK(stateAfter("Run", "Run") == "Idle");
+        CHECK(stateAfter("Idle", "Idle") == "Run");
+
+        // An id finds its state wherever it moved to, and no later state takes the id of a removed one.
+        const Shared<AnimatorController> controller = MakeLocomotionController();
+        const size_t idle = controller->GetState(0)->Id;
+        const size_t jump = controller->GetState(2)->Id;
+        CHECK(controller->RemoveState(0));
+        CHECK(controller->FindStateById(jump) == 1);
+        controller->AddState("Fall");
+        CHECK(controller->FindStateById(idle) == AnimatorController::NoIndex);
+    }
+    ECS::Shutdown();
+}
+
 static void TestAnimatorSetParameter()
 {
     {
@@ -730,6 +771,7 @@ int main(int argc, char** argv)
         {"AnimationClip", TestAnimationClip},
         {"AnimatorConditions", TestAnimatorConditions},
         {"AnimatorStateMachine", TestAnimatorStateMachine},
+        {"AnimatorRemoveState", TestAnimatorRemoveState},
         {"AnimatorSetParameter", TestAnimatorSetParameter},
         {"AnimatorCrossFade", TestAnimatorCrossFade},
         {"AnimationSystem", TestAnimationSystem},

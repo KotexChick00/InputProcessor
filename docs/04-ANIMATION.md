@@ -153,7 +153,7 @@ State không có clip, hoặc clip dài 0 giây, có thời gian chuẩn hóa lu
 
 ### Sửa controller khi đang chạy
 
-Thêm hay xóa state, parameter, transition làm `GetVersion()` tăng, và mỗi animator tự gắn lại (`Rebind`) ở lần cập nhật kế tiếp: giữ state hiện tại theo **tên**, giữ giá trị của parameter còn cùng tên và kiểu. Nếu sửa thẳng qua tham chiếu (như danh sách `Transitions` của một state) thì gọi `MarkChanged()`.
+Thêm hay xóa state, parameter, transition làm `GetVersion()` tăng, và mỗi animator tự gắn lại (`Rebind`) ở lần cập nhật kế tiếp: giữ state hiện tại theo `AnimatorState::Id` (chỉ số bị dồn khi một state đứng trước nó bị xóa; state hiện tại bị xóa thì về state mặc định), giữ giá trị của parameter còn cùng tên và kiểu. Nếu sửa thẳng qua tham chiếu (như danh sách `Transitions` của một state) thì gọi `MarkChanged()`.
 
 ## 5. Chuyển mượt giữa hai state
 

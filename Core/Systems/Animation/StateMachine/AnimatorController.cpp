@@ -95,6 +95,7 @@ namespace CoreEngine
     {
         AddClip(clip); // The library holds every clip of the states
         AnimatorState state;
+        state.Id = ++mLastStateId;
         state.Name = std::move(name);
         state.Clip = std::move(clip);
         mStates.push_back(std::move(state));
@@ -158,6 +159,12 @@ namespace CoreEngine
             }
         }
         return NoIndex;
+    }
+
+    size_t AnimatorController::FindStateById(size_t id) const
+    {
+        const auto found = std::ranges::find(mStates, id, &AnimatorState::Id);
+        return found != mStates.end() ? static_cast<size_t>(found - mStates.begin()) : NoIndex;
     }
 
     AnimatorState* AnimatorController::GetState(size_t index)

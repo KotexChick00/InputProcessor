@@ -49,6 +49,8 @@ namespace CoreEngine
         // Removes the state and the transitions to it; the indices above it shift down.
         bool RemoveState(size_t index);
         size_t FindState(std::string_view name) const;
+        // The index of the state with this AnimatorState::Id, NoIndex when it was removed.
+        size_t FindStateById(size_t id) const;
         AnimatorState* GetState(size_t index);
         const AnimatorState* GetState(size_t index) const;
         CORE_FORCE_INLINE std::vector<AnimatorState>& GetStates() { return mStates; }
@@ -83,6 +85,7 @@ namespace CoreEngine
         std::vector<AnimatorTransition> mAnyStateTransitions;
         std::vector<Shared<AnimationClip>> mClips;
         size_t mDefaultState = NoIndex;
+        size_t mLastStateId = 0;
         uint64_t mVersion = 0;
     };
 }

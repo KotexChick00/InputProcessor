@@ -1,6 +1,6 @@
 // Headless test program for the logic of the Editor (Editor/): the parts that don't need a window or OpenGL.
 //
-// Covers: AnimationEditing, AnimatorSelection, MeshPrimitives, NodePresets, NodeBounds, ModelImport (File > Open Model), FrameStatistics, ViewportPicker, TransformGizmo (hover and drag math), SelectionBoundsGizmo,
+// Covers: AnimationEditing, AnimatorGraphLayout, AnimatorSelection, MeshPrimitives, NodePresets, NodeBounds, ModelImport (File > Open Model), FrameStatistics, ViewportPicker, TransformGizmo (hover and drag math), SelectionBoundsGizmo,
 // LightGizmo, TextureLibrary, the textures a model import reports, ModelExport (File > Export Scene), and the editor tools working on a model imported as a Node tree.
 // The panels and the window (wx) are checked by running the Editor.
 //
@@ -14,6 +14,7 @@
 
 #include "ExitOnFailure.hpp"
 #include <Editor/Animation/AnimationEditing.hpp>
+#include <Editor/Animation/AnimatorGraphLayout.hpp>
 #include <Editor/Animation/AnimatorSelection.hpp>
 #include <Systems/Animation/StateMachine/AnimatorTransition.hpp>
 #include <Editor/Assets/TextureLibrary.hpp>
@@ -412,6 +413,35 @@ static void TestAnimationEditing()
     // Every enum value has a label
     CHECK(AnimationEditing::GetConditionSpecNames().size() == 6);
     CHECK(AnimationEditing::GetParameterSpecNames().size() == 4);
+}
+
+static void TestAnimatorGraphLayout()
+{
+    const auto controller = std::make_shared<AnimatorController>();
+    for (const char* name : {"Idle", "Run", "Jump"})
+    {
+        controller->AddState(name);
+    }
+    AnimatorGraphLayout layout;
+    const glm::vec2 defaultRun = layout.GetStatePosition(controller, 1);
+    CHECK(layout.GetStatePosition(controller, 0) != defaultRun);
+
+    layout.SetStatePosition(controller, 0, glm::vec2(1.0f, 2.0f));
+    layout.SetStatePosition(controller, 2, glm::vec2(5.0f, 6.0f));
+    layout.SetStatePosition(controller, 9, glm::vec2(7.0f, 8.0f)); // No such state: ignored
+    CHECK(layout.GetStatePosition(controller, 0) == glm::vec2(1.0f, 2.0f));
+    CHECK(layout.GetStatePosition(controller, 1) == defaultRun);
+
+    // Jump becomes state 1 and keeps its place; a state added later doesn't inherit one
+    CHECK(controller->RemoveState(0));
+    CHECK(layout.GetStatePosition(controller, 1) == glm::vec2(5.0f, 6.0f));
+    controller->AddState("Fall");
+    CHECK(layout.GetStatePosition(controller, 2) != glm::vec2(5.0f, 6.0f));
+
+    // Every controller has its own places
+    const auto other = std::make_shared<AnimatorController>();
+    other->AddState("Idle");
+    CHECK(layout.GetStatePosition(other, 0) != glm::vec2(1.0f, 2.0f));
 }
 
 static void TestAnimatorSelection()
@@ -1464,6 +1494,7 @@ int main(int argc, char** argv)
         {"MeshPrimitivesTangents", TestMeshPrimitivesTangents},
         {"NodePresets", TestNodePresets},
         {"AnimationEditing", TestAnimationEditing},
+        {"AnimatorGraphLayout", TestAnimatorGraphLayout},
         {"AnimatorSelection", TestAnimatorSelection},
         {"NodeBounds", TestNodeBounds},
         {"ModelImport", TestModelImport},
