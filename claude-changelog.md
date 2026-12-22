@@ -16,25 +16,27 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 
 | Luật (xếp theo lần thay đổi gần nhất, mới nhất trên cùng) | Thêm ở | Đổi ở |
 |---|---|---|
+| PBR đứng cạnh Phong: vật liệu glTF là `PbrMaterialData`, định dạng khác và vật liệu tạo trong Editor là `PhongMaterialData`; hai shader dùng chung GLSL về đèn, bóng, normal map (mục "Design principle") | commit này (hash chờ điền) | chưa có |
+| Màu của vật liệu: Phong tính trên màu đã mã hóa, PBR tính tuyến tính rồi mã hóa ở cuối shader; texture mang không gian màu; cả hai không chia cho π (mục "Design principle") | commit này (hash chờ điền) | chưa có |
+| glTF/GLB đọc bằng `GltfSceneImporter`, định dạng khác bằng Assimp; chọn qua `SceneImporterFactory`; giữ `Gltf*` đạt (mục "Design principle") | commit này (`9471549`) | commit này (`19c9264`) (nêu rõ thứ gì có cảnh báo), commit này (`6c8106e`) (animation của node, camera và scene được chọn không còn bị bỏ), commit này (hash chờ điền) (vật liệu glTF giữ đủ metallic, roughness, occlusion, emissive; chỉ file dùng Phong mới bỏ occlusion và emissive) |
+| Xuất glTF: thứ không ghi được phải có cảnh báo, trường mới phải được cả exporter ghi và importer đọc, xuất lỗi thì file cũ còn nguyên (mục "Design principle") | commit này (`9471549`) | commit này (`19c9264`) (thêm: không ghi đè ảnh nguồn đang dùng), commit này (`6c8106e`) (thêm: `ImportedCamera`, `ImportedAnimation`; node xuất riêng giữ đúng chỗ trong cảnh), commit này (hash chờ điền) (thêm: vật liệu Phong luôn ghi khối trong `extras.InputProcessor`) |
+| Alpha của material: importer đọc `alphaMode`, blending chỉ cho `Blend`, `Mask` dùng `AlphaCutoff` trong shader (mục "Design principle") | commit này (`bcf8795`) | commit này (`01c8307`) (mô tả: thêm `alpha_modes_mask.gltf`), commit này (0b64af1) (thêm: shader độ sâu của bóng cũng discard theo `AlphaCutoff`), commit này (hash chờ điền) (áp cho cả `PbrMaterialData`; loại vật liệu mới phải có `ApplyShadowMaterial`) |
+| Normal map: quy ước tangent, `MeshTangentGenerator`, không dùng `aiProcess_CalcTangentSpace` (mục "Design principle") | commit này (f99313f) | commit này (`9471549`) (thêm: glTF không có normal thì tính normal phẳng và bỏ tangent của file), commit này (hash chờ điền) (áp cho cả shader PBR) |
+| Mô tả Renderer (mục "Core architecture") | `a2f09f9` | commit này (`01c8307`) (mô tả: skybox, bóng, framebuffer tách ba loại, depth không stencil), commit này (0b64af1) (mô tả: vật MASK chỉ đổ bóng phần đặc), commit này (6b665bf) (mô tả: framebuffer độ sâu có stencil tùy chọn), commit này (1064adc) (mô tả: mọi đèn của `LightBlock` đều có chỗ cho bóng, atlas và mảng cubemap nở theo số đèn, `LightFrustum`, texture unit 14–15, phơi sáng và tone mapping), commit này (hash chờ điền) (mô tả: vật liệu tự chọn shader dựng sẵn Phong hay PBR, cả hai biên dịch theo từng kiểu lọc bóng) |
+| Mô tả Editor (mục "Build & test") | `8456413` | commit này (`01c8307`) (mô tả: `SkyboxInspector`, panel Lighting, kéo thả file để mở model), commit này (75fa6c3) (mô tả: `ImportModel` đăng ký texture của model vào `TextureLibrary`), commit này (1064adc) (mô tả: panel Lighting có tone mapping và phơi sáng của camera Editor), commit này (`9471549`) (mô tả: File > Export Scene, `TextureOrigin`), commit này (`6c8106e`) (mô tả: Export Selected Node, chọn scene), commit này (hash chờ điền) (mô tả: `MaterialInspector` có ô cho PBR, `DisplayColor`, texture nạp theo không gian màu) |
+| Animation (`Systems/Animation/`), `AnimationSystem` chạy sau `ScriptSystem`, `AnimatorComponent::SetParameter` (mục "Core architecture") | commit này (b038bbf) | commit này (`6c8106e`) (mô tả: xuất glTF giữ được track vị trí, góc xoay và tỉ lệ), commit này (hash chờ điền) (mô tả: thuộc tính `Material` của cả Phong và PBR) |
 | Animation, camera và node ẩn của glTF: `ImportedScene` chỉ giữ dữ liệu thô, model mở ra không tự phát, kiểu nội suy bên kia không có thì lấy mẫu thành key tuyến tính, `visible: false` tắt mesh và đèn của cả cây con (mục "Design principle") | commit này (`6c8106e`) | chưa có |
-| glTF/GLB đọc bằng `GltfSceneImporter`, định dạng khác bằng Assimp; chọn qua `SceneImporterFactory`; giữ `Gltf*` đạt (mục "Design principle") | commit này (`9471549`) | commit này (`19c9264`) (nêu rõ thứ gì có cảnh báo), commit này (`6c8106e`) (animation của node, camera và scene được chọn không còn bị bỏ) |
-| Xuất glTF: thứ không ghi được phải có cảnh báo, trường mới phải được cả exporter ghi và importer đọc, xuất lỗi thì file cũ còn nguyên (mục "Design principle") | commit này (`9471549`) | commit này (`19c9264`) (thêm: không ghi đè ảnh nguồn đang dùng), commit này (`6c8106e`) (thêm: `ImportedCamera`, `ImportedAnimation`; node xuất riêng giữ đúng chỗ trong cảnh) |
-| Mô tả Editor (mục "Build & test") | `8456413` | commit này (`01c8307`) (mô tả: `SkyboxInspector`, panel Lighting, kéo thả file để mở model), commit này (75fa6c3) (mô tả: `ImportModel` đăng ký texture của model vào `TextureLibrary`), commit này (1064adc) (mô tả: panel Lighting có tone mapping và phơi sáng của camera Editor), commit này (`9471549`) (mô tả: File > Export Scene, `TextureOrigin`), commit này (`6c8106e`) (mô tả: Export Selected Node, chọn scene) |
-| Animation (`Systems/Animation/`), `AnimationSystem` chạy sau `ScriptSystem`, `AnimatorComponent::SetParameter` (mục "Core architecture") | commit này (b038bbf) | commit này (`6c8106e`) (mô tả: xuất glTF giữ được track vị trí, góc xoay và tỉ lệ) |
 | Quy ước đặt tên/định dạng/namespace ("Coding rules") | `ffcf4ad` (AnTruong204) | `013afc2` (làm rõ phạm vi theo thư mục), commit này (`e49c6b4`) (thêm: tên hằng số theo thư mục), commit này (`eb23cf5`) (thêm: clang-format cho mọi module, giới hạn 120 cột, file cũ chỉ định dạng dòng vừa sửa) |
 | Chạy `tools/tidy.ps1` trước khi commit, chỉ sửa dòng vừa đổi, `NOLINT` ghi tên check và lý do (mục "Coding rules") | commit này (`e49c6b4`) | chưa có |
 | Đơn vị đo theo SI: mét, giây, radian, candela, lux; ô số mới của Editor phải có `PropertyUnit` (mục "Design principle") | commit này (48e12ec) | chưa có |
 | Importer mới không dùng `FlipUVs`; texture có đường dẫn gãy tìm theo tên file (mục "Design principle") | commit này (`ff57e6d`) | commit này (48e12ec) (thêm: `aiProcess_GlobalScale` đổi độ dài sang mét), commit này (`9471549`) (áp cho cả hai importer: `GltfMeshReader` đổi V thành `1 - V`; `ResolveTexturePath` thành `TexturePathResolver::Resolve`) |
 | `main()` của mọi executable test gọi `ExitOnFailure()` trước tiên (mục "Build & test") | commit này (1064adc) | chưa có |
 | Đèn nhập từ file: góc nón là nửa góc, FBX phải chia đôi; `range` của glTF đọc từ metadata (mục "Design principle") | commit này (1064adc) | commit này (`9471549`) (đọc thẳng từ file glTF, thêm `ImportedLight::Intensity`) |
-| Mô tả Renderer (mục "Core architecture") | `a2f09f9` | commit này (`01c8307`) (mô tả: skybox, bóng, framebuffer tách ba loại, depth không stencil), commit này (0b64af1) (mô tả: vật MASK chỉ đổ bóng phần đặc), commit này (6b665bf) (mô tả: framebuffer độ sâu có stencil tùy chọn), commit này (1064adc) (mô tả: mọi đèn của `LightBlock` đều có chỗ cho bóng, atlas và mảng cubemap nở theo số đèn, `LightFrustum`, texture unit 14–15, phơi sáng và tone mapping) |
 | Mô tả vị trí fixture test: hai nhóm `models/<định dạng>/` và `features/` (mục "Build & test", "Design principle") | commit này (0215165) | commit này (1064adc) (mô tả: thêm `features/fbx/`) |
-| Normal map: quy ước tangent, `MeshTangentGenerator`, không dùng `aiProcess_CalcTangentSpace` (mục "Design principle") | commit này (f99313f) | commit này (`9471549`) (thêm: glTF không có normal thì tính normal phẳng và bỏ tangent của file) |
 | Danh sách thư viện phụ thuộc (mục "Build & test") | `ffcf4ad` | commit này (f99313f) (mô tả: thêm MikkTSpace), commit này (`9471549`) (mô tả: thêm RapidJSON) |
 | Panel Animator/Animation; node phải báo `NodeRemoving` trước khi bị hủy, panel giữ animator bằng `AnimatorSelection` (mục "Editor") | commit này (b038bbf) | chưa có |
 | Test Animation có executable riêng `test_animation`; `AnimationEditing`, `AnimatorSelection` là nguồn Editor của `test_editor` (mục "Build & test") | commit này (b038bbf) | chưa có |
 | Ô thống kê khung hình và thời gian nạp model của Editor (mục "Build & test", "Editor") | commit này (b5c91cd) | chưa có |
-| Alpha của material: importer đọc `alphaMode`, blending chỉ cho `Blend`, `Mask` dùng `AlphaCutoff` trong shader (mục "Design principle") | commit này (`bcf8795`) | commit này (`01c8307`) (mô tả: thêm `alpha_modes_mask.gltf`), commit này (0b64af1) (thêm: shader độ sâu của bóng cũng discard theo `AlphaCutoff`) |
 | Không dựng lại property grid sau khi một ô combo (`AddEnum`) đổi (mục "Build & test", "Editor") | commit này (`b6e0626`) | chưa có |
 | Mô tả vòng lặp `Application` (mục "Core architecture") | `ffcf4ad` | commit này (`01c8307`) (mô tả: bước FixedUpdate; ghi lỗi đã biết của `dt`), commit này (`37ff1e3`) (mô tả: bỏ lỗi đã biết, `dt` là thời gian thật, thêm `GetFixedRemainder()`) |
 | Sửa code ảnh hưởng test thì viết test tạm `_temp_<WhatItChecks>`, xác nhận rồi mới sửa test gốc | `ec89b12` | commit này (`01c8307`) (tên `_temporary` thành `_temp_<WhatItChecks>`, chạy nhóm bằng bộ lọc `_temp_`) |
@@ -51,6 +53,28 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 | Editor chỉ chạm hệ thống ở `TextureLibrary` (sau đó thêm `GridGizmo`) | `58d28d1` (AnTruong204) | `013afc2` (ghi rõ `ImportModel` đi qua `TextureLibrary`) |
 | Chỉ Editor (tool) được dùng `SystemManager::GetSystem<T>()` | `ba81bb0` | `013afc2` (giới hạn vào đúng hai chỗ) |
 | Phân tầng `Core/` ← `Domain/` ← `Editor/` | `ba81bb0` (khi đó chỉ có `Core/`, `Domain/`, Editor là tool trên `Core/`) | `013afc2`, commit này (`9471549`) (Editor được dùng `Domain/` ở thêm một chỗ: `ModelExport`; header chung cũng không được chứa RapidJSON) |
+
+---
+
+## commit này (hash chờ điền): vật liệu PBR đứng cạnh Phong
+
+Loại: **thêm luật**, **đổi luật** (mục "Design principle") và **mô tả** (mục "Build & test", "Core architecture").
+
+Commit gốc của luật "Model importers" và "glTF export": `9471549`; "Material alpha": `bcf8795`; "Normal maps": `f99313f`; của mô tả Renderer: `a2f09f9`; mô tả Editor: `8456413`; mô tả Animation: `b038bbf`. Commit code đi kèm (làm trước): `11a5b96` (texture theo không gian màu), `45e9de9` (shader PBR và `PbrMaterialData`), `b63a552` (importer và exporter), `40b998e` (`KHR_materials_unlit`), `1d3e155` (Inspector).
+
+| | Trước | Sau (commit này (hash chờ điền)) |
+|---|---|---|
+| Phong và PBR | chưa có luật; mọi vật liệu là Phong | vật liệu glTF là `PbrMaterialData`, trừ vật liệu có khối Phong do engine xuất và vật liệu chỉ có `KHR_materials_pbrSpecularGlossiness`; còn lại là `PhongMaterialData`. Sửa shader này không được đổi hình của shader kia |
+| Màu của vật liệu | chưa có luật; mọi texture nạp nguyên số trong ảnh | màu của PBR là tuyến tính, texture màu nền và emissive nạp `Srgb`, texture khác nạp `Linear`; mã hóa ở cuối shader PBR; ambient của cảnh được giải mã trước khi dùng; không chia cho π; GLSL viết từ công thức |
+| Luật "Model importers" | (`6c8106e`) map PBR mà Phong không có chỗ chứa thì bị bỏ, không cảnh báo | chỉ còn occlusion và emissive của file chỉ có specular-glossiness bị bỏ như vậy |
+| Luật "glTF export" | (`6c8106e`) giá trị Phong nằm trong `extras.InputProcessor`, không nói khi nào ghi (code chỉ ghi khi khác mặc định) | vật liệu Phong luôn ghi khối đó, vì importer dựa vào nó để mở lại thành Phong |
+| Luật "Material alpha" | (`0b64af1`) `Mask` đặt `PhongMaterialData::AlphaCutoff` | đặt `AlphaCutoff` của cả hai loại vật liệu; loại vật liệu mới phải cài `ApplyShadowMaterial` |
+| Luật "Normal maps" | (`9471549`) nói về shader Phong | nói về cả hai shader |
+| Mô tả Renderer | (`1064adc`) vật liệu không có shader riêng dùng Phong; mỗi kiểu lọc bóng một bản Phong | vật liệu tự cho biết shader dựng sẵn của nó (`IMaterialData::GetDefaultShaderType`); mỗi kiểu lọc bóng có một bản Phong và một bản PBR |
+| Mô tả Editor | (`6c8106e`) chưa nói tới `MaterialInspector` | ô của Phong và của PBR, màu tuyến tính hiện dạng đã mã hóa (`DisplayColor`), ảnh nạp theo không gian màu của ô |
+| Mô tả Animation | (`6c8106e`) thuộc tính `Material` của Phong | thêm thuộc tính của PBR |
+
+Đối chiếu với các luật khác: hai loại vật liệu đi chung một đường vẽ của `RendererSystem` (cùng `MeshMaterialComponent`, cùng cách sắp xếp vật trong suốt, cùng bóng), nên không trái với luật "Don't add a parallel path". `Core/` không biết glTF: `Domain/` chọn loại vật liệu rồi điền `PbrMaterialData`. Luật "Units" giữ nguyên, vì vật liệu PBR được chiếu sáng cùng thang với Phong: 1 lx chiếu thẳng vào mặt trắng cho điểm ảnh trắng (Phong) hoặc gần trắng (PBR, 0,97). Không có luật nào mâu thuẫn.
 
 ---
 
