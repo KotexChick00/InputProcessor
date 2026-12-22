@@ -13,6 +13,8 @@ namespace Model {
 	// - Node có đúng 1 đèn đã thẳng hàng với -Z và đặt tại gốc node: đèn nằm trên Node đó. Ngược lại mỗi đèn
 	//   là một Node con có vị trí/hướng riêng.
 	// - Mesh có Alpha == AlphaMode::Blend được thêm MeshConfigComponent bật blending.
+	// - Mesh có Sides == FaceSides::Single được thêm MeshConfigComponent bỏ mặt sau (cull).
+	// - Mesh có CastShadows == false được thêm MeshConfigComponent tắt đổ bóng.
 	class ModelNodeBuilder {
 	public:
 		// Tạo cây dưới parent, trả về node gốc của model (đặt tên rootName nếu không rỗng).

@@ -4,6 +4,9 @@
 #include <Editor/Panels/HierarchyPanel.hpp>
 #include <Editor/Panels/InspectorPanel.hpp>
 #include <Editor/Panels/LightingPanel.hpp>
+#include <Editor/Panels/AnimatorPanel.hpp>
+#include <Editor/Panels/AnimationPanel.hpp>
+#include <Editor/Scene/ModelExport.hpp>
 #include <Editor/Scene/NodePresets.hpp>
 #include <Window/IWindowVisitor.hpp>
 #include <Logger/Logger.hpp>
@@ -12,6 +15,7 @@
 #include <wx/aui/aui.h>
 #include <wx/evtloop.h>
 #include <wx/tglbtn.h>
+#include <wx/notebook.h>
 #include <wx/filedlg.h>
 #include <stdexcept>
 
@@ -29,12 +33,14 @@ namespace Editor
         enum MenuID
         {
             ID_OpenModel = wxID_HIGHEST + 1,
+            ID_ExportScene,
             ID_Rename,
             ID_Delete,
             ID_Focus,
             ID_ResetCamera,
             ID_ShowGrid,
             ID_ShowLighting,
+            ID_ShowAnimation,
             ID_ToolFirst, // Move, Rotate, Scale (GizmoMode order)
             ID_ToolLast = ID_ToolFirst + 2,
             ID_CreateFirst, // One ID per NodePreset from here
@@ -46,6 +52,7 @@ namespace Editor
         const char* const ControlsHelp = "Viewport: RMB + mouse look, WASD move, Q/E down/up, Shift faster | MMB orbit, Shift + MMB pan, "
                                          "wheel zoom | LMB select / drag handles (Ctrl snaps) | W move, E rotate, R scale, F focus, Del delete";
         const char* const ModelWildcard = "3D models (*.gltf;*.glb;*.fbx;*.obj;*.dae;*.3ds;*.stl;*.ply)|*.gltf;*.glb;*.fbx;*.obj;*.dae;*.3ds;*.stl;*.ply|All files (*.*)|*.*";
+        const char* const ExportWildcard = "glTF Binary (*.glb)|*.glb|glTF (*.gltf)|*.gltf";
         const char* const ToolLabels[3] = {"Move (W)", "Rotate (E)", "Scale (R)"};
     }
 
@@ -75,6 +82,9 @@ namespace Editor
             mHierarchy = nullptr;
             mInspector = nullptr;
             mLighting = nullptr;
+            mAnimationBook = nullptr;
+            mAnimator = nullptr;
+            mAnimation = nullptr;
         }
         mEventLoopActivator.reset();
         mEventLoop.reset();
@@ -133,12 +143,25 @@ namespace Editor
         mHierarchy = new HierarchyPanel(mFrame);
         mInspector = new InspectorPanel(mFrame);
         mLighting = new LightingPanel(mFrame);
+        mAnimationBook = new wxNotebook(mFrame, wxID_ANY);
+        mAnimator = new AnimatorPanel(mAnimationBook);
+        mAnimation = new AnimationPanel(mAnimationBook);
+        mAnimationBook->AddPage(mAnimator, "Animator", true);
+        mAnimationBook->AddPage(mAnimation, "Animation");
+        // Double click on a state of the graph: edit its clip.
+        mAnimator->SetOpenClipCallback([this](const Shared<CoreEngine::AnimationClip>& clip)
+        {
+            mAnimation->ShowClip(clip);
+            mAnimationBook->SetSelection(1);
+        });
         mAui->AddPane(CreateToolBar(), wxAuiPaneInfo().Name("Tools").Top().CaptionVisible(false).PaneBorder(false).Floatable(false).Movable(false).Gripper(false).Resizable(false).CloseButton(false));
         mAui->AddPane(mCanvas, wxAuiPaneInfo().Name("Viewport").CenterPane());
         mAui->AddPane(mHierarchy, wxAuiPaneInfo().Name("Hierarchy").Caption("Hierarchy").Left().BestSize(260, -1).MinSize(180, 120).CloseButton(false));
         mAui->AddPane(mInspector, wxAuiPaneInfo().Name("Inspector").Caption("Inspector").Right().Position(0).BestSize(360, -1).MinSize(260, 120).CloseButton(false));
         // Under the Inspector, shown / hidden by View > Lighting
         mAui->AddPane(mLighting, wxAuiPaneInfo().Name("Lighting").Caption("Lighting").Right().Position(1).BestSize(360, 260).MinSize(260, 120).CloseButton(false));
+        // Under the viewport, shown / hidden by View > Animation
+        mAui->AddPane(mAnimationBook, wxAuiPaneInfo().Name("Animation").Caption("Animation").Bottom().BestSize(-1, 300).MinSize(400, 160).CloseButton(false));
         CreateMenuBar();
         // Two fields: the message, and the frame statistics (EditorApplication::OnLoopClient)
         mFrame->CreateStatusBar(2);
@@ -179,6 +202,7 @@ namespace Editor
         auto* file = new wxMenu();
         file->Append(wxID_NEW, "&New Scene\tCtrl+N");
         file->Append(ID_OpenModel, "&Open Model...\tCtrl+O");
+        file->Append(ID_ExportScene, "&Export Scene...\tCtrl+E");
         file->AppendSeparator();
         file->Append(wxID_EXIT, "E&xit");
 
@@ -209,6 +233,7 @@ namespace Editor
         view->AppendSeparator();
         view->AppendCheckItem(ID_ShowGrid, "Show &Grid")->Check(true);
         view->AppendCheckItem(ID_ShowLighting, "&Lighting")->Check(true);
+        view->AppendCheckItem(ID_ShowAnimation, "&Animation")->Check(true);
 
         auto* menuBar = new wxMenuBar();
         menuBar->Append(file, "&File");
@@ -289,6 +314,12 @@ namespace Editor
             mAui->Update();
             return;
         }
+        if (id == ID_ShowAnimation)
+        {
+            mAui->GetPane("Animation").Show(event.IsChecked());
+            mAui->Update();
+            return;
+        }
         if (mEditor == nullptr)
         {
             return;
@@ -312,6 +343,10 @@ namespace Editor
                     wxMessageBox(wxString::Format("Couldn't open '%s'. See the log for details.", path), "Open Model", wxOK | wxICON_WARNING, mFrame);
                 }
             }
+        }
+        else if (id == ID_ExportScene)
+        {
+            ShowExportDialog();
         }
         else if (id == ID_Rename)
         {
@@ -340,6 +375,28 @@ namespace Editor
         else if (id >= ID_CreateFirst && id < ID_CreateFirst + static_cast<int>(NodePreset::Count))
         {
             mEditor->CreateNode(static_cast<NodePreset>(id - ID_CreateFirst), nullptr);
+        }
+    }
+
+    void WxEditorWindow::ShowExportDialog()
+    {
+        wxFileDialog dialog(mFrame, "Export Scene", wxEmptyString, "scene", ExportWildcard, wxFD_SAVE | wxFD_OVERWRITE_PROMPT);
+        if (dialog.ShowModal() != wxID_OK)
+        {
+            return;
+        }
+        const std::string chosen(dialog.GetPath().ToUTF8().data());
+        const std::string file = ModelExport::AddExtension(chosen, dialog.GetFilterIndex() == 1 ? ".gltf" : ".glb");
+        const wxString path = wxString::FromUTF8(file.c_str());
+        // The dialog asked before replacing the file it knows of, not the one with the extension added.
+        if (file != chosen && wxFileExists(path)
+            && wxMessageBox(wxString::Format("'%s' already exists. Replace it?", path), "Export Scene", wxYES_NO | wxICON_QUESTION, mFrame) != wxYES)
+        {
+            return;
+        }
+        if (!mEditor->ExportScene(file))
+        {
+            wxMessageBox(wxString::Format("Couldn't export '%s'. See the log for details.", path), "Export Scene", wxOK | wxICON_WARNING, mFrame);
         }
     }
 
@@ -423,6 +480,8 @@ namespace Editor
         mHierarchy->SetEditor(editor);
         mInspector->SetEditor(editor);
         mLighting->SetEditor(editor);
+        mAnimator->SetEditor(editor);
+        mAnimation->SetEditor(editor);
         RefreshScene();
     }
 
@@ -441,6 +500,14 @@ namespace Editor
         {
             mLighting->SetEditor(nullptr);
         }
+        if (mAnimator)
+        {
+            mAnimator->SetEditor(nullptr);
+        }
+        if (mAnimation)
+        {
+            mAnimation->SetEditor(nullptr);
+        }
     }
 
     void WxEditorWindow::RefreshScene()
@@ -456,6 +523,8 @@ namespace Editor
             mSceneRefreshQueued = false;
             mHierarchy->Rebuild();
             mInspector->Rebuild();
+            mAnimator->Rebuild();
+            mAnimation->Rebuild();
         });
     }
 
@@ -479,7 +548,28 @@ namespace Editor
         {
             mInspectorRefreshQueued = false;
             mInspector->Rebuild();
+            mAnimator->Rebuild();
+            mAnimation->Rebuild();
         });
+    }
+
+    void WxEditorWindow::NodeRemoving(const CoreEngine::Node& node)
+    {
+        if (mAnimator != nullptr)
+        {
+            mAnimator->NodeRemoving(node);
+            mAnimation->NodeRemoving(node);
+        }
+    }
+
+    void WxEditorWindow::TickAnimationPanels(float frameTime)
+    {
+        if (mAnimator == nullptr || !mAui->GetPane("Animation").IsShown())
+        {
+            return;
+        }
+        mAnimator->Tick();
+        mAnimation->Tick(frameTime);
     }
 
     void WxEditorWindow::SetStatusText(const std::string& text)

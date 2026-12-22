@@ -10,11 +10,11 @@ namespace CoreEngine
     inline constexpr int MAX_POINT_LIGHTS = 16;
     inline constexpr int MAX_SPOT_LIGHTS = 8;
 
-    // Shadow maps per frame: directional/spot lights share the 2x2 tiles of one shadow atlas, point lights get a
-    // cubemap each. The lights with CastShadows beyond them are lit without a shadow (LightManager::BuildLightBlock).
-    // They must match the shaders' arrays and samplers.
-    inline constexpr int MAX_SHADOW_MAPS = 4;
-    inline constexpr int MAX_POINT_SHADOW_MAPS = 2;
+    // Shadow maps per frame, one for every light of the LightBlock: the directional/spot lights share the tiles of one
+    // shadow atlas, the point lights the cubemaps of one array (ShadowRenderer, which only makes as many as needed).
+    // MAX_SHADOW_MAPS must match the shaders' arrays.
+    inline constexpr int MAX_SHADOW_MAPS = MAX_DIRECTIONAL_LIGHTS + MAX_SPOT_LIGHTS;
+    inline constexpr int MAX_POINT_SHADOW_MAPS = MAX_POINT_LIGHTS;
     // No shadow map: the value of LightData's Shadow.x
     inline constexpr float NO_SHADOW_SLOT = -1.f;
 
@@ -32,7 +32,7 @@ namespace CoreEngine
     {
         glm::vec4 PositionRange; // xyz: position, w: range
         glm::vec4 Color;         // rgb
-        glm::vec4 Shadow;        // x: point shadow cubemap, y: bias
+        glm::vec4 Shadow;        // x: cubemap of the point shadow array, y: bias
     };
 
     struct SpotLightData

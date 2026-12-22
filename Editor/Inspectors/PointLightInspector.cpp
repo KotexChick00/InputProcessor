@@ -13,8 +13,8 @@ namespace Editor
     {
         const PointLightComponent* light = node.GetComponent<PointLightComponent>();
         builder.AddColour("Color", light->Color);
-        builder.AddFloat("Intensity", light->Intensity, 0.1, 0.0, 1000.0);
-        builder.AddFloat("Range", light->Range, 0.5, 0.01, 10000.0);
+        builder.AddFloat("Intensity", light->Intensity, 0.1, 0.0, MaxLightIntensity, PropertyUnit::Candela);
+        builder.AddFloat("Range", light->Range, 0.5, 0.01, 10000.0, PropertyUnit::Meter);
         builder.AddBool("Cast Shadows", light->CastShadows);
         builder.AddFloat("Shadow Bias", light->ShadowBias, 0.001, 0.0, 1.0);
     }

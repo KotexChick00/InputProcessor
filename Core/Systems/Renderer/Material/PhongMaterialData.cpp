@@ -22,6 +22,7 @@ namespace CoreEngine
         SetColorUniform(shader, PHONG_UNIFORM_MATERIAL_SPECULAR, Specular);
         shader->SetUniform1f(PHONG_UNIFORM_MATERIAL_SHININESS, Shininess);
         shader->SetUniform1f(PHONG_UNIFORM_MATERIAL_ALPHA_CUTOFF, AlphaCutoff);
+        shader->SetUniform1i(PHONG_UNIFORM_MATERIAL_DOUBLE_SIDED, DoubleSided ? 1 : 0);
         shader->SetUniform1i(PHONG_UNIFORM_MATERIAL_USE_VERTEX_COLOR, UseVertexColor ? 1 : 0);
 
         shader->SetUniform1i(PHONG_UNIFORM_MATERIAL_HAS_DIFFUSE_TEXTURE, DiffuseTexture != nullptr ? 1 : 0);
@@ -34,6 +35,13 @@ namespace CoreEngine
         if (SpecularTexture != nullptr)
         {
             shader->SetUniformTexture(PHONG_UNIFORM_MATERIAL_SPECULAR_TEXTURE, SpecularTexture);
+        }
+
+        shader->SetUniform1i(PHONG_UNIFORM_MATERIAL_HAS_NORMAL_TEXTURE, NormalTexture != nullptr ? 1 : 0);
+        if (NormalTexture != nullptr)
+        {
+            shader->SetUniform1f(PHONG_UNIFORM_MATERIAL_NORMAL_SCALE, NormalScale);
+            shader->SetUniformTexture(PHONG_UNIFORM_MATERIAL_NORMAL_TEXTURE, NormalTexture);
         }
     }
 

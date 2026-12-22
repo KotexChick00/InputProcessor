@@ -1,22 +1,19 @@
 #include "AssimpSceneImporter.hpp"
 #include <Logger/Logger.hpp>
+#include <Model/Importers/TexturePathResolver.hpp>
+#include <Model/Utf8Path.hpp>
+#include <Systems/Renderer/Components/MeshTangentGenerator.hpp>
 #include <assimp/GltfMaterial.h>
+#include <assimp/commonMetaData.h>
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <vector>
 
 namespace Model {
 	namespace {
-		// Trên Windows, path(std::string) dùng bảng mã ANSI: dùng UTF-8 để tên có tiếng Việt không bị sai.
-		std::filesystem::path PathFromUtf8(const std::string& text) {
-			return std::filesystem::path(std::u8string(text.begin(), text.end()));
-		}
-
-		std::string PathToUtf8(const std::filesystem::path& path) {
-			const std::u8string text = path.generic_u8string();
-			return std::string(text.begin(), text.end());
-		}
-
 		// Nhãn của ảnh nhúng trong file model (ImportedMaterial::DiffuseTextureSource): "embedded image 0" cho "*0" của
 		// glTF/GLB. Không chứa ký tự cấm trong tên file (\ / : * ? " < > |): ô chọn file của Editor từ chối chúng.
 		std::string EmbeddedTextureSource(const std::string& name) {
@@ -27,21 +24,18 @@ namespace Model {
 			return "embedded image " + label;
 		}
 
-		// Đường dẫn texture trong file có thể gãy (FBX hay ghi đường dẫn tuyệt đối trên máy tác giả): thử đường dẫn
-		// gốc (tương đối so với thư mục model), rồi chỉ tên file ngay cạnh model, rồi trong thư mục "textures".
-		// Không file nào tồn tại thì trả về đường dẫn gốc để lời cảnh báo nêu đúng thứ file yêu cầu.
-		std::string ResolveTexturePath(const std::string& directory, const std::string& name) {
-			const std::filesystem::path base = PathFromUtf8(directory);
-			const std::filesystem::path original = base / PathFromUtf8(name);
-			std::error_code error;
-			if (std::filesystem::exists(original, error)) return PathToUtf8(original);
-
-			const size_t cut = name.find_last_of("/\\");
-			const std::string fileName = cut == std::string::npos ? name : name.substr(cut + 1);
-			for (const std::filesystem::path& candidate : { base / PathFromUtf8(fileName), base / "textures" / PathFromUtf8(fileName) }) {
-				if (std::filesystem::exists(candidate, error)) return PathToUtf8(candidate);
+		CoreEngine::WrapMethod ToWrapMethod(aiTextureMapMode mode) {
+			switch (mode) {
+			case aiTextureMapMode_Clamp:  return CoreEngine::WrapMethod::ClampToEdge;
+			case aiTextureMapMode_Mirror: return CoreEngine::WrapMethod::MirroedRepeat;
+			default:                      return CoreEngine::WrapMethod::Repeat;
 			}
-			return PathToUtf8(original);
+		}
+
+		// Rỗng nếu không đọc được.
+		std::vector<unsigned char> ReadFileBytes(const std::string& path) {
+			std::ifstream file(PathFromUtf8(path), std::ios::binary);
+			return std::vector<unsigned char>(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
 		}
 
 		size_t CountNodes(const aiNode* node) {
@@ -50,8 +44,17 @@ namespace Model {
 			return count;
 		}
 
+		// Góc nón của spot trong aiLight giữ nguyên như trong file: glTF ghi nửa góc, FBX ghi cả góc (InnerAngle, OuterAngle).
+		// Trả về hệ số đổi sang nửa góc.
+		float ConeAngleToHalfAngle(const aiScene* scene) {
+			aiString format;
+			const bool isFbx = scene->mMetaData && scene->mMetaData->Get(AI_METADATA_SOURCE_FORMAT, format) && std::string(format.C_Str()).find("FBX") != std::string::npos;
+			return isFbx ? 0.5f : 1.0f;
+		}
+
 		// Đổi aiLight sang ImportedLight, áp `transform` lên vị trí/hướng. false nếu loại đèn không hỗ trợ.
-		bool ConvertLight(const aiLight* light, const aiMatrix4x4& transform, ImportedLight& result) {
+		// node: node chứa đèn, trong scene.
+		bool ConvertLight(const aiScene* scene, const aiLight* light, const aiNode* node, const aiMatrix4x4& transform, ImportedLight& result) {
 			result.Name = light->mName.C_Str();
 			switch (light->mType) {
 			case aiLightSource_DIRECTIONAL: result.Type = LightType::Directional; break;
@@ -70,8 +73,12 @@ namespace Model {
 			result.Position = glm::vec3(position.x, position.y, position.z);
 			result.Direction = glm::vec3(direction.x, direction.y, direction.z);
 			result.Color = glm::vec3(light->mColorDiffuse.r, light->mColorDiffuse.g, light->mColorDiffuse.b);
-			result.InnerConeAngle = light->mAngleInnerCone;
-			result.OuterConeAngle = light->mAngleOuterCone;
+			const float coneScale = ConeAngleToHalfAngle(scene);
+			result.InnerConeAngle = light->mAngleInnerCone * coneScale;
+			result.OuterConeAngle = light->mAngleOuterCone * coneScale;
+			// aiLight không có chỗ cho `range` của glTF: Assimp để nó trong metadata của node.
+			float range = 0.0f;
+			if (node && node->mMetaData && node->mMetaData->Get("PBR_LightRange", range)) result.Range = range;
 			return true;
 		}
 
@@ -87,7 +94,8 @@ namespace Model {
 		: mResourceManager(resourceManager) {}
 
 	std::unique_ptr<ImportedScene> AssimpSceneImporter::ImportScene(const char* file, size_t maxEntities) {
-		mEmbeddedTextures.clear(); // Con trỏ texture của Assimp thuộc scene của lần đọc này.
+		mSampledTextures.clear(); // Con trỏ texture của Assimp thuộc scene của lần đọc này.
+		mTextures.clear();
 		if (!file || !*file) return nullptr;
 
 		Assimp::Importer importer;
@@ -96,8 +104,13 @@ namespace Model {
 			aiProcess_Triangulate
 			// Không dùng aiProcess_FlipUVs: Assimp dùng UV gốc dưới-trái (importer glTF của nó đã đảo V của file),
 			// và OpenglTexture lật ảnh theo chiều dọc khi nạp, nên UV của Assimp khớp với ảnh trực tiếp.
-			| aiProcess_CalcTangentSpace
+			// Không dùng aiProcess_CalcTangentSpace: bitangent nó tính ngược chiều V (dấu này từng đổi giữa các bản Assimp),
+			// normal map sẽ bị lật trục Y. Mesh không có tangent trong file dùng MeshTangentGenerator (xem ProcessMesh).
 			| aiProcess_GenNormals
+			// Độ dài trong engine là mét. FBX ghi 1 đơn vị của nó bằng mấy cm (UnitScaleFactor, thường là 1): bước này nhân đỉnh và
+			// vị trí node với số đó / 100. Các định dạng khác không đổi: glTF luôn là mét, COLLADA đã được Assimp đổi ở node gốc,
+			// còn OBJ, STL, PLY, 3DS không ghi đơn vị nên 1 đơn vị của chúng là 1 m.
+			| aiProcess_GlobalScale
 		);
 		if (!scene || (scene->mFlags & AI_SCENE_FLAGS_INCOMPLETE) || !scene->mRootNode) {
 			IP_ENGINE_ERROR("AssimpSceneImporter::ImportScene: Failed to load model '{}': {}", file, importer.GetErrorString());
@@ -112,10 +125,12 @@ namespace Model {
 		if (entityCount > maxEntities) {
 			IP_ENGINE_WARN("AssimpSceneImporter::ImportScene: '{}' needs up to {} entities (limit {}), flattening into one node", file, entityCount, maxEntities);
 			Flatten(scene, directory, *result);
+			result->Textures = std::move(mTextures);
 			return result;
 		}
 
 		ProcessNode(scene->mRootNode, -1, scene, directory, *result);
+		result->Textures = std::move(mTextures);
 		IP_ENGINE_DEBUG("AssimpSceneImporter::ImportScene: Read {} nodes, {} meshes from '{}'", result->Nodes.size(), result->CountMeshes(), file);
 		return result;
 	}
@@ -147,7 +162,8 @@ namespace Model {
 		}
 
 		for (unsigned int i = 0; i < node->mNumMeshes; i++) {
-			imported.Meshes.push_back(ProcessMesh(scene->mMeshes[node->mMeshes[i]], aiMatrix4x4(), scene, directory));
+			ImportedMesh mesh;
+			if (ProcessMesh(scene->mMeshes[node->mMeshes[i]], aiMatrix4x4(), scene, directory, mesh)) imported.Meshes.push_back(std::move(mesh));
 		}
 
 		// Đèn thuộc node đầu tiên trùng tên (cách Assimp tra cứu).
@@ -155,7 +171,7 @@ namespace Model {
 			const aiLight* light = scene->mLights[i];
 			if (scene->mRootNode->FindNode(light->mName) != node) continue;
 			ImportedLight converted;
-			if (ConvertLight(light, aiMatrix4x4(), converted)) imported.Lights.push_back(std::move(converted));
+			if (ConvertLight(scene, light, node, aiMatrix4x4(), converted)) imported.Lights.push_back(std::move(converted));
 		}
 
 		const int index = static_cast<int>(result.Nodes.size());
@@ -176,24 +192,43 @@ namespace Model {
 			stack.pop_back();
 			const aiMatrix4x4 world = WorldMatrix(node);
 			for (unsigned int i = 0; i < node->mNumMeshes; i++) {
-				flat.Meshes.push_back(ProcessMesh(scene->mMeshes[node->mMeshes[i]], world, scene, directory));
+				ImportedMesh mesh;
+				if (ProcessMesh(scene->mMeshes[node->mMeshes[i]], world, scene, directory, mesh)) flat.Meshes.push_back(std::move(mesh));
 			}
 			for (unsigned int i = node->mNumChildren; i > 0; i--) stack.push_back(node->mChildren[i - 1]);
 		}
 
 		for (unsigned int i = 0; i < scene->mNumLights; i++) {
 			const aiLight* light = scene->mLights[i];
+			const aiNode* node = scene->mRootNode->FindNode(light->mName);
 			ImportedLight converted;
-			if (ConvertLight(light, WorldMatrix(scene->mRootNode->FindNode(light->mName)), converted)) flat.Lights.push_back(std::move(converted));
+			if (ConvertLight(scene, light, node, WorldMatrix(node), converted)) flat.Lights.push_back(std::move(converted));
 		}
 
 		result.Nodes.push_back(std::move(flat));
 		result.Flattened = true;
 	}
 
-	ImportedMesh AssimpSceneImporter::ProcessMesh(const aiMesh* mesh, const aiMatrix4x4& transform, const aiScene* scene, const std::string& directory) {
-		ImportedMesh result;
+	bool AssimpSceneImporter::ProcessMesh(const aiMesh* mesh, const aiMatrix4x4& transform, const aiScene* scene, const std::string& directory, ImportedMesh& result) {
 		result.Name = mesh->mName.C_Str();
+
+		// Renderer chỉ vẽ tam giác, còn aiProcess_Triangulate giữ nguyên điểm (mặt 1 đỉnh) và đường (2 đỉnh): bỏ các mặt đó.
+		// Không dùng aiProcess_SortByPType: nó báo lỗi cả file khi có một mesh rỗng.
+		std::vector<bool> used(mesh->mNumVertices, false);
+		unsigned int triangleCount = 0;
+		for (unsigned int i = 0; i < mesh->mNumFaces; i++) {
+			const aiFace& face = mesh->mFaces[i];
+			if (face.mNumIndices != 3) continue;
+			triangleCount++;
+			for (unsigned int j = 0; j < 3; j++) used[face.mIndices[j]] = true;
+		}
+		if (triangleCount == 0) {
+			IP_ENGINE_WARN("AssimpSceneImporter: Mesh '{}' has no triangles (points and lines are not supported), skip", result.Name);
+			return false;
+		}
+		if (triangleCount < mesh->mNumFaces) {
+			IP_ENGINE_WARN("AssimpSceneImporter: Mesh '{}' has {} points or lines (not supported), skip them", result.Name, mesh->mNumFaces - triangleCount);
+		}
 
 		aiMatrix3x3 normalMatrix = aiMatrix3x3(transform);
 		normalMatrix.Inverse().Transpose();
@@ -202,7 +237,11 @@ namespace Model {
 		const bool hasUvs = mesh->mTextureCoords[0] != nullptr;
 		result.HasVertexColors = mesh->HasVertexColors(0);
 		data.Positions.reserve(mesh->mNumVertices);
+		std::vector<unsigned int> newIndices(mesh->mNumVertices, 0);
 		for (unsigned int i = 0; i < mesh->mNumVertices; i++) {
+			// Đỉnh riêng của điểm/đường: normal của nó là NaN, và nó làm khung bao rộng hơn phần được vẽ.
+			if (!used[i]) continue;
+			newIndices[i] = static_cast<unsigned int>(data.Positions.size());
 			const aiVector3D position = transform * mesh->mVertices[i];
 			data.Positions.emplace_back(position.x, position.y, position.z);
 
@@ -210,6 +249,13 @@ namespace Model {
 				aiVector3D normal = normalMatrix * mesh->mNormals[i];
 				normal.Normalize();
 				data.Normals.emplace_back(normal.x, normal.y, normal.z);
+			}
+			if (mesh->HasTangentsAndBitangents()) { // chỉ khi file có sẵn
+				aiVector3D tangent = aiMatrix3x3(transform) * mesh->mTangents[i];
+				tangent.Normalize();
+				const aiVector3D bitangent = aiMatrix3x3(transform) * mesh->mBitangents[i];
+				const float side = (normalMatrix * mesh->mNormals[i] ^ tangent) * bitangent < 0.0f ? -1.0f : 1.0f;
+				data.Tangents.emplace_back(tangent.x, tangent.y, tangent.z, side);
 			}
 			if (hasUvs) {
 				data.TextureCoordinates.emplace_back(mesh->mTextureCoords[0][i].x, mesh->mTextureCoords[0][i].y);
@@ -220,13 +266,19 @@ namespace Model {
 			}
 		}
 
+		// transform có scale âm lật mặt tam giác: đảo thứ tự đỉnh để mặt trước vẫn là mặt trước.
+		const bool mirrored = aiMatrix3x3(transform).Determinant() < 0.0f;
 		for (unsigned int i = 0; i < mesh->mNumFaces; i++) {
 			const aiFace& face = mesh->mFaces[i];
-			for (unsigned int j = 0; j < face.mNumIndices; j++) data.Indices.push_back(face.mIndices[j]);
+			if (face.mNumIndices != 3) continue;
+			for (unsigned int j = 0; j < 3; j++) data.Indices.push_back(newIndices[face.mIndices[mirrored ? 2 - j : j]]);
 		}
 
+		// Tính cả khi vật liệu không có normal map: Editor có thể gán sau. Mesh thiếu UV thì không có tangent.
+		if (data.Tangents.empty()) CoreEngine::MeshTangentGenerator::Generate(data);
+
 		result.Material = ProcessMaterial(scene->mMaterials[mesh->mMaterialIndex], scene, directory);
-		return result;
+		return true;
 	}
 
 	ImportedMaterial AssimpSceneImporter::ProcessMaterial(const aiMaterial* material, const aiScene* scene, const std::string& directory) {
@@ -235,13 +287,18 @@ namespace Model {
 		aiColor4D color(1.0f, 1.0f, 1.0f, 1.0f);
 		if (material->Get(AI_MATKEY_BASE_COLOR, color) != AI_SUCCESS) {
 			material->Get(AI_MATKEY_COLOR_DIFFUSE, color);
+			// Không lấy alpha của màu diffuse: COLLADA khai báo độ trong suốt riêng, file đục vẫn có thể ghi alpha 0.
 			float opacity = 1.0f;
-			if (material->Get(AI_MATKEY_OPACITY, opacity) == AI_SUCCESS) color.a = opacity;
+			material->Get(AI_MATKEY_OPACITY, opacity); // không có thì giữ 1
+			color.a = opacity;
 		}
 		result.BaseColor = glm::vec4(color.r, color.g, color.b, color.a);
 
 		aiString alphaMode;
-		if (material->Get(AI_MATKEY_GLTF_ALPHAMODE, alphaMode) == AI_SUCCESS) {
+		if (material->Get(AI_MATKEY_GLTF_ALPHAMODE, alphaMode) == AI_SUCCESS) { // chỉ glTF có khoá này
+			bool doubleSided = false;
+			material->Get(AI_MATKEY_TWOSIDED, doubleSided);
+			result.Sides = doubleSided ? FaceSides::Double : FaceSides::Single;
 			const std::string mode = alphaMode.C_Str();
 			if (mode == "BLEND") {
 				result.Alpha = AlphaMode::Blend;
@@ -257,6 +314,8 @@ namespace Model {
 		result.DiffuseTexture = LoadTexture(material, aiTextureType_BASE_COLOR, scene, directory, result.DiffuseTextureSource);
 		if (!result.DiffuseTexture) result.DiffuseTexture = LoadTexture(material, aiTextureType_DIFFUSE, scene, directory, result.DiffuseTextureSource);
 		result.SpecularTexture = LoadTexture(material, aiTextureType_SPECULAR, scene, directory, result.SpecularTextureSource);
+		result.NormalTexture = LoadTexture(material, aiTextureType_NORMALS, scene, directory, result.NormalTextureSource);
+		material->Get(AI_MATKEY_GLTF_TEXTURE_SCALE(aiTextureType_NORMALS, 0), result.NormalScale); // không có thì giữ 1
 		return result;
 	}
 
@@ -265,34 +324,71 @@ namespace Model {
 		if (material->GetTextureCount(type) == 0) return nullptr;
 
 		aiString name;
-		if (material->GetTexture(type, 0, &name) != AI_SUCCESS) return nullptr;
+		aiTextureMapMode wrap[3] = { aiTextureMapMode_Wrap, aiTextureMapMode_Wrap, aiTextureMapMode_Wrap }; // file không nêu thì lặp
+		if (material->GetTexture(type, 0, &name, nullptr, nullptr, nullptr, nullptr, wrap) != AI_SUCCESS) return nullptr;
 		if (!mResourceManager) {
 			IP_ENGINE_WARN("AssimpSceneImporter::LoadTexture: No resource manager, texture '{}' skipped", name.C_Str());
 			return nullptr;
 		}
 
+		CoreEngine::TextureConfiguration configuration;
+		configuration.WrapSMethod = ToWrapMethod(wrap[0]);
+		configuration.WrapTMethod = ToWrapMethod(wrap[1]);
+		// create chỉ được gọi khi cặp (ảnh, wrap) này chưa có texture.
+		const auto getSampled = [&](const aiTexture* embedded, const std::string& path, const auto& create) {
+			auto [entry, inserted] = mSampledTextures.try_emplace({ embedded, path, configuration.WrapSMethod, configuration.WrapTMethod }, nullptr);
+			if (inserted) {
+				entry->second = create();
+				if (entry->second) entry->second->Config(configuration);
+			}
+			return entry->second;
+		};
+
 		CoreEngine::ITexture* texture = nullptr;
 		std::string texturePath;
 		std::string embeddedSource; // chỉ với ảnh nhúng
-		if (const aiTexture* embedded = scene->GetEmbeddedTexture(name.C_Str())) {
+		const aiTexture* embedded = scene->GetEmbeddedTexture(name.C_Str());
+		if (embedded) {
 			if (embedded->mHeight != 0) {
 				IP_ENGINE_WARN("AssimpSceneImporter::LoadTexture: Uncompressed embedded texture '{}' is not supported", name.C_Str());
 				return nullptr;
 			}
-			auto [entry, inserted] = mEmbeddedTextures.try_emplace(embedded, nullptr);
-			if (inserted) entry->second = mResourceManager->CreateTextureFromMemory(reinterpret_cast<const unsigned char*>(embedded->pcData), embedded->mWidth);
-			texture = entry->second;
 			texturePath = name.C_Str();
+			texture = getSampled(embedded, std::string(), [&] {
+				return mResourceManager->CreateTextureFromMemory(reinterpret_cast<const unsigned char*>(embedded->pcData), embedded->mWidth);
+			});
 			embeddedSource = EmbeddedTextureSource(name.C_Str());
 		} else {
-			texturePath = ResolveTexturePath(directory, name.C_Str());
-			texture = mResourceManager->CreateTexture(texturePath);
+			texturePath = TexturePathResolver::Resolve(PathFromUtf8(directory), name.C_Str());
+			if (configuration.WrapSMethod == CoreEngine::WrapMethod::Repeat && configuration.WrapTMethod == CoreEngine::WrapMethod::Repeat) {
+				texture = mResourceManager->CreateTexture(texturePath);
+			} else {
+				// CreateTexture dùng chung một texture cho mỗi đường dẫn (cả với Editor): đổi wrap của nó sẽ đổi mọi nơi khác.
+				texture = getSampled(nullptr, texturePath, [&] {
+					const std::vector<unsigned char> bytes = ReadFileBytes(texturePath);
+					return mResourceManager->CreateTextureFromMemory(bytes.data(), static_cast<unsigned int>(bytes.size()));
+				});
+			}
 		}
 		if (!texture) {
 			IP_ENGINE_WARN("AssimpSceneImporter::LoadTexture: Failed to load texture '{}'", texturePath);
 			return nullptr;
 		}
 		source = embeddedSource.empty() ? texturePath : embeddedSource;
+		RecordTexture(texture, source, embedded, configuration);
 		return texture;
+	}
+
+	void AssimpSceneImporter::RecordTexture(CoreEngine::ITexture* texture, const std::string& source, const aiTexture* embedded, const CoreEngine::TextureConfiguration& sampler) {
+		ImportedTexture record{ texture, source, nullptr, sampler };
+		for (const ImportedTexture& known : mTextures) {
+			if (known.Texture == texture) return;
+			if (embedded && known.Source == source) record.EmbeddedBytes = known.EmbeddedBytes; // cùng ảnh, khác cách wrap
+		}
+		if (embedded && !record.EmbeddedBytes) {
+			const auto* bytes = reinterpret_cast<const unsigned char*>(embedded->pcData);
+			record.EmbeddedBytes = std::make_shared<const std::vector<unsigned char>>(bytes, bytes + embedded->mWidth);
+		}
+		mTextures.push_back(std::move(record));
 	}
 }

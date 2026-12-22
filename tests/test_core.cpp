@@ -12,6 +12,7 @@
     #undef NDEBUG
 #endif
 
+#include "ExitOnFailure.hpp"
 #include <Application/Application.hpp>
 #include <Event/EventDispatcher.hpp>
 #include <Input/Wx/WxKeyboardInput.hpp>
@@ -35,13 +36,19 @@
 #include <Systems/Renderer/Resource/CubeMapLayout/CubeMapLayoutChain.hpp>
 #include <Systems/Renderer/Resource/CubeMapLayout/EquirectangularLayoutHandler.hpp>
 #include <Systems/Renderer/Resource/CubeMapLayout/HorizontalCrossLayoutHandler.hpp>
+#include <Systems/Renderer/Components/CameraComponent.hpp>
+#include <Systems/Renderer/Components/PointLightComponent.hpp>
+#include <Systems/Renderer/Shadow/LightFrustum.hpp>
+#include <Systems/Renderer/Components/MeshMaterialComponent.hpp>
 #include <algorithm>
 #include <functional>
 #include <glm/gtc/constants.hpp>
+#include <glm/gtc/matrix_transform.hpp>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
 #include <iostream>
+#include <random>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -1522,22 +1529,19 @@ static TLight* AddLightAt(const glm::vec3& position, Args&&... args)
     return light;
 }
 
-// Shadow slots of LightManager::BuildLightBlock: directional first, then the nearest spot lights share the
-// MAX_SHADOW_MAPS atlas tiles; the nearest point lights get the MAX_POINT_SHADOW_MAPS cubemaps.
+// Shadow slots of LightManager::BuildLightBlock, in component order: the directional lights then the spot lights get an
+// atlas tile, the point lights a cubemap. Every light of the block that casts shadows gets one.
 static void TestLightBlockShadowSlots()
 {
     LightManager& lightManager = LightManager::GetInstance();
     lightManager.Clear();
-    const glm::vec3 viewPosition(0.f);
 
     AddLightAt<DirectionalLightComponent>(glm::vec3(0.f, 50.f, 0.f));
-    // Spot lights at 4, 1, 3, 2 from the camera: the 3 nearest get the tiles left
     const float spotDistances[] = {4.f, 1.f, 3.f, 2.f};
     for (float distance : spotDistances)
     {
         AddLightAt<SpotLightComponent>(glm::vec3(distance, 0.f, 0.f));
     }
-    // Point lights at 5, 1, 3: the 2 nearest get a cubemap
     const float pointDistances[] = {5.f, 1.f, 3.f};
     for (float distance : pointDistances)
     {
@@ -1548,31 +1552,51 @@ static void TestLightBlockShadowSlots()
 
     LightBlockData lightBlock = {};
     ShadowCasterList casters;
-    lightManager.BuildLightBlock(lightBlock, casters, viewPosition);
+    lightManager.BuildLightBlock(lightBlock, casters);
 
     CHECK(lightBlock.Counts.x == 1 && lightBlock.Counts.y == 4 && lightBlock.Counts.z == 4);
-    CHECK(casters.MapCount == MAX_SHADOW_MAPS && casters.PointMapCount == MAX_POINT_SHADOW_MAPS);
+    CHECK(casters.MapCount == 5 && casters.PointMapCount == 3);
     CHECK(lightBlock.Directional[0].Shadow.x == 0.f);
     CHECK(casters.Maps[0].Type == ShadowCasterType::Directional);
-    // Spot order in the block follows the components: distances 4, 1, 3, 2
-    CHECK(lightBlock.Spot[0].Shadow.x == NO_SHADOW_SLOT); // The farthest
-    CHECK(lightBlock.Spot[1].Shadow.x == 1.f);
-    CHECK(lightBlock.Spot[3].Shadow.x == 2.f);
-    CHECK(lightBlock.Spot[2].Shadow.x == 3.f);
-    CHECK(casters.Maps[1].Type == ShadowCasterType::Spot && NearlyEqual(casters.Maps[1].Position.x, 1.f));
-    // Points: distances 5, 1, 3, then 0.5 without CastShadows
-    CHECK(lightBlock.Point[0].Shadow.x == NO_SHADOW_SLOT);
-    CHECK(lightBlock.Point[1].Shadow.x == 0.f);
-    CHECK(lightBlock.Point[2].Shadow.x == 1.f);
-    CHECK(lightBlock.Point[3].Shadow.x == NO_SHADOW_SLOT);
-    CHECK(casters.PointMaps[0].Type == ShadowCasterType::Point && NearlyEqual(casters.PointMaps[0].Position.z, 1.f));
+    for (int index = 0; index < 4; ++index)
+    {
+        const ShadowCaster& caster = casters.Maps[1 + index];
+        CHECK(lightBlock.Spot[index].Shadow.x == static_cast<float>(1 + index));
+        CHECK(caster.Type == ShadowCasterType::Spot && caster.Slot == 1 + index && NearlyEqual(caster.Position.x, spotDistances[index]));
+    }
+    for (int index = 0; index < 3; ++index)
+    {
+        const ShadowCaster& caster = casters.PointMaps[index];
+        CHECK(lightBlock.Point[index].Shadow.x == static_cast<float>(index));
+        CHECK(caster.Type == ShadowCasterType::Point && caster.Slot == index && NearlyEqual(caster.Position.z, pointDistances[index]));
+    }
+    CHECK(lightBlock.Point[3].Shadow.x == NO_SHADOW_SLOT); // Without CastShadows
     CHECK(NearlyEqual(lightBlock.Point[1].Shadow.y, PointLightComponent().ShadowBias));
+
+    // As many lights as the block holds: each one still has a map of its own
+    for (int index = 1; index < MAX_DIRECTIONAL_LIGHTS; ++index)
+    {
+        AddLightAt<DirectionalLightComponent>(glm::vec3(0.f));
+    }
+    for (int index = 4; index < MAX_SPOT_LIGHTS; ++index)
+    {
+        AddLightAt<SpotLightComponent>(glm::vec3(0.f));
+    }
+    for (int index = 4; index < MAX_POINT_LIGHTS; ++index)
+    {
+        AddLightAt<PointLightComponent>(glm::vec3(0.f));
+    }
+    lightManager.BuildLightBlock(lightBlock, casters);
+    CHECK(casters.MapCount == MAX_DIRECTIONAL_LIGHTS + MAX_SPOT_LIGHTS && casters.PointMapCount == MAX_POINT_LIGHTS - 1);
+    CHECK(lightBlock.Directional[MAX_DIRECTIONAL_LIGHTS - 1].Shadow.x == static_cast<float>(MAX_DIRECTIONAL_LIGHTS - 1));
+    CHECK(lightBlock.Spot[MAX_SPOT_LIGHTS - 1].Shadow.x == static_cast<float>(MAX_SHADOW_MAPS - 1));
+    CHECK(lightBlock.Point[MAX_POINT_LIGHTS - 1].Shadow.x == static_cast<float>(MAX_POINT_LIGHTS - 2));
 
     // Shadows off: every light is lit without a shadow
     ShadowSettings settings = lightManager.GetShadowSettings();
     settings.Enabled = false;
     lightManager.SetShadowSettings(settings);
-    lightManager.BuildLightBlock(lightBlock, casters, viewPosition);
+    lightManager.BuildLightBlock(lightBlock, casters);
     CHECK(casters.Empty());
     CHECK(lightBlock.Directional[0].Shadow.x == NO_SHADOW_SLOT && lightBlock.Spot[1].Shadow.x == NO_SHADOW_SLOT && lightBlock.Point[1].Shadow.x == NO_SHADOW_SLOT);
 
@@ -1591,8 +1615,80 @@ static void TestLightBlockShadowSlots()
     ECS::Shutdown();
 }
 
+// A mesh is skipped in a shadow map only when no point of it can be drawn there: checked on random boxes, moved by random
+// matrices, against the clip space position of points all over each box.
+static void TestLightFrustum()
+{
+    std::mt19937 random(7); // NOLINT(bugprone-random-generator-seed): the same boxes on every run
+    std::uniform_real_distribution<float> unit(-1.f, 1.f);
+    const auto randomVector = [&](float scale) { return glm::vec3(unit(random), unit(random), unit(random)) * scale; };
+
+    const glm::mat4 view = glm::lookAt(glm::vec3(1.f, 5.f, 2.f), glm::vec3(0.f), glm::vec3(0.f, 1.f, 0.f));
+    const glm::mat4 projections[] = {glm::perspective(glm::radians(90.f), 1.f, .05f, 8.f), glm::ortho(-4.f, 4.f, -4.f, 4.f, 0.f, 12.f)};
+    for (const glm::mat4& projection : projections)
+    {
+        const glm::mat4 lightSpace = projection * view;
+        const LightFrustum frustum(lightSpace);
+        int keptCount = 0;
+        int skippedCount = 0;
+        int wronglySkippedCount = 0;
+        for (int index = 0; index < 2000; ++index)
+        {
+            // Rotated, scaled (also mirrored) and sheared
+            glm::mat4 model = glm::translate(glm::mat4(1.f), randomVector(12.f));
+            model = glm::rotate(model, unit(random) * 3.f, glm::normalize(randomVector(1.f) + glm::vec3(0.f, 0.f, 1.5f)));
+            model = glm::scale(model, randomVector(1.5f));
+            model[1] += model[0] * unit(random);
+            const glm::vec3 center = randomVector(1.f);
+            const glm::vec3 halfSize = glm::abs(randomVector(1.f));
+
+            bool visible = false;
+            for (int point = 0; point < 125 && !visible; ++point)
+            {
+                const glm::vec3 corner = glm::vec3(point % 5, point / 5 % 5, point / 25) * .5f - 1.f;
+                const glm::vec4 clip = lightSpace * model * glm::vec4(center + corner * halfSize, 1.f);
+                visible = glm::all(glm::lessThanEqual(glm::abs(glm::vec3(clip)), glm::vec3(clip.w)));
+            }
+            const bool kept = frustum.Intersects(WorldBox::FromMesh(model, center, halfSize));
+            keptCount += kept ? 1 : 0;
+            skippedCount += kept ? 0 : 1;
+            wronglySkippedCount += visible && !kept ? 1 : 0;
+        }
+        CHECK(wronglySkippedCount == 0);
+        CHECK(keptCount > 100 && skippedCount > 1000); // Most of the boxes are away from the light
+    }
+
+    // Around the light, but behind it or beyond its range
+    const LightFrustum down(glm::perspective(glm::radians(90.f), 1.f, .05f, 8.f) * glm::lookAt(glm::vec3(0.f), glm::vec3(0.f, -1.f, 0.f), glm::vec3(0.f, 0.f, 1.f)));
+    CHECK(down.Intersects({glm::vec3(0.f, -4.f, 0.f), glm::vec3(.5f)}));
+    CHECK(!down.Intersects({glm::vec3(0.f, 4.f, 0.f), glm::vec3(.5f)}));
+    CHECK(!down.Intersects({glm::vec3(0.f, -9.f, 0.f), glm::vec3(.5f)}));
+    CHECK(down.Intersects({glm::vec3(0.f, 4.f, 0.f), glm::vec3(20.f)})); // The light is inside it
+}
+
+// The tone mapping is a setting of the scene, the exposure one of the camera: both off by default, and the exposure
+// survives a change of projection.
+static void TestToneMappingSettings()
+{
+    LightManager& lightManager = LightManager::GetInstance();
+    lightManager.Clear();
+    CHECK(lightManager.GetToneMapping() == ToneMappingSpec::None);
+    lightManager.SetToneMapping(ToneMappingSpec::Reinhard);
+    CHECK(lightManager.GetToneMapping() == ToneMappingSpec::Reinhard);
+    lightManager.Clear();
+    CHECK(lightManager.GetToneMapping() == ToneMappingSpec::None);
+
+    CameraComponent camera;
+    CHECK(camera.GetExposure() == 0.f);
+    camera.SetExposure(-1.5f);
+    camera.SetOrthographic(4.f, .1f, 10.f);
+    camera.SetPerspective(1.f, .1f, 10.f);
+    CHECK(camera.GetExposure() == -1.5f);
+}
+
 int main(int argc, char** argv)
 {
+    ExitOnFailure();
     const TestCase tests[] = {
         {"EventDispatcher", TestEventDispatcher},
         {"Logger", TestLogger},
@@ -1615,6 +1711,8 @@ int main(int argc, char** argv)
         {"CubeMapLayoutsAgree", TestCubeMapLayoutsAgree},
         {"SceneSkybox", TestSceneSkybox},
         {"LightBlockShadowSlots", TestLightBlockShadowSlots},
+        {"LightFrustum", TestLightFrustum},
+        {"ToneMappingSettings", TestToneMappingSettings},
     };
 
     std::string_view filter = argc > 1 ? argv[1] : "";

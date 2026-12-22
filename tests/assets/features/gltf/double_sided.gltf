@@ -1,0 +1,28 @@
+{
+  "asset": { "version": "2.0" },
+  "scene": 0,
+  "scenes": [{ "nodes": [0, 1, 2] }],
+  "nodes": [
+    { "name": "single_sided", "mesh": 0 },
+    { "name": "double_sided", "mesh": 1, "translation": [10, 0, 0] },
+    { "name": "mirrored", "mesh": 0, "translation": [20, 0, 0], "scale": [-1, 1, 1] }
+  ],
+  "buffers": [{ "byteLength": 68, "uri": "triangle.bin" }],
+  "bufferViews": [
+    { "buffer": 0, "byteOffset": 0, "byteLength": 36 },
+    { "buffer": 0, "byteOffset": 36, "byteLength": 6 },
+    { "buffer": 0, "byteOffset": 44, "byteLength": 24 }
+  ],
+  "accessors": [
+    { "bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3", "min": [0, 0, 0], "max": [1, 1, 0] },
+    { "bufferView": 1, "componentType": 5123, "count": 3, "type": "SCALAR" }
+  ],
+  "meshes": [
+    { "name": "single_sided", "primitives": [{ "attributes": { "POSITION": 0 }, "indices": 1, "material": 0 }] },
+    { "name": "double_sided", "primitives": [{ "attributes": { "POSITION": 0 }, "indices": 1, "material": 1 }] }
+  ],
+  "materials": [
+    { "name": "single_sided" },
+    { "name": "double_sided", "doubleSided": true }
+  ]
+}

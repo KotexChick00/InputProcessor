@@ -10,16 +10,27 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 - Thay đổi luật là một commit riêng gồm `CLAUDE.md` và `claude-changelog.md` cùng nhau, tách khỏi commit code của tính năng. Commit code làm trước, sau khi đã build và test; commit luật làm sau.
 - Thay đổi chỉ là mô tả (không đổi luật) vẫn ghi, nhưng đánh dấu là "mô tả".
 - Mục mới nhất nằm trên cùng, trong các mục chi tiết lẫn bảng tra nhanh (bảng xếp theo lần thay đổi gần nhất).
-- Mỗi lần viết "commit này" (trong mục, bảng hay câu; không tính khi chỉ nhắc tới chính cụm từ đó trong dấu ngoặc kép), phải kèm hash ngay sau, dạng `commit này (`abc1234`)`. Một commit không chứa được hash của chính nó, nên lúc viết thì ghi `commit này (0215165)`; ngay sau khi commit xong, làm một commit nhỏ chỉ thay `0215165` bằng hash thật. Commit điền hash không đổi luật, không cần mục riêng và không được viết "commit này".
+- Mỗi lần viết "commit này" (trong mục, bảng hay câu; không tính khi chỉ nhắc tới chính cụm từ đó trong dấu ngoặc kép), phải kèm hash ngay sau, dạng `commit này (`abc1234`)`. Một commit không chứa được hash của chính nó, nên lúc viết thì ghi `commit này (hash chờ điền)`; ngay sau khi commit xong, làm một commit nhỏ chỉ thay `hash chờ điền` bằng hash thật. Commit điền hash không đổi luật, không cần mục riêng và không được viết "commit này".
 
 ## Bảng tra nhanh: luật nào được thêm ở đâu, đổi ở đâu
 
 | Luật (xếp theo lần thay đổi gần nhất, mới nhất trên cùng) | Thêm ở | Đổi ở |
 |---|---|---|
+| glTF/GLB đọc bằng `GltfSceneImporter`, định dạng khác bằng Assimp; chọn qua `SceneImporterFactory`; giữ `Gltf*` đạt (mục "Design principle") | commit này (`9471549`) | commit này (`19c9264`) (nêu rõ thứ gì có cảnh báo) |
+| Xuất glTF: thứ không ghi được phải có cảnh báo, trường mới phải được cả exporter ghi và importer đọc, xuất lỗi thì file cũ còn nguyên (mục "Design principle") | commit này (`9471549`) | commit này (`19c9264`) (thêm: không ghi đè ảnh nguồn đang dùng) |
+| Đơn vị đo theo SI: mét, giây, radian, candela, lux; ô số mới của Editor phải có `PropertyUnit` (mục "Design principle") | commit này (48e12ec) | chưa có |
+| Importer mới không dùng `FlipUVs`; texture có đường dẫn gãy tìm theo tên file (mục "Design principle") | commit này (`ff57e6d`) | commit này (48e12ec) (thêm: `aiProcess_GlobalScale` đổi độ dài sang mét), commit này (`9471549`) (áp cho cả hai importer: `GltfMeshReader` đổi V thành `1 - V`; `ResolveTexturePath` thành `TexturePathResolver::Resolve`) |
+| `main()` của mọi executable test gọi `ExitOnFailure()` trước tiên (mục "Build & test") | commit này (1064adc) | chưa có |
+| Đèn nhập từ file: góc nón là nửa góc, FBX phải chia đôi; `range` của glTF đọc từ metadata (mục "Design principle") | commit này (1064adc) | commit này (`9471549`) (đọc thẳng từ file glTF, thêm `ImportedLight::Intensity`) |
+| Mô tả Renderer (mục "Core architecture") | `a2f09f9` | commit này (`01c8307`) (mô tả: skybox, bóng, framebuffer tách ba loại, depth không stencil), commit này (0b64af1) (mô tả: vật MASK chỉ đổ bóng phần đặc), commit này (6b665bf) (mô tả: framebuffer độ sâu có stencil tùy chọn), commit này (1064adc) (mô tả: mọi đèn của `LightBlock` đều có chỗ cho bóng, atlas và mảng cubemap nở theo số đèn, `LightFrustum`, texture unit 14–15, phơi sáng và tone mapping) |
+| Mô tả Editor (mục "Build & test") | `8456413` | commit này (`01c8307`) (mô tả: `SkyboxInspector`, panel Lighting, kéo thả file để mở model), commit này (75fa6c3) (mô tả: `ImportModel` đăng ký texture của model vào `TextureLibrary`), commit này (1064adc) (mô tả: panel Lighting có tone mapping và phơi sáng của camera Editor), commit này (`9471549`) (mô tả: File > Export Scene, `TextureOrigin`) |
+| Mô tả vị trí fixture test: hai nhóm `models/<định dạng>/` và `features/` (mục "Build & test", "Design principle") | commit này (0215165) | commit này (1064adc) (mô tả: thêm `features/fbx/`) |
+| Normal map: quy ước tangent, `MeshTangentGenerator`, không dùng `aiProcess_CalcTangentSpace` (mục "Design principle") | commit này (f99313f) | commit này (`9471549`) (thêm: glTF không có normal thì tính normal phẳng và bỏ tangent của file) |
+| Danh sách thư viện phụ thuộc (mục "Build & test") | `ffcf4ad` | commit này (f99313f) (mô tả: thêm MikkTSpace), commit này (`9471549`) (mô tả: thêm RapidJSON) |
+| Animation (`Systems/Animation/`), `AnimationSystem` chạy sau `ScriptSystem`, `AnimatorComponent::SetParameter` (mục "Core architecture") | commit này (b038bbf) | chưa có |
+| Panel Animator/Animation; node phải báo `NodeRemoving` trước khi bị hủy, panel giữ animator bằng `AnimatorSelection` (mục "Editor") | commit này (b038bbf) | chưa có |
+| Test Animation có executable riêng `test_animation`; `AnimationEditing`, `AnimatorSelection` là nguồn Editor của `test_editor` (mục "Build & test") | commit này (b038bbf) | chưa có |
 | Ô thống kê khung hình và thời gian nạp model của Editor (mục "Build & test", "Editor") | commit này (b5c91cd) | chưa có |
-| Mô tả vị trí fixture test: hai nhóm `models/<định dạng>/` và `features/` (mục "Build & test", "Design principle") | commit này (0215165) | chưa có |
-| Mô tả Renderer (mục "Core architecture") | `a2f09f9` | commit này (`01c8307`) (mô tả: skybox, bóng, framebuffer tách ba loại, depth không stencil), commit này (0b64af1) (mô tả: vật MASK chỉ đổ bóng phần đặc), commit này (6b665bf) (mô tả: framebuffer độ sâu có stencil tùy chọn) |
-| Mô tả Editor (mục "Build & test") | `8456413` | commit này (`01c8307`) (mô tả: `SkyboxInspector`, panel Lighting, kéo thả file để mở model), commit này (75fa6c3) (mô tả: `ImportModel` đăng ký texture của model vào `TextureLibrary`) |
 | Alpha của material: importer đọc `alphaMode`, blending chỉ cho `Blend`, `Mask` dùng `AlphaCutoff` trong shader (mục "Design principle") | commit này (`bcf8795`) | commit này (`01c8307`) (mô tả: thêm `alpha_modes_mask.gltf`), commit này (0b64af1) (thêm: shader độ sâu của bóng cũng discard theo `AlphaCutoff`) |
 | Không dựng lại property grid sau khi một ô combo (`AddEnum`) đổi (mục "Build & test", "Editor") | commit này (`b6e0626`) | chưa có |
 | Mô tả vòng lặp `Application` (mục "Core architecture") | `ffcf4ad` | commit này (`01c8307`) (mô tả: bước FixedUpdate; ghi lỗi đã biết của `dt`), commit này (`37ff1e3`) (mô tả: bỏ lỗi đã biết, `dt` là thời gian thật, thêm `GetFixedRemainder()`) |
@@ -27,18 +38,120 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 | Commit luật tách riêng khỏi commit code | `013afc2` | commit này (`ec89b12`) (thêm: không commit test `_temporary`), commit này (`01c8307`) (mô tả: `_temporary` thành `_temp_`) |
 | Ghi chú điều kiện chạy `wx_integration`: cần display và OpenGL 4.1 (mục "Build & test") | `ffcf4ad` | commit này (`21ee250`) (mô tả: OpenGL 3.3 thành 4.1) |
 | Ghi chú về target build: không có target `InputProcessor`, các target có thật và test (mục "Build & test") | `ffcf4ad` | commit này (`b0eff0d`) (mô tả: bỏ nói README nhắc target, thêm `Editor` và bốn test) |
-| Ngoại lệ "đường import cũ" cho luật không thêm đường song song | `013afc2` | commit này (`ec89b12`) (bỏ phần nói về code chết), commit này (`b0eff0d`) (mô tả: `DomainDemo` không còn dùng đường cũ) |
-| Importer mới không dùng `FlipUVs`; texture có đường dẫn gãy tìm theo tên file (mục "Design principle") | commit này (`ff57e6d`) | chưa có |
+| Ngoại lệ "đường import cũ" cho luật không thêm đường song song | `013afc2` | commit này (`ec89b12`) (bỏ phần nói về code chết), commit này (`b0eff0d`) (mô tả: `DomainDemo` không còn dùng đường cũ), commit này (`9471549`) (mô tả: code mới đi qua `SceneImporterFactory`) |
 | Mỗi "commit này" trong changelog phải kèm hash; hash điền bằng commit nhỏ riêng | commit này (`753852b`) | chưa có |
 | Đổi luật phải ghi vào `claude-changelog.md` | `013afc2` | `ec89b12` (thêm thứ tự), commit này (`753852b`) (thêm hash) |
 | Cách chạy từng nhóm test (`test_engine_logic` có bộ lọc tên) | có sẵn (comment tạm lời gọi trong `main()`) | commit này (`ec89b12`) |
 | Không mang lại lớp viewer của `master` (`Domain/Scene/*`) | `ba81bb0` | commit này (`ec89b12`) (lớp đó đã bị gỡ khỏi repo) |
 | Tôn trọng thiết kế gốc của nhánh AnTruong-Claude (mục "Design principle") | `ba81bb0` | `013afc2`, commit này (`ec89b12`) |
-| `test_editor` là nơi đặt logic Editor | `b17b4b4` | `013afc2` (mô tả: thêm `ModelImport`, `NodeBounds`) |
+| `test_editor` là nơi đặt logic Editor | `b17b4b4` | `013afc2` (mô tả: thêm `ModelImport`, `NodeBounds`), commit này (`9471549`) (mô tả: thêm `ModelExport`) |
 | Editor chỉ chạm hệ thống ở `TextureLibrary` (sau đó thêm `GridGizmo`) | `58d28d1` (AnTruong204) | `013afc2` (ghi rõ `ImportModel` đi qua `TextureLibrary`) |
 | Chỉ Editor (tool) được dùng `SystemManager::GetSystem<T>()` | `ba81bb0` | `013afc2` (giới hạn vào đúng hai chỗ) |
-| Phân tầng `Core/` ← `Domain/` ← `Editor/` | `ba81bb0` (khi đó chỉ có `Core/`, `Domain/`, Editor là tool trên `Core/`) | `013afc2` |
+| Phân tầng `Core/` ← `Domain/` ← `Editor/` | `ba81bb0` (khi đó chỉ có `Core/`, `Domain/`, Editor là tool trên `Core/`) | `013afc2`, commit này (`9471549`) (Editor được dùng `Domain/` ở thêm một chỗ: `ModelExport`; header chung cũng không được chứa RapidJSON) |
 | Quy ước đặt tên/định dạng/namespace ("Coding rules") | `ffcf4ad` (AnTruong204) | `013afc2` (làm rõ phạm vi theo thư mục) |
+
+---
+
+## commit này (`19c9264`): cảnh báo khi nhập và ảnh nguồn khi xuất glTF
+
+Loại: **đổi luật** (hai luật glTF ở mục "Design principle").
+
+Commit code đi kèm (làm trước, đã build bằng MSVC, năm bộ test đạt): `606e0fa`.
+
+Đối chiếu với luật khác: không mâu thuẫn. Câu cũ về cảnh báo nói quá: importer chưa bao giờ báo các map PBR và extension không bắt buộc.
+
+| | Trước (`606e0fa`) | Sau (commit này (`19c9264`)) |
+|---|---|---|
+| Luật "Model importers" | mọi thứ trong file mà không hiện ra đều có mục trong `ImportedScene::Warnings` | liệt kê những thứ có cảnh báo; map PBR mà vật liệu Phong không có chỗ chứa và extension chỉ nằm trong `extensionsUsed` thì không |
+| Luật "glTF export" | xuất lỗi thì file cũ còn nguyên | nói rõ gồm cả `.bin` và ảnh; ảnh cảnh còn đọc từ thư mục texture không bị ảnh khác ghi đè |
+
+Sửa kèm (mô tả): mục "Cách ghi", mục 7 của lần gộp nhánh và mục luật "Cách ghi" lấy lại chữ giữ chỗ `hash chờ điền`, bị commit điền hash của `0215165` thay nhầm.
+
+---
+
+## commit này (`9471549`): importer và exporter glTF riêng
+
+Loại: **thêm luật** (chọn importer, xuất glTF), **đổi luật** (phân tầng, quy ước importer, đèn nhập từ file, normal map), đều ở mục "Design principle", và **mô tả** (thư viện, Editor, `test_editor`).
+
+Commit code đi kèm (làm trước, đã build bằng MSVC, năm bộ test đạt): `4f8164f`, `9b0fa4b`, `ddbed43`, `47265e6`, `0ef85c1`. Thiết kế: `d269528`.
+
+Đối chiếu với luật khác: luật phân tầng và mục Editor nói `ModelImport` là chỗ duy nhất Editor dùng `Domain/`, mâu thuẫn với File > Export Scene, nên sửa cả hai trong cùng thay đổi. Luật "không thêm đường song song" không bị phạm: hai importer cho ra cùng `ImportedScene` và đi chung `ModelNodeBuilder`.
+
+| | Trước (`d269528`) | Sau (commit này (`9471549`)) |
+|---|---|---|
+| Mục "Design principle", chọn importer | mọi định dạng đi qua `AssimpSceneImporter` | `.gltf`, `.glb` đi qua `GltfSceneImporter`, còn lại qua `AssimpSceneImporter`; nơi mở file hỏi `SceneImporterFactory`; file glTF bị từ chối thì không thử lại bằng Assimp; giữ `Gltf*` đạt |
+| Mục "Design principle", xuất glTF | chưa có | `NodeTreeReader` rồi `GltfSceneExporter`; thứ không ghi được phải vào `Warnings`; trường mới được cả exporter ghi và importer đọc; xuất lỗi thì file cũ còn nguyên; giữ `GltfExport*`, `NodeTree*`, `ModelExport*` đạt |
+| Mục "Design principle", phân tầng | Editor chỉ dùng `Domain/` để nhập model, qua `ModelImport`; không để header Assimp, wx/GL trong header chung | thêm việc xuất, qua `ModelExport`; thêm RapidJSON vào danh sách header |
+| Mục "Design principle", quy ước importer | chỉ nói về Assimp; tìm texture bằng `ResolveTexturePath` | nói cho cả hai importer: `GltfMeshReader` đổi V thành `1 - V`; tìm texture bằng `TexturePathResolver::Resolve` |
+| Mục "Design principle", đèn nhập từ file | `range` của glTF đọc từ metadata của Assimp | đọc thẳng từ file; thêm `ImportedLight::Intensity` (Assimp vẫn nhân cường độ vào `Color`) |
+| Mục "Design principle", normal map | chưa nói tới mesh không có normal | mesh glTF không có normal: tính normal phẳng, bỏ tangent của file |
+| Mục "Editor" | `ModelImport` là chỗ duy nhất dùng `Domain/` | hai chỗ: `ModelImport` và `ModelExport` (File > Export Scene, Ctrl+E); `TextureLibrary::Register` nhận thêm `TextureOrigin` |
+| Mục "Build & test" | thư viện chưa có RapidJSON | thêm RapidJSON; `test_editor` biên dịch thêm `ModelExport` |
+
+---
+
+## commit này (48e12ec): đơn vị đo theo SI
+
+Loại: **thêm luật** (đơn vị đo) và **đổi luật** (quy ước importer), đều ở mục "Design principle".
+
+Commit code đi kèm (làm trước, đã build bằng MSVC, năm bộ test đạt): `958fa15`, `0ee2c3e`.
+
+Đối chiếu với luật khác: không mâu thuẫn. Luật đèn nhập từ file (góc nón là nửa góc, `range`) giữ nguyên. Luật cũ chưa nói độ dài của engine tính bằng gì, còn hai tài liệu trong `docs/` nói khác nhau; nay cả hai nói mét.
+
+| | Trước (`0ee2c3e`) | Sau (commit này (48e12ec)) |
+|---|---|---|
+| Mục "Design principle", đơn vị | chưa có | SI: mét, giây, radian (Editor hiện độ), candela cho đèn point và spot, lux cho đèn directional; ô số mới của Editor truyền `PropertyUnit`; giữ `LightApplication::CheckLightUnits` đạt |
+| Mục "Design principle", quy ước importer | chỉ nói về tọa độ texture và cách tìm file texture | thêm: độ dài ra mét nhờ `aiProcess_GlobalScale`, file không ghi đơn vị thì một đơn vị là một mét, không scale model ở chỗ khác; giữ thêm `SceneImportLengthsInMeters` đạt |
+
+---
+
+## commit này (1064adc): đèn, bóng và tone mapping
+
+Loại: **thêm luật** (`ExitOnFailure`, mục "Build & test"; đèn nhập từ file, mục "Design principle") và **mô tả** (Renderer, Editor, vị trí fixture).
+
+Commit code đi kèm (làm trước, đã build bằng MSVC, năm bộ test đạt): `a000674`, `2693adf`, `03c684f`, `8dfa370`, `a7a7b38`, `fe9744a`, `bf1f492`, `43c74a7`.
+
+Đối chiếu với luật khác: không mâu thuẫn. Phơi sáng là của camera, còn tone mapping là của cả cảnh như ambient và `ShadowSettings`, nên câu "these settings are scene-wide" của mục Editor vẫn đúng và chỉ thêm câu nói riêng về phơi sáng.
+
+| | Trước (`43c74a7`) | Sau (commit này (1064adc)) |
+|---|---|---|
+| Mục "Build & test", test | không nói gì; `assert` hỏng mở hộp thoại của MSVC và chờ bấm, ctest chỉ báo "Timeout" | `main()` của mọi executable test gọi `ExitOnFailure()` (`tests/ExitOnFailure.hpp`) trước tiên |
+| Mục "Build & test", fixture | `features/` có `gltf/`, `glb/` | thêm `fbx/` |
+| Mục "Design principle", đèn nhập từ file | chưa có | góc nón của engine là nửa góc; FBX ghi cả góc nên importer chia đôi (`ConeAngleToHalfAngle`); `range` của glTF vào `ImportedLight::Range`, 0 là không giới hạn; giữ `SceneImportFbxSpotCone` và `SceneImportLightRange` đạt |
+| Mục "Core architecture", Renderer: bóng | atlas 2x2 ô (`MAX_SHADOW_MAPS = 4`) và 2 cubemap (`MAX_POINT_SHADOW_MAPS = 2`), cấp cho đèn gần camera nhất; texture unit 13–15 | mọi đèn trong `LightBlock` đều có chỗ (12 ô atlas, 16 cubemap trong một mảng), nở theo số đèn, mỗi ô vẫn rộng `AtlasSize / 2`; mỗi mesh chỉ vẽ vào map nhìn thấy nó (`LightFrustum`); texture unit 14–15 |
+| Mục "Core architecture", Renderer: màu | chưa có | phơi sáng của camera (EV) và tone mapping của cảnh (`ToneMappingSpec`), áp ở cuối shader Phong, mặc định tắt |
+| Mục "Editor", panel Lighting | ambient và `ShadowSettings` | thêm tone mapping, và `Viewport Exposure` của camera Editor |
+
+---
+
+## commit này (f99313f): normal map
+
+Loại: **thêm luật** (mục "Design principle") và **mô tả** (danh sách thư viện ở mục "Build & test").
+
+Commit code đi kèm (làm trước, đã build bằng MSVC, bốn bộ test đạt): `18ec207`.
+
+Đối chiếu với luật khác: không mâu thuẫn. Luật "Importer conventions" vẫn giữ (không `FlipUVs`); luật mới thêm một cờ Assimp không được dùng, vì lý do khác.
+
+| | Trước (`08f6257`) | Sau (commit này (f99313f)) |
+|---|---|---|
+| Mục "Design principle" | không có luật về normal map; importer bật `aiProcess_CalcTangentSpace` nhưng không ai đọc tangent | tangent giữ theo file, thiếu thì `MeshTangentGenerator` (MikkTSpace) tính; không dùng `aiProcess_CalcTangentSpace` (bitangent ngược chiều V ở Assimp 6.0.6); mesh tự dựng có UV cũng phải gọi generator; pháp tuyến gốc của mesh quyết định mặt sau và độ lệch bóng; nêu test và model phải kiểm |
+| Mục "Build & test", thư viện | wxWidgets, Assimp, spdlog, glm, stb | thêm MikkTSpace (vcpkg; không có package thì CMake tải) |
+
+---
+
+## commit này (b038bbf): hệ thống Animation và panel Animator/Animation
+
+Loại: **thêm** (mục Animation, luật `NodeRemoving`, executable `test_animation`) và **mô tả** (thứ tự system, nguồn Editor của `test_editor`).
+
+Commit code đi kèm (làm trước, đã build bằng MSVC, năm bộ test đạt): `d4f693c` (gộp `2252013/AnTruong-Claude`, nguồn `0ed94ce`), `69ea0c3`, `e56c952`, `7ac5509`, `98ea0cb`, `6277361`, `f89eec7`.
+
+| | Trước (`2c72710`) | Sau (commit này (b038bbf)) |
+|---|---|---|
+| Mục "Core architecture", Animation | chưa có | thêm mục Animation (`Systems/Animation/`: `AnimationSystem`, property registry, clip, state machine, `AnimatorComponent` với `SetParameter(name, value)` cho mọi kiểu tham số) |
+| Mục "Core architecture", Application | "`ScriptSystem`, then `RendererSystem`" | "`ScriptSystem`, then `AnimationSystem`, then `RendererSystem`"; `AnimationSystem` chạy sau `ScriptSystem` cùng mức `Medium` |
+| Mục "Editor" | không nhắc panel Animation | thêm panel Animator/Animation, chạy mỗi khung hình bằng `Time::GetDeltaTime()` (`TickAnimationPanels(frameTime)`); animator là `AnimatorSelection`; ai hủy node phải gọi `WxEditorWindow::NodeRemoving(node)` trước (`DeleteNode`, `NewScene`) |
+| Mục "Build & test": test | bốn test | năm test (thêm `test_animation`, `ctest --preset vcpkg-debug -R animation`, headless) |
+| Mục "Build & test": nguồn Editor của `test_editor` | "`Editor/Gizmo`, `Editor/Scene` ..." | thêm `Editor/Animation/AnimationEditing.cpp`, `AnimatorSelection.cpp` |
 
 ---
 
@@ -209,7 +322,7 @@ Framebuffer độ sâu không có stencil vì resolve 5 của merge đã bỏ re
 
 ### 7. Sửa trong `claude-changelog.md`
 
-Mục "Cách ghi" ghi chữ giữ chỗ khi viết là `` `commit này (`b0eff0d`)` ``: một commit điền hash trước đây (cho `b0eff0d`) đã thay nhầm cả chữ giữ chỗ trong câu của luật. Trả lại đúng chữ giữ chỗ `0215165` như luật trong `CLAUDE.md` (mục "Design principle"). Không đổi luật. Từ nay commit điền hash chỉ thay các ô của mục mới và bảng tra nhanh.
+Mục "Cách ghi" ghi chữ giữ chỗ khi viết là `` `commit này (`b0eff0d`)` ``: một commit điền hash trước đây (cho `b0eff0d`) đã thay nhầm cả chữ giữ chỗ trong câu của luật. Trả lại đúng chữ giữ chỗ `hash chờ điền` như luật trong `CLAUDE.md` (mục "Design principle"). Không đổi luật. Từ nay commit điền hash chỉ thay các ô của mục mới và bảng tra nhanh.
 
 Đối chiếu với luật khác: không mâu thuẫn. Luật "chạm hệ thống" không đổi (panel Lighting không gọi `SystemManager`); luật "không thêm đường song song" vẫn giữ (`ShadowRenderer` do `RendererSystem` sở hữu, không phải system riêng); luật phân tầng không đổi.
 
@@ -285,7 +398,7 @@ Loại: **đổi luật** (2 luật: mục 1 và 2).
 
 | | Trước (`ec89b12`) | Sau (commit này (`753852b`)) |
 |---|---|---|
-| Mục "Cách ghi" | "Hash của commit chứa mục đó ghi là "commit này" cho tới khi commit xong, sau đó thay bằng hash thật ở lần sửa luật kế tiếp." | Mỗi "commit này" phải kèm hash ngay sau (trừ khi chỉ nhắc tới chính cụm từ đó trong dấu ngoặc kép). Lúc viết ghi `0215165`; ngay sau khi commit, một commit nhỏ chỉ thay chỗ đó bằng hash thật. Commit điền hash không viết "commit này" và không cần mục riêng. |
+| Mục "Cách ghi" | "Hash của commit chứa mục đó ghi là "commit này" cho tới khi commit xong, sau đó thay bằng hash thật ở lần sửa luật kế tiếp." | Mỗi "commit này" phải kèm hash ngay sau (trừ khi chỉ nhắc tới chính cụm từ đó trong dấu ngoặc kép). Lúc viết ghi `hash chờ điền`; ngay sau khi commit, một commit nhỏ chỉ thay chỗ đó bằng hash thật. Commit điền hash không viết "commit này" và không cần mục riêng. |
 | Mục "Design principle" của `CLAUDE.md` | Luật ghi changelog không nhắc tới hash. | Thêm câu tương ứng (xem mục 2). |
 
 Áp dụng ngược: mọi chỗ cũ ghi "commit này" đã được kèm hash thật (`ec89b12` cho mục `ec89b12` và bảng tra nhanh, `013afc2` cho mục `013afc2`); câu "Được hoàn thiện ở commit này" trong mục `98fb241` đổi thành "ở `013afc2`"; tiêu đề "Commit này (chưa có hash)" đổi thành `ec89b12`.

@@ -1,7 +1,7 @@
 // Headless test program for the logic of the Editor (Editor/): the parts that don't need a window or OpenGL.
 //
-// Covers: MeshPrimitives, NodePresets, NodeBounds, ModelImport (File > Open Model), FrameStatistics, ViewportPicker, TransformGizmo (hover and drag math), SelectionBoundsGizmo,
-// LightGizmo, TextureLibrary, the textures a model import reports, and the editor tools working on a model imported as a Node tree.
+// Covers: AnimationEditing, AnimatorSelection, MeshPrimitives, NodePresets, NodeBounds, ModelImport (File > Open Model), FrameStatistics, ViewportPicker, TransformGizmo (hover and drag math), SelectionBoundsGizmo,
+// LightGizmo, TextureLibrary, the textures a model import reports, ModelExport (File > Export Scene), and the editor tools working on a model imported as a Node tree.
 // The panels and the window (wx) are checked by running the Editor.
 //
 // Usage:
@@ -12,11 +12,16 @@
     #undef NDEBUG
 #endif
 
+#include "ExitOnFailure.hpp"
+#include <Editor/Animation/AnimationEditing.hpp>
+#include <Editor/Animation/AnimatorSelection.hpp>
+#include <Systems/Animation/StateMachine/AnimatorTransition.hpp>
 #include <Editor/Assets/TextureLibrary.hpp>
 #include <Editor/Gizmo/LightGizmo.hpp>
 #include <Editor/Gizmo/SelectionBoundsGizmo.hpp>
 #include <Editor/Gizmo/TransformGizmo.hpp>
 #include <Editor/Scene/MeshPrimitives.hpp>
+#include <Editor/Scene/ModelExport.hpp>
 #include <Editor/Scene/ModelImport.hpp>
 #include <Editor/Scene/NodeBounds.hpp>
 #include <Editor/Scene/NodePresets.hpp>
@@ -40,7 +45,9 @@
 #include <glm/gtc/quaternion.hpp>
 #include <cmath>
 #include <filesystem>
+#include <fstream>
 #include <iostream>
+#include <iterator>
 #include <limits>
 #include <memory>
 #include <set>
@@ -236,6 +243,45 @@ static void TestMeshPrimitives()
     CHECK(MeshPrimitives::MakeSphere(8, 4).IsValid() && MeshPrimitives::MakeCylinder(6).IsValid());
 }
 
+// A normal map picked in the Inspector works on the primitives: they have tangents along their texture coordinates.
+static void TestMeshPrimitivesTangents()
+{
+    for (const PrimitiveShape shape : {PrimitiveShape::Cube, PrimitiveShape::Plane, PrimitiveShape::Sphere, PrimitiveShape::Cylinder})
+    {
+        const MeshData mesh = MeshPrimitives::Make(shape);
+        CHECK(mesh.IsValid() && mesh.Tangents.size() == mesh.GetVertexCount());
+        if (mesh.Tangents.size() != mesh.GetVertexCount())
+        {
+            continue;
+        }
+
+        int wrongTangents = 0;
+        for (size_t i = 0; i + 2 < mesh.Indices.size(); i += 3)
+        {
+            const unsigned int corners[3] = {mesh.Indices[i], mesh.Indices[i + 1], mesh.Indices[i + 2]};
+            const glm::vec3 edge1 = mesh.Positions[corners[1]] - mesh.Positions[corners[0]];
+            const glm::vec3 edge2 = mesh.Positions[corners[2]] - mesh.Positions[corners[0]];
+            const glm::vec2 uv1 = mesh.TextureCoordinates[corners[1]] - mesh.TextureCoordinates[corners[0]];
+            const glm::vec2 uv2 = mesh.TextureCoordinates[corners[2]] - mesh.TextureCoordinates[corners[0]];
+            const float area = uv1.x * uv2.y - uv2.x * uv1.y;
+            if (glm::length(glm::cross(edge1, edge2)) < 1e-6f || std::fabs(area) < 1e-10f)
+            {
+                continue; // Degenerate triangle at a pole of the sphere
+            }
+            const glm::vec3 alongU = (edge1 * uv2.y - edge2 * uv1.y) / area;
+            const glm::vec3 alongV = (edge2 * uv1.x - edge1 * uv2.x) / area;
+            for (unsigned int index : corners)
+            {
+                const glm::vec3 tangent(mesh.Tangents[index]);
+                const glm::vec3 bitangent = glm::cross(mesh.Normals[index], tangent) * mesh.Tangents[index].w;
+                const bool correct = NearlyEqual(glm::length(tangent), 1.0f) && glm::dot(tangent, alongU) > 0.0f && glm::dot(bitangent, alongV) > 0.0f;
+                wrongTangents += correct ? 0 : 1;
+            }
+        }
+        CHECK(wrongTangents == 0);
+    }
+}
+
 // -----------------------------------------------------------------------------
 // NodePresets
 // -----------------------------------------------------------------------------
@@ -309,6 +355,99 @@ static void TestNodePresets()
     }
     ECS::Shutdown();
 }
+
+// -----------------------------------------------------------------------------
+// AnimationEditing (the wx-free helpers of the Animator and Animation panels)
+// -----------------------------------------------------------------------------
+
+static void TestAnimationEditing()
+{
+    {
+        Unique<Node> root = Node::Create("Scene");
+        Node* character = root->CreateChild("Character");
+        Node* arm = character->CreateChild("Arm")->CreateChild("Hand");
+        Node* other = root->CreateChild("Other");
+        character->AddComponent<CoreEngine::AnimatorComponent>();
+
+        // The node itself or its nearest ancestor with an animator
+        CHECK(AnimationEditing::FindAnimatorNode(character) == character);
+        CHECK(AnimationEditing::FindAnimatorNode(arm) == character);
+        CHECK(AnimationEditing::FindAnimatorNode(other) == nullptr);
+        CHECK(AnimationEditing::FindAnimatorNode(nullptr) == nullptr);
+
+        // Track target paths: child names from the animator node, empty for itself or outside its subtree
+        CHECK(AnimationEditing::MakeTargetPath(*character, *arm) == "Arm/Hand");
+        CHECK(AnimationEditing::MakeTargetPath(*character, *character).empty());
+        CHECK(AnimationEditing::MakeTargetPath(*character, *other).empty());
+    }
+    ECS::Shutdown();
+
+    CHECK(AnimationEditing::MakeUniqueName("Idle", {}) == "Idle");
+    CHECK(AnimationEditing::MakeUniqueName("Idle", {"Idle"}) == "Idle 1");
+    CHECK(AnimationEditing::MakeUniqueName("Idle", {"Idle", "Idle 1", "Walk"}) == "Idle 2");
+
+    // Which condition modes a parameter type offers (the first is the default of a new condition)
+    using CoreEngine::AnimatorConditionSpec;
+    using CoreEngine::AnimatorParameterSpec;
+    const auto allowed = [](AnimatorParameterSpec type) { return AnimationEditing::GetAllowedConditionSpecs(type); };
+    CHECK(allowed(AnimatorParameterSpec::Float) == std::vector<AnimatorConditionSpec>({AnimatorConditionSpec::Greater, AnimatorConditionSpec::Less}));
+    CHECK(allowed(AnimatorParameterSpec::Int).size() == 4);
+    CHECK(allowed(AnimatorParameterSpec::Bool) == std::vector<AnimatorConditionSpec>({AnimatorConditionSpec::If, AnimatorConditionSpec::IfNot}));
+    CHECK(allowed(AnimatorParameterSpec::Trigger) == std::vector<AnimatorConditionSpec>({AnimatorConditionSpec::If}));
+    CHECK(AnimationEditing::IsNumericParameter(AnimatorParameterSpec::Float) && AnimationEditing::IsNumericParameter(AnimatorParameterSpec::Int));
+    CHECK(!AnimationEditing::IsNumericParameter(AnimatorParameterSpec::Bool) && !AnimationEditing::IsNumericParameter(AnimatorParameterSpec::Trigger));
+
+    // Labels: a threshold only for the numeric modes
+    CoreEngine::AnimatorTransition transition;
+    const CoreEngine::IAnimatorCondition* greater = transition.AddCondition(AnimatorConditionSpec::Greater, "Speed", 0.5f);
+    const CoreEngine::IAnimatorCondition* ifNot = transition.AddCondition(AnimatorConditionSpec::IfNot, "Grounded");
+    CHECK(AnimationEditing::DescribeCondition(*greater) == "Speed Greater 0.5");
+    CHECK(AnimationEditing::DescribeCondition(*ifNot) == "Grounded If Not");
+
+    // Every enum value has a label
+    CHECK(AnimationEditing::GetConditionSpecNames().size() == 6);
+    CHECK(AnimationEditing::GetParameterSpecNames().size() == 4);
+}
+
+static void TestAnimatorSelection()
+{
+    {
+        Unique<Node> root = Node::Create("Scene");
+        Node* character = root->CreateChild("Character");
+        Node* hand = character->CreateChild("Arm")->CreateChild("Hand");
+        Node* other = root->CreateChild("Other");
+        AnimationEditing::AddDefaultAnimator(*character);
+
+        AnimatorSelection selection;
+        CHECK(selection.GetNode() == nullptr && selection.GetAnimator() == nullptr && selection.GetController() == nullptr);
+
+        // Selecting a child of the animated node follows its animator; the same selection again changes nothing
+        CHECK(selection.Follow(hand));
+        CHECK(selection.GetNode() == character);
+        CHECK(selection.GetAnimator() != nullptr && selection.GetController() != nullptr);
+        CHECK(!selection.Follow(character));
+        CHECK(selection.Follow(other));
+        CHECK(selection.GetNode() == nullptr);
+        CHECK(selection.Follow(hand));
+
+        // Removing an unrelated node keeps the selection; removing the animator node or an ancestor clears it
+        CHECK(!selection.NodeRemoving(*other));
+        CHECK(!selection.NodeRemoving(*hand));
+        CHECK(selection.GetNode() == character);
+        CHECK(selection.NodeRemoving(*character));
+        CHECK(selection.GetNode() == nullptr && selection.GetController() == nullptr);
+
+        CHECK(selection.Follow(hand));
+        CHECK(selection.NodeRemoving(*root)); // The whole scene goes (File > New)
+        CHECK(selection.GetAnimator() == nullptr);
+
+        // The node can now be destroyed without the selection ever touching it
+        root->DestroyChild(character);
+        CHECK(!selection.Follow(nullptr));
+    }
+    ECS::Shutdown();
+}
+
 
 // -----------------------------------------------------------------------------
 // NodeBounds / ModelImport (File > Open Model)
@@ -422,7 +561,7 @@ static void TestModelImportFormats()
     const Sample samples[] = {
         {"glb/TestCharacter.glb", 18, 15, 384, 192},
         {"gltf/Fox.gltf", 27, 1, 1728, 576},
-        {"fbx/Wolf_One_fbx7.4_binary.fbx", 71, 5, 23552, 11776},
+        {"fbx/Wolf_One_fbx7.4_binary.fbx", 71, 5, 23792, 11776}, // 23552 in the file: MeshTangentGenerator splits 240 on mirrored texture seams
         {"fbx/spider.fbx", 22, 19, 4104, 1368},
         {"fbx/cubes_with_mirroring_and_pivot.fbx", 12, 4, 840, 420},
         {"obj/spider.obj", 20, 19, 4104, 1368},
@@ -856,6 +995,51 @@ static void TestTextureLibraryRegister()
     CHECK(textures.GetPath(&first).empty());
 }
 
+// The library also keeps what an export needs and a texture can't give back: the bytes of an embedded image, the sampler.
+static void TestTextureLibraryOrigin()
+{
+    TextureLibrary textures;
+    FakeTexture known;
+    FakeTexture unknown;
+    TextureOrigin origin;
+    origin.EmbeddedBytes = std::make_shared<const std::vector<unsigned char>>(std::vector<unsigned char>{1, 2, 3});
+    origin.Sampler.WrapSMethod = WrapMethod::ClampToEdge;
+
+    textures.Register(&known, "embedded image 0", origin);
+    CHECK(textures.GetPath(&known) == "embedded image 0");
+    CHECK(textures.GetOrigin(&known).EmbeddedBytes == origin.EmbeddedBytes);
+    CHECK(textures.GetOrigin(&known).Sampler.WrapSMethod == WrapMethod::ClampToEdge);
+    for (const ITexture* texture : {static_cast<const ITexture*>(&unknown), static_cast<const ITexture*>(nullptr)})
+    {
+        CHECK(textures.GetOrigin(texture).EmbeddedBytes == nullptr);
+        CHECK(textures.GetOrigin(texture).Sampler.WrapSMethod == TextureConfiguration().WrapSMethod);
+    }
+
+    // What it already knows stays, as with the source
+    textures.Register(&known, "other.png");
+    CHECK(textures.GetPath(&known) == "embedded image 0" && textures.GetOrigin(&known).EmbeddedBytes == origin.EmbeddedBytes);
+
+    textures.Clear();
+    CHECK(textures.GetOrigin(&known).EmbeddedBytes == nullptr);
+}
+
+// The normal map of a material is reported too, so the Inspector shows its file.
+static void TestModelImportNormalTexture()
+{
+    {
+        Unique<Node> root = Node::Create("Scene");
+        FakeResources resources;
+        const ModelImportResult result = ModelImport::Load((std::filesystem::path(TEST_ASSET_DIR) / "features/gltf/normal_map.gltf").string(), *root, "", &resources, 1000);
+        CHECK(result.Root != nullptr && result.Textures.size() == 1);
+        if (result.Textures.size() == 1)
+        {
+            CHECK(result.Textures[0].first == &resources.Texture);
+            CHECK(std::filesystem::path(result.Textures[0].second).filename() == "normal_tilt.png");
+        }
+    }
+    ECS::Shutdown();
+}
+
 // File > Open Model reports the textures of the materials and where each came from (shown by the Inspector).
 static void TestModelImportTextures()
 {
@@ -919,6 +1103,119 @@ static void TestModelImportTextures()
         }
     }
     ECS::Shutdown();
+}
+
+static void TestModelImportWarnings()
+{
+    Unique<Node> root = Node::Create("Scene");
+    const auto load = [&root](const char* file) { return ModelImport::Load((std::filesystem::path(TEST_ASSET_DIR) / file).string(), *root, "", nullptr, 100000); };
+    const std::vector<std::string> warnings = load("models/gltf/Fox.gltf").Warnings;
+    CHECK(warnings.size() == 2); // its animations and its skin aren't read
+    CHECK(load("features/gltf/triangle.gltf").Warnings.empty());
+}
+
+// -----------------------------------------------------------------------------
+// ModelExport (File > Export Scene)
+// -----------------------------------------------------------------------------
+
+// Hands out a new texture for every image.
+class SeparateTextures : public FakeResources
+{
+public:
+    std::vector<std::unique_ptr<FakeTexture>> Textures;
+
+    ITexture* CreateTexture(const std::string&) override { return Textures.emplace_back(std::make_unique<FakeTexture>()).get(); }
+    ITexture* CreateTextureFromMemory(const unsigned char*, unsigned int) override { return Textures.emplace_back(std::make_unique<FakeTexture>()).get(); }
+};
+
+static void TestModelExportScene()
+{
+    const std::filesystem::path assets = TEST_ASSET_DIR;
+    const std::filesystem::path folder = std::filesystem::temp_directory_path() / "ip_model_export";
+    std::filesystem::remove_all(folder);
+    std::filesystem::create_directories(folder);
+    using Bytes = std::vector<unsigned char>;
+    // The bytes of the image each texture of an imported model came from
+    const auto readImages = [](const ModelImportResult& model)
+    {
+        std::vector<Bytes> images;
+        for (size_t i = 0; i < model.Textures.size(); ++i)
+        {
+            if (model.TextureOrigins[i].EmbeddedBytes != nullptr)
+            {
+                images.push_back(*model.TextureOrigins[i].EmbeddedBytes);
+                continue;
+            }
+            std::ifstream stream(model.Textures[i].second, std::ios::binary);
+            images.emplace_back(std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>());
+        }
+        return images;
+    };
+    {
+        SeparateTextures resources;
+        TextureLibrary library;
+        const Unique<Node> root = Node::Create("Scene");
+        std::vector<Bytes> images;
+        size_t nodeCount = 0;
+        size_t meshCount = 0;
+        size_t vertexCount = 0;
+        for (const char* file : {"features/glb/embedded.glb", "features/gltf/textured.gltf"})
+        {
+            const ModelImportResult model = ModelImport::Load((assets / file).string(), *root, "", &resources, 1000);
+            CHECK(model.Root != nullptr && model.Textures.size() == 1 && model.TextureOrigins.size() == 1);
+            if (model.TextureOrigins.size() != 1)
+            {
+                return;
+            }
+            library.Register(model.Textures[0].first, model.Textures[0].second, model.TextureOrigins[0]);
+            images.push_back(readImages(model)[0]);
+            CHECK(!images.back().empty());
+            nodeCount += model.NodeCount;
+            meshCount += model.MeshCount;
+            vertexCount += model.VertexCount;
+        }
+
+        for (const char* name : {"scene.glb", "scene.gltf"})
+        {
+            const std::string path = (folder / name).string();
+            const ModelExportResult saved = ModelExport::Save(path, *root, library);
+            CHECK(saved.Succeeded && saved.Warnings.empty());
+            CHECK(saved.NodeCount == nodeCount && saved.MeshCount == meshCount);
+
+            const Unique<Node> again = Node::Create("Again");
+            const ModelImportResult opened = ModelImport::Load(path, *again, "", &resources, 1000);
+            CHECK(opened.Root != nullptr && opened.Warnings.empty());
+            CHECK(opened.NodeCount == nodeCount + 1); // the two models get one node above them
+            CHECK(opened.MeshCount == meshCount && opened.VertexCount == vertexCount);
+            // Both models hold the same image, or each its own: the export writes an image once
+            const std::vector<Bytes> openedImages = readImages(opened);
+            for (const Bytes& image : images)
+            {
+                CHECK(std::find(openedImages.begin(), openedImages.end(), image) != openedImages.end());
+            }
+        }
+
+        CHECK(!ModelExport::Save((folder / "missing" / "scene.glb").string(), *root, library).Succeeded);
+        CHECK(!ModelExport::Save("", *root, library).Succeeded);
+        const Unique<Node> empty = Node::Create("Empty");
+        CHECK(!ModelExport::Save((folder / "empty.glb").string(), *empty, library).Succeeded);
+
+        // Textures the library knows nothing about are left out, with a warning each
+        const ModelExportResult untextured = ModelExport::Save((folder / "untextured.glb").string(), *root, TextureLibrary());
+        CHECK(untextured.Succeeded && untextured.Warnings.size() == 2);
+    }
+    std::filesystem::remove_all(folder);
+    ECS::Shutdown();
+}
+
+static void TestModelExportAddExtension()
+{
+    CHECK(ModelExport::AddExtension("D:/scene", ".glb") == "D:/scene.glb");
+    CHECK(ModelExport::AddExtension("D:/scene.v2", ".gltf") == "D:/scene.v2.gltf");
+    CHECK(ModelExport::AddExtension("D:/scene.gltf", ".glb") == "D:/scene.gltf");
+    CHECK(ModelExport::AddExtension("D:/SCENE.GLB", ".gltf") == "D:/SCENE.GLB");
+    CHECK(ModelExport::AddExtension("D:/a.glb/scene", ".glb") == "D:/a.glb/scene.glb");
+    CHECK(ModelExport::AddExtension("D:/c\xE1\xBA\xA3nh 1", ".glb") == "D:/c\xE1\xBA\xA3nh 1.glb");
 }
 
 // -----------------------------------------------------------------------------
@@ -1042,9 +1339,13 @@ static void TestFrameStatistics()
 
 int main(int argc, char** argv)
 {
+    ExitOnFailure();
     const TestCase tests[] = {
         {"MeshPrimitives", TestMeshPrimitives},
+        {"MeshPrimitivesTangents", TestMeshPrimitivesTangents},
         {"NodePresets", TestNodePresets},
+        {"AnimationEditing", TestAnimationEditing},
+        {"AnimatorSelection", TestAnimatorSelection},
         {"NodeBounds", TestNodeBounds},
         {"ModelImport", TestModelImport},
         {"ModelImportFormats", TestModelImportFormats},
@@ -1055,7 +1356,12 @@ int main(int argc, char** argv)
         {"LightGizmo", TestLightGizmo},
         {"TextureLibrary", TestTextureLibrary},
         {"TextureLibraryRegister", TestTextureLibraryRegister},
+        {"TextureLibraryOrigin", TestTextureLibraryOrigin},
         {"ModelImportTextures", TestModelImportTextures},
+        {"ModelImportNormalTexture", TestModelImportNormalTexture},
+        {"ModelImportWarnings", TestModelImportWarnings},
+        {"ModelExportScene", TestModelExportScene},
+        {"ModelExportAddExtension", TestModelExportAddExtension},
         {"EditorToolsOnImportedModel", TestEditorToolsOnImportedModel},
     };
 

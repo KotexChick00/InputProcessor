@@ -18,22 +18,45 @@ namespace Model {
 		Blend   // blending theo alpha
 	};
 
+	// Mặt nào của tam giác được vẽ (theo doubleSided của glTF).
+	enum class FaceSides {
+		Unspecified, // định dạng không nêu (FBX, OBJ...): vẽ cả hai mặt, chiếu sáng theo normal của file
+		Single,      // bỏ mặt sau
+		Double       // vẽ cả hai mặt, mặt sau được chiếu sáng với normal lật lại
+	};
+
 	// Vật liệu của một mesh trong file model (tương ứng PhongMaterialData của ECS).
 	struct ImportedMaterial {
 		glm::vec4 BaseColor{ 1.0f };
 		// glTF: lấy từ alphaMode. Định dạng khác (FBX, OBJ...) không có khoá này: Blend nếu opacity < 1, ngược lại Opaque.
 		AlphaMode Alpha = AlphaMode::Opaque;
 		float AlphaCutoff = 0.5f; // chỉ dùng khi Alpha == Mask
+		FaceSides Sides = FaceSides::Unspecified;
+		glm::vec3 Ambient{ 1.0f };
 		glm::vec3 Specular{ 0.3f };
 		float Shininess = 32.0f;
 		// Texture thuộc resource manager của renderer (mượn, không sở hữu). nullptr nếu không có.
 		CoreEngine::ITexture* DiffuseTexture = nullptr;
 		CoreEngine::ITexture* SpecularTexture = nullptr;
-		// Nguồn của texture trên: đường dẫn file đã tìm được (ResolveTexturePath) hoặc nhãn ảnh nhúng trong file model
+		// Normal map (tangent space, trục Y theo chiều V tăng như glTF/OpenGL); NormalScale nhân vào X và Y của nó.
+		CoreEngine::ITexture* NormalTexture = nullptr;
+		float NormalScale = 1.0f;
+		// Nguồn của texture trên: đường dẫn file đã tìm được (TexturePathResolver) hoặc nhãn ảnh nhúng trong file model
 		// ("embedded image 0": không chứa ký tự cấm trong tên file, để ô chọn file của Editor hiện được).
 		// Rỗng khi không có texture. Để bên dùng (Editor) biết texture đến từ đâu mà không phải nạp lại.
 		std::string DiffuseTextureSource;
 		std::string SpecularTextureSource;
+		std::string NormalTextureSource;
+	};
+
+	// Một texture mà các vật liệu của file dùng, đủ để ghi lại nó ra file khác: ITexture không cho đọc lại điểm ảnh hay cách
+	// lấy mẫu.
+	struct ImportedTexture {
+		CoreEngine::ITexture* Texture = nullptr; // thuộc resource manager
+		std::string Source;                      // như ImportedMaterial::DiffuseTextureSource
+		// Nội dung gốc (PNG, JPEG...) của ảnh nhúng trong file model; nullptr khi Source là đường dẫn file.
+		std::shared_ptr<const std::vector<unsigned char>> EmbeddedBytes;
+		CoreEngine::TextureConfiguration Sampler;
 	};
 
 	// Một mesh của node: hình học theo toạ độ cục bộ của node, sẵn sàng đưa vào MeshComponent.
@@ -42,6 +65,7 @@ namespace Model {
 		CoreEngine::MeshData Data;
 		ImportedMaterial Material;
 		bool HasVertexColors = false;
+		bool CastShadows = true;
 	};
 
 	// Một node của file model, giữ nguyên transform cục bộ (không áp vào đỉnh).
@@ -66,6 +90,10 @@ namespace Model {
 		std::vector<ImportedNode> Nodes;
 		// true: file quá nhiều node nên đã gộp thành 1 node với đỉnh/đèn theo toạ độ thế giới.
 		bool Flattened = false;
+		// Các texture mà vật liệu trong Nodes dùng, mỗi texture một lần.
+		std::vector<ImportedTexture> Textures;
+		// Những gì file có mà không được đọc hoặc không thể hiện được, để báo cho người dùng.
+		std::vector<std::string> Warnings;
 
 		size_t CountMeshes() const {
 			size_t count = 0;

@@ -23,7 +23,8 @@ namespace CoreEngine
         // renderbuffer next to a depth texture is a combination drivers may reject, so withStencil makes one texture
         // that holds both (depth 24 bits + stencil 8 bits) instead.
         virtual IFrameDepthBuffer* CreateDepthFrameBuffer(unsigned int width, unsigned int height, bool withStencil = false) = 0;
-        // Depth cubemap: 6 square depth faces of size x size, rendered one at a time (point light shadows).
-        virtual IFrameDepthCubeBuffer* CreateDepthCubeFrameBuffer(unsigned int size) = 0;
+        // Array of cubeCount depth cubemaps: 6 square depth faces of size x size each, rendered one at a time (point light
+        // shadows).
+        virtual IFrameDepthCubeBuffer* CreateDepthCubeFrameBuffer(unsigned int size, unsigned int cubeCount) = 0;
     };
 }

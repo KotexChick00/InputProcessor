@@ -11,9 +11,15 @@
 
 namespace CoreEngine
 {
-    // The atlas is split in ATLAS_TILES_PER_SIDE x ATLAS_TILES_PER_SIDE tiles, one per slot.
-    static constexpr int ATLAS_TILES_PER_SIDE = 2;
-    CORE_STATIC_ASSERT(ATLAS_TILES_PER_SIDE* ATLAS_TILES_PER_SIDE >= MAX_SHADOW_MAPS, "The shadow atlas needs a tile per shadow map!");
+    // The atlas is a grid of tiles, one per slot: the first of these with room for the maps. ShadowSettings::AtlasSize is
+    // the side of the first one. The widest is within the 16384 texels Opengl 4.1 guarantees at the largest AtlasSize.
+    struct AtlasGrid
+    {
+        int Columns;
+        int Rows;
+    };
+    static constexpr AtlasGrid ATLAS_GRIDS[] = {{2, 2}, {4, 2}, {4, 3}};
+    CORE_STATIC_ASSERT(std::rbegin(ATLAS_GRIDS)->Columns* std::rbegin(ATLAS_GRIDS)->Rows >= MAX_SHADOW_MAPS, "The shadow atlas needs a tile per shadow map!");
 
     // Near plane of the spot and point light projections.
     static constexpr float SHADOW_NEAR_PLANE = .05f;
@@ -50,10 +56,7 @@ namespace CoreEngine
     {
         // The framebuffer manager is still alive: the RendererSystem is destroyed before the platform
         mAtlas.reset();
-        for (Unique<IFrameDepthCubeBuffer>& pointMap : mPointMaps)
-        {
-            pointMap.reset();
-        }
+        mPointMaps.reset();
     }
 
     bool ShadowRenderer::Init()
@@ -97,8 +100,9 @@ namespace CoreEngine
         depthOptions.Operation = DepthOperation::ReadAndWrite;
         mPlatform->ApplyRenderStates(depthOptions, StencilOptions{}, BlendOptions{}, CullFaceOptions{});
 
-        RenderAtlas(casters, lightBlock, meshes, camera, settings);
-        RenderPointMaps(casters, lightBlock, meshes, settings);
+        CollectCasterMeshes(meshes);
+        RenderAtlas(casters, lightBlock, camera, settings);
+        RenderPointMaps(casters, lightBlock, settings);
 
         if (mDepthShader != nullptr)
         {
@@ -109,21 +113,22 @@ namespace CoreEngine
         {
             mAtlas->Unbind();
         }
-        else if (mPointMaps[0] != nullptr)
+        else if (mPointMaps != nullptr)
         {
-            mPointMaps[0]->Unbind();
+            mPointMaps->Unbind();
         }
         mPlatform->GetRendererCommand()->SetViewport(viewport.X, viewport.Y, viewport.Width, viewport.Height);
     }
 
-    void ShadowRenderer::RenderAtlas(const ShadowCasterList& casters, LightBlockData& lightBlock, ECS::ComponentView<MeshComponent>& meshes, const CameraComponent* camera, const ShadowSettings& settings)
+    void ShadowRenderer::RenderAtlas(const ShadowCasterList& casters, LightBlockData& lightBlock, const CameraComponent* camera, const ShadowSettings& settings)
     {
         if (casters.MapCount == 0)
         {
             return;
         }
 
-        IFrameDepthBuffer* atlas = mDepthShader != nullptr && mPointDepthShader != nullptr ? GetAtlas(settings.AtlasSize) : nullptr;
+        const unsigned int tileSize = settings.AtlasSize / static_cast<unsigned int>(ATLAS_GRIDS[0].Columns);
+        IFrameDepthBuffer* atlas = mDepthShader != nullptr && mPointDepthShader != nullptr ? GetAtlas(tileSize, casters.MapCount) : nullptr;
         if (atlas == nullptr)
         {
             DropShadows(lightBlock, true, false);
@@ -131,23 +136,23 @@ namespace CoreEngine
         }
 
         BaseRendererCommand* command = mPlatform->GetRendererCommand();
-        const unsigned int tileSize = settings.AtlasSize / ATLAS_TILES_PER_SIDE;
-        const float tileScale = 1.f / static_cast<float>(ATLAS_TILES_PER_SIDE);
+        const glm::vec2 tileScale(1.f / static_cast<float>(mAtlasColumns), 1.f / static_cast<float>(mAtlasRows));
+        const ViewPortSize atlasSize = atlas->GetViewPortSize();
 
         atlas->Bind();
-        command->SetViewport(0, 0, settings.AtlasSize, settings.AtlasSize);
+        command->SetViewport(0, 0, atlasSize.Width, atlasSize.Height);
         command->ClearBuffers(ClearBufferMasks::Depth);
 
         for (int index = 0; index < casters.MapCount; ++index)
         {
             const ShadowCaster& caster = casters.Maps[index];
-            const int column = caster.Slot % ATLAS_TILES_PER_SIDE;
-            const int row = caster.Slot / ATLAS_TILES_PER_SIDE;
+            const int column = caster.Slot % mAtlasColumns;
+            const int row = caster.Slot / mAtlasColumns;
             const bool isSpot = caster.Type == ShadowCasterType::Spot;
 
             const glm::mat4 lightSpace = isSpot ? GetSpotMatrix(caster) : GetDirectionalMatrix(caster, camera, settings, tileSize);
             lightBlock.ShadowMatrices[caster.Slot] = lightSpace;
-            lightBlock.ShadowTiles[caster.Slot] = glm::vec4(column * tileScale, row * tileScale, tileScale, tileScale);
+            lightBlock.ShadowTiles[caster.Slot] = glm::vec4(glm::vec2(column, row) * tileScale, tileScale);
 
             // A spot stores its distance divided by its range like a point light: the perspective depth is too
             // non-linear for a constant bias (0.005 of it is meters away from the light)
@@ -160,19 +165,19 @@ namespace CoreEngine
             }
 
             command->SetViewport(column * tileSize, row * tileSize, tileSize, tileSize);
-            shader->SetUniformMatrix4fv(SHADER_UNIFORM_LIGHT_SPACE, glm::value_ptr(lightSpace));
-            DrawCasters(meshes, shader);
+            DrawCasters(shader, lightSpace);
         }
         lightBlock.Counts.w = casters.MapCount;
     }
 
-    void ShadowRenderer::RenderPointMaps(const ShadowCasterList& casters, LightBlockData& lightBlock, ECS::ComponentView<MeshComponent>& meshes, const ShadowSettings& settings)
+    void ShadowRenderer::RenderPointMaps(const ShadowCasterList& casters, LightBlockData& lightBlock, const ShadowSettings& settings)
     {
         if (casters.PointMapCount == 0)
         {
             return;
         }
-        if (mPointDepthShader == nullptr)
+        IFrameDepthCubeBuffer* pointMaps = mPointDepthShader != nullptr ? GetPointMaps(settings.PointMapSize, casters.PointMapCount) : nullptr;
+        if (pointMaps == nullptr)
         {
             DropShadows(lightBlock, false, true);
             return;
@@ -184,13 +189,6 @@ namespace CoreEngine
         for (int index = 0; index < casters.PointMapCount; ++index)
         {
             const ShadowCaster& caster = casters.PointMaps[index];
-            IFrameDepthCubeBuffer* pointMap = GetPointMap(caster.Slot, settings.PointMapSize);
-            if (pointMap == nullptr)
-            {
-                DropShadows(lightBlock, false, true);
-                return;
-            }
-
             const float range = std::max(caster.Range, SHADOW_NEAR_PLANE * 2.f);
             const glm::mat4 projection = glm::perspective(glm::radians(90.f), 1.f, SHADOW_NEAR_PLANE, range);
             mPointDepthShader->SetUniform3f(SHADER_UNIFORM_LIGHT_POSITION, caster.Position.x, caster.Position.y, caster.Position.z);
@@ -198,22 +196,19 @@ namespace CoreEngine
 
             for (unsigned int face = 0; face < CUBE_FACE_COUNT; ++face)
             {
-                pointMap->BindFace(face);
+                pointMaps->BindFace(static_cast<unsigned int>(caster.Slot), face);
                 command->SetViewport(0, 0, settings.PointMapSize, settings.PointMapSize);
                 command->ClearBuffers(ClearBufferMasks::Depth);
 
                 const glm::mat4 lightSpace = projection * glm::lookAt(caster.Position, caster.Position + CUBE_FACE_DIRECTIONS[face], CUBE_FACE_UPS[face]);
-                mPointDepthShader->SetUniformMatrix4fv(SHADER_UNIFORM_LIGHT_SPACE, glm::value_ptr(lightSpace));
-                DrawCasters(meshes, mPointDepthShader);
+                DrawCasters(mPointDepthShader, lightSpace);
             }
         }
     }
 
-    void ShadowRenderer::DrawCasters(ECS::ComponentView<MeshComponent>& meshes, IShader* shader)
+    void ShadowRenderer::CollectCasterMeshes(ECS::ComponentView<MeshComponent>& meshes)
     {
-        static const glm::mat4 IDENTITY = glm::mat4(1.f);
-        BaseRendererCommand* command = mPlatform->GetRendererCommand();
-
+        mCasterMeshes.clear();
         for (MeshComponent& mesh : meshes)
         {
             const MeshConfigComponent* config = GetEnabledComponent<MeshConfigComponent>(mesh.GetOwner());
@@ -231,22 +226,42 @@ namespace CoreEngine
             }
 
             const TransformComponent* transform = GetEnabledComponent<TransformComponent>(mesh.GetOwner());
-            const glm::mat4& model = transform != nullptr ? transform->GetModelMatrix() : IDENTITY;
-            shader->SetUniformMatrix4fv(SHADER_UNIFORM_MODEL, glm::value_ptr(model));
+            const MeshMaterialComponent* material = GetEnabledComponent<MeshMaterialComponent>(mesh.GetOwner());
+            CasterMesh caster;
+            caster.Mesh = &mesh;
+            caster.Material = material != nullptr ? material->GetMaterialData() : nullptr;
+            caster.Model = transform != nullptr ? transform->GetModelMatrix() : glm::mat4(1.f);
+            caster.Bounds = WorldBox::FromMesh(caster.Model, mesh.GetBoundsCenter(), mesh.GetBoundsHalfSize());
+            mCasterMeshes.push_back(caster);
+        }
+    }
+
+    void ShadowRenderer::DrawCasters(IShader* shader, const glm::mat4& lightSpace)
+    {
+        BaseRendererCommand* command = mPlatform->GetRendererCommand();
+        const LightFrustum frustum(lightSpace);
+        shader->SetUniformMatrix4fv(SHADER_UNIFORM_LIGHT_SPACE, glm::value_ptr(lightSpace));
+
+        for (const CasterMesh& caster : mCasterMeshes)
+        {
+            if (!frustum.Intersects(caster.Bounds))
+            {
+                continue;
+            }
+            shader->SetUniformMatrix4fv(SHADER_UNIFORM_MODEL, glm::value_ptr(caster.Model));
 
             // Alpha test: off unless the material turns it on (the previous mesh's must not stay)
             shader->SetUniform1f(SHADER_UNIFORM_SHADOW_ALPHA_CUTOFF, 0.f);
-            const MeshMaterialComponent* material = GetEnabledComponent<MeshMaterialComponent>(mesh.GetOwner());
-            if (material != nullptr && material->GetMaterialData() != nullptr)
+            if (caster.Material != nullptr)
             {
-                material->GetMaterialData()->ApplyShadowMaterial(shader);
+                caster.Material->ApplyShadowMaterial(shader);
             }
 
-            mesh.GetVertexBuffer()->Bind();
-            mesh.GetIndexBuffer()->Bind();
-            command->DrawIndex(RenderMode::Triangles, static_cast<unsigned int>(mesh.GetIndexCount()));
-            mesh.GetIndexBuffer()->UnBind();
-            mesh.GetVertexBuffer()->UnBind();
+            caster.Mesh->GetVertexBuffer()->Bind();
+            caster.Mesh->GetIndexBuffer()->Bind();
+            command->DrawIndex(RenderMode::Triangles, static_cast<unsigned int>(caster.Mesh->GetIndexCount()));
+            caster.Mesh->GetIndexBuffer()->UnBind();
+            caster.Mesh->GetVertexBuffer()->UnBind();
         }
     }
 
@@ -279,37 +294,45 @@ namespace CoreEngine
         return glm::perspective(fieldOfView, 1.f, SHADOW_NEAR_PLANE, range) * view;
     }
 
-    IFrameDepthBuffer* ShadowRenderer::GetAtlas(unsigned int size)
+    IFrameDepthBuffer* ShadowRenderer::GetAtlas(unsigned int tileSize, int mapCount)
     {
-        if (mAtlas != nullptr && mAtlas->GetViewPortSize().Width == size)
+        if (mAtlas != nullptr && mAtlasTileSize == tileSize && mAtlasColumns * mAtlasRows >= mapCount)
         {
             return mAtlas.get();
         }
 
-        mAtlas.reset(mPlatform->GetFrameBufferManager()->CreateDepthFrameBuffer(size, size));
+        const AtlasGrid* grid = std::find_if(std::begin(ATLAS_GRIDS), std::end(ATLAS_GRIDS) - 1, [mapCount](const AtlasGrid& candidate) { return candidate.Columns * candidate.Rows >= mapCount; });
+        mAtlasTileSize = tileSize;
+        mAtlasColumns = grid->Columns;
+        mAtlasRows = grid->Rows;
+        const unsigned int width = tileSize * static_cast<unsigned int>(mAtlasColumns);
+        const unsigned int height = tileSize * static_cast<unsigned int>(mAtlasRows);
+        mAtlas.reset(); // Its memory first: both may not fit together
+        mAtlas.reset(mPlatform->GetFrameBufferManager()->CreateDepthFrameBuffer(width, height));
         if (mAtlas == nullptr && !mFailureLogged)
         {
-            IP_ENGINE_ERROR("ShadowRenderer: failed to create the {}x{} shadow atlas", size, size);
+            IP_ENGINE_ERROR("ShadowRenderer: failed to create the {}x{} shadow atlas", width, height);
             mFailureLogged = true;
         }
         return mAtlas.get();
     }
 
-    IFrameDepthCubeBuffer* ShadowRenderer::GetPointMap(int slot, unsigned int size)
+    IFrameDepthCubeBuffer* ShadowRenderer::GetPointMaps(unsigned int size, int mapCount)
     {
-        Unique<IFrameDepthCubeBuffer>& pointMap = mPointMaps[slot];
-        if (pointMap != nullptr && pointMap->GetViewPortSize().Width == size)
+        const unsigned int cubeCount = static_cast<unsigned int>(mapCount);
+        if (mPointMaps != nullptr && mPointMaps->GetViewPortSize().Width == size && mPointMaps->GetCubeCount() >= cubeCount)
         {
-            return pointMap.get();
+            return mPointMaps.get();
         }
 
-        pointMap.reset(mPlatform->GetFrameBufferManager()->CreateDepthCubeFrameBuffer(size));
-        if (pointMap == nullptr && !mFailureLogged)
+        mPointMaps.reset(); // Its memory first: both may not fit together
+        mPointMaps.reset(mPlatform->GetFrameBufferManager()->CreateDepthCubeFrameBuffer(size, cubeCount));
+        if (mPointMaps == nullptr && !mFailureLogged)
         {
-            IP_ENGINE_ERROR("ShadowRenderer: failed to create a {}x{} point shadow cubemap", size, size);
+            IP_ENGINE_ERROR("ShadowRenderer: failed to create {} point shadow cubemaps of {}x{}", cubeCount, size, size);
             mFailureLogged = true;
         }
-        return pointMap.get();
+        return mPointMaps.get();
     }
 
     void ShadowRenderer::BindForShader(IShader* shader)
@@ -327,25 +350,19 @@ namespace CoreEngine
         }
         if (mAtlas != nullptr && shader->HasUniform(SHADER_UNIFORM_SHADOW_TEXEL_SIZE))
         {
-            const float texelSize = 1.f / static_cast<float>(mAtlas->GetViewPortSize().Width);
-            shader->SetUniform2f(SHADER_UNIFORM_SHADOW_TEXEL_SIZE, texelSize, texelSize);
+            const ViewPortSize atlasSize = mAtlas->GetViewPortSize();
+            shader->SetUniform2f(SHADER_UNIFORM_SHADOW_TEXEL_SIZE, 1.f / static_cast<float>(atlasSize.Width), 1.f / static_cast<float>(atlasSize.Height));
         }
 
-        for (int slot = 0; slot < MAX_POINT_SHADOW_MAPS; ++slot)
+        if (shader->HasUniform(SHADER_UNIFORM_POINT_SHADOW_MAPS))
         {
-            const char* samplerName = SHADER_UNIFORM_POINT_SHADOW_MAPS[slot];
-            if (!shader->HasUniform(samplerName))
+            if (mPointMaps != nullptr)
             {
-                continue;
-            }
-            const unsigned int unit = POINT_SHADOW_TEXTURE_UNIT_FIRST + static_cast<unsigned int>(slot);
-            if (mPointMaps[slot] != nullptr)
-            {
-                mPointMaps[slot]->GetDepthAttachment()->SetTexture(samplerName, unit, shader);
+                mPointMaps->GetDepthAttachment()->SetTexture(SHADER_UNIFORM_POINT_SHADOW_MAPS, POINT_SHADOW_TEXTURE_UNIT, shader);
             }
             else
             {
-                shader->SetUniform1i(samplerName, static_cast<int>(unit));
+                shader->SetUniform1i(SHADER_UNIFORM_POINT_SHADOW_MAPS, static_cast<int>(POINT_SHADOW_TEXTURE_UNIT));
             }
         }
     }

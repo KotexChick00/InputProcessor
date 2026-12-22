@@ -46,12 +46,6 @@ namespace CoreEngine
         return powerOfTwo;
     }
 
-    static float GetDistanceSquared(const glm::vec3& position, const glm::vec3& viewPosition)
-    {
-        const glm::vec3 offset = position - viewPosition;
-        return glm::dot(offset, offset);
-    }
-
     LightManager& LightManager::GetInstance()
     {
         static LightManager sInstance;
@@ -69,11 +63,10 @@ namespace CoreEngine
         mUseDefaultLight = true;
         SetDefaultLight(DirectionalLightComponent(ColorRGBA(1.f, 1.f, 1.f), .8f), glm::vec3(-.2f, -1.f, -.3f));
         mShadowSettings = ShadowSettings();
+        mToneMapping = ToneMappingSpec::None;
         mDirectionalOverflowLogged = false;
         mPointOverflowLogged = false;
         mSpotOverflowLogged = false;
-        mShadowOverflowLogged = false;
-        mPointShadowOverflowLogged = false;
     }
 
     void LightManager::SetDefaultLight(const DirectionalLightComponent& light, const glm::vec3& direction)
@@ -107,106 +100,75 @@ namespace CoreEngine
         return ECS::ComponentManager::GetInstance().GetEnabledComponents<SpotLightComponent>();
     }
 
-    void LightManager::BuildLightBlock(LightBlockData& lightBlock, ShadowCasterList& casters, const glm::vec3& viewPosition)
+    void LightManager::BuildLightBlock(LightBlockData& lightBlock, ShadowCasterList& casters)
     {
         lightBlock.Ambient = glm::vec4(mAmbient.Red, mAmbient.Green, mAmbient.Blue, 1.f);
         lightBlock.Counts = glm::ivec4(0);
         casters.Clear();
         const bool shadows = mShadowSettings.Enabled;
 
-        // Directional lights take the atlas tiles first, in component order
+        // Every light of the block has room for a shadow map: the slots follow the component order, directional lights
+        // before the spot lights
         for (const DirectionalLightComponent& light : GetDirectionalLights())
         {
-            const glm::vec3 direction = GetLightDirection(GetLightTransform(light));
-            const int index = AddDirectionalLight(lightBlock, light, direction);
+            const int index = AddDirectionalLight(lightBlock, light, GetLightDirection(GetLightTransform(light)));
             if (index < 0 || !shadows || !light.CastShadows)
             {
                 continue;
             }
-            if (!HasRoom(casters.MapCount, MAX_SHADOW_MAPS, mShadowOverflowLogged, "shadow-casting directional/spot"))
+
+            DirectionalLightData& directional = lightBlock.Directional[index];
+            ShadowCaster& caster = casters.Maps[casters.MapCount];
+            caster = ShadowCaster();
+            caster.Type = ShadowCasterType::Directional;
+            caster.Direction = glm::vec3(directional.Direction);
+            caster.Slot = casters.MapCount++;
+            directional.Shadow.x = static_cast<float>(caster.Slot);
+        }
+
+        for (const PointLightComponent& light : GetPointLights())
+        {
+            const int index = AddPointLight(lightBlock, light, GetLightPosition(GetLightTransform(light)));
+            if (index < 0 || !shadows || !light.CastShadows)
             {
                 continue;
             }
 
-            ShadowCaster& caster = casters.Maps[casters.MapCount];
+            PointLightData& point = lightBlock.Point[index];
+            ShadowCaster& caster = casters.PointMaps[casters.PointMapCount];
             caster = ShadowCaster();
-            caster.Type = ShadowCasterType::Directional;
-            caster.Direction = glm::vec3(lightBlock.Directional[index].Direction);
-            caster.Slot = casters.MapCount++;
-            lightBlock.Directional[index].Shadow.x = static_cast<float>(caster.Slot);
+            caster.Type = ShadowCasterType::Point;
+            caster.Position = glm::vec3(point.PositionRange);
+            caster.Range = point.PositionRange.w;
+            caster.Slot = casters.PointMapCount++;
+            point.Shadow.x = static_cast<float>(caster.Slot);
         }
 
-        ShadowCandidate pointCandidates[MAX_POINT_LIGHTS];
-        int pointCandidateCount = 0;
-        for (const PointLightComponent& light : GetPointLights())
-        {
-            const glm::vec3 position = GetLightPosition(GetLightTransform(light));
-            const int index = AddPointLight(lightBlock, light, position);
-            if (index >= 0 && shadows && light.CastShadows)
-            {
-                pointCandidates[pointCandidateCount++] = {index, GetDistanceSquared(position, viewPosition)};
-            }
-        }
-
-        ShadowCandidate spotCandidates[MAX_SPOT_LIGHTS];
-        int spotCandidateCount = 0;
         for (const SpotLightComponent& light : GetSpotLights())
         {
             const TransformComponent* transform = GetLightTransform(light);
-            const glm::vec3 position = GetLightPosition(transform);
-            const int index = AddSpotLight(lightBlock, light, position, GetLightDirection(transform));
-            if (index >= 0 && shadows && light.CastShadows)
+            const int index = AddSpotLight(lightBlock, light, GetLightPosition(transform), GetLightDirection(transform));
+            if (index < 0 || !shadows || !light.CastShadows)
             {
-                spotCandidates[spotCandidateCount++] = {index, GetDistanceSquared(position, viewPosition)};
+                continue;
             }
-        }
 
-        // The atlas tiles left go to the spot lights nearest to the camera
-        AssignNearestSlots(spotCandidates, spotCandidateCount, casters.MapCount, MAX_SHADOW_MAPS, mShadowOverflowLogged, "shadow-casting directional/spot", [&](int index, int slot)
-        {
-            const SpotLightData& spot = lightBlock.Spot[index];
-            ShadowCaster& caster = casters.Maps[slot];
+            SpotLightData& spot = lightBlock.Spot[index];
+            ShadowCaster& caster = casters.Maps[casters.MapCount];
             caster = ShadowCaster();
             caster.Type = ShadowCasterType::Spot;
             caster.Position = glm::vec3(spot.PositionRange);
             caster.Direction = glm::vec3(spot.DirectionCosOuter);
             caster.OuterConeAngle = glm::acos(glm::clamp(spot.DirectionCosOuter.w, -1.f, 1.f));
             caster.Range = spot.PositionRange.w;
-            caster.Slot = slot;
-            lightBlock.Spot[index].Shadow.x = static_cast<float>(slot);
-        });
-
-        // The cubemaps go to the point lights nearest to the camera
-        AssignNearestSlots(pointCandidates, pointCandidateCount, casters.PointMapCount, MAX_POINT_SHADOW_MAPS, mPointShadowOverflowLogged, "shadow-casting point", [&](int index, int slot)
-        {
-            const PointLightData& point = lightBlock.Point[index];
-            ShadowCaster& caster = casters.PointMaps[slot];
-            caster = ShadowCaster();
-            caster.Type = ShadowCasterType::Point;
-            caster.Position = glm::vec3(point.PositionRange);
-            caster.Range = point.PositionRange.w;
-            caster.Slot = slot;
-            lightBlock.Point[index].Shadow.x = static_cast<float>(slot);
-        });
+            caster.Slot = casters.MapCount++;
+            spot.Shadow.x = static_cast<float>(caster.Slot);
+        }
 
         const bool hasLights = lightBlock.Counts.x + lightBlock.Counts.y + lightBlock.Counts.z > 0;
         if (!hasLights && mUseDefaultLight)
         {
             AddDirectionalLight(lightBlock, mDefaultLight, mDefaultLightDirection);
-        }
-    }
-
-    template <typename AssignSlot>
-    void LightManager::AssignNearestSlots(ShadowCandidate* candidates, int candidateCount, int& slotCount, int maxSlotCount, bool& overflowLogged, const char* typeName, AssignSlot assign)
-    {
-        std::sort(candidates, candidates + candidateCount, [](const ShadowCandidate& first, const ShadowCandidate& second) { return first.DistanceSquared < second.DistanceSquared; });
-        for (int candidate = 0; candidate < candidateCount; ++candidate)
-        {
-            if (!HasRoom(slotCount, maxSlotCount, overflowLogged, typeName))
-            {
-                return;
-            }
-            assign(candidates[candidate].Index, slotCount++);
         }
     }
 

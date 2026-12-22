@@ -56,7 +56,7 @@ Cách truyền thống là kế thừa: `Cube : Mesh : GameObject`. Hệ thống
 |---|---|---|
 | Entity | Chỉ là một số định danh | `EntityID` (`size_t`), `Actor` là tay cầm bọc nó |
 | Component | Dữ liệu thuần, gắn vào entity | `TransformComponent`, `MeshComponent`, ... đều kế thừa `IComponent` |
-| System | Logic chạy trên mọi component cùng loại | `ScriptSystem`, `RendererSystem` kế thừa `ISystem` |
+| System | Logic chạy trên mọi component cùng loại | `ScriptSystem`, `AnimationSystem`, `RendererSystem` kế thừa `ISystem` |
 
 Một vật thể là "entity có `Transform` + `Mesh` + `MeshMaterial`". Muốn nó phát sáng, thêm `PointLightComponent`; không cần sửa lớp nào.
 
@@ -89,7 +89,7 @@ Các system có thể phụ thuộc nhau (`AddDependency<TSystem, TDependency>`:
 3. Lấy một system ra, đưa vào thứ tự, giảm bậc vào của những system phụ thuộc nó; cái nào về 0 thì vào hàng đợi.
 4. Nếu cuối cùng số system trong thứ tự ít hơn tổng số, còn lại là những system nằm trong chu trình: báo lỗi, `Init()` trả `false`.
 
-Khi nhiều system cùng sẵn sàng, hàng đợi là `priority_queue` theo bộ ba `(ESystemPriority, thứ tự đăng ký, typeID)`: giá trị ưu tiên nhỏ chạy trước (`High=100 < Medium=200 < Low=300 < Last=1000`), hòa thì đăng ký trước chạy trước. Vì vậy `ScriptSystem` (`Medium`) chạy trước `RendererSystem` (`Last`) mà không cần khai báo phụ thuộc.
+Khi nhiều system cùng sẵn sàng, hàng đợi là `priority_queue` theo bộ ba `(ESystemPriority, thứ tự đăng ký, typeID)`: giá trị ưu tiên nhỏ chạy trước (`High=100 < Medium=200 < Low=300 < Last=1000`), hòa thì đăng ký trước chạy trước. Vì vậy `ScriptSystem` (`Medium`) chạy trước `RendererSystem` (`Last`) mà không cần khai báo phụ thuộc. `AnimationSystem` cũng là `Medium`, nên `Application` khai báo rõ `AddDependency<AnimationSystem, ScriptSystem>()`: script đặt parameter trước, animator đọc sau.
 
 Tắt máy theo thứ tự **ngược**: kẻ phụ thuộc bị hủy trước thứ nó phụ thuộc.
 
@@ -211,12 +211,12 @@ màu = ambient_cảnh · ambient_vật_liệu · base
 ```
 ratio  = d / range
 window = clamp(1 − ratio⁴, 0, 1)
-atten  = window² / (d² + 1)
+atten  = window² / max(d², 0.0001)
 ```
 
-`+1` ở mẫu tránh chia cho 0 khi đèn sát bề mặt. Có `range` hữu hạn thì shader bỏ qua được các đèn ở xa.
+Khoảng cách là **mét**, và mẫu là `d²` đúng như `KHR_lights_punctual` của glTF; `max` chỉ chặn chia cho 0 khi đèn cách bề mặt dưới 1 cm. Có `range` hữu hạn thì shader bỏ qua được các đèn ở xa.
 
-**Hình nón của spot**: so `theta = dot(−L, hướng_đèn)` (cosin góc lệch) với cosin của góc nón ngoài và trong, rồi `smoothstep(cosOuter, cosInner, theta)`. Trong nón trong: 1; ngoài nón ngoài: 0; giữa hai nón: chuyển mượt. Vì dùng cosin nên so sánh được mà không phải gọi `acos` ở mỗi pixel.
+**Hình nón của spot**: so `theta = dot(−L, hướng_đèn)` (cosin góc lệch) với cosin của góc nón ngoài và trong, rồi `t²` với `t = clamp((theta − cosOuter)/(cosInner − cosOuter), 0, 1)`, đúng mã tham khảo của `KHR_lights_punctual`. Trong nón trong: 1; ngoài nón ngoài: 0; giữa hai nón: giảm nhanh rồi thoải dần ra rìa. Vì dùng cosin nên so sánh được mà không phải gọi `acos` ở mỗi pixel.
 
 **Cường độ**: màu đèn gửi lên GPU đã **nhân sẵn cường độ** (`GetRadiance()`).
 
@@ -279,13 +279,21 @@ Mỗi đỉnh mang tọa độ texture `(u, v)` ∈ [0,1]² chỉ ra điểm c�
 - glTF đặt gốc UV ở **trên-trái**.
 - Assimp thống nhất về **dưới-trái**; importer glTF của nó đã **lật V** cho ta.
 
-Hai chỗ lật có sẵn trong pipeline: Assimp (cho glTF) và `OpenglTexture::FromFile` (lật ảnh khi nạp bằng stb). Cộng lại là đã đúng. Nếu importer của ta còn bật `aiProcess_FlipUVs` thì lật **lần thứ ba** → ảnh đảo ngược, thân sói đen. Vì thế `AssimpSceneImporter` **không** dùng `FlipUVs`; quy tắc này nằm trong CLAUDE.md và được test bảo vệ (`SceneImportTextureCoordinates`).
+Hai chỗ lật có sẵn trong pipeline: importer (`GltfMeshReader` cho glTF; Assimp cho định dạng khác đã trả về gốc dưới-trái) và `OpenglTexture::FromFile` (lật ảnh khi nạp bằng stb). Cộng lại là đã đúng. Nếu importer của ta còn bật `aiProcess_FlipUVs` thì lật **lần thứ ba** → ảnh đảo ngược, thân sói đen. Vì thế `AssimpSceneImporter` **không** dùng `FlipUVs`; quy tắc này nằm trong CLAUDE.md và được test bảo vệ (`SceneImportTextureCoordinates`).
 
 ### Tìm file texture
 
-File FBX thường ghi **đường dẫn tuyệt đối trên máy tác giả**, không tồn tại trên máy khác. `ResolveTexturePath` thử lần lượt: đường dẫn gốc (tương đối so với thư mục model) → chỉ tên file cạnh model → tên file trong thư mục `textures` cạnh model. `SceneImportTextureFallback` kiểm tra.
+File FBX thường ghi **đường dẫn tuyệt đối trên máy tác giả**, không tồn tại trên máy khác. `TexturePathResolver::Resolve` thử lần lượt: đường dẫn gốc (tương đối so với thư mục model) → chỉ tên file cạnh model → tên file trong thư mục `textures` cạnh model. `SceneImportTextureFallback` kiểm tra.
 
 Resource manager còn lưu **một texture cho mỗi đường dẫn** (`mTexturePathCache`), nên nhiều mesh dùng chung ảnh không nạp lại.
+
+### Normal map và không gian tiếp tuyến
+
+Normal map lưu một pháp tuyến cho mỗi điểm ảnh, để bề mặt phẳng được chiếu sáng như có chi tiết lồi lõm; hình dạng mesh không đổi. Pháp tuyến đó nằm trong **không gian tiếp tuyến** của bề mặt: X theo chiều U tăng (tangent `T`), Y theo chiều V tăng (bitangent `B`), Z theo pháp tuyến `N` của mesh. Shader đổi về thế giới bằng `N' = normalize(x·T + y·B + z·N)`.
+
+- Đỉnh chỉ lưu `T` và một dấu `w` (±1): `B = cross(N, T)·w`. Dấu cần thiết vì UV có thể bị lật gương (hai nửa nhân vật dùng chung một nửa ảnh).
+- Người làm model "nướng" normal map theo một cách tính tangent cụ thể, nên engine phải tính giống. Tangent có trong file thì giữ nguyên; thiếu thì `MeshTangentGenerator` tính bằng **MikkTSpace**, chuẩn mà glTF quy định. Không dùng `aiProcess_CalcTangentSpace` của Assimp: bitangent của nó ngược chiều V.
+- Ở đường nối của UV lật gương, một đỉnh cần hai tangent ngược nhau, nên bộ sinh **tách đôi** đỉnh đó. Vì vậy số đỉnh sau khi nạp có thể nhiều hơn trong file.
 
 ## 9. Quản lý bộ nhớ
 
@@ -322,19 +330,20 @@ Cửa sổ (`IWindow`) báo sự kiện **thô** bằng kiểu riêng của nó 
 Pipeline nhập model (`Domain/Model/`):
 
 ```
-file (.gltf/.glb/.fbx/.obj)
-  → Assimp → aiScene (cây aiNode + aiMesh + aiMaterial)
-  → AssimpSceneImporter → ImportedScene (dữ liệu trung gian, không phụ thuộc engine)
+file .gltf/.glb → GltfReader → GltfDocument → GltfSceneImporter ┐
+file khác       → Assimp → aiScene → AssimpSceneImporter        ┤
+  → ImportedScene (dữ liệu trung gian, không phụ thuộc engine)
   → ModelNodeBuilder → cây Node (Transform + Mesh + MeshMaterial + đèn)
 ```
 
-Tách `ImportedScene` ra giữa có lý do: importer (phụ thuộc Assimp) và builder (phụ thuộc ECS) không biết nhau; dễ test từng bước và có thể thêm importer khác.
+Tách `ImportedScene` ra giữa có lý do: importer (phụ thuộc Assimp hoặc RapidJSON) và builder (phụ thuộc ECS) không biết nhau; dễ test từng bước, và hai importer dùng chung mọi bước phía sau.
 
 - **Giữ nguyên cây node**: transform cục bộ của file được giữ (`ImportedNode`), **không** nướng vào đỉnh. Nhờ vậy Editor cho phép di chuyển từng bộ phận.
-- **Phân rã ma trận**: ma trận 4×4 của `aiNode` được tách thành TRS. Nếu file có shear mà TRS không biểu diễn được, `HasShear = true` và shear bị bỏ.
+- **Phân rã ma trận**: ma trận 4×4 của node được tách thành TRS. Nếu file có shear mà TRS không biểu diễn được, `HasShear = true` và shear bị bỏ.
 - **Quá nhiều node**: ECS có giới hạn component, nên khi số entity cần dựng vượt `maxEntities`, scene bị **gộp thành một node** (`Flattened`), đỉnh/đèn được biến đổi sang tọa độ thế giới.
-- **Vật liệu glTF PBR → Phong**: chỉ lấy `baseColor` (hoặc màu diffuse với định dạng khác) thành `Diffuse`, cùng texture màu gốc và texture specular nếu có. Specular (0,3) và shininess (32) là **giá trị mặc định** của `ImportedMaterial`, không đọc từ file. PBR thật (metallic-roughness) không được hỗ trợ.
-- **`alphaMode`** đọc qua `AI_MATKEY_GLTF_ALPHAMODE` / `AI_MATKEY_GLTF_ALPHACUTOFF`. Định dạng không có khóa này (FBX, OBJ): `Blend` nếu độ mờ < 1, còn lại `Opaque`.
+- **Vật liệu glTF PBR → Phong**: chỉ lấy `baseColor` (hoặc màu diffuse với định dạng khác) thành `Diffuse`, cùng texture màu gốc và texture specular nếu có. Specular (0,3) và shininess (32) là **giá trị mặc định** của `ImportedMaterial`, trừ file do engine xuất (`extras.InputProcessor`). PBR thật (metallic-roughness) không được hỗ trợ.
+- **`alphaMode`**: importer glTF đọc thẳng từ JSON; `AssimpSceneImporter` đọc qua `AI_MATKEY_GLTF_ALPHAMODE` / `AI_MATKEY_GLTF_ALPHACUTOFF`. Định dạng không có khóa này (FBX, OBJ): `Blend` nếu độ mờ < 1, còn lại `Opaque`. Độ mờ chỉ lấy từ `AI_MATKEY_OPACITY` (thiếu thì là 1), **không** lấy từ alpha của màu diffuse: COLLADA để alpha đó bằng 0 ở vật liệu đặc, lấy nhầm thì model vô hình.
+- **Chỉ giữ tam giác**: `aiProcess_Triangulate` không đổi điểm và đường thành tam giác, nên một mesh có thể lẫn các mặt 1 hoặc 2 chỉ số. Importer bỏ các mặt đó cùng những đỉnh chỉ chúng dùng; mesh không còn tam giác nào thì bị bỏ qua kèm cảnh báo, phần còn lại của file vẫn nạp.
 - **Vật liệu → thành phần**: `ModelNodeBuilder::AddMesh` luôn tạo `MeshComponent` + `MeshMaterialComponent(PhongMaterialData)`; chỉ khi `Blend` mới thêm `MeshConfigComponent` bật blending; `Mask` chỉ đặt `AlphaCutoff`.
 - **Tầng**: `Core/` chỉ biết `AlphaCutoff` (một số thực), không biết `AlphaMode`. `Domain/` dịch khái niệm của file sang số cho `Core/`.
 
@@ -361,12 +370,12 @@ Kéo mũi tên dịch chuyển phải đổi chuyển động 2D của chuột t
 
 - **Xoay**: tia cắt **mặt phẳng vuông góc trục xoay** đi qua tâm; góc giữa hai hướng (tâm → điểm cắt) trước và sau là góc xoay.
 - **Kích thước không đổi trên màn hình**: kích thước thế giới của tay cầm tỉ lệ với khoảng cách tới camera, nên gần hay xa nó đều to như nhau.
-- **Bước nhảy**: giữ Ctrl để làm tròn (0,25 đơn vị; 0,1 tỉ lệ; 15 độ).
+- **Bước nhảy**: giữ Ctrl để làm tròn (0,25 m; 0,1 tỉ lệ; 15°).
 - Gizmo là **actor ngoài cây cảnh**: mesh màu đỉnh + `MeshConfigComponent` tắt kiểm tra độ sâu để luôn nổi lên trên, và không bao giờ bị chọn, lưu hay liệt kê.
 
 ### Lưới nền
 
-`GridGizmo` vẽ **một quad** theo camera trên mặt phẳng y = 0, còn các đường kẻ được **fragment shader tìm theo từng pixel**: đường chống răng cưa, bề rộng không đổi trên màn hình, mức lưới (1, 10, 100 đơn vị) mờ dần khi ô quá nhỏ, và mờ theo khoảng cách. Rẻ hơn nhiều so với vẽ hàng nghìn đoạn thẳng.
+`GridGizmo` vẽ **một quad** theo camera trên mặt phẳng y = 0, còn các đường kẻ được **fragment shader tìm theo từng pixel**: đường chống răng cưa, bề rộng không đổi trên màn hình, mức lưới (1, 10, 100 m) mờ dần khi ô quá nhỏ, và mờ theo khoảng cách. Rẻ hơn nhiều so với vẽ hàng nghìn đoạn thẳng.
 
 ## 13. Camera của Editor
 
@@ -390,9 +399,10 @@ Thư viện `Domain/Camera` (`OrbitCamera`, `InputMap`, máy trạng thái `Idle
 |---|---|---|
 | **Entity–Component–System** | `Core/ECS` | hợp thành thay vì kế thừa; dữ liệu liền kề |
 | **Facade** | `Actor`, `Node` | một tay cầm gọn che các `ComponentManager` |
-| **Singleton** | `ComponentManager`, `EntityManager`, `SystemManager`, `Time`, `CameraManager`, `LightManager`, `GlobalMemoryManager` | trạng thái toàn cục của engine, truy cập tại chỗ |
-| **Factory + Spec** | `WindowPlatformFactory`, `RendererPlatformFactory`, `LoggerFactory` | chọn backend qua enum `*Spec`, thêm `Injection` cho test |
-| **Strategy** | `IMaterialData::ApplyMaterial`, `IRendererPlatform`, `IWindow` | thay thuật toán/backend mà không đổi chỗ gọi |
+| **Singleton** | `ComponentManager`, `EntityManager`, `SystemManager`, `Time`, `CameraManager`, `LightManager`, `GlobalMemoryManager`, `AnimatablePropertyRegistry` | trạng thái toàn cục của engine, truy cập tại chỗ |
+| **Factory + Spec** | `WindowPlatformFactory`, `RendererPlatformFactory`, `LoggerFactory`; `KeyInterpolationFactory`, `AnimatorConditionFactory` | chọn backend hoặc thuật toán qua enum `*Spec`; hai factory nền tảng có thêm `Injection` cho test |
+| **Strategy** | `IMaterialData::ApplyMaterial`, `IRendererPlatform`, `IWindow`, `IKeyInterpolation`, `IAnimatorCondition` | thay thuật toán/backend mà không đổi chỗ gọi |
+| **Registry** | `AnimatablePropertyRegistry` | animate một trường mới bằng một lần đăng ký, không sửa hệ thống Animation |
 | **Template Method** | `Script::OnCreate/OnUpdate/OnDestroy`, `ISystem` | khung vòng đời cố định, client điền phần thân |
 | **Observer** | `EventDispatcher`, callback của `IWindow` | tách bên phát khỏi bên nghe |
 | **Visitor** | `IWindowVisitor` | chạm tới cửa sổ cụ thể (ImGui) không phải ép kiểu |
@@ -404,11 +414,12 @@ Thư viện `Domain/Camera` (`OrbitCamera`, `InputMap`, máy trạng thái `Idle
 
 ## 15. Giới hạn đã biết
 
-- **Chưa có animation/xương/skin.** Model có xương vẫn hiện được ở tư thế bind, nhưng không chuyển động.
-- **Chưa có emissive, opacity texture, normal map.** Normal map cần tangent trong `MeshData`, vertex shader và layout đỉnh (đổi thiết kế, cần quyết định trước).
+- **Chưa có xương/skin và chưa đọc animation từ file.** Engine có animation bằng keyframe trên thuộc tính component ([tài liệu 04](04-ANIMATION.md)), nhưng model có xương chỉ hiện ở tư thế bind và không chuyển động.
+- **Chưa vẽ điểm và đường.** File chỉ có điểm hoặc đường (đám mây điểm PLY, đường OBJ) không hiện gì.
+- **Chưa có emissive, opacity texture.**
 - **Vật liệu là Phong, không phải PBR.** Metallic/roughness của glTF chỉ được xấp xỉ.
 - **Trong suốt chỉ sắp xếp theo mesh**, không theo tam giác.
-- **Chưa chuẩn hóa đơn vị**: FBX thường tính bằng cm, glTF bằng m; hai model cùng cảnh có thể lệch cỡ 100 lần.
+- **OBJ, STL, PLY, 3DS không ghi đơn vị**: 1 đơn vị của file được coi là 1 m. Model làm bằng mm hay cm sẽ to gấp 1000 hoặc 100 lần; sửa bằng Scale của node gốc.
 - **Chọn theo hộp bao**, không theo tam giác.
 - **Chỉ backend OpenGL 4.1** (enum có `DirectX`, `Vulkan` nhưng chưa cài đặt) và **chỉ cửa sổ wxWidgets**.
 - **Chưa có build Release hay CI**; test chỉ chạy tay trên Debug.

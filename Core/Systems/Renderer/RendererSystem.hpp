@@ -93,12 +93,16 @@ namespace CoreEngine
         TransparentDraw* AllocateTransparentDraws(size_t count);
         // Squared distance from the camera (or the default view position) to the mesh's bounds center in world space.
         static float GetDistanceSquared(const MeshComponent& mesh, const glm::vec3& viewPosition);
+        // Whether the mesh's model matrix mirrors it (an odd number of negative scales), which turns its winding around.
+        static bool IsMirrored(const MeshComponent& mesh);
 
         // Uses the shader when it isn't bound yet; the first time this frame, also sets the camera uniforms
         // and binds the LightBlock on it.
         void BindShader(IShader* shader, DrawState& state);
         // Sets the camera uniforms (ShaderUniforms.hpp) the shader declares.
         static void ApplyCamera(IShader* shader, const CameraComponent* camera);
+        // Sets the exposure and the tone mapping (ShaderUniforms.hpp) the shader declares.
+        static void ApplyToneMapping(IShader* shader, const CameraComponent* camera);
         // Sets uModel/uNormalMatrix on the bound shader from the entity's TransformComponent (identity without one).
         static void ApplyTransform(const MeshComponent& mesh, const DrawState& state);
         // Binds the shader's LightBlock (when it declares one) to the light buffer's binding point.

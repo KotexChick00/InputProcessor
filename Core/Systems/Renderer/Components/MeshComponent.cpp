@@ -42,6 +42,7 @@ namespace CoreEngine
         mDirty = true;
 
         mBoundsCenter = glm::vec3(0.f);
+        mBoundsHalfSize = glm::vec3(0.f);
         if (!mMeshData.Positions.empty())
         {
             glm::vec3 minimum = mMeshData.Positions.front();
@@ -52,6 +53,7 @@ namespace CoreEngine
                 maximum = glm::max(maximum, position);
             }
             mBoundsCenter = (minimum + maximum) * 0.5f;
+            mBoundsHalfSize = (maximum - minimum) * 0.5f;
         }
     }
 
@@ -90,6 +92,7 @@ namespace CoreEngine
         UploadMeshAttribute(mVertexBuffer.get(), MESH_NORMAL_LOCATION, mMeshData.Normals, 3);
         UploadMeshAttribute(mVertexBuffer.get(), MESH_TEXTURE_COORDINATE_LOCATION, mMeshData.TextureCoordinates, 2);
         UploadMeshAttribute(mVertexBuffer.get(), MESH_COLOR_LOCATION, mMeshData.Colors, 4);
+        UploadMeshAttribute(mVertexBuffer.get(), MESH_TANGENT_LOCATION, mMeshData.Tangents, 4);
 
         mIndexBuffer->SetData(mMeshData.Indices.data(), static_cast<unsigned int>(mMeshData.Indices.size() * sizeof(unsigned int)));
 

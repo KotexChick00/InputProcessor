@@ -153,7 +153,13 @@ namespace CoreEngine
             {
                 depthOptions.Operation = DepthOperation::ReadOnly;
             }
-            mPlatform->ApplyRenderStates(depthOptions, config->StencilOptions, config->BlendOptions, config->CullFaceOptions);
+            CullFaceOptions cullFaceOptions = config->CullFaceOptions;
+            if (cullFaceOptions.Enabled && IsMirrored(mesh))
+            {
+                // The model matrix turns the winding around: what was the front must stay the front
+                cullFaceOptions.CullFaceDirection = cullFaceOptions.CullFaceDirection == CullFaceDirection::ClockWise ? CullFaceDirection::CounterClockWise : CullFaceDirection::ClockWise;
+            }
+            mPlatform->ApplyRenderStates(depthOptions, config->StencilOptions, config->BlendOptions, cullFaceOptions);
         }
 
         mesh.GetVertexBuffer()->Bind();
@@ -204,6 +210,7 @@ namespace CoreEngine
         if (std::find(mFrameUniformShaders.begin(), mFrameUniformShaders.end(), shader) == mFrameUniformShaders.end())
         {
             ApplyCamera(shader, state.Camera);
+            ApplyToneMapping(shader, state.Camera);
             ApplyLightBlock(shader);
             ApplyShadows(shader);
             mFrameUniformShaders.push_back(shader);
@@ -230,6 +237,18 @@ namespace CoreEngine
         if (shader->HasUniform(SHADER_UNIFORM_VIEW_POSITION))
         {
             shader->SetUniform3f(SHADER_UNIFORM_VIEW_POSITION, viewPosition.x, viewPosition.y, viewPosition.z);
+        }
+    }
+
+    void RendererSystem::ApplyToneMapping(IShader* shader, const CameraComponent* camera)
+    {
+        if (shader->HasUniform(SHADER_UNIFORM_EXPOSURE))
+        {
+            shader->SetUniform1f(SHADER_UNIFORM_EXPOSURE, camera != nullptr ? glm::exp2(camera->GetExposure()) : 1.f);
+        }
+        if (shader->HasUniform(SHADER_UNIFORM_TONE_MAPPING))
+        {
+            shader->SetUniform1i(SHADER_UNIFORM_TONE_MAPPING, static_cast<int>(LightManager::GetInstance().GetToneMapping()));
         }
     }
 
@@ -290,6 +309,12 @@ namespace CoreEngine
         return glm::dot(offset, offset);
     }
 
+    bool RendererSystem::IsMirrored(const MeshComponent& mesh)
+    {
+        const TransformComponent* transform = GetEnabledComponent<TransformComponent>(mesh.GetOwner());
+        return transform != nullptr && glm::determinant(glm::mat3(transform->GetModelMatrix())) < 0.f;
+    }
+
     void RendererSystem::ApplyLightBlock(IShader* shader)
     {
         // Only a shader that declares the block, so a custom shader without it doesn't log every frame.
@@ -307,8 +332,7 @@ namespace CoreEngine
         }
 
         LightManager& lightManager = LightManager::GetInstance();
-        const glm::vec3 viewPosition = camera != nullptr ? camera->GetPosition() : DEFAULT_VIEW_POSITION;
-        lightManager.BuildLightBlock(mLightBlock, mShadowCasters, viewPosition);
+        lightManager.BuildLightBlock(mLightBlock, mShadowCasters);
         if (mShadowRenderer != nullptr)
         {
             mShadowRenderer->Render(mShadowCasters, mLightBlock, meshes, camera, lightManager.GetShadowSettings(), mConfiguration.ViewPortOptions);

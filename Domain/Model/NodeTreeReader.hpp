@@ -1,0 +1,21 @@
+#pragma once
+#include <Model/ImportedScene.hpp>
+#include <Scene/Node.hpp>
+
+#include <functional>
+
+namespace Model {
+	// Chiều ngược của ModelNodeBuilder: đọc cây Node (TransformComponent, MeshComponent, vật liệu, đèn) thành ImportedScene, để
+	// một ISceneExporter ghi ra file.
+	//
+	// Component bị tắt, camera, skybox, script, animator, shader riêng, texture không rõ nguồn và trạng thái vẽ mà glTF không có
+	// (depth, stencil, thứ tự vẽ) không được đọc: mỗi thứ có một mục trong ImportedScene::Warnings.
+	class NodeTreeReader {
+	public:
+		// Nguồn của một texture (ImportedTexture::Source rỗng khi không biết): ITexture không cho đọc lại điểm ảnh.
+		using TextureLookup = std::function<ImportedTexture(CoreEngine::ITexture*)>;
+
+		// Các node con của root thành node gốc của cảnh. Bản thân root chỉ thành một node khi nó mang transform, mesh hoặc đèn.
+		static ImportedScene Read(const CoreEngine::Node& root, const TextureLookup& findTexture);
+	};
+}

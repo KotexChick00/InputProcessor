@@ -1,5 +1,5 @@
 #include <Editor/Scene/ModelImport.hpp>
-#include <Model/Importers/AssimpModelImporter/AssimpSceneImporter.hpp>
+#include <Model/Importers/SceneImporterFactory.hpp>
 #include <Model/ModelNodeBuilder.hpp>
 #include <chrono>
 #include <filesystem>
@@ -12,8 +12,8 @@ namespace Editor
         ModelImportResult result;
         const auto loadStart = std::chrono::steady_clock::now();
 
-        Model::AssimpSceneImporter importer(resources);
-        const std::unique_ptr<Model::ImportedScene> scene = importer.ImportScene(path.c_str(), maxEntities);
+        const std::unique_ptr<Model::ISceneImporter> importer = Model::SceneImporterFactory::Create(Model::SceneImporterFactory::GetSpec(path), resources);
+        const std::unique_ptr<Model::ImportedScene> scene = importer->ImportScene(path.c_str(), maxEntities);
         if (scene == nullptr)
         {
             return result;
@@ -36,28 +36,11 @@ namespace Editor
             }
         }
         result.Flattened = scene->Flattened;
-        const auto addTexture = [&result](CoreEngine::ITexture* texture, const std::string& source)
+        result.Warnings = scene->Warnings;
+        for (const Model::ImportedTexture& texture : scene->Textures)
         {
-            if (texture == nullptr || source.empty())
-            {
-                return;
-            }
-            for (const auto& known : result.Textures)
-            {
-                if (known.first == texture)
-                {
-                    return;
-                }
-            }
-            result.Textures.emplace_back(texture, source);
-        };
-        for (const Model::ImportedNode& node : scene->Nodes)
-        {
-            for (const Model::ImportedMesh& mesh : node.Meshes)
-            {
-                addTexture(mesh.Material.DiffuseTexture, mesh.Material.DiffuseTextureSource);
-                addTexture(mesh.Material.SpecularTexture, mesh.Material.SpecularTextureSource);
-            }
+            result.Textures.emplace_back(texture.Texture, texture.Source);
+            result.TextureOrigins.push_back({texture.EmbeddedBytes, texture.Sampler});
         }
         root->Traverse([&result](const CoreEngine::Node&) { ++result.NodeCount; });
         result.LoadMilliseconds = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - loadStart).count();
