@@ -16,11 +16,11 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 
 | Luật (xếp theo lần thay đổi gần nhất, mới nhất trên cùng) | Thêm ở | Đổi ở |
 |---|---|---|
-| `main()` của mọi executable test gọi `ExitOnFailure()` trước tiên (mục "Build & test") | commit này (hash chờ điền) | chưa có |
-| Đèn nhập từ file: góc nón là nửa góc, FBX phải chia đôi; `range` của glTF đọc từ metadata (mục "Design principle") | commit này (hash chờ điền) | chưa có |
-| Mô tả Renderer (mục "Core architecture") | `a2f09f9` | commit này (`01c8307`) (mô tả: skybox, bóng, framebuffer tách ba loại, depth không stencil), commit này (0b64af1) (mô tả: vật MASK chỉ đổ bóng phần đặc), commit này (6b665bf) (mô tả: framebuffer độ sâu có stencil tùy chọn), commit này (hash chờ điền) (mô tả: mọi đèn của `LightBlock` đều có chỗ cho bóng, atlas và mảng cubemap nở theo số đèn, `LightFrustum`, texture unit 14–15, phơi sáng và tone mapping) |
-| Mô tả Editor (mục "Build & test") | `8456413` | commit này (`01c8307`) (mô tả: `SkyboxInspector`, panel Lighting, kéo thả file để mở model), commit này (75fa6c3) (mô tả: `ImportModel` đăng ký texture của model vào `TextureLibrary`), commit này (hash chờ điền) (mô tả: panel Lighting có tone mapping và phơi sáng của camera Editor) |
-| Mô tả vị trí fixture test: hai nhóm `models/<định dạng>/` và `features/` (mục "Build & test", "Design principle") | commit này (0215165) | commit này (hash chờ điền) (mô tả: thêm `features/fbx/`) |
+| `main()` của mọi executable test gọi `ExitOnFailure()` trước tiên (mục "Build & test") | commit này (1064adc) | chưa có |
+| Đèn nhập từ file: góc nón là nửa góc, FBX phải chia đôi; `range` của glTF đọc từ metadata (mục "Design principle") | commit này (1064adc) | chưa có |
+| Mô tả Renderer (mục "Core architecture") | `a2f09f9` | commit này (`01c8307`) (mô tả: skybox, bóng, framebuffer tách ba loại, depth không stencil), commit này (0b64af1) (mô tả: vật MASK chỉ đổ bóng phần đặc), commit này (6b665bf) (mô tả: framebuffer độ sâu có stencil tùy chọn), commit này (1064adc) (mô tả: mọi đèn của `LightBlock` đều có chỗ cho bóng, atlas và mảng cubemap nở theo số đèn, `LightFrustum`, texture unit 14–15, phơi sáng và tone mapping) |
+| Mô tả Editor (mục "Build & test") | `8456413` | commit này (`01c8307`) (mô tả: `SkyboxInspector`, panel Lighting, kéo thả file để mở model), commit này (75fa6c3) (mô tả: `ImportModel` đăng ký texture của model vào `TextureLibrary`), commit này (1064adc) (mô tả: panel Lighting có tone mapping và phơi sáng của camera Editor) |
+| Mô tả vị trí fixture test: hai nhóm `models/<định dạng>/` và `features/` (mục "Build & test", "Design principle") | commit này (0215165) | commit này (1064adc) (mô tả: thêm `features/fbx/`) |
 | Normal map: quy ước tangent, `MeshTangentGenerator`, không dùng `aiProcess_CalcTangentSpace` (mục "Design principle") | commit này (f99313f) | chưa có |
 | Danh sách thư viện phụ thuộc (mục "Build & test") | `ffcf4ad` | commit này (f99313f) (mô tả: thêm MikkTSpace) |
 | Animation (`Systems/Animation/`), `AnimationSystem` chạy sau `ScriptSystem`, `AnimatorComponent::SetParameter` (mục "Core architecture") | commit này (b038bbf) | chưa có |
@@ -49,7 +49,7 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 
 ---
 
-## commit này (hash chờ điền): đèn, bóng và tone mapping
+## commit này (1064adc): đèn, bóng và tone mapping
 
 Loại: **thêm luật** (`ExitOnFailure`, mục "Build & test"; đèn nhập từ file, mục "Design principle") và **mô tả** (Renderer, Editor, vị trí fixture).
 
@@ -57,7 +57,7 @@ Commit code đi kèm (làm trước, đã build bằng MSVC, năm bộ test đ�
 
 Đối chiếu với luật khác: không mâu thuẫn. Phơi sáng là của camera, còn tone mapping là của cả cảnh như ambient và `ShadowSettings`, nên câu "these settings are scene-wide" của mục Editor vẫn đúng và chỉ thêm câu nói riêng về phơi sáng.
 
-| | Trước (`43c74a7`) | Sau (commit này (hash chờ điền)) |
+| | Trước (`43c74a7`) | Sau (commit này (1064adc)) |
 |---|---|---|
 | Mục "Build & test", test | không nói gì; `assert` hỏng mở hộp thoại của MSVC và chờ bấm, ctest chỉ báo "Timeout" | `main()` của mọi executable test gọi `ExitOnFailure()` (`tests/ExitOnFailure.hpp`) trước tiên |
 | Mục "Build & test", fixture | `features/` có `gltf/`, `glb/` | thêm `fbx/` |
