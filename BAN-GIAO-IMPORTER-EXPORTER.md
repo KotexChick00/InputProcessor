@@ -1,6 +1,6 @@
 # Bàn giao: importer và exporter glTF
 
-Cập nhật: 2026-12-22. Code và số dòng được đối chiếu ở commit `7bda84d`, nhánh `claude/merge-importer-exporter-clang-389bab`; B1 làm sau đó đã dời số dòng trong importer, exporter và renderer, nên tìm theo tên hàm nếu số dòng lệch.
+Cập nhật: 2026-12-23. Code và số dòng được đối chiếu ở commit `7bda84d`, nhánh `claude/merge-importer-exporter-clang-389bab`; B1 làm sau đó đã dời số dòng trong importer, exporter và renderer, nên tìm theo tên hàm nếu số dòng lệch.
 
 Đọc trước: `CLAUDE.md` (luật làm việc), [docs/02](docs/02-KIEN-TRUC-MA-NGUON.md) (mục "Importer glTF riêng" và "Exporter glTF"), [thiết kế importer và exporter](docs/superpowers/specs/2026-12-22-gltf-importer-exporter-design.md). Việc cần renderer dựa trên [BAN-GIAO-GLTF.md](BAN-GIAO-GLTF.md).
 
@@ -9,9 +9,9 @@ Cập nhật: 2026-12-22. Code và số dòng được đối chiếu ở commit
 - **Nhóm A (A1 đến A7) đã xong**, mỗi việc một commit, năm bộ test đạt.
 - **Đã bấm thử trong Editor**, mọi việc ở mục 3 đều đạt. Lỗi `aspectRatio` tìm ra khi đó đã sửa ở `7bda84d`.
 - **B1, vật liệu PBR, đã xong** (2026-12-22) trên nhánh `claude/pbr-gltf-importer-exporter-e8f175`, `11a5b96` đến `1d3e155`. Kết quả và giới hạn ở mục 5.
-- **Việc tiếp theo: B2**, bộ UV thứ hai và `KHR_texture_transform`.
+- **Việc tiếp theo: B2**, bộ UV thứ hai và `KHR_texture_transform`. Bàn giao riêng: [BAN-GIAO-TEXTURE-TRANSFORM.md](BAN-GIAO-TEXTURE-TRANSFORM.md).
 - **Phiên mới phải làm trên code của nhánh PBR, không phải `master`:** hơn 80 commit ở đây chưa có trong `master`. Cách lấy ở mục 8.
-- **Chưa push, chưa có PR**, theo quyết định của chủ repo. Cả hai nhánh có đủ mọi commit của `master` (`5b94656`), nên gộp vào `master` là fast-forward, không có xung đột. Nhánh PBR nối tiếp nhánh `claude/merge-importer-exporter-clang-389bab`.
+- **Nhánh PBR đã push** (2026-12-23, theo yêu cầu của chủ repo), **chưa có PR**. Nhánh `claude/merge-importer-exporter-clang-389bab` chưa push. Cả hai có đủ mọi commit của `master` (`5b94656`), nên gộp vào `master` là fast-forward, không có xung đột. Nhánh PBR nối tiếp nhánh `claude/merge-importer-exporter-clang-389bab`.
 - Cả hai đã gồm `claude/gltf-importer-exporter-16622f` và `claude/strange-torvalds-be9d51` (cấu hình clang-tidy, clang-format).
 
 ## 2. Đã làm
@@ -120,13 +120,7 @@ Cách làm ở [docs/02](docs/02-KIEN-TRUC-MA-NGUON.md) (mục "Hai loại vật
 - Ô chọn màu không hiện được kênh lớn hơn 1: chỉnh Emissive Strength thay vào đó.
 ### B2. Bộ UV thứ hai và `KHR_texture_transform`
 
-**Hiện nay.** `GltfMeshReader` chỉ đọc `TEXCOORD_0` (`GltfMeshReader.cpp:182`); importer cảnh báo rồi vẽ bằng UV gốc (`GltfSceneImporter.cpp:445`, `:447`). `GltfTextureInfo` đã giữ đủ `TexCoord` và `Transform`.
-
-**Cần làm.** Thêm bộ UV thứ hai vào `MeshData`, thêm số bộ UV và transform cho từng texture của vật liệu, rồi ghi lại khi xuất.
-
-**Bẫy.** Engine dùng V ngược với file (`1 - V`), nên offset, góc xoay và tỉ lệ phải đổi theo. Test đang khẳng định hai cảnh báo này ở `test_engine_logic.cpp:2240-2242`.
-
-**Xong khi.** `MultiUVTest`, `TextureTransformTest`, `TextureTransformMultiTest` đúng.
+Xem [BAN-GIAO-TEXTURE-TRANSFORM.md](BAN-GIAO-TEXTURE-TRANSFORM.md): công thức, chỗ cần sửa, câu hỏi cho chủ repo, test. Đoạn GLSL trong đặc tả của extension này xoay ngược chiều, đừng chép.
 
 ### B3. Skin
 
