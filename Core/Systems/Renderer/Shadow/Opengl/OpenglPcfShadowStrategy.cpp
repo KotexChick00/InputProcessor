@@ -14,12 +14,13 @@ namespace CoreEngine
 uniform int uPcfKernelRadius = 1;
 float SampleShadow(vec2 uv, float currentDepth, float bias, vec4 tile)
 {
+    vec2 texel = uShadowTexelSize / tile.zw; // uv covers the light's tile, not the whole atlas
     float shadow = 0.0;
     for (int x = -uPcfKernelRadius; x <= uPcfKernelRadius; ++x)
     {
         for (int y = -uPcfKernelRadius; y <= uPcfKernelRadius; ++y)
         {
-            float closestDepth = ShadowDepthAt(uv + vec2(x, y) * uShadowTexelSize, tile);
+            float closestDepth = ShadowDepthAt(uv + vec2(x, y) * texel, tile);
             shadow += currentDepth - bias > closestDepth ? 1.0 : 0.0;
         }
     }

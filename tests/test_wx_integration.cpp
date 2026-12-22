@@ -533,9 +533,10 @@ public:
         CoreEngine::LightManager::GetInstance().SetAmbient(CoreEngine::ColorRGBA(0, 0, 0));
     }
 
-    // Draws the scene now and returns the red of the pixel showing the world position.
-    int RenderAndRead(const glm::vec3& world) {
-        GetRenderer()->OnUpdate(0.0f);
+    static void Render() { GetRenderer()->OnUpdate(0.0f); }
+
+    // The red of the pixel showing the world position in the last image drawn by Render().
+    int Read(const glm::vec3& world) const {
         const auto viewport = GetRenderer()->GetConfig().ViewPortOptions;
         const glm::vec3 screen = glm::project(world, camera->GetViewMatrix(), camera->GetProjectionMatrix(), glm::vec4(0, 0, viewport.Width, viewport.Height));
         unsigned char pixel[4] = {};
@@ -553,16 +554,61 @@ public:
         for (float height : {0.25f, 0.5f, 1.0f, 2.0f, 4.0f}) {
             transform->SetPosition(glm::vec3(0, height, 0));
             light->Intensity = 0.5f * height * height;
-            const int red = RenderAndRead(glm::vec3(0));
+            Render();
+            const int red = Read(glm::vec3(0));
             std::cout << "  point light at " << height << " m: " << red << ", expected 128\n";
             assert(std::abs(red - 128) <= 2);
         }
         light->SetEnabled(false);
     }
 
+    // PCF averages (2r + 1)^2 samples one shadow map texel apart, so the edge of a shadow fades over 2r texels. The light
+    // travels along (1, -1, 0): the cube at height 2 shadows the plane at x = 2, and the edge of its shadow at z = 0.5 is
+    // as long in the shadow map as on the plane.
+    void CheckPcfWidth() {
+        CoreEngine::ECS::Actor cube = ShadowApplication::CreateMeshActor(ShadowApplication::CreateCube(0.5f), glm::vec3(0, 2, 0));
+        CoreEngine::ECS::Actor sun = CoreEngine::ECS::CreateActor();
+        sun.AddComponent<CoreEngine::TransformComponent>()->SetForward(glm::normalize(glm::vec3(1, -1, 0)), glm::vec3(0, 0, 1));
+        auto* light = sun.AddComponent<CoreEngine::DirectionalLightComponent>();
+        light->CastShadows = true;
+
+        auto& lights = CoreEngine::LightManager::GetInstance();
+        const CoreEngine::ShadowSettings before = lights.GetShadowSettings();
+        for (int radius : {0, 1, 2, 3}) {
+            CoreEngine::ShadowSettings settings = before;
+            settings.SoftShadow = CoreEngine::SoftShadowSpec::PCF;
+            settings.PcfKernelRadius = radius;
+            settings.AtlasSize = 1024; // Large texels: a light's map is half as wide as the atlas
+            lights.SetShadowSettings(settings);
+            const float texel = 2.0f * settings.DirectionalDistance / static_cast<float>(settings.AtlasSize);
+
+            // Along the plane from the middle of the shadow to the light, in steps of a tenth of a texel
+            Render();
+            const int shadowed = Read(glm::vec3(2, 0, 0)), lit = Read(glm::vec3(2, 0, 1.0f));
+            assert(shadowed + 60 < lit);
+            float first = 1.0f, last = 0.0f;
+            const int steps = static_cast<int>(10.0f / texel);
+            for (int step = 0; step < steps; ++step) {
+                const float z = static_cast<float>(step) * texel * 0.1f;
+                const int red = Read(glm::vec3(2, 0, z));
+                if (red > shadowed + 1 && red < lit - 1) {
+                    first = std::min(first, z);
+                    last = std::max(last, z);
+                }
+            }
+            const float width = std::max(last - first, 0.0f) / texel;
+            std::cout << "  PCF radius " << radius << ": the edge fades over " << width << " texels, expected " << 2 * radius << "\n";
+            assert(std::abs(width - 2.0f * radius) < 0.5f);
+        }
+        lights.SetShadowSettings(before);
+        light->SetEnabled(false);
+        cube.GetComponent<CoreEngine::MeshComponent>()->SetEnabled(false);
+    }
+
     void OnLoopClient() override {
         if (checked) return;
         CheckInverseSquareFalloff();
+        CheckPcfWidth();
         checked = true;
         RequestClose();
     }
