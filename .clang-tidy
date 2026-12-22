@@ -79,6 +79,11 @@ CheckOptions:
   readability-identifier-naming.NamespaceCase: CamelCase
   readability-identifier-naming.ClassCase: CamelCase
   readability-identifier-naming.ClassIgnoredRegexp: 'wx[A-Z].*' # Forward declarations of wxWidgets
+  # Interfaces start with I. clang-tidy cannot tell an interface from another abstract class, so this covers every class
+  # with a pure virtual function; one that is only partly implemented is named Base*, and the older ones are listed.
+  readability-identifier-naming.AbstractClassCase: CamelCase
+  readability-identifier-naming.AbstractClassPrefix: I
+  readability-identifier-naming.AbstractClassIgnoredRegexp: 'Base[A-Z].*|KeyboardInput|MouseInput|MemoryAllocator|wx[A-Z].*'
   readability-identifier-naming.StructCase: CamelCase
   readability-identifier-naming.EnumCase: CamelCase
   readability-identifier-naming.EnumConstantCase: CamelCase
