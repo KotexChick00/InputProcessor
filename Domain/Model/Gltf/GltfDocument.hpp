@@ -1,0 +1,200 @@
+#pragma once
+#include <glm/glm.hpp>
+#include <glm/gtc/quaternion.hpp>
+
+#include <cstdint>
+#include <map>
+#include <optional>
+#include <string>
+#include <vector>
+
+// Nội dung một file glTF 2.0, đúng theo cấu trúc JSON của đặc tả và không biết gì về engine.
+// Chỉ số trỏ tới phần tử khác là int, -1 nghĩa là file không nêu. Giá trị khởi tạo là mặc định của đặc tả.
+namespace Model {
+	enum class GltfComponentType {
+		Byte = 5120,
+		UnsignedByte = 5121,
+		Short = 5122,
+		UnsignedShort = 5123,
+		UnsignedInt = 5125,
+		Float = 5126
+	};
+
+	enum class GltfAccessorType { Scalar, Vec2, Vec3, Vec4, Mat2, Mat3, Mat4 };
+
+	enum class GltfPrimitiveMode { Points, Lines, LineLoop, LineStrip, Triangles, TriangleStrip, TriangleFan };
+
+	enum class GltfAlphaMode { Opaque, Mask, Blend };
+
+	enum class GltfLightType { Directional, Point, Spot };
+
+	struct GltfScene {
+		std::string Name;
+		std::vector<int> Nodes; // các node gốc
+	};
+
+	struct GltfNode {
+		std::string Name;
+		std::vector<int> Children;
+		int Mesh = -1;
+		int Light = -1;                  // KHR_lights_punctual
+		std::optional<glm::mat4> Matrix; // có thì thay cho Translation, Rotation, Scale
+		glm::vec3 Translation{ 0.0f };
+		glm::quat Rotation{ 1.0f, 0.0f, 0.0f, 0.0f };
+		glm::vec3 Scale{ 1.0f };
+		// extras.InputProcessor.castShadows
+		std::optional<bool> CastMeshShadows;
+		std::optional<bool> CastLightShadows;
+	};
+
+	struct GltfPrimitive {
+		std::map<std::string, int> Attributes; // tên (POSITION, NORMAL...) -> accessor
+		int Indices = -1;
+		int Material = -1;
+		GltfPrimitiveMode Mode = GltfPrimitiveMode::Triangles;
+		bool HasMorphTargets = false;
+	};
+
+	struct GltfMesh {
+		std::string Name;
+		std::vector<GltfPrimitive> Primitives;
+	};
+
+	// Các phần tử của accessor được thay giá trị: Count chỉ số tăng dần và Count giá trị, mỗi loại ở một bufferView.
+	struct GltfSparse {
+		uint64_t Count = 0;
+		int IndicesBufferView = -1;
+		uint64_t IndicesByteOffset = 0;
+		GltfComponentType IndicesType = GltfComponentType::UnsignedInt;
+		int ValuesBufferView = -1;
+		uint64_t ValuesByteOffset = 0;
+	};
+
+	struct GltfAccessor {
+		int BufferView = -1; // không có: mọi phần tử bằng 0
+		uint64_t ByteOffset = 0;
+		GltfComponentType ComponentType = GltfComponentType::Float;
+		bool Normalized = false;
+		uint64_t Count = 0;
+		GltfAccessorType Type = GltfAccessorType::Scalar;
+		std::optional<GltfSparse> Sparse;
+		std::vector<double> Min, Max;
+	};
+
+	struct GltfBufferView {
+		int Buffer = -1;
+		uint64_t ByteOffset = 0;
+		uint64_t ByteLength = 0;
+		uint64_t ByteStride = 0; // 0: các phần tử nằm sát nhau
+		int Target = 0;          // 34962 đỉnh, 34963 chỉ số, 0 không nêu
+	};
+
+	struct GltfBuffer {
+		std::string Uri;
+		uint64_t ByteLength = 0;
+		std::vector<unsigned char> Data; // ByteLength byte; rỗng khi file không nói dữ liệu nằm ở đâu
+	};
+
+	// KHR_texture_transform
+	struct GltfTextureTransform {
+		glm::vec2 Offset{ 0.0f };
+		float Rotation = 0.0f; // radian
+		glm::vec2 Scale{ 1.0f };
+		std::optional<int> TexCoord; // thay cho TexCoord của GltfTextureInfo
+	};
+
+	struct GltfTextureInfo {
+		int Index = -1;
+		int TexCoord = 0;
+		float Scale = 1.0f; // scale của normalTexture, strength của occlusionTexture
+		std::optional<GltfTextureTransform> Transform;
+	};
+
+	// KHR_materials_pbrSpecularGlossiness
+	struct GltfSpecularGlossiness {
+		glm::vec4 DiffuseFactor{ 1.0f };
+		glm::vec3 SpecularFactor{ 1.0f };
+		float GlossinessFactor = 1.0f;
+		GltfTextureInfo DiffuseTexture;
+		GltfTextureInfo SpecularGlossinessTexture;
+	};
+
+	// extras.InputProcessor của material: các giá trị Phong mà glTF không có chỗ chứa. Mặc định như ImportedMaterial.
+	struct GltfPhongExtras {
+		glm::vec3 Ambient{ 1.0f };
+		glm::vec3 Specular{ 0.3f };
+		float Shininess = 32.0f;
+		GltfTextureInfo SpecularTexture;
+	};
+
+	struct GltfMaterial {
+		std::string Name;
+		bool HasMetallicRoughness = false; // file có khối pbrMetallicRoughness
+		glm::vec4 BaseColorFactor{ 1.0f };
+		float MetallicFactor = 1.0f;
+		float RoughnessFactor = 1.0f;
+		GltfTextureInfo BaseColorTexture;
+		GltfTextureInfo MetallicRoughnessTexture;
+		GltfTextureInfo NormalTexture;
+		GltfTextureInfo OcclusionTexture;
+		GltfTextureInfo EmissiveTexture;
+		glm::vec3 EmissiveFactor{ 0.0f };
+		GltfAlphaMode Alpha = GltfAlphaMode::Opaque;
+		float AlphaCutoff = 0.5f;
+		bool DoubleSided = false;
+		std::optional<GltfSpecularGlossiness> SpecularGlossiness;
+		std::optional<GltfPhongExtras> Phong;
+	};
+
+	struct GltfTexture {
+		int Sampler = -1;
+		int Source = -1; // ảnh; -1 khi ảnh chỉ có trong một extension
+	};
+
+	// Các giá trị là hằng số OpenGL như trong file.
+	struct GltfSampler {
+		int MagFilter = 0; // 0: file không nêu
+		int MinFilter = 0;
+		int WrapS = 10497; // REPEAT
+		int WrapT = 10497;
+	};
+
+	struct GltfImage {
+		std::string Name;
+		std::string Uri; // rỗng khi ảnh nằm trong BufferView
+		std::string MimeType;
+		int BufferView = -1;
+	};
+
+	// KHR_lights_punctual: candela cho point và spot, lux cho directional; mét; radian (nửa góc).
+	struct GltfLight {
+		std::string Name;
+		GltfLightType Type = GltfLightType::Directional;
+		glm::vec3 Color{ 1.0f };
+		float Intensity = 1.0f;
+		std::optional<float> Range; // không có: không giới hạn
+		float InnerConeAngle = 0.0f;
+		float OuterConeAngle = 0.785398163f; // pi / 4
+	};
+
+	struct GltfDocument {
+		int Scene = -1; // -1 chỉ khi file không có node nào
+		std::vector<GltfScene> Scenes;
+		std::vector<GltfNode> Nodes;
+		std::vector<GltfMesh> Meshes;
+		std::vector<GltfAccessor> Accessors;
+		std::vector<GltfBufferView> BufferViews;
+		std::vector<GltfBuffer> Buffers;
+		std::vector<GltfMaterial> Materials;
+		std::vector<GltfTexture> Textures;
+		std::vector<GltfSampler> Samplers;
+		std::vector<GltfImage> Images;
+		std::vector<GltfLight> Lights;
+		std::vector<std::string> ExtensionsUsed;
+		std::vector<std::string> ExtensionsRequired;
+		// Những phần chỉ đếm để báo là không được đọc.
+		size_t SkinCount = 0;
+		size_t AnimationCount = 0;
+		size_t CameraCount = 0;
+	};
+}

@@ -3,6 +3,7 @@
     "assimp",
     "glm",
     "mikktspace",
+    "rapidjson",
     "spdlog",
     "stb",
     "wxwidgets",
