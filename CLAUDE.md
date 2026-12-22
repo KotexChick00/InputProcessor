@@ -62,10 +62,11 @@ The base design of this codebase is the one of the `2252013/AnTruong-Claude` bra
 
 ## Coding rules (C# style)
 
-These rules are for `Core/` (the formatting part is encoded in `Core/.clang-format`). `Editor/` follows the same naming (except for constants, see "Naming"), Allman/4-space formatting and structure rules, with `namespace Editor` instead of `CoreEngine`. `Domain/` keeps its own existing style (tabs, K&R braces, `Model` / `Domain::Camera::...` namespaces) and new `Domain/` files match the style of their neighbours; don't reformat existing `Domain/` files. After editing a file in `Core/`, run clang-format on it (Visual Studio ships it at `VC/Tools/Llvm/x64/bin/clang-format.exe`):
+These rules are for `Core/` (the formatting part is encoded in the `.clang-format` at the repo root, which also covers `Editor/`, `tests/` and `main.cpp`). `Editor/` follows the same naming (except for constants, see "Naming"), Allman/4-space formatting and structure rules, with `namespace Editor` instead of `CoreEngine`. `Domain/` keeps its own existing style (tabs, K&R braces, `Model` / `Domain::Camera::...` namespaces; `Domain/.clang-format`, and `Domain/Camera/.clang-format` because the camera files put braces on their own line) and new `Domain/` files match the style of their neighbours; don't reformat existing `Domain/` files. Run clang-format (version 22 or newer; Visual Studio 2026 ships it at `VC/Tools/Llvm/x64/bin/clang-format.exe`) on the whole of a new file, but only on the lines you changed in an existing one, in `Core/` too: lines are wrapped at 120 columns, much like CSharpier does, and most of the old code was written without that limit:
 
 ```sh
-clang-format -i --style=file <file>
+clang-format -i --style=file <new file>
+clang-format -i --style=file --lines=<first>:<last> <file>    # only these lines; --lines can be repeated
 ```
 
 clang-format does **not** reformat the bodies of lambdas passed as arguments (e.g. the callbacks in `Application::SetupEvents`, the `WxEngineFrame`/`WxEngineCanvas` handlers in `WxWindow.cpp`): write those blocks in Allman style by hand. `SortIncludes` is off because the wx/glad include order matters.
