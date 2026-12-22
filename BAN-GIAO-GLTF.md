@@ -1,6 +1,6 @@
 # Bàn giao: xem file glTF đạt tiêu chuẩn của Khronos
 
-Cập nhật: 2026-12-22. Code được đối chiếu ở commit `398ad19`, nhánh `claude/animation-normal-map`.
+Cập nhật: 2026-12-22. Code được đối chiếu ở commit `398ad19`, nhánh `claude/animation-normal-map`. Bước 0 đã xong phần đọc và thiết kế; đang chờ chủ repo trả lời mục 6.
 
 Đọc trước: `CLAUDE.md` (luật làm việc), [BAN-GIAO.md](BAN-GIAO.md) (tình trạng các nhánh, cách build), [docs/02-KIEN-TRUC-MA-NGUON.md](docs/02-KIEN-TRUC-MA-NGUON.md) (kiến trúc).
 
@@ -21,7 +21,11 @@ Tài liệu của Khronos nói trình xem muốn được chứng nhận cần h
 
 ## 2. Tiêu chí của Khronos
 
-Nguồn: kho [KhronosGroup/3DC-Certification](https://github.com/KhronosGroup/3DC-Certification) (tài liệu V1.1.1) và [đặc tả glTF 2.0](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html). Nội dung dưới đây do công cụ đọc trang web tóm tắt lại; đọc bản gốc trước khi chốt ngưỡng hay viết test.
+Nguồn, đã đọc bản gốc ngày 2026-12-22:
+
+- Kho [KhronosGroup/3DC-Certification](https://github.com/KhronosGroup/3DC-Certification), tài liệu V1.1.1, commit `b72468a7a5` (2022-03-03).
+- [Đặc tả glTF 2.0](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html).
+- Mã nguồn trình xem mẫu [3DC-Sample-Viewer](https://github.com/KhronosGroup/3DC-Sample-Viewer), commit `3d58511882` (2021-06-18), và bộ vẽ nó dùng, [glTF-Sample-Viewer](https://github.com/KhronosGroup/glTF-Sample-Viewer) bản 1.0.7, commit `9e097edbf9` (2021-06-01).
 
 **Khả năng bắt buộc**
 
@@ -53,24 +57,47 @@ Nguồn: kho [KhronosGroup/3DC-Certification](https://github.com/KhronosGroup/3D
 **Ngưỡng**
 
 - Vật phân tích (cubes, grayscale, spheres): giá trị sRGB lệch tối đa 5% so với ảnh tham chiếu.
-- Mọi ảnh: SSIM từ 0.7 và PSNR từ 20 trở lên (`evaluation/thresholds.csv`). Ảnh dưới ngưỡng bị đánh dấu để người xem lại.
+- Mọi ảnh: SSIM **lớn hơn** 0.7 và PSNR **lớn hơn** 20. Đúng bằng ngưỡng cũng không đạt: `evaluation.py` so `ssim > 0.70`, `psnr > 20.0`. Ảnh không qua ngưỡng bị đánh dấu để người xem lại.
 - Ảnh tham chiếu là `models/<Model>/rr-*.png`; công cụ so sánh là `evaluation/evaluation.py` (Python 3, cần `scikit-image`, `numpy`, `sewar`, `reportlab`).
+- `evaluation.py` **không chấm** tiêu chí 5%: nó chỉ xuất ảnh đánh dấu các điểm lệch quá 0.05 (dòng 86). Phải tự viết phép đo này cho ba vật phân tích.
+- `evaluation.py` không chạy được nguyên trạng trên máy này: dòng 36 gọi `structural_similarity(..., multichannel=True)`, tham số đã bị bỏ từ scikit-image 0.20.0, còn máy chỉ có Python 3.13. Cần một bản sao đổi tham số đó thành `channel_axis=-1`.
 
 **Điểm tài liệu không nêu hoặc tự mâu thuẫn**
 
-- Không nêu tone mapping, khử răng cưa, có tắt đèn thường hay không, và cách tính camera cho ba vật phân tích. Phải suy ra từ ảnh tham chiếu và cấu hình của [trình xem mẫu 3D Commerce](https://github.khronos.org/3DC-Sample-Viewer).
-- Phần chữ ghi 18 ảnh, bảng liệt kê 21. Dùng bảng.
+- Phần chữ ghi 18 ảnh, bảng liệt kê 21. Dùng bảng. Tài liệu cách chụp cũng ghi "sáu" model bán lẻ, trong khi chỉ có năm.
+- Không nêu tone mapping, khử răng cưa và đèn thường. Mã nguồn trình xem mẫu trả lời các điểm này (bảng dưới). Chưa có bằng chứng ảnh tham chiếu được chụp bằng đúng phiên bản đó, nên phải kiểm lại bằng AnalyticalGrayscale.
+- Camera của ba vật phân tích **có** trong file: mỗi file `.gltf` chứa camera `Generated Camera` (`yfov` 0.8), và bộ kiểm yêu cầu dùng camera này. Không phải tự tính.
+
+**Cấu hình của trình xem mẫu**
+
+| Mục | Giá trị |
+|---|---|
+| Khung vẽ | 1024 × 1024, tỉ lệ của khung thay cho `aspectRatio` trong file; không khử răng cưa; nền trắng, không vẽ ảnh môi trường |
+| Tone mapping | Không có (`LINEAR`) |
+| Phơi sáng | Nhân `2^EV`; EV bằng 0, riêng WickerChair camera2 bằng 1 |
+| Mã hóa đầu ra | `pow(x, 1/2.2)`, không phải công thức sRGB từng đoạn. Hai công thức lệch nhau nhiều nhất 3,35% (ở mức 16/255), đã gần hết ngân sách 5% ở vùng tối |
+| Texture màu | `SRGB8_ALPHA8`, GPU tự giải mã; lọc dị hướng ở mức tối đa |
+| Blend | `SRC_ALPHA, ONE_MINUS_SRC_ALPHA`, sau khi đã mã hóa màu; sắp xếp theo độ sâu tâm của primitive. Bản hiện tại của Khronos (`glTF-Sample-Renderer`, commit `e7d11c9d02`) đã đổi: vẽ tuyến tính vào framebuffer dấu phẩy động rồi mới mã hóa |
+| Đèn thường | Bật, nhưng tám model không chứa đèn nào, nên chỉ có IBL |
+| IBL mặc định | `Neutral`, quay 90° (`+Z`) |
+| Cubemap môi trường | 256² mỗi mặt, `RGBA32F`, có mipmap, lọc liền các mặt |
+| Lọc khuếch tán (Lambert) | 2048 mẫu, 256² |
+| Lọc phản chiếu (GGX) | 1024 mẫu, 5 mức mip, độ nhám = mip / 4 |
+| Bảng BRDF | 1024², 512 mẫu |
+| Bù năng lượng | Tán xạ nhiều lần theo Fdez-Agüera |
+
+**Về tám model:** chỉ dùng `TEXCOORD_0` và tam giác, không có tangent, skin hay animation. GreenChair *bắt buộc* `KHR_texture_transform`, và có vật liệu mà base color, metallic-roughness, normal có transform còn occlusion thì không. Vậy transform phải lưu theo từng texture, không theo vật liệu.
 
 **Điểm đáng nhớ trong đặc tả glTF 2.0**
 
 - `baseColorTexture` và `emissiveTexture` mã hóa sRGB, nên giải mã sang tuyến tính trước khi nội suy. Normal, occlusion và metallic-roughness là dữ liệu tuyến tính.
-- Thiếu normal thì bắt buộc tính normal phẳng và bỏ tangent của file. Thiếu tangent thì nên tính bằng MikkTSpace. Project đã làm cả hai.
+- Thiếu normal thì bắt buộc tính normal phẳng và bỏ tangent của file. Thiếu tangent thì tính bằng MikkTSpace (đặc tả ghi là cách mặc định). Project đã làm cả hai.
 - Nên hỗ trợ ít nhất hai bộ UV, một bộ màu, một bộ `JOINTS`/`WEIGHTS`; nên hỗ trợ ít nhất tám thuộc tính morph.
 - Wrap mode bắt buộc theo file (đã làm); filter nên theo file (chưa làm).
 
 ## 3. Hiện trạng
 
-**Đã đạt, phải giữ:** cây node và TRS, `alphaMode` ba kiểu, `doubleSided`, wrap mode, normal map với tangent MikkTSpace, màu đỉnh, texture nhúng và texture ngoài, đèn `KHR_lights_punctual`, bóng đổ.
+**Đã đạt, phải giữ:** cây node và TRS, `alphaMode` ba kiểu, `doubleSided`, wrap mode, normal map với tangent MikkTSpace, màu đỉnh, texture nhúng và texture ngoài, bóng đổ, vị trí, hướng và màu của đèn `KHR_lights_punctual`.
 
 | Thiếu | Dẫn chứng |
 |---|---|
@@ -81,6 +108,8 @@ Nguồn: kho [KhronosGroup/3DC-Certification](https://github.com/KhronosGroup/3D
 | UV thứ hai, texture transform, filter | `ProcessMesh` chỉ đọc `mTextureCoords[0]`; `LoadTexture` bỏ qua `uvIndex`, transform và filter |
 | Skin, morph target, animation, camera | Importer không đọc `mBones`, `mAnimMeshes`, `mAnimations`, `mCameras` |
 | Điểm và đường | `RenderMode` chỉ có `Triangles` (`RendererPrimitives.hpp:23`); importer bỏ các mặt không có ba đỉnh |
+| Suy giảm đèn theo `KHR_lights_punctual` | `OpenglDefaultShaders.hpp:263-264` tính `window² / (d² + 1)`; chuẩn là `window / d²`. Mọi đèn dùng tầm 100 (`ModelNodeBuilder.cpp:23`), không đọc `range` trong file |
+| Lọc cubemap liền các mặt | Không nơi nào bật `GL_TEXTURE_CUBE_MAP_SEAMLESS`. WebGL2 luôn lọc liền, nên IBL ở mip thấp sẽ lộ đường nối nếu không bật |
 | Khử răng cưa | `wxGLAttributes` ở `WxEditorWindow.cpp:132` và `WxWindow.cpp:423` không bật multisample |
 
 ## 4. Bẫy kỹ thuật đã biết
@@ -91,6 +120,8 @@ Nguồn: kho [KhronosGroup/3DC-Certification](https://github.com/KhronosGroup/3D
 - `OpenglShader::SetUniformTexture` cấp đơn vị texture xoay vòng trong khoảng 0–12 và chỉ bind `GL_TEXTURE_2D`. Texture IBL (hai cubemap và một bảng BRDF) cần đơn vị cố định, và vòng cấp phải tránh các đơn vị đó. Đơn vị 13–15 là của bóng đổ.
 - Khi chuyển sang tính màu tuyến tính, blending và màu người dùng chọn trong Inspector cũng đổi. Cần chốt màu trong Inspector là sRGB hay tuyến tính.
 - Cubemap thuận tay trái, thế giới thuận tay phải: shader skybox lấy mẫu với `-z` (`GetCubeMapDirection` trong `CubeMapImageTypes.hpp`). IBL phải dùng cùng quy ước.
+- Cảnh không có đèn được `LightManager` thêm một đèn hướng mặc định (`LightManager.cpp:193-195`). Khi có IBL phải tắt đèn đó, nếu không ảnh sáng hơn tham chiếu.
+- Sampler cubemap chưa gán đơn vị sẽ trỏ về đơn vị 0 và đụng `sampler2D` ở đó. Sampler IBL phải luôn được gán đơn vị riêng, như `ShadowRenderer::BindForShader` đang làm.
 
 **Shader và bóng**
 
@@ -102,7 +133,8 @@ Nguồn: kho [KhronosGroup/3DC-Certification](https://github.com/KhronosGroup/3D
 
 - Khóa cần dùng: `aiTextureType_METALNESS` và `aiTextureType_DIFFUSE_ROUGHNESS` (cùng một ảnh), `aiTextureType_LIGHTMAP` (occlusion), `aiTextureType_EMISSIVE`, `AI_MATKEY_METALLIC_FACTOR`, `AI_MATKEY_ROUGHNESS_FACTOR`, `AI_MATKEY_COLOR_EMISSIVE`, `AI_MATKEY_GLTF_TEXTURE_STRENGTH`, `AI_MATKEY_UVWSRC`, `AI_MATKEY_UVTRANSFORM`, `AI_MATKEY_GLTF_MAPPINGFILTER_MAG` và `_MIN`.
 - `KHR_texture_transform` bị Assimp đổi sang quy ước của nó: xoay quanh tâm ảnh, dịch trước khi co giãn, trục V đảo. Không dùng thẳng các số đó như số trong file glTF.
-- Animation `CUBICSPLINE` được giữ thành bộ ba khóa (tangent vào, giá trị, tangent ra), theo mã nguồn Assimp đã đọc. Chưa xác nhận mã nguồn đó trùng bản 6.0.6 do vcpkg cài.
+- Animation `CUBICSPLINE` được giữ thành bộ ba khóa (tangent vào, giá trị, tangent ra), theo mã nguồn ở thẻ `v6.0.6` (`glTF2Importer.cpp`).
+- Tầm của đèn nằm ở metadata `PBR_LightRange` của node (`glTF2Importer.cpp:1398-1400`), không nằm trong `aiLight`.
 - `KeyInterpolationSpec` có Step và Linear, chưa có cubic spline.
 
 **Test sẽ bị ảnh hưởng**
@@ -118,23 +150,77 @@ Mỗi bước là một commit riêng, có test, và Editor vẫn chạy đượ
 | Bước | Nội dung | Xong khi |
 |---|---|---|
 | 0 | Nghiên cứu, thiết kế, xin duyệt (mục 6) | Chủ repo đồng ý phương án |
-| 1 | Màu tuyến tính: texture sRGB theo vai trò, vẽ vào framebuffer HDR, đổi sang sRGB ở bước cuối | `TextureEncodingTest`, `TextureLinearInterpolationTest`, `VertexColorTest` đúng |
+| 1 | Màu tuyến tính: texture sRGB theo vai trò, khung shader PBR với màu nền, mã hóa đầu ra (nơi mã hóa chọn ở mục 6) | `TextureEncodingTest`, `TextureLinearInterpolationTest`, `VertexColorTest` đúng |
 | 2 | PBR metallic-roughness, emissive, occlusion | `MetalRoughSpheres`, `MetalRoughSpheresNoTextures`, các file `Compare*` tương ứng, `DamagedHelmet` đúng |
 | 3 | UV thứ hai, `KHR_texture_transform`, filter | `MultiUVTest`, `TextureTransformTest`, `TextureTransformMultiTest`, `TextureSettingsTest` đúng |
-| 4 | IBL từ `.hdr`, phơi sáng, nền một màu | `EnvironmentTest` đúng |
+| 4 | IBL từ `.hdr`, phơi sáng, nền một màu, tắt đèn mặc định khi có IBL | `EnvironmentTest` đúng |
 | 5 | Đọc camera trong file, chụp ảnh 1024 × 1024, chạy bộ kiểm 21 ảnh | Đạt ngưỡng ở mục 2: hết mức A |
 | 6 | Animation của node, skin, morph target, `CUBICSPLINE` | `BoxAnimated`, `InterpolationTest`, `SimpleSkin`, `RiggedFigure`, `RecursiveSkeletons`, `CesiumMan`, `Fox`, `SimpleMorph`, `MorphPrimitivesTest`, `MorphStressTest` đúng |
 | 7 | Điểm và đường | `MeshPrimitiveModes`, `PrimitiveModeNormalsTest` đúng: hết mức B |
 
 Kiểm thêm để tránh hỏng phần cũ: `AlphaBlendModeTest`, `CompareAlphaCoverage`, `NormalTangentTest`, `NormalTangentMirrorTest`, `NegativeScaleTest`, `OrientationTest`, `SimpleSparseAccessor`, và ít nhất một model FBX, một model OBJ.
 
-**Gợi ý thiết kế, chưa được duyệt:** thêm vật liệu PBR (một lớp `IMaterialData` mới và một `DefaultShaderType` mới) bên cạnh Phong. File glTF dùng PBR; FBX, OBJ và vật liệu tạo trong Editor vẫn dùng Phong, nên các cảnh cũ ít đổi nhất.
+## 6. Phương án, chờ chủ repo duyệt
 
-## 6. Cần chủ repo quyết định trước khi viết code
+Chưa phần nào dưới đây được duyệt. Không viết code trước khi có trả lời cho ba quyết định ở cuối mục.
 
-1. **Phương án thiết kế.** `CLAUDE.md` yêu cầu nói trước khi đổi thiết kế renderer, và `CLAUDE.md` chung yêu cầu tìm hiểu 2–3 cách làm có sẵn (kèm giấy phép) rồi chờ đồng ý. Trình một lần ở bước 0, gồm cả lựa chọn PBR bên cạnh hay thay Phong.
-2. **Tải bộ kiểm 3DC-Certification.** Chưa có trên máy. Năm model bán lẻ ghi giấy phép CC BY 4.0; ba vật phân tích và các file `.hdr` chưa thấy ghi giấy phép, nên không đưa vào repo khi chưa rõ.
-3. **Gói Python cho `evaluation.py`.** Cài các gói đó, hoặc tự tính SSIM và PSNR trong test C++.
+### 6.1. Cách làm có sẵn
+
+| Kho | Giấy phép | Commit gần nhất | Cách làm |
+|---|---|---|---|
+| [KhronosGroup/glTF-Sample-Renderer](https://github.com/KhronosGroup/glTF-Sample-Renderer), tách từ glTF-Sample-Viewer | Apache-2.0 | 2026-12-20 | Bộ vẽ tham chiếu. GLSL ES 3.00; lọc IBL trên GPU lúc nạp ảnh `.hdr` |
+| [SaschaWillems/Vulkan-glTF-PBR](https://github.com/SaschaWillems/Vulkan-glTF-PBR) | MIT | 2026-11-27 | C++, Vulkan. Công thức theo bản mẫu cũ của Khronos; tự sinh bảng BRDF, irradiance 64² và cubemap phản chiếu. Có tone mapping Uncharted 2, nên màu khác ảnh tham chiếu. Chưa có morph target |
+| [google/filament](https://github.com/google/filament) | Apache-2.0 | 2026-12-18 | Engine C++ hoàn chỉnh, chạy OpenGL 4.1. Lọc IBL trước bằng công cụ `cmgen`. Dùng nó là thay cả renderer |
+
+Đã xem và không chọn: [Nadrin/PBR](https://github.com/Nadrin/PBR) (MIT, OpenGL 4.5, dừng từ 2020), [HybridRenderingEngine](https://github.com/Angelo1211/HybridRenderingEngine) (MIT, OpenGL 4.5, tác giả đã ngừng bảo trì).
+
+**Đề nghị:** chuyển thể phần GLSL cần dùng (BRDF, lọc IBL, bảng BRDF) từ bản 1.0.7 của Khronos, ghi nguồn và giấy phép trong chú thích. Đó là công thức của trình xem mẫu 3D Commerce, nên có cơ hội khớp cao nhất. Không thêm thư viện: `stb` trong project đã đọc được `.hdr`.
+
+### 6.2. Thiết kế đề nghị
+
+**PBR bên cạnh Phong.** Thêm `PbrMaterialData : IMaterialData` và `DefaultShaderType::Pbr`; vật liệu tự cho biết nó dùng shader dựng sẵn nào. File glTF dùng PBR; FBX, OBJ và vật liệu tạo trong Editor vẫn dùng Phong. Phần GLSL về đèn và bóng tách ra dùng chung cho hai shader. Phương án thay hẳn Phong gọn hơn về lâu dài, nhưng đổi màu mọi cảnh cũ và phải sửa mọi nơi dùng `PhongMaterialData` (Inspector, thuộc tính animation, preset, `main.cpp`, bốn bộ test).
+
+**Luồng màu.**
+
+| Phương án | Được | Mất |
+|---|---|---|
+| B (đề nghị): shader PBR tính tuyến tính, rồi phơi sáng và mã hóa ở cuối shader, vẽ vào framebuffer hiện có | Trùng cách của trình xem 3D Commerce, kể cả blend. Phong, gizmo, lưới và skybox giữ nguyên | Blend trong không gian đã mã hóa, khác bản hiện tại của Khronos: màu sRGB 0,1 với alpha 50% trên nền trắng cho 0,55 thay vì 0,74 |
+| A: vẽ vào framebuffer `RGBA16F`, mã hóa ở một bước cuối | Blend đúng vật lý, giống bản hiện tại của Khronos; dễ thêm hậu kỳ | Gizmo, lưới, skybox, màu nền, Phong và mọi test đọc điểm ảnh đều phải sửa |
+
+Công thức mã hóa là `pow(x, 1/2.2)` để khớp ảnh tham chiếu. Hệ số màu của vật liệu PBR lưu tuyến tính như trong file; ô chọn màu trong Inspector hiện sRGB.
+
+**Texture.** Không gian màu là tham số khi tạo và là một phần khóa của cả hai bộ nhớ đệm. Bộ UV, ma trận transform và filter lưu theo từng texture.
+
+**IBL.** Resource manager tạo tài nguyên môi trường từ `.hdr`: đọc bằng `stbi_loadf`, lọc một lần trên GPU với các số ở mục 2. Cài đặt môi trường (ảnh, cường độ, góc quay) thuộc cả cảnh, đặt trong `LightManager` cạnh ambient và `ShadowSettings`, chỉnh ở pane Lighting. `SkyboxComponent` vẫn chỉ là hình nền. Không có ảnh môi trường thì PBR coi ambient là môi trường một màu, nên kim loại không bị đen. Phơi sáng là một giá trị EV trên `CameraComponent`.
+
+**Texture unit.** Giữ nguyên các đơn vị đang dùng, thêm đơn vị cố định ở trên:
+
+| Đơn vị | Dùng cho |
+|---|---|
+| 0–12 | Texture của vật liệu, cấp xoay vòng (không đổi) |
+| 13–15 | Bóng đổ (không đổi) |
+| 16–18 | IBL: irradiance, cubemap phản chiếu, bảng BRDF |
+| 19–20 | Để dành cho skin và morph target |
+
+OpenGL 4.1 bảo đảm ít nhất 80 đơn vị tính chung và 16 sampler cho mỗi tầng shader. Shader PBR dùng 11: 5 của vật liệu, 3 của IBL, 3 của bóng.
+
+**Skin và morph target** chưa chốt ở đây; trình riêng trước bước 6.
+
+### 6.3. Ảnh hưởng
+
+- **Test đổi, theo quy trình `_temp_`:** `GltfMaterialApplication` và các phép kiểm vật liệu glTF trong `test_engine_logic`, `test_editor`; ở bước 7 là `SceneImportMixedPrimitives` và `SceneImportWithoutTriangles`.
+- **Test dự kiến giữ nguyên với phương án B:** `ShadowApplication` và `NormalMapApplication`. Chưa chạy thử để xác nhận.
+- **Luật trong `CLAUDE.md` phải sửa** (commit riêng, kèm `claude-changelog.md`, sau khi code đã test):
+  - Đoạn Renderer: shader và vật liệu PBR, texture unit, IBL, phơi sáng.
+  - Đoạn Editor: pane Lighting có thêm môi trường.
+  - Importer conventions: không gian màu, bộ UV, texture transform.
+  - Material alpha và Normal maps: áp dụng cho cả shader PBR.
+
+### 6.4. Ba quyết định
+
+1. **Duyệt phương án ở 6.2:** PBR bên cạnh Phong, luồng màu B, IBL là cài đặt của cả cảnh, chuyển thể GLSL của Khronos (Apache-2.0).
+2. **Tải bộ kiểm 3DC-Certification.** Chưa có trên máy, khoảng 320 MB, tải vào thư mục ngoài repo. Cả tám model ghi CC BY 4.0 (ba vật phân tích: Copyright 2020 Amazon); GreenChair kèm bảo lưu riêng của IKEA. Bốn file `.hdr` (khoảng 96 MB) không có trong danh sách giấy phép nào. Vì vậy không đưa bộ này vào repo.
+3. **Cách tính SSIM và PSNR.** Đề nghị: cài các gói Python của `evaluation.py` trong một venv ngoài repo và chạy bản sao đã sửa một tham số, để số đo so được với công cụ của Khronos. Cách khác: tự tính trong C++, không cài gì, nhưng phải tự chứng minh công thức khớp. Phép đo 5% thì tự viết trong cả hai trường hợp.
 
 ## 7. File có sẵn trên máy
 
