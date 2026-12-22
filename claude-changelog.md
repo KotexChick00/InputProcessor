@@ -10,14 +10,14 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 - Thay đổi luật là một commit riêng gồm `CLAUDE.md` và `claude-changelog.md` cùng nhau, tách khỏi commit code của tính năng. Commit code làm trước, sau khi đã build và test; commit luật làm sau.
 - Thay đổi chỉ là mô tả (không đổi luật) vẫn ghi, nhưng đánh dấu là "mô tả".
 - Mục mới nhất nằm trên cùng, trong các mục chi tiết lẫn bảng tra nhanh (bảng xếp theo lần thay đổi gần nhất).
-- Mỗi lần viết "commit này" (trong mục, bảng hay câu; không tính khi chỉ nhắc tới chính cụm từ đó trong dấu ngoặc kép), phải kèm hash ngay sau, dạng `commit này (`abc1234`)`. Một commit không chứa được hash của chính nó, nên lúc viết thì ghi `commit này (0215165)`; ngay sau khi commit xong, làm một commit nhỏ chỉ thay `0215165` bằng hash thật. Commit điền hash không đổi luật, không cần mục riêng và không được viết "commit này".
+- Mỗi lần viết "commit này" (trong mục, bảng hay câu; không tính khi chỉ nhắc tới chính cụm từ đó trong dấu ngoặc kép), phải kèm hash ngay sau, dạng `commit này (`abc1234`)`. Một commit không chứa được hash của chính nó, nên lúc viết thì ghi `commit này (hash chờ điền)`; ngay sau khi commit xong, làm một commit nhỏ chỉ thay `hash chờ điền` bằng hash thật. Commit điền hash không đổi luật, không cần mục riêng và không được viết "commit này".
 
 ## Bảng tra nhanh: luật nào được thêm ở đâu, đổi ở đâu
 
 | Luật (xếp theo lần thay đổi gần nhất, mới nhất trên cùng) | Thêm ở | Đổi ở |
 |---|---|---|
-| glTF/GLB đọc bằng `GltfSceneImporter`, định dạng khác bằng Assimp; chọn qua `SceneImporterFactory`; giữ `Gltf*` đạt (mục "Design principle") | commit này (`9471549`) | chưa có |
-| Xuất glTF: thứ không ghi được phải có cảnh báo, trường mới phải được cả exporter ghi và importer đọc, xuất lỗi thì file cũ còn nguyên (mục "Design principle") | commit này (`9471549`) | chưa có |
+| glTF/GLB đọc bằng `GltfSceneImporter`, định dạng khác bằng Assimp; chọn qua `SceneImporterFactory`; giữ `Gltf*` đạt (mục "Design principle") | commit này (`9471549`) | commit này (hash chờ điền) (nêu rõ thứ gì có cảnh báo) |
+| Xuất glTF: thứ không ghi được phải có cảnh báo, trường mới phải được cả exporter ghi và importer đọc, xuất lỗi thì file cũ còn nguyên (mục "Design principle") | commit này (`9471549`) | commit này (hash chờ điền) (thêm: không ghi đè ảnh nguồn đang dùng) |
 | Đơn vị đo theo SI: mét, giây, radian, candela, lux; ô số mới của Editor phải có `PropertyUnit` (mục "Design principle") | commit này (48e12ec) | chưa có |
 | Importer mới không dùng `FlipUVs`; texture có đường dẫn gãy tìm theo tên file (mục "Design principle") | commit này (`ff57e6d`) | commit này (48e12ec) (thêm: `aiProcess_GlobalScale` đổi độ dài sang mét), commit này (`9471549`) (áp cho cả hai importer: `GltfMeshReader` đổi V thành `1 - V`; `ResolveTexturePath` thành `TexturePathResolver::Resolve`) |
 | `main()` của mọi executable test gọi `ExitOnFailure()` trước tiên (mục "Build & test") | commit này (1064adc) | chưa có |
@@ -49,6 +49,23 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 | Chỉ Editor (tool) được dùng `SystemManager::GetSystem<T>()` | `ba81bb0` | `013afc2` (giới hạn vào đúng hai chỗ) |
 | Phân tầng `Core/` ← `Domain/` ← `Editor/` | `ba81bb0` (khi đó chỉ có `Core/`, `Domain/`, Editor là tool trên `Core/`) | `013afc2`, commit này (`9471549`) (Editor được dùng `Domain/` ở thêm một chỗ: `ModelExport`; header chung cũng không được chứa RapidJSON) |
 | Quy ước đặt tên/định dạng/namespace ("Coding rules") | `ffcf4ad` (AnTruong204) | `013afc2` (làm rõ phạm vi theo thư mục) |
+
+---
+
+## commit này (hash chờ điền): cảnh báo khi nhập và ảnh nguồn khi xuất glTF
+
+Loại: **đổi luật** (hai luật glTF ở mục "Design principle").
+
+Commit code đi kèm (làm trước, đã build bằng MSVC, năm bộ test đạt): `606e0fa`.
+
+Đối chiếu với luật khác: không mâu thuẫn. Câu cũ về cảnh báo nói quá: importer chưa bao giờ báo các map PBR và extension không bắt buộc.
+
+| | Trước (`606e0fa`) | Sau (commit này (hash chờ điền)) |
+|---|---|---|
+| Luật "Model importers" | mọi thứ trong file mà không hiện ra đều có mục trong `ImportedScene::Warnings` | liệt kê những thứ có cảnh báo; map PBR mà vật liệu Phong không có chỗ chứa và extension chỉ nằm trong `extensionsUsed` thì không |
+| Luật "glTF export" | xuất lỗi thì file cũ còn nguyên | nói rõ gồm cả `.bin` và ảnh; ảnh cảnh còn đọc từ thư mục texture không bị ảnh khác ghi đè |
+
+Sửa kèm (mô tả): mục "Cách ghi", mục 7 của lần gộp nhánh và mục luật "Cách ghi" lấy lại chữ giữ chỗ `hash chờ điền`, bị commit điền hash của `0215165` thay nhầm.
 
 ---
 
@@ -305,7 +322,7 @@ Framebuffer độ sâu không có stencil vì resolve 5 của merge đã bỏ re
 
 ### 7. Sửa trong `claude-changelog.md`
 
-Mục "Cách ghi" ghi chữ giữ chỗ khi viết là `` `commit này (`b0eff0d`)` ``: một commit điền hash trước đây (cho `b0eff0d`) đã thay nhầm cả chữ giữ chỗ trong câu của luật. Trả lại đúng chữ giữ chỗ `0215165` như luật trong `CLAUDE.md` (mục "Design principle"). Không đổi luật. Từ nay commit điền hash chỉ thay các ô của mục mới và bảng tra nhanh.
+Mục "Cách ghi" ghi chữ giữ chỗ khi viết là `` `commit này (`b0eff0d`)` ``: một commit điền hash trước đây (cho `b0eff0d`) đã thay nhầm cả chữ giữ chỗ trong câu của luật. Trả lại đúng chữ giữ chỗ `hash chờ điền` như luật trong `CLAUDE.md` (mục "Design principle"). Không đổi luật. Từ nay commit điền hash chỉ thay các ô của mục mới và bảng tra nhanh.
 
 Đối chiếu với luật khác: không mâu thuẫn. Luật "chạm hệ thống" không đổi (panel Lighting không gọi `SystemManager`); luật "không thêm đường song song" vẫn giữ (`ShadowRenderer` do `RendererSystem` sở hữu, không phải system riêng); luật phân tầng không đổi.
 
@@ -381,7 +398,7 @@ Loại: **đổi luật** (2 luật: mục 1 và 2).
 
 | | Trước (`ec89b12`) | Sau (commit này (`753852b`)) |
 |---|---|---|
-| Mục "Cách ghi" | "Hash của commit chứa mục đó ghi là "commit này" cho tới khi commit xong, sau đó thay bằng hash thật ở lần sửa luật kế tiếp." | Mỗi "commit này" phải kèm hash ngay sau (trừ khi chỉ nhắc tới chính cụm từ đó trong dấu ngoặc kép). Lúc viết ghi `0215165`; ngay sau khi commit, một commit nhỏ chỉ thay chỗ đó bằng hash thật. Commit điền hash không viết "commit này" và không cần mục riêng. |
+| Mục "Cách ghi" | "Hash của commit chứa mục đó ghi là "commit này" cho tới khi commit xong, sau đó thay bằng hash thật ở lần sửa luật kế tiếp." | Mỗi "commit này" phải kèm hash ngay sau (trừ khi chỉ nhắc tới chính cụm từ đó trong dấu ngoặc kép). Lúc viết ghi `hash chờ điền`; ngay sau khi commit, một commit nhỏ chỉ thay chỗ đó bằng hash thật. Commit điền hash không viết "commit này" và không cần mục riêng. |
 | Mục "Design principle" của `CLAUDE.md` | Luật ghi changelog không nhắc tới hash. | Thêm câu tương ứng (xem mục 2). |
 
 Áp dụng ngược: mọi chỗ cũ ghi "commit này" đã được kèm hash thật (`ec89b12` cho mục `ec89b12` và bảng tra nhanh, `013afc2` cho mục `013afc2`); câu "Được hoàn thiện ở commit này" trong mục `98fb241` đổi thành "ở `013afc2`"; tiêu đề "Commit này (chưa có hash)" đổi thành `ec89b12`.
