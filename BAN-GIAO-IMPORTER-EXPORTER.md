@@ -1,13 +1,13 @@
 # Bàn giao: importer và exporter glTF
 
-Cập nhật: 2026-12-22. Code được đối chiếu ở commit `242d0f0`, nhánh `claude/merge-importer-exporter-clang-389bab`. Số dòng trong file này là của commit đó.
+Cập nhật: 2026-12-22. Code được đối chiếu ở commit `242d0f0`, nhánh `claude/merge-importer-exporter-clang-389bab`. Số dòng trong file này là của commit đó. Sau nó chỉ có thêm bản sửa `7bda84d` (mục 2).
 
 Đọc trước: `CLAUDE.md` (luật làm việc), [docs/02](docs/02-KIEN-TRUC-MA-NGUON.md) (mục "Importer glTF riêng" và "Exporter glTF"), [thiết kế importer và exporter](docs/superpowers/specs/2026-12-22-gltf-importer-exporter-design.md). Việc cần renderer dựa trên [BAN-GIAO-GLTF.md](BAN-GIAO-GLTF.md).
 
 ## 1. Tóm tắt
 
 - **Nhóm A (A1 đến A7) đã xong**, mỗi việc một commit, năm bộ test đạt.
-- **Đã bấm thử trong Editor**, mọi việc ở mục 3 đều đạt. Còn một lỗi nhỏ về `aspectRatio` của camera (mục 4).
+- **Đã bấm thử trong Editor**, mọi việc ở mục 3 đều đạt. Lỗi `aspectRatio` tìm ra khi đó đã sửa ở `7bda84d`.
 - **Việc tiếp theo:** nhóm B (mục 5). Nhóm này phải sửa `Core/Systems/Renderer/`, nên cần hỏi chủ repo trước.
 - **Chưa push, chưa có PR**, theo quyết định của chủ repo. Nhánh có đủ mọi commit của `master` (`5b94656`), nên gộp vào `master` là fast-forward, không có xung đột.
 - Nhánh này đã gồm `claude/gltf-importer-exporter-16622f` và `claude/strange-torvalds-be9d51` (cấu hình clang-tidy, clang-format).
@@ -25,6 +25,7 @@ Cập nhật: 2026-12-22. Code được đối chiếu ở commit `242d0f0`, nh�
 | A5 | Node ẩn (`KHR_node_visibility`) | `5e2c903` | `GltfImportNodeVisibility`, `NodeTreeVisibility` |
 | A6 | Xuất riêng node đang chọn | `0a59192` | `NodeTreeSingleNode`, `ModelExportNode`, `ModelExportFileName` |
 | A7 | Chọn scene khi file có nhiều scene | `242d0f0` | `GltfImportChooseScene`, `ModelImportChooseScene` |
+| Sửa | Camera không nêu `aspectRatio` không còn bị xuất thành 1 | `7bda84d` | `GltfImportCameras`, `NodeTreeCameras` |
 | Luật | `CLAUDE.md` và `claude-changelog.md` | `6c8106e`, `bb414cc` | |
 
 `ModelExport*` và `ModelImport*` nằm trong `test_editor`, các test còn lại trong `test_engine_logic`.
@@ -64,7 +65,7 @@ Thử ngày 2026-12-22 với bản `vcpkg-debug` của code ở `242d0f0`. File 
 - **File có skin vẫn có clip nhưng hình không đổi**, ví dụ `Fox.gltf`: khớp xương chuyển động, mesh thì chưa theo (B3).
 - **`Node` không có trạng thái ẩn.** `visible: false` thành mesh và đèn bị tắt ở cả cây con. Lúc xuất, cây con còn thứ đang hiện thì phần bị tắt ra một node con tên `<tên node> (hidden)`.
 - **Exporter gộp ảnh trùng nội dung**, nên số texture có thể giảm sau khi xuất rồi mở lại. `NodeVisibilityTest` có 8 ảnh nhưng chỉ 6 ảnh khác nhau.
-- **Lỗi nhỏ chưa sửa: camera không ghi `aspectRatio` thì xuất ra thành `aspectRatio: 1`.** Importer điền 1 khi file không có (`GltfSceneImporter.cpp:366`) và exporter luôn ghi (`GltfSceneExporter.cpp:476`). Editor không bị ảnh hưởng vì camera lấy tỉ lệ theo khung nhìn, nhưng trình xem khác có thể vẽ khung vuông. Thấy ở camera `endless` của `cameras.gltf`.
+- **`ImportedCamera::AspectRatio` bằng 0 nghĩa là file không nêu tỉ lệ**, và exporter không ghi `aspectRatio`. `CameraComponent` không nhớ điều này, nên `NodeTreeReader` coi camera phối cảnh theo khung nhìn còn tỉ lệ ban đầu (1) là không nêu. File nêu đúng `aspectRatio: 1` vì thế mất trường này khi mở rồi xuất lại (trong các file mẫu chỉ có `Cameras.gltf` của Khronos).
 - **ECS chứa được 10 048 `TransformComponent`.** Mở hai bản `NodePerformanceTest` (10 001 node) cùng lúc trong một chương trình kiểm là quá giới hạn.
 - **Model quá nhiều node bị gộp thành một node.** Khi đó animation, camera và phần ẩn bị bỏ kèm cảnh báo.
 
