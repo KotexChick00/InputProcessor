@@ -10,6 +10,7 @@
     #undef NDEBUG
 #endif
 
+#include "ExitOnFailure.hpp"
 #include <ECS/ECS.hpp>
 #include <ECS/SystemManager.hpp>
 #include <Scene/Node.hpp>
@@ -679,6 +680,7 @@ struct TestCase
 
 int main(int argc, char** argv)
 {
+    ExitOnFailure();
     const TestCase tests[] = {
         {"KeyInterpolation", TestKeyInterpolation},
         {"AnimationTrack", TestAnimationTrack},

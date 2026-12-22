@@ -12,6 +12,7 @@
     #undef NDEBUG
 #endif
 
+#include "ExitOnFailure.hpp"
 #include <Application/Application.hpp>
 #include <Event/EventDispatcher.hpp>
 #include <Input/Wx/WxKeyboardInput.hpp>
@@ -1595,6 +1596,7 @@ static void TestLightBlockShadowSlots()
 
 int main(int argc, char** argv)
 {
+    ExitOnFailure();
     const TestCase tests[] = {
         {"EventDispatcher", TestEventDispatcher},
         {"Logger", TestLogger},

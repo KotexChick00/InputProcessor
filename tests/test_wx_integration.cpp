@@ -6,6 +6,7 @@
 #undef NDEBUG
 #endif
 
+#include "ExitOnFailure.hpp"
 #include <glad/glad.h>
 #include <Application/Application.hpp>
 #include <ECS/SystemManager.hpp>
@@ -690,6 +691,12 @@ private:
 };
 
 int main() {
+    ExitOnFailure();
+    // The debug build of wxWidgets also reports its failed checks in a dialog
+    wxSetAssertHandler([](const wxString& file, int line, const wxString& function, const wxString& condition, const wxString& message) {
+        std::cerr << file.utf8_string() << ":" << line << ": wxWidgets check failed in " << function.utf8_string() << ": " << condition.utf8_string() << " " << message.utf8_string() << "\n";
+        std::abort();
+    });
     // Recreating the application exercises wxApp, renderer and GL resource lifetimes.
     for (int run = 0; run < 2; ++run) {
         CoreEngine::ApplicationConfiguration config{320, 240, "wx integration check"};

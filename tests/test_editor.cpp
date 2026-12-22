@@ -12,6 +12,7 @@
     #undef NDEBUG
 #endif
 
+#include "ExitOnFailure.hpp"
 #include <Editor/Animation/AnimationEditing.hpp>
 #include <Editor/Animation/AnimatorSelection.hpp>
 #include <Systems/Animation/StateMachine/AnimatorTransition.hpp>
@@ -1194,6 +1195,7 @@ static void TestFrameStatistics()
 
 int main(int argc, char** argv)
 {
+    ExitOnFailure();
     const TestCase tests[] = {
         {"MeshPrimitives", TestMeshPrimitives},
         {"MeshPrimitivesTangents", TestMeshPrimitivesTangents},

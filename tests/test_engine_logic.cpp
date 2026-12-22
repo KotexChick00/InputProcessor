@@ -6,6 +6,7 @@
 #undef NDEBUG
 #endif
 
+#include "ExitOnFailure.hpp"
 #include <algorithm>
 #include <iostream>
 #include <cassert>
@@ -1243,6 +1244,7 @@ struct TestCase {
 };
 
 int main(int argc, char** argv) {
+    ExitOnFailure();
     // Temporary tests (see CLAUDE.md) are added here with the suffix _temporary and removed once the change is confirmed.
     const TestCase tests[] = {
         { "OrbitCamera", TestOrbitCamera },
