@@ -48,6 +48,8 @@ namespace Editor
         // Writes the scene to a .glb or .gltf file (see ModelExport). False (logged, shown in the status bar) when it
         // can't be written.
         bool ExportScene(const std::string& path);
+        // The same for the selected node and its subtree, which keep their place in the scene. False when none is selected.
+        bool ExportSelected(const std::string& path);
         // A new node under parent (null: the selected node, else the root), selected. Returns it.
         CoreEngine::Node* CreateNode(NodePreset preset, CoreEngine::Node* parent);
         // Destroys the node and its subtree; the root can't be deleted.
@@ -91,6 +93,8 @@ namespace Editor
         void CreateEditorCamera();
         void HandleViewportInput();
         static std::string MakeUniqueChildName(const CoreEngine::Node& parent, const std::string& name);
+        // node: the scene root, or the node to write alone.
+        bool Export(const std::string& path, const CoreEngine::Node& node);
 
     private:
         WxEditorWindow* mWindow;            // Borrowed (owned by the Application)

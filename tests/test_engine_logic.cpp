@@ -3557,6 +3557,73 @@ struct TestCase {
     void (*Run)();
 };
 
+// Chỉ một node: nó giữ đúng chỗ trong cảnh, còn node anh em và nội dung của node cha không được xuất.
+void TestNodeTreeSingleNode()
+{
+    std::cout << "[RUN] Reading a single node of a Node tree...\n";
+    const auto readNode = [](const Node& node) {
+        return Model::NodeTreeReader::Read(node, [](CoreEngine::ITexture*) { return Model::ImportedTexture(); });
+    };
+    const MeshData triangle = MakeTriangleScene().Nodes[0].Meshes[0].Data;
+    const auto addMesh = [&](Node& parent, const char* name) {
+        Node* node = parent.CreateChild(name);
+        node->AddComponent<TransformComponent>(glm::vec3(1, 2, 3), glm::angleAxis(0.4f, glm::vec3(0, 0, 1)));
+        node->AddComponent<MeshComponent>(triangle);
+        return node;
+    };
+    const Unique<Node> scene = Node::Create("Scene");
+    Node* model = scene->CreateChild("model"); // transform đơn vị: không cần có trong file
+    model->AddComponent<TransformComponent>();
+    Node* rig = addMesh(*model, "rig");
+    rig->GetComponent<TransformComponent>()->SetScale(glm::vec3(1, 3, 1)); // làm xiên các node con đã xoay
+    Node* group = rig->CreateChild("group");                               // không có transform
+    Node* arm = addMesh(*group, "arm");
+    addMesh(*arm, "hand");
+    addMesh(*group, "sibling");
+    const auto controller = std::make_shared<AnimatorController>("arm");
+    const auto clip = controller->CreateClip("wave");
+    clip->AddTrack<glm::vec3>("", "Transform.Position")->AddKey(0.0f, {4, 5, 6}); // so với rig, không phải với cảnh
+    controller->AddState("wave", clip);
+    arm->AddComponent<AnimatorComponent>(controller)->SetPlayOnStart(false);
+
+    const Model::ImportedScene read = readNode(*arm);
+    assert(read.Warnings.empty() && read.Nodes.size() == 3 && read.CountMeshes() == 2);
+    assert(read.Nodes[0].Name == "rig" && read.Nodes[0].Parent == -1 && read.Nodes[0].Meshes.empty());
+    assert(read.Nodes[1].Name == "arm" && read.Nodes[1].Parent == 0 && read.Nodes[2].Parent == 1);
+    assert(read.Animations.size() == 1 && read.Animations[0].Channels[0].Node == 1);
+    const Unique<Node> copyRoot = Node::Create("Copy");
+    const Node* copy = Model::ModelNodeBuilder::Build(read, *copyRoot);
+    const auto sameWorld = [&](const char* name) {
+        const glm::mat4 a = scene->FindChild(name, true)->GetComponent<TransformComponent>()->GetModelMatrix();
+        const glm::mat4 b = copyRoot->FindChild(name, true)->GetComponent<TransformComponent>()->GetModelMatrix();
+        for (int column = 0; column < 4; ++column)
+        {
+            if (glm::length(a[column] - b[column]) > 1e-5f) return false;
+        }
+        return true;
+    };
+    assert(sameWorld("arm") && sameWorld("hand"));
+    PoseModel(*arm, "wave", 0);
+    PoseModel(*copy, "wave", 0);
+    assert(sameWorld("arm") && sameWorld("hand"));
+
+    // Clip của node cha cũng làm node này chuyển động, nhưng không được xuất cùng.
+    const auto parentController = std::make_shared<AnimatorController>("rig");
+    rig->AddComponent<AnimatorComponent>(parentController);
+    const Model::ImportedScene moved = readNode(*arm);
+    assert(moved.Nodes.size() == 3 && moved.Warnings.size() == 1 && HasWarning(moved, "'rig'"));
+
+    // Node không có transform: con của nó theo rig, còn mesh của chính nó ở gốc toạ độ.
+    group->AddComponent<MeshComponent>(triangle);
+    const Model::ImportedScene grouped = readNode(*group);
+    assert(grouped.Nodes.size() == 6 && grouped.CountMeshes() == 4 && grouped.Nodes[2].Parent == -1);
+    assert(grouped.Nodes[1].Meshes.empty() && grouped.Nodes[2].Meshes.size() == 1);
+
+    assert(readNode(*scene).Nodes.size() == 7 && readNode(*scene).Nodes[0].Name == "model");
+    ECS::Shutdown();
+    std::cout << "  -> Single node PASS!\n";
+}
+
 int main(int argc, char** argv) {
     ExitOnFailure();
     // Temporary tests (see CLAUDE.md) are added here with the suffix _temporary and removed once the change is confirmed.
@@ -3615,6 +3682,7 @@ int main(int argc, char** argv) {
         { "NodeTreeCameras", TestNodeTreeCameras },
         { "GltfImportNodeVisibility", TestGltfImportNodeVisibility },
         { "NodeTreeVisibility", TestNodeTreeVisibility },
+        { "NodeTreeSingleNode", TestNodeTreeSingleNode },
         { "NodeTreeAnimations", TestNodeTreeAnimations },
         { "NodeTreeAnimationWarnings", TestNodeTreeAnimationWarnings },
         { "GltfExportAnimationProblems", TestGltfExportAnimationProblems },

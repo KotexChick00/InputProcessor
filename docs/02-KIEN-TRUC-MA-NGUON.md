@@ -647,6 +647,7 @@ flowchart LR
 - **Mở lại thì chỉ còn một animator**, trên node gốc của model, với mỗi clip một state. Vì vậy máy trạng thái khác thế (tham số, transition, tốc độ, Play On Start...) và cảnh có từ hai animator đều bị cảnh báo.
 - **Camera.** Mặt cắt xa bằng `UnlimitedFarClip` của camera phối cảnh nghĩa là không giới hạn nên không ghi. Độ phơi sáng (`exposure`, EV) và tỉ lệ cố định (`fixedAspectRatio`) nằm trong `extras.InputProcessor` của camera. Camera có số đo mà glTF không cho phép (mặt cắt gần bằng 0, góc nhìn từ π trở lên...) bị bỏ kèm cảnh báo.
 - **Mesh và đèn bị tắt** được ghi với `KHR_node_visibility`. `visible: false` ẩn cả node con, còn tắt component thì không. Vì vậy cây con mà mọi mesh và đèn đều bị tắt thì ẩn ở node trên cùng của nó; nếu trong cây con còn thứ đang hiện, mesh và đèn bị tắt của một node ra một node con riêng, tên `<tên node> (hidden)`.
+- **Xuất riêng một node**: `NodeTreeReader::Read` nhận một node không phải gốc thì chỉ đọc nó và cây con của nó, ở đúng chỗ của nó trong cảnh. Mỗi node cha có transform khác đơn vị thành một node rỗng ở trên. Không gộp chúng vào transform của node: tỉ lệ không đều của node cha làm xiên node con đã xoay, và một bộ vị trí, góc xoay, tỉ lệ không giữ được phép xiên; track của clip cũng tính theo node cha. Animator của node cha không được xuất cùng, có cảnh báo.
 - **Phần `NodeTreeReader` không đọc**: transform, camera, vật liệu và animator bị tắt, skybox, script, máy trạng thái và track khác của animator, shader riêng, texture không rõ nguồn, và các trạng thái vẽ của `MeshConfigComponent` ngoài trong suốt, bỏ mặt sau và đổ bóng (tắt depth, stencil, `RenderOrder`...). Mỗi thứ có một mục trong `ImportedScene::Warnings`.
 - **Node gốc của cảnh** không thành node trong file, trừ khi chính nó mang transform, mesh, đèn hoặc camera.
 - **Mesh, đèn hoặc camera trên Node không có `TransformComponent`** được renderer đặt ở gốc toạ độ thế giới, không theo Node cha. Khi có Node cha mang transform, nó được xuất thành một node gốc riêng để vẫn ở đúng chỗ đó.
@@ -700,7 +701,7 @@ flowchart TB
 ### Điều cần nhớ
 
 - **Hai nhóm entity**: *cảnh* (cây `Node` dưới `mSceneRoot`, thứ người dùng chỉnh sửa) và *actor của editor* (camera, gizmo, lưới) nằm ngoài cây, không bao giờ được chọn, lưu hay liệt kê.
-- **Lệnh giữa hai frame**: panel và menu chạy trong `PollEvents`, gọi các lệnh của `EditorApplication` (`CreateNode`, `DeleteNode`, `RenameNode`, `ReparentNode`, `ImportModel`, `ExportScene`, `Select`, `FocusSelected`, ...). Sau mỗi lệnh, editor báo cửa sổ làm tươi những gì nó hiển thị.
+- **Lệnh giữa hai frame**: panel và menu chạy trong `PollEvents`, gọi các lệnh của `EditorApplication` (`CreateNode`, `DeleteNode`, `RenameNode`, `ReparentNode`, `ImportModel`, `ExportScene`, `ExportSelected`, `Select`, `FocusSelected`, ...). Sau mỗi lệnh, editor báo cửa sổ làm tươi những gì nó hiển thị.
 - **Editor là công cụ**, nên là nơi duy nhất (cùng `GridGizmo`) được tới `SystemManager::GetSystem<RendererSystem>()`: `Assets/TextureLibrary` lấy `GetResourceManager()` từ đó; phần còn lại của Editor (kể cả nhập model) hỏi `TextureLibrary`.
 - **Panel Lighting** chỉnh cấu hình chung của cả cảnh (ambient, `ShadowSettings`) qua `EditorApplication`, rồi tới `LightManager` (singleton của `Core/`, không phải system). Cấu hình này không gắn với Node gốc (khác Skybox) và `NewScene` không đặt lại nó.
 - **Không dựng lại grid sau khi một ô combo đổi** (sửa ở `635d042`): xóa wxPropertyGrid (`Clear`) khi control combo của ô vừa đổi còn sống làm nó vẽ danh sách lựa chọn đã bị giải phóng (crash). Vì vậy `IComponentInspector::Apply` không bao giờ trả `true` cho một ô `AddEnum` (Camera hiện cả Field Of View lẫn Size), và panel Lighting cập nhật giá trị tại chỗ (`RefreshShadowValues`) thay vì dựng lại.
@@ -741,7 +742,7 @@ Texture của material do importer tự tạo qua resource manager, còn `Textur
 
 ### Xuất cảnh (Ctrl+E)
 
-File > Export Scene gọi `EditorApplication::ExportScene` → `ModelExport::Save`: `NodeTreeReader` đọc cây dưới `mSceneRoot`, hỏi `TextureLibrary` (`GetPath`, `GetOrigin`) nguồn của từng texture, rồi `GltfSceneExporter` ghi file (xem [mục 10](#10-domain-nhập-và-xuất-model)). Camera, gizmo và lưới của Editor nằm ngoài cây nên không bị xuất. Ambient, tone mapping và cấu hình bóng là của cả cảnh, không thuộc Node nào, nên cũng không được ghi.
+File > Export Scene gọi `EditorApplication::ExportScene` → `ModelExport::Save`: `NodeTreeReader` đọc cây dưới `mSceneRoot`, hỏi `TextureLibrary` (`GetPath`, `GetOrigin`) nguồn của từng texture, rồi `GltfSceneExporter` ghi file (xem [mục 10](#10-domain-nhập-và-xuất-model)). Camera, gizmo và lưới của Editor nằm ngoài cây nên không bị xuất. File > Export Selected Node (`ExportSelected`) đi cùng đường, nhưng đưa cho `ModelExport::Save` node đang chọn thay cho gốc của cảnh. Ambient, tone mapping và cấu hình bóng là của cả cảnh, không thuộc Node nào, nên cũng không được ghi.
 
 Gõ tên không có đuôi `.glb` hay `.gltf` thì đuôi của bộ lọc đang chọn được thêm vào. Có phần không xuất được thì thanh trạng thái thêm `N warnings (see the log)`.
 

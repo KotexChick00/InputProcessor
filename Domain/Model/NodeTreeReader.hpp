@@ -17,6 +17,10 @@ namespace Model {
 		using TextureLookup = std::function<ImportedTexture(CoreEngine::ITexture*)>;
 
 		// Các node con của root thành node gốc của cảnh. Bản thân root chỉ thành một node khi nó mang transform, mesh, đèn hoặc camera.
+		//
+		// root không phải gốc của cảnh: chỉ nó và cây con của nó được đọc, ở đúng chỗ của nó trong cảnh. Mỗi node cha làm nó
+		// dời, xoay hay co giãn thành một node rỗng ở trên. Không gộp chúng thành một transform, vì tỉ lệ không đều của node
+		// cha có thể làm xiên node con.
 		static ImportedScene Read(const CoreEngine::Node& root, const TextureLookup& findTexture);
 	};
 }

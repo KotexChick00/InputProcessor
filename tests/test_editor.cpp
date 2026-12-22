@@ -1337,6 +1337,60 @@ static void TestFrameStatistics()
     CHECK(idle.GetFramesPerSecond() == 0.0f);
 }
 
+static void TestModelExportNode()
+{
+    const std::filesystem::path folder = std::filesystem::temp_directory_path() / "ip_model_export_node";
+    std::filesystem::remove_all(folder);
+    std::filesystem::create_directories(folder);
+    {
+        const Unique<Node> root = Node::Create("Scene");
+        Node* table = root->CreateChild("table");
+        NodePresets::Apply(*table, NodePreset::Cube);
+        TransformComponent* tableTransform = table->GetComponent<TransformComponent>();
+        tableTransform->SetPosition(glm::vec3(10.0f, 0.0f, -4.0f));
+        tableTransform->SetRotationEuler(glm::vec3(0.0f, 0.7f, 0.0f));
+        tableTransform->SetScale(glm::vec3(2.0f));
+        Node* lamp = table->CreateChild("lamp");
+        NodePresets::Apply(*lamp, NodePreset::Sphere);
+        lamp->GetComponent<TransformComponent>()->SetPosition(glm::vec3(0.0f, 1.0f, 0.5f));
+        NodePresets::Apply(*table->CreateChild("vase"), NodePreset::Cylinder);
+
+        for (const char* name : {"lamp.glb", "lamp.gltf"})
+        {
+            const std::string path = (folder / name).string();
+            const ModelExportResult saved = ModelExport::Save(path, *lamp, TextureLibrary());
+            CHECK(saved.Succeeded && saved.Warnings.empty());
+            CHECK(saved.NodeCount == 2 && saved.MeshCount == 1); // the parent only gives its transform
+
+            const Unique<Node> again = Node::Create("Again");
+            CHECK(ModelImport::Load(path, *again, "opened", nullptr, 1000).MeshCount == 1);
+            const Node* copy = again->FindChild("lamp", true);
+            CHECK(copy != nullptr && again->FindChild("vase", true) == nullptr);
+            if (copy != nullptr)
+            {
+                const glm::mat4 expected = lamp->GetComponent<TransformComponent>()->GetModelMatrix();
+                const glm::mat4 actual = copy->GetComponent<TransformComponent>()->GetModelMatrix();
+                for (int column = 0; column < 4; ++column)
+                {
+                    CHECK(NearlyEqual(glm::vec3(expected[column]), glm::vec3(actual[column])));
+                }
+            }
+        }
+    }
+    std::filesystem::remove_all(folder);
+    ECS::Shutdown();
+}
+
+static void TestModelExportFileName()
+{
+    CHECK(ModelExport::GetFileName("lamp") == "lamp");
+    CHECK(ModelExport::GetFileName("wrist/hand") == "wrist_hand");
+    CHECK(ModelExport::GetFileName("a<b>c:d\"e\\f|g?h*i\nj") == "a_b_c_d_e_f_g_h_i_j");
+    CHECK(ModelExport::GetFileName("c\xE1\xBA\xA3nh 1") == "c\xE1\xBA\xA3nh 1");
+    CHECK(ModelExport::GetFileName("arm. ") == "arm"); // Windows drops them at the end of a file name
+    CHECK(ModelExport::GetFileName("") == "node" && ModelExport::GetFileName(" .") == "node");
+}
+
 int main(int argc, char** argv)
 {
     ExitOnFailure();
@@ -1361,6 +1415,8 @@ int main(int argc, char** argv)
         {"ModelImportNormalTexture", TestModelImportNormalTexture},
         {"ModelImportWarnings", TestModelImportWarnings},
         {"ModelExportScene", TestModelExportScene},
+        {"ModelExportNode", TestModelExportNode},
+        {"ModelExportFileName", TestModelExportFileName},
         {"ModelExportAddExtension", TestModelExportAddExtension},
         {"EditorToolsOnImportedModel", TestEditorToolsOnImportedModel},
     };

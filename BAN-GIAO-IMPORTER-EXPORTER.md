@@ -29,7 +29,7 @@ Cột "File mẫu" là số file có dùng tính năng đó, trên 113 file mẫ
 | A3 | Xuất animation của node | | Không | **Đã xong** |
 | A4 | Nhập và xuất camera | 9 | Không | **Đã xong** |
 | A5 | Vật bị ẩn (`KHR_node_visibility`) | 3 | Không | **Đã xong** |
-| A6 | Xuất riêng một node | | Không | Thấp |
+| A6 | Xuất riêng một node | | Không | **Đã xong** |
 | A7 | Chọn scene khi file có nhiều scene | 1 | Không | Thấp |
 | B1 | Vật liệu PBR | 38 metallic-roughness, 33 emissive, 20 occlusion | Có | Cao nhất |
 | B2 | Bộ UV thứ hai, `KHR_texture_transform` | 3 và 6 | Có | Cao |
@@ -147,7 +147,9 @@ Mỗi việc là một đợt commit riêng.
 
 ### A6. Xuất riêng một node
 
-**Hiện nay.** `EditorApplication::ExportScene` luôn xuất cả cảnh. `ModelExport::Save` nhận một `Node` bất kỳ, nên phần lõi đã sẵn.
+**Đã xong** (test `NodeTreeSingleNode` trong `test_engine_logic`; `ModelExportNode`, `ModelExportFileName` trong `test_editor`): menu File > Export Selected Node (Ctrl+Shift+E). Node giữ đúng chỗ trong cảnh (quyết định 4): node cha chỉ góp transform, thành node rỗng ở trên. Đã xuất riêng 344 node của 113 file mẫu Khronos, với model bị dời, xoay và co giãn không đều: mesh mở lại nằm đúng chỗ cũ (lệch tương đối nhiều nhất 1,1e-07). Animator của node cha không được xuất cùng, có cảnh báo. Chưa bấm thử menu và hộp thoại bằng tay.
+
+**Trước khi sửa.** `EditorApplication::ExportScene` luôn xuất cả cảnh. `ModelExport::Save` nhận một `Node` bất kỳ, nên phần lõi đã sẵn.
 
 **Cần làm.** Thêm lệnh xuất node đang chọn vào menu File. Phải chọn giữ vị trí trong cảnh hay đưa về gốc tọa độ: `NodeTreeReader` chỉ ghi transform cục bộ của node, không tính node cha. Xem quyết định 4.
 

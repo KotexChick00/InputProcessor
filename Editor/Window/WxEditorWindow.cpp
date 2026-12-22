@@ -34,6 +34,7 @@ namespace Editor
         {
             ID_OpenModel = wxID_HIGHEST + 1,
             ID_ExportScene,
+            ID_ExportSelected,
             ID_Rename,
             ID_Delete,
             ID_Focus,
@@ -203,6 +204,7 @@ namespace Editor
         file->Append(wxID_NEW, "&New Scene\tCtrl+N");
         file->Append(ID_OpenModel, "&Open Model...\tCtrl+O");
         file->Append(ID_ExportScene, "&Export Scene...\tCtrl+E");
+        file->Append(ID_ExportSelected, "Export &Selected Node...\tCtrl+Shift+E");
         file->AppendSeparator();
         file->Append(wxID_EXIT, "E&xit");
 
@@ -346,7 +348,11 @@ namespace Editor
         }
         else if (id == ID_ExportScene)
         {
-            ShowExportDialog();
+            ShowExportDialog(false);
+        }
+        else if (id == ID_ExportSelected)
+        {
+            ShowExportDialog(true);
         }
         else if (id == ID_Rename)
         {
@@ -378,9 +384,24 @@ namespace Editor
         }
     }
 
-    void WxEditorWindow::ShowExportDialog()
+    void WxEditorWindow::ShowExportDialog(bool onlySelected)
     {
-        wxFileDialog dialog(mFrame, "Export Scene", wxEmptyString, "scene", ExportWildcard, wxFD_SAVE | wxFD_OVERWRITE_PROMPT);
+        const CoreEngine::Node* selected = mEditor->GetSelected();
+        if (onlySelected && selected == nullptr)
+        {
+            SetStatusText("Select the node to export first");
+            return;
+        }
+        const wxString title = onlySelected ? "Export Selected Node" : "Export Scene";
+        const std::string name = onlySelected ? ModelExport::GetFileName(selected->GetName()) : "scene";
+        wxFileDialog dialog(
+            mFrame,
+            title,
+            wxEmptyString,
+            wxString::FromUTF8(name.c_str()),
+            ExportWildcard,
+            wxFD_SAVE | wxFD_OVERWRITE_PROMPT
+        );
         if (dialog.ShowModal() != wxID_OK)
         {
             return;
@@ -389,14 +410,21 @@ namespace Editor
         const std::string file = ModelExport::AddExtension(chosen, dialog.GetFilterIndex() == 1 ? ".gltf" : ".glb");
         const wxString path = wxString::FromUTF8(file.c_str());
         // The dialog asked before replacing the file it knows of, not the one with the extension added.
-        if (file != chosen && wxFileExists(path)
-            && wxMessageBox(wxString::Format("'%s' already exists. Replace it?", path), "Export Scene", wxYES_NO | wxICON_QUESTION, mFrame) != wxYES)
+        if (file != chosen && wxFileExists(path) &&
+            wxMessageBox(
+                wxString::Format("'%s' already exists. Replace it?", path), title, wxYES_NO | wxICON_QUESTION, mFrame
+            ) != wxYES)
         {
             return;
         }
-        if (!mEditor->ExportScene(file))
+        if (!(onlySelected ? mEditor->ExportSelected(file) : mEditor->ExportScene(file)))
         {
-            wxMessageBox(wxString::Format("Couldn't export '%s'. See the log for details.", path), "Export Scene", wxOK | wxICON_WARNING, mFrame);
+            wxMessageBox(
+                wxString::Format("Couldn't export '%s'. See the log for details.", path),
+                title,
+                wxOK | wxICON_WARNING,
+                mFrame
+            );
         }
     }
 

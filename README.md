@@ -10,7 +10,7 @@ Có hai chương trình chạy trên ECS của engine: `Editor` (target `Editor`
 
 Trong Editor, menu **File → Open Model... (Ctrl+O)** dùng hộp thoại hệ thống để chọn model (`.gltf`, `.glb`, `.fbx`, `.obj`, `.dae`, `.3ds`, `.stl`, `.ply`); model được thêm vào cảnh thành một cây node mới và Editor căn camera vào nó. Mở lỗi thì cảnh hiện tại được giữ nguyên.
 
-Menu **File → Export Scene... (Ctrl+E)** ghi cả cảnh ra `.glb` (một file) hoặc `.gltf` (kèm `.bin` và thư mục `_textures`); mở lại trong Editor vẫn như cũ. Clip của animator được ghi khi nó đổi vị trí, góc xoay hay tỉ lệ. Skybox, script, máy trạng thái và track khác của animator không được ghi, thanh trạng thái sẽ báo khi cảnh có chúng.
+Menu **File → Export Scene... (Ctrl+E)** ghi cả cảnh ra `.glb` (một file) hoặc `.gltf` (kèm `.bin` và thư mục `_textures`); mở lại trong Editor vẫn như cũ. **File → Export Selected Node... (Ctrl+Shift+E)** chỉ ghi node đang chọn và cây con của nó, ở đúng chỗ của nó trong cảnh. Clip của animator được ghi khi nó đổi vị trí, góc xoay hay tỉ lệ. Skybox, script, máy trạng thái và track khác của animator không được ghi, thanh trạng thái sẽ báo khi cảnh có chúng.
 
 glTF/GLB được đọc bằng importer của dự án (`GltfSceneImporter`), định dạng khác bằng Assimp (`AssimpSceneImporter`); cả hai đi qua `ModelNodeBuilder`. Đọc được: mesh, transform của node, normal, UV, vertex color, màu base color, texture base color/specular/normal (file ngoài hoặc PNG/JPEG nhúng; đường dẫn texture gãy, hay gặp ở FBX, được tìm lại theo tên file cạnh model hoặc trong thư mục `textures`), đèn, camera và trạng thái ẩn của node (`KHR_node_visibility`; cả hai chỉ từ glTF/GLB), và `alphaMode` của glTF (`OPAQUE`, `MASK` với `alphaCutoff`, `BLEND`). Model hiển thị tĩnh với ánh sáng Phong đơn giản; chưa đọc bones/skin của file, animation của định dạng ngoài glTF, emissive/opacity texture và pipeline PBR đầy đủ. Chỉ tam giác được vẽ: điểm và đường trong file bị bỏ qua.
 
@@ -105,6 +105,7 @@ Cả hai chương trình đều không nhận đường dẫn model hay tuỳ ch
 |---|---|
 | Mở model | Menu File → Open Model... hoặc Ctrl+O |
 | Xuất cảnh | Menu File → Export Scene... hoặc Ctrl+E |
+| Xuất riêng node đang chọn | Menu File → Export Selected Node... hoặc Ctrl+Shift+E |
 | Nhìn quanh / bay | Giữ chuột phải kéo để nhìn, W/A/S/D di chuyển, Q/E xuống/lên, Shift nhanh hơn |
 | Xoay quanh điểm nhìn | Giữ chuột giữa và kéo |
 | Dịch chuyển (pan) | Shift + chuột giữa |

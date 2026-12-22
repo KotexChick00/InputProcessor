@@ -292,15 +292,20 @@ namespace Editor
 
     bool EditorApplication::ExportScene(const std::string& path)
     {
-        if (!mSceneRoot)
-        {
-            return false;
-        }
+        return mSceneRoot != nullptr && Export(path, *mSceneRoot);
+    }
 
+    bool EditorApplication::ExportSelected(const std::string& path)
+    {
+        return mSelected != nullptr && Export(path, *mSelected);
+    }
+
+    bool EditorApplication::Export(const std::string& path, const Node& node)
+    {
         ModelExportResult result;
         try
         {
-            result = ModelExport::Save(path, *mSceneRoot, mTextures);
+            result = ModelExport::Save(path, node, mTextures);
         }
         catch (const std::exception& error)
         {

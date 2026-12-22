@@ -80,6 +80,37 @@ namespace Model {
 				for (const auto& child : root.GetChildren()) AddNode(*child, -1, false, false);
 			}
 
+			// Một node không phải gốc của cảnh, xem NodeTreeReader::Read.
+			void AddSingleNode(const Node& node) {
+				std::vector<const Node*> ancestors;
+				for (const Node* ancestor = node.GetParent(); ancestor; ancestor = ancestor->GetParent()) {
+					ancestors.push_back(ancestor);
+				}
+				int parent = -1;
+				for (auto ancestor = ancestors.rbegin(); ancestor != ancestors.rend(); ++ancestor) {
+					const auto* animator = (*ancestor)->GetComponent<CoreEngine::AnimatorComponent>();
+					if (animator && animator->IsEnabled()) {
+						Warn(
+							**ancestor,
+							"its animator can move the exported node, but its clips are not exported with it"
+						);
+					}
+					// Engine bỏ qua transform bị tắt của node cha, nên ở đây cũng vậy.
+					const auto* transform = (*ancestor)->GetComponent<CoreEngine::TransformComponent>();
+					const bool isMoving =
+						transform && transform->IsEnabled() && transform->GetLocalMatrix() != glm::mat4(1.0f);
+					if (!isMoving) continue;
+					ImportedNode result;
+					result.Name = (*ancestor)->GetName();
+					result.Parent = parent;
+					ReadTransform(*transform, result);
+					parent = static_cast<int>(mResult.Nodes.size());
+					mResult.Nodes.push_back(std::move(result));
+				}
+				FindHidden(node);
+				AddNode(node, parent, parent >= 0, false);
+			}
+
 			// hasParentTransform: có node cha nào mang TransformComponent hay không. isParentHidden: node cha đã được ghi là ẩn.
 			void AddNode(const Node& node, int parent, bool hasParentTransform, bool isParentHidden) {
 				ReportSkippedComponents(node);
@@ -87,11 +118,7 @@ namespace Model {
 				result.Name = node.GetName();
 				result.Parent = parent;
 				const auto* transform = GetEnabled<CoreEngine::TransformComponent>(node, "transform");
-				if (transform) {
-					result.Position = transform->GetPosition();
-					result.Rotation = transform->GetRotation();
-					result.Scale = transform->GetScale();
-				}
+				if (transform) ReadTransform(*transform, result);
 				ImportedNode shown, disabled; // mesh và đèn đang bật cùng camera; mesh và đèn bị tắt
 				AddMesh(node, shown, disabled);
 				AddLights(node, shown, disabled);
@@ -206,6 +233,12 @@ namespace Model {
 				ReportSkipped<CoreEngine::ScriptComponent>(node, "scripts");
 				if (const auto* animator = GetEnabled<CoreEngine::AnimatorComponent>(node, "animator"))
 					mAnimators.emplace_back(&node, animator);
+			}
+
+			static void ReadTransform(const CoreEngine::TransformComponent& transform, ImportedNode& target) {
+				target.Position = transform.GetPosition();
+				target.Rotation = transform.GetRotation();
+				target.Scale = transform.GetScale();
 			}
 
 			void AddCamera(const Node& node, ImportedNode& target) {
@@ -377,7 +410,8 @@ namespace Model {
 
 	ImportedScene NodeTreeReader::Read(const CoreEngine::Node& root, const TextureLookup& findTexture) {
 		TreeReader reader(findTexture);
-		reader.AddRoot(root);
+		if (root.IsRoot()) reader.AddRoot(root);
+		else reader.AddSingleNode(root);
 		reader.AddAnimations();
 		return reader.TakeResult();
 	}

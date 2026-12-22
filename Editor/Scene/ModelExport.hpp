@@ -19,10 +19,16 @@ namespace Editor
     {
     public:
         // path is UTF-8: .glb makes one file; any other extension a .gltf with a .bin and a texture folder next to it.
-        // textures knows where the textures of the materials came from.
-        static ModelExportResult Save(const std::string& path, const CoreEngine::Node& sceneRoot, const TextureLibrary& textures);
+        // node is the scene root for the whole scene; any other node is written alone with its subtree, where it stands in
+        // the scene. textures knows where the textures of the materials came from.
+        static ModelExportResult Save(
+            const std::string& path, const CoreEngine::Node& node, const TextureLibrary& textures
+        );
 
         // path, with extension added unless it already ends with .gltf or .glb.
         static std::string AddExtension(const std::string& path, const std::string& extension);
+
+        // The name of a node made into a file name without extension: a character Windows doesn't allow becomes '_'.
+        static std::string GetFileName(const std::string& nodeName);
     };
 }
