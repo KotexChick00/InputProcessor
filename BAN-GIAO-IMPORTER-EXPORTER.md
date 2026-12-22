@@ -1,6 +1,6 @@
 # Bàn giao: importer và exporter glTF
 
-Cập nhật: 2026-12-22. Code được đối chiếu ở commit `242d0f0`, nhánh `claude/merge-importer-exporter-clang-389bab`. Số dòng trong file này là của commit đó. Sau nó chỉ có thêm bản sửa `7bda84d` (mục 2).
+Cập nhật: 2026-12-22. Code và số dòng được đối chiếu ở commit `7bda84d`, nhánh `claude/merge-importer-exporter-clang-389bab`.
 
 Đọc trước: `CLAUDE.md` (luật làm việc), [docs/02](docs/02-KIEN-TRUC-MA-NGUON.md) (mục "Importer glTF riêng" và "Exporter glTF"), [thiết kế importer và exporter](docs/superpowers/specs/2026-12-22-gltf-importer-exporter-design.md). Việc cần renderer dựa trên [BAN-GIAO-GLTF.md](BAN-GIAO-GLTF.md).
 
@@ -8,7 +8,8 @@ Cập nhật: 2026-12-22. Code được đối chiếu ở commit `242d0f0`, nh�
 
 - **Nhóm A (A1 đến A7) đã xong**, mỗi việc một commit, năm bộ test đạt.
 - **Đã bấm thử trong Editor**, mọi việc ở mục 3 đều đạt. Lỗi `aspectRatio` tìm ra khi đó đã sửa ở `7bda84d`.
-- **Việc tiếp theo:** nhóm B (mục 5). Nhóm này phải sửa `Core/Systems/Renderer/`, nên cần hỏi chủ repo trước.
+- **Việc tiếp theo: B1, vật liệu PBR.** Chủ repo giao việc này cho một phiên mới, độc lập (2026-12-22), nên phiên đó được sửa `Core/Systems/Renderer/`. Phiên mới đọc mục 5 (B1) và mục 8 trước.
+- **Phiên mới phải làm trên code của nhánh này, không phải `master`:** hơn 80 commit ở đây chưa có trong `master`. Cách lấy ở mục 8.
 - **Chưa push, chưa có PR**, theo quyết định của chủ repo. Nhánh có đủ mọi commit của `master` (`5b94656`), nên gộp vào `master` là fast-forward, không có xung đột.
 - Nhánh này đã gồm `claude/gltf-importer-exporter-16622f` và `claude/strange-torvalds-be9d51` (cấu hình clang-tidy, clang-format).
 
@@ -82,26 +83,68 @@ Cột "File mẫu" là số file có dùng tính năng đó, trên 113 file mẫ
 | B5 | Điểm và đường | 2 | Thấp |
 | B6 | Giữ tên vật liệu | 89 | Thấp |
 
-Một phiên khác đã nhận việc ở `Core/Systems/Renderer/`: hỏi chủ repo trước khi sửa. Tới 2026-12-22, chưa nhánh hay worktree nào trên máy có code PBR trong `Core/`.
-
-Thiết kế shader, không gian màu, IBL và đơn vị texture đã có trong [BAN-GIAO-GLTF.md](BAN-GIAO-GLTF.md), mục 4 đến 6; các quyết định ở đó vẫn chờ chủ repo duyệt. Dưới đây chỉ là phần của importer và exporter.
+Tới 2026-12-22, chưa nhánh hay worktree nào trên máy có code PBR trong `Core/`. B1 đã giao cho phiên mới. Các việc khác trong nhóm cũng sửa `Core/Systems/Renderer/`, nên hỏi chủ repo trước khi làm.
 
 ### B1. Vật liệu PBR
 
-**Hiện nay.** `GltfDocument`, `GltfReader` và `GltfWriter` đã đọc và ghi đủ metallic, roughness, occlusion, emissive. Dữ liệu mất ở `GltfSceneImporter::ReadMaterial` (`GltfSceneImporter.cpp:411`), vì `ImportedMaterial` (`ImportedScene.hpp:32`) không có chỗ chứa. Việc mất này không có cảnh báo, đúng theo luật trong `CLAUDE.md` (quyết định 1).
+Thiết kế gốc ở [BAN-GIAO-GLTF.md](BAN-GIAO-GLTF.md), mục 4 (bẫy) và mục 6 (phương án). Số dòng trong file đó đã cũ; dùng số dòng dưới đây.
 
-**Cần làm.**
+**Phạm vi:** bước 1 và 2 của mục 5 trong file đó, thêm `KHR_materials_unlit`. Không gồm ánh sáng từ ảnh môi trường (IBL, bước 4), bộ UV thứ hai và `KHR_texture_transform` (B2).
 
-1. `ImportedMaterial`: thêm `MetallicFactor`, `RoughnessFactor`, `EmissiveFactor`, `OcclusionStrength` và ba texture.
-2. Nối ở `GltfSceneImporter::ReadMaterial`, `ModelNodeBuilder::AddMesh` (`:26`), `NodeTreeReader::ReadMaterial` (`:334`) và `GltfSceneExporter::ToMaterial` (`:308`). `ToMaterial` hiện đặt `metallicFactor` bằng 0 và suy `roughnessFactor` từ shininess: chỉ giữ cách này cho vật liệu Phong.
-3. Importer phải nói vai trò của từng ảnh (màu là sRGB, dữ liệu là tuyến tính). Vai trò cũng phải nằm trong khóa `mTextures` của importer (`GltfSceneImporter.cpp:544`), vì một ảnh có thể giữ cả hai vai.
-4. `KHR_materials_unlit` (4 file, 2 file bắt buộc) nên làm cùng lúc: đó là một nhánh đơn giản của shader.
+**Hỏi chủ repo trước khi viết code.** Bốn điều này chưa được duyệt:
 
-**Xong khi.** `DamagedHelmet` và `MetalRoughSpheres` đúng hình, và xuất rồi mở lại không mất map nào.
+| # | Câu hỏi | Đề nghị |
+|---|---|---|
+| 1 | PBR đứng cạnh Phong hay thay Phong? | Đứng cạnh: file glTF dùng PBR; FBX, OBJ và vật liệu tạo trong Editor vẫn dùng Phong. Cảnh cũ không đổi màu |
+| 2 | Mã hóa màu ở đâu? | Cuối shader PBR, vẽ vào framebuffer hiện có (phương án B, mục 6.2). Phong, gizmo, lưới, skybox giữ nguyên |
+| 3 | Có chuyển thể GLSL của [glTF-Sample-Renderer](https://github.com/KhronosGroup/glTF-Sample-Renderer) (Apache-2.0) không? | Có, ghi nguồn và giấy phép trong chú thích. Không thêm thư viện |
+| 4 | Đèn chiếu vật PBR có chia cho π không? | Cần chủ repo chọn. BRDF trong đặc tả glTF có 1/π, còn `Shade` của Phong thì không. Theo đặc tả thì cùng một đèn, phần khuếch tán của vật PBR nhận ít sáng hơn vật Phong π lần. Không chia thì hai loại sáng gần nhau, nhưng lệch với trình xem khác |
+
+**Hiện nay.** `GltfDocument`, `GltfReader` và `GltfWriter` đã đọc và ghi đủ metallic, roughness, occlusion, emissive. Dữ liệu mất ở `GltfSceneImporter::ReadMaterial` (`GltfSceneImporter.cpp:412`), vì `ImportedMaterial` (`ImportedScene.hpp:32`) không có chỗ chứa. Việc mất này không có cảnh báo, đúng theo luật trong `CLAUDE.md`. `KHR_materials_unlit` chưa được đọc ở đâu cả.
+
+**Các bước, mỗi bước một commit có test:**
+
+1. **Texture theo vai trò.** Màu nền và emissive là sRGB; normal, occlusion và metallic-roughness là tuyến tính. `OpenglTexture::Upload` luôn dùng `GL_RGBA8` (`OpenglTexture.cpp:96`). Vai trò phải nằm trong khóa của cả hai bộ nhớ đệm: `mTexturePathCache` (`OpenglResourceManager.cpp:190`) và `mTextures` của importer (`GltfSceneImporter.cpp:545`), vì một ảnh có thể giữ cả hai vai. `TextureLibrary` của Editor cũng tìm texture theo đường dẫn. Texture của Phong giữ nguyên `GL_RGBA8`.
+2. **Shader và `PbrMaterialData`.** Thêm `DefaultShaderType::Pbr` (`IRendererPlatform.hpp:12`). Phần GLSL về đèn và bóng tách ra dùng chung với Phong.
+3. **Importer và exporter.** `ImportedMaterial` thêm loại vật liệu, `MetallicFactor`, `RoughnessFactor`, `EmissiveFactor`, `OcclusionStrength` và ba texture. Nối ở `GltfSceneImporter::ReadMaterial`, `ModelNodeBuilder::AddMesh` (`ModelNodeBuilder.cpp:26`), `NodeTreeReader::ReadMaterial` (`NodeTreeReader.cpp:338`) và `GltfSceneExporter::ToMaterial` (`GltfSceneExporter.cpp:308`).
+4. **`KHR_materials_unlit`**, đọc và ghi: 4 file mẫu, 2 file bắt buộc. Trong shader đây là một nhánh trả về màu nền.
+5. **Editor.** `MaterialInspector` chỉ hiện "Not a Phong material" cho dữ liệu khác Phong (`MaterialInspector.cpp:24`). Cần ô cho vật liệu PBR. Màu của PBR lưu tuyến tính, ô chọn màu hiện sRGB.
+6. **Luật và tài liệu**, commit riêng sau khi code đã test: `CLAUDE.md` (đoạn Renderer, Model importers, Material alpha, Normal maps) kèm `claude-changelog.md`; `docs/02` và `docs/03`.
+
+**Bẫy trong renderer:**
+
+- `RendererSystem.cpp:137` chọn `mPhongShader` cho mọi vật liệu không có shader riêng. Vật liệu phải tự cho biết nó dùng shader dựng sẵn nào.
+- `RendererSystem.cpp:368` chỉ cấu hình lọc bóng khi `shader == mPhongShader`. Quên chỗ này thì vật PBR có bóng sai mà không báo lỗi.
+- Phong được biên dịch riêng cho từng kiểu lọc bóng (`mPhongShaders`, `RendererSystem.cpp:409-417`). PBR phải đi cùng cách: `CreatePhongShader` (`:429`) thay hai dấu `@SAMPLE_SHADOW` trong mã nguồn.
+- `PbrMaterialData` phải có `ApplyShadowMaterial`, nếu không vật kiểu `MASK` đổ bóng đặc.
+- Kim loại không có phần khuếch tán, nên không có IBL thì gần như đen. Đề nghị: coi ambient của cảnh là môi trường một màu.
+- `ToDisplay` của Phong chiếu sáng trên màu đã mã hóa và mặc định không đổi màu. PBR tính tuyến tính nên luôn phải mã hóa ở cuối, kể cả khi phơi sáng là 0 EV và không có tone mapping.
+- Vật liệu dùng tối đa 5 texture, bóng dùng đơn vị 14 và 15, nên vòng cấp 0–13 của `SetUniformTexture` vẫn đủ.
+
+**Bẫy trong importer và exporter:**
+
+- **File do engine xuất từ vật liệu Phong phải mở lại thành Phong.** Dấu hiệu là `extras.InputProcessor` của vật liệu (`GltfReader.cpp:369`), nhưng exporter chỉ ghi nó khi giá trị Phong khác mặc định. Vật liệu Phong mặc định vì thế sẽ mở lại thành PBR. Cần luôn ghi dấu này; file cũ không có dấu thì không phân biệt được.
+- `ToMaterial` đặt `metallicFactor` bằng 0 và suy `roughnessFactor` từ shininess: chỉ giữ cho vật liệu Phong.
+- File chỉ có `KHR_materials_pbrSpecularGlossiness` thì đề nghị vẫn dùng Phong như hiện nay.
+- Mở rồi xuất lại không được mất map nào. Ảnh giữ hai vai thành hai texture trong engine, và exporter gộp lại thành một ảnh vì so theo nội dung.
+
+**Test bị ảnh hưởng** (theo quy trình `_temp_` trong `CLAUDE.md`):
+
+- `test_engine_logic`: các test `Gltf*` và `NodeTree*` có đọc vật liệu; dòng 2155 đang khẳng định `KHR_materials_unlit` bị bỏ qua.
+- `test_wx_integration`: `GltfMaterialApplication` (`:846`) và `NormalMapApplication` (`:931`) so màu điểm ảnh của file glTF và lấy `PhongMaterialData`. `ShadowApplication` và `LightApplication` dùng Phong nên phải giữ nguyên kết quả, kể cả `CheckLightUnits`.
+- `test_editor` dòng 1103 lấy `PhongMaterialData` từ model đã nhập.
+- `test_core.cpp:635` có một `IRendererPlatform` giả.
+
+**Xong khi:**
+
+- `MetalRoughSpheres`, `MetalRoughSpheresNoTextures`, `DamagedHelmet`, `CompareBaseColor`, `CompareMetallic`, `CompareRoughness`, `CompareAmbientOcclusion`, `TextureEncodingTest`, `TextureLinearInterpolationTest`, `VertexColorTest` và `UnlitTest` hiện đúng. Bộ mẫu trên máy không có ảnh tham chiếu; cần ảnh để so thì hỏi chủ repo trước khi tải.
+- 113 file mẫu mở, xuất và mở lại mà không mất map nào; validator không có lỗi mới.
+- Một model FBX và một model OBJ hiện như trước.
+- Năm bộ test đạt, clang-tidy 0 lỗi.
 
 ### B2. Bộ UV thứ hai và `KHR_texture_transform`
 
-**Hiện nay.** `GltfMeshReader` chỉ đọc `TEXCOORD_0` (`GltfMeshReader.cpp:182`); importer cảnh báo rồi vẽ bằng UV gốc (`GltfSceneImporter.cpp:444`, `:446`). `GltfTextureInfo` đã giữ đủ `TexCoord` và `Transform`.
+**Hiện nay.** `GltfMeshReader` chỉ đọc `TEXCOORD_0` (`GltfMeshReader.cpp:182`); importer cảnh báo rồi vẽ bằng UV gốc (`GltfSceneImporter.cpp:445`, `:447`). `GltfTextureInfo` đã giữ đủ `TexCoord` và `Transform`.
 
 **Cần làm.** Thêm bộ UV thứ hai vào `MeshData`, thêm số bộ UV và transform cho từng texture của vật liệu, rồi ghi lại khi xuất.
 
@@ -124,7 +167,7 @@ Thiết kế shader, không gian màu, IBL và đơn vị texture đã có trong
 
 ### B4. Morph target
 
-**Hiện nay.** Chỉ ghi nhận là có (`GltfReader.cpp:281`) rồi cảnh báo (`GltfSceneImporter.cpp:386`).
+**Hiện nay.** Chỉ ghi nhận là có (`GltfReader.cpp:281`) rồi cảnh báo (`GltfSceneImporter.cpp:387`).
 
 **Cần làm.** Đọc các mảng chênh lệch, `weights` của mesh và node, và channel `weights` của animation. Engine cần một thuộc tính animate được cho trọng số. Bẫy nhân đôi đỉnh giống B3.
 
@@ -132,7 +175,7 @@ Thiết kế shader, không gian màu, IBL và đơn vị texture đã có trong
 
 ### B5. Điểm và đường
 
-Importer bỏ và cảnh báo (`GltfSceneImporter.cpp:387`), vì renderer chỉ vẽ tam giác. `SceneImportMixedPrimitives` và `SceneImportWithoutTriangles` đang khẳng định việc bỏ này. Xong khi `MeshPrimitiveModes` và `PrimitiveModeNormalsTest` đúng.
+Importer bỏ và cảnh báo (`GltfSceneImporter.cpp:388`), vì renderer chỉ vẽ tam giác. `SceneImportMixedPrimitives` và `SceneImportWithoutTriangles` đang khẳng định việc bỏ này. Xong khi `MeshPrimitiveModes` và `PrimitiveModeNormalsTest` đúng.
 
 ### B6. Giữ tên vật liệu
 
@@ -140,7 +183,7 @@ Importer bỏ và cảnh báo (`GltfSceneImporter.cpp:387`), vì renderer chỉ 
 
 ### Thứ tự đề xuất
 
-B1 và B2 khi phần shader xong; sau đó B3, B4 (cần một thiết kế riêng), rồi B5, B6.
+B1, rồi B2; sau đó B3, B4 (cần một thiết kế riêng), rồi B5, B6.
 
 ## 6. Nhóm C: cần thêm thư viện
 
@@ -171,12 +214,32 @@ Bộ mẫu đang có trên máy không có file nào bắt buộc dùng bốn th
 
 | # | Câu hỏi | Đề nghị |
 |---|---|---|
-| 1 | Có báo khi file mất map PBR không, trong lúc chờ B1? Luật hiện tại trong `CLAUDE.md` nói không, nên đổi là phải sửa luật | Có, một cảnh báo cho mỗi file |
+| 1 | Bốn câu hỏi của B1 | Xem bảng ở mục B1 |
 | 2 | Có thêm thư viện nào ở mục 6 không? | Chưa, cho tới khi gặp file thật cần |
 
 **Đã áp dụng:** model mở ra không tự phát; `CUBICSPLINE` lấy mẫu thành key tuyến tính; node xuất riêng giữ vị trí trong cảnh. Ở A7, vì chưa có đặc tả, người làm tự chọn: mỗi lần mở một scene, scene mặc định được chọn sẵn, bấm Cancel thì không mở file. Chủ repo có thể đổi.
 
 ## 8. Luật và cách kiểm
+
+**Lấy code cho phiên mới.** Phiên mới có worktree và nhánh riêng. Kiểm xem nhánh đó đã có code này chưa:
+
+```powershell
+git merge-base --is-ancestor 7bda84d HEAD; $LASTEXITCODE
+```
+
+Kết quả 0 là đã có. Kết quả 1 thường là nhánh cắt từ `master`; khi đó fast-forward nhánh của phiên mới (không có xung đột, không đụng `master`):
+
+```powershell
+git merge --ff-only claude/merge-importer-exporter-clang-389bab
+```
+
+Worktree mới chưa có thư mục build. Configure với thư viện đã build sẵn trên máy, để khỏi build lại wxWidgets và Assimp:
+
+```powershell
+cmake --preset vcpkg-debug -DVCPKG_INSTALLED_DIR=D:/InputProcessor/.claude/worktrees/merge-perf-2252013-cc23c6/build/vcpkg-debug/vcpkg_installed -DVCPKG_MANIFEST_INSTALL=OFF
+```
+
+`VCPKG_ROOT` là `D:\Visual Studio\18\Community\VC\vcpkg`. Đừng xóa worktree `merge-perf-2252013-cc23c6`: các bản build đang dùng thư viện của nó.
 
 **Luật riêng của việc này** (ngoài `CLAUDE.md`):
 
@@ -210,5 +273,6 @@ cmake build/vcpkg-debug "-DCMAKE_JOB_POOLS=link=1" -DCMAKE_JOB_POOL_LINK=link
 
 - 113 model mẫu: `C:\Users\kotex\AppData\Local\Temp\claude\s\232716366448\scratchpad\khronos-assets\Models`. Nguồn và commit ghi ở mục 7 của `BAN-GIAO-GLTF.md`.
 - glTF Validator: `C:\Users\kotex\AppData\Local\Temp\claude\s\741373021630\scratchpad\validator-dl\unpacked\gltf_validator.exe`.
-- Kiểm cả bộ mẫu: `C:\Users\kotex\AppData\Local\Temp\claude\s\761684213361\scratchpad\khronos`. `run.ps1 -Name <tên>` xuất và đọc lại có kèm texture; `run-files.ps1 -Name tree` đi hết vòng qua cây `Node`; `validate.ps1 <thư mục>` chạy validator. Cần `engine.lib` đã build ở nhánh này.
+- Kiểm cả bộ mẫu: `C:\Users\kotex\AppData\Local\Temp\claude\s\761684213361\scratchpad\khronos`. `run.ps1 -Name <tên>` xuất và đọc lại có kèm texture; `run-files.ps1 -Name tree` đi hết vòng qua cây `Node`; `validate.ps1 <thư mục>` chạy validator. Các script này ghi cứng đường dẫn worktree `merge-importer-exporter-clang-389bab` (biến `$w`): đổi sang worktree của phiên mới, nếu không sẽ kiểm nhầm code cũ. `tree.cpp` chưa so vật liệu, nên B1 phải thêm phần đó.
+- Chụp ảnh model qua renderer: `C:\Users\kotex\AppData\Local\Temp\claude\s\232716366448\scratchpad\harness\khronos_check.cpp`, `build_run.ps1` cạnh đó cho thấy cách biên dịch (cũng ghi cứng đường dẫn).
 - So với Assimp: `C:\Users\kotex\AppData\Local\Temp\claude\s\741373021630\scratchpad\khronos\check.cpp`.

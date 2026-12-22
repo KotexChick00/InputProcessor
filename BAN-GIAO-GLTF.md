@@ -2,6 +2,8 @@
 
 Cập nhật: 2026-12-22. Code được đối chiếu ở commit `398ad19`, nhánh `claude/animation-normal-map`. Bước 0 đã xong phần đọc và thiết kế; đang chờ chủ repo trả lời mục 6.
 
+**Từ đó đến nay** (`7bda84d`, nhánh `claude/merge-importer-exporter-clang-389bab`): importer glTF không còn qua Assimp; animation của node, `CUBICSPLINE` và camera trong file đã đọc được. PBR (bước 1 và 2) giao cho một phiên mới, bắt đầu từ mục B1 của [BAN-GIAO-IMPORTER-EXPORTER.md](BAN-GIAO-IMPORTER-EXPORTER.md). Số dòng và mục 3 dưới đây chưa được cập nhật theo.
+
 Đọc trước: `CLAUDE.md` (luật làm việc), [BAN-GIAO.md](BAN-GIAO.md) (tình trạng các nhánh, cách build), [docs/02-KIEN-TRUC-MA-NGUON.md](docs/02-KIEN-TRUC-MA-NGUON.md) (kiến trúc).
 
 ## 1. Mục tiêu
