@@ -16,8 +16,8 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 
 | Luật (xếp theo lần thay đổi gần nhất, mới nhất trên cùng) | Thêm ở | Đổi ở |
 |---|---|---|
-| Đơn vị đo theo SI: mét, giây, radian, candela, lux; ô số mới của Editor phải có `PropertyUnit` (mục "Design principle") | commit này (hash chờ điền) | chưa có |
-| Importer mới không dùng `FlipUVs`; texture có đường dẫn gãy tìm theo tên file (mục "Design principle") | commit này (`ff57e6d`) | commit này (hash chờ điền) (thêm: `aiProcess_GlobalScale` đổi độ dài sang mét) |
+| Đơn vị đo theo SI: mét, giây, radian, candela, lux; ô số mới của Editor phải có `PropertyUnit` (mục "Design principle") | commit này (48e12ec) | chưa có |
+| Importer mới không dùng `FlipUVs`; texture có đường dẫn gãy tìm theo tên file (mục "Design principle") | commit này (`ff57e6d`) | commit này (48e12ec) (thêm: `aiProcess_GlobalScale` đổi độ dài sang mét) |
 | `main()` của mọi executable test gọi `ExitOnFailure()` trước tiên (mục "Build & test") | commit này (1064adc) | chưa có |
 | Đèn nhập từ file: góc nón là nửa góc, FBX phải chia đôi; `range` của glTF đọc từ metadata (mục "Design principle") | commit này (1064adc) | chưa có |
 | Mô tả Renderer (mục "Core architecture") | `a2f09f9` | commit này (`01c8307`) (mô tả: skybox, bóng, framebuffer tách ba loại, depth không stencil), commit này (0b64af1) (mô tả: vật MASK chỉ đổ bóng phần đặc), commit này (6b665bf) (mô tả: framebuffer độ sâu có stencil tùy chọn), commit này (1064adc) (mô tả: mọi đèn của `LightBlock` đều có chỗ cho bóng, atlas và mảng cubemap nở theo số đèn, `LightFrustum`, texture unit 14–15, phơi sáng và tone mapping) |
@@ -50,7 +50,7 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 
 ---
 
-## commit này (hash chờ điền): đơn vị đo theo SI
+## commit này (48e12ec): đơn vị đo theo SI
 
 Loại: **thêm luật** (đơn vị đo) và **đổi luật** (quy ước importer), đều ở mục "Design principle".
 
@@ -58,7 +58,7 @@ Commit code đi kèm (làm trước, đã build bằng MSVC, năm bộ test đ�
 
 Đối chiếu với luật khác: không mâu thuẫn. Luật đèn nhập từ file (góc nón là nửa góc, `range`) giữ nguyên. Luật cũ chưa nói độ dài của engine tính bằng gì, còn hai tài liệu trong `docs/` nói khác nhau; nay cả hai nói mét.
 
-| | Trước (`0ee2c3e`) | Sau (commit này (hash chờ điền)) |
+| | Trước (`0ee2c3e`) | Sau (commit này (48e12ec)) |
 |---|---|---|
 | Mục "Design principle", đơn vị | chưa có | SI: mét, giây, radian (Editor hiện độ), candela cho đèn point và spot, lux cho đèn directional; ô số mới của Editor truyền `PropertyUnit`; giữ `LightApplication::CheckLightUnits` đạt |
 | Mục "Design principle", quy ước importer | chỉ nói về tọa độ texture và cách tìm file texture | thêm: độ dài ra mét nhờ `aiProcess_GlobalScale`, file không ghi đơn vị thì một đơn vị là một mét, không scale model ở chỗ khác; giữ thêm `SceneImportLengthsInMeters` đạt |
