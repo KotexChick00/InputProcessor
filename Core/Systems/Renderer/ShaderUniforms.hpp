@@ -49,7 +49,7 @@ namespace CoreEngine
     inline constexpr unsigned int SHADOW_ATLAS_TEXTURE_UNIT = 15;
     inline constexpr unsigned int FIRST_SHADOW_TEXTURE_UNIT = POINT_SHADOW_TEXTURE_UNIT;
 
-    // Lines of the built-in lit shader replaced by the ISoftShadowStrategy's functions when it is compiled.
+    // Lines of the built-in lit shaders replaced by the ISoftShadowStrategy's functions when it is compiled.
     inline constexpr const char* SHADER_SAMPLE_SHADOW_MARKER = "// @SAMPLE_SHADOW";
     inline constexpr const char* SHADER_SAMPLE_POINT_SHADOW_MARKER = "// @SAMPLE_POINT_SHADOW";
 }

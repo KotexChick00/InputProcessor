@@ -23,6 +23,7 @@
 #include <Systems/Animation/StateMachine/Condition/GreaterCondition.hpp>
 #include <Systems/Renderer/Components/MeshMaterialComponent.hpp>
 #include <Systems/Renderer/Components/PointLightComponent.hpp>
+#include <Systems/Renderer/Material/PbrMaterialData.hpp>
 #include <Systems/Script/ScriptComponent.hpp>
 #include <Systems/Script/ScriptSystem.hpp>
 #include <Systems/Transform/TransformComponent.hpp>
@@ -227,6 +228,40 @@ static void TestAnimatablePropertyRegistry()
         CHECK((registry.Register<TransformComponent, float>("Test.UniformScale", getScale, setScale)) != nullptr);
     }
     CHECK(registry.FindAs<float>("Test.UniformScale") != nullptr);
+    ECS::Shutdown();
+}
+
+// The material properties work on the kind of material they are named after: on another kind they read zero and write
+// nothing.
+static void TestAnimatablePbrMaterial()
+{
+    const AnimatablePropertyRegistry& registry = AnimatablePropertyRegistry::GetInstance();
+    {
+        Unique<Node> node = Node::Create("Prop");
+        auto* component = node->AddComponent<MeshMaterialComponent>();
+        const auto& material = component->EmplaceMaterialData<PbrMaterialData>();
+        const auto* baseColor = registry.FindAs<ColorRGBA>("Material.BaseColor");
+        const auto* emissive = registry.FindAs<ColorRGBA>("Material.Emissive");
+        const auto* metallic = registry.FindAs<float>("Material.Metallic");
+        const auto* roughness = registry.FindAs<float>("Material.Roughness");
+        if (baseColor == nullptr || emissive == nullptr || metallic == nullptr || roughness == nullptr)
+        {
+            CHECK(!"a PBR property isn't registered");
+            return;
+        }
+
+        CHECK(baseColor->Set(*node, ColorRGBA(0.5f, 0.25f, 0.f, 0.75f)));
+        CHECK(NearlyEqual(material.BaseColor.Green, 0.25f) && NearlyEqual(material.BaseColor.Alpha, 0.75f));
+        CHECK(emissive->Set(*node, ColorRGBA(0.f, 0.f, 2.f)) && NearlyEqual(material.Emissive.Blue, 2.f));
+        CHECK(metallic->Set(*node, 0.25f) && NearlyEqual(material.Metallic, 0.25f));
+        CHECK(roughness->Set(*node, 0.75f) && NearlyEqual(material.Roughness, 0.75f));
+        float value = 0.f;
+        CHECK(roughness->Get(*node, value) && NearlyEqual(value, 0.75f));
+        CHECK(registry.FindAs<float>("Material.Shininess")->Get(*node, value) && value == 0.f);
+
+        component->EmplaceMaterialData<PhongMaterialData>();
+        CHECK(metallic->Set(*node, 1.f) && metallic->Get(*node, value) && value == 0.f);
+    }
     ECS::Shutdown();
 }
 
@@ -688,6 +723,7 @@ int main(int argc, char** argv)
         {"KeyInterpolation", TestKeyInterpolation},
         {"AnimationTrack", TestAnimationTrack},
         {"AnimatablePropertyRegistry", TestAnimatablePropertyRegistry},
+        {"AnimatablePbrMaterial", TestAnimatablePbrMaterial},
         {"AnimationClip", TestAnimationClip},
         {"AnimatorConditions", TestAnimatorConditions},
         {"AnimatorStateMachine", TestAnimatorStateMachine},

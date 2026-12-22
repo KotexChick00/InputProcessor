@@ -7,7 +7,7 @@
 namespace CoreEngine
 {
     // Light infinitely far away (the sun): only its direction matters. Gathered every frame by the LightManager and
-    // uploaded to the shaders that declare the LightBlock (ShaderUniforms.hpp), such as the built-in Phong shader.
+    // uploaded to the shaders that declare the LightBlock (ShaderUniforms.hpp), such as the built-in lit shaders.
     // The direction it travels is the world forward (-Z) of the entity's TransformComponent; turn it with
     // TransformComponent::SetForward / LookAt. Without a TransformComponent it shines down -Z.
     struct CORE_API DirectionalLightComponent : public ECS::IComponent

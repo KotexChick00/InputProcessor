@@ -4,7 +4,7 @@ namespace CoreEngine
 {
     static constexpr const char* PCF_UNIFORM_KERNEL_RADIUS = "uPcfKernelRadius";
     static constexpr const char* PCF_UNIFORM_POINT_DISK_RADIUS = "uPcfPointDiskRadius";
-    // The Phong shader's reach of the atlas samples, which its normal offset grows with
+    // The lit shaders' reach of the atlas samples, which its normal offset grows with
     static constexpr const char* UNIFORM_SHADOW_FILTER_TEXELS = "uShadowFilterTexels";
 
     static constexpr const char* PCF_SAMPLE_SHADOW_SOURCE = R"(

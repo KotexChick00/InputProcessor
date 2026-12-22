@@ -6,27 +6,31 @@
 #include <Systems/Renderer/Components/SpotLightComponent.hpp>
 #include <Systems/Renderer/Components/MeshMaterialComponent.hpp>
 #include <Systems/Renderer/Components/CameraComponent.hpp>
+#include <Systems/Renderer/Material/PbrMaterialData.hpp>
+#include <Systems/Renderer/Material/PhongMaterialData.hpp>
 
 namespace CoreEngine
 {
     namespace
     {
-        // A Phong color of the MeshMaterialComponent; reads black and ignores writes when the material isn't Phong.
-        template <ColorRGBA PhongMaterialData::* TField>
-        void RegisterPhongColor(AnimatablePropertyRegistry& registry, std::string name)
+        // A field of the MeshMaterialComponent's TMaterial; reads zero (black) and ignores writes when the material is another
+        // kind.
+        template <typename TMaterial, typename TValue>
+        void RegisterMaterialField(AnimatablePropertyRegistry& registry, std::string name, TValue TMaterial::* field)
         {
-            registry.Register<MeshMaterialComponent, ColorRGBA>(
+            registry.Register<MeshMaterialComponent, TValue>(
                 std::move(name),
-                [](const MeshMaterialComponent& material) {
-                    const PhongMaterialData* phong = material.GetMaterialDataAs<PhongMaterialData>();
-                    return phong != nullptr ? phong->*TField : ColorRGBA();
+                [field](const MeshMaterialComponent& component) {
+                    const TMaterial* material = component.GetMaterialDataAs<TMaterial>();
+                    return material != nullptr ? material->*field : TValue();
                 },
-                [](MeshMaterialComponent& material, const ColorRGBA& value) {
-                    if (PhongMaterialData* phong = material.GetMaterialDataAs<PhongMaterialData>())
+                [field](MeshMaterialComponent& component, const TValue& value) {
+                    if (TMaterial* material = component.GetMaterialDataAs<TMaterial>())
                     {
-                        phong->*TField = value;
+                        material->*field = value;
                     }
-                });
+                }
+            );
         }
 
         // Color and Intensity, shared by the three light components.
@@ -56,22 +60,15 @@ namespace CoreEngine
         registry.Register<SpotLightComponent, float>("SpotLight.InnerConeAngle", [](const SpotLightComponent& light) { return light.InnerConeAngle; }, [](SpotLightComponent& light, float value) { light.InnerConeAngle = value; });
         registry.Register<SpotLightComponent, float>("SpotLight.OuterConeAngle", [](const SpotLightComponent& light) { return light.OuterConeAngle; }, [](SpotLightComponent& light, float value) { light.OuterConeAngle = value; });
 
-        // --- Material (PhongMaterialData) ---
-        RegisterPhongColor<&PhongMaterialData::Ambient>(registry, "Material.Ambient");
-        RegisterPhongColor<&PhongMaterialData::Diffuse>(registry, "Material.Diffuse");
-        RegisterPhongColor<&PhongMaterialData::Specular>(registry, "Material.Specular");
-        registry.Register<MeshMaterialComponent, float>(
-            "Material.Shininess",
-            [](const MeshMaterialComponent& material) {
-                const PhongMaterialData* phong = material.GetMaterialDataAs<PhongMaterialData>();
-                return phong != nullptr ? phong->Shininess : 0.f;
-            },
-            [](MeshMaterialComponent& material, float value) {
-                if (PhongMaterialData* phong = material.GetMaterialDataAs<PhongMaterialData>())
-                {
-                    phong->Shininess = value;
-                }
-            });
+        // --- Material: the Phong and the PBR ones ---
+        RegisterMaterialField(registry, "Material.Ambient", &PhongMaterialData::Ambient);
+        RegisterMaterialField(registry, "Material.Diffuse", &PhongMaterialData::Diffuse);
+        RegisterMaterialField(registry, "Material.Specular", &PhongMaterialData::Specular);
+        RegisterMaterialField(registry, "Material.Shininess", &PhongMaterialData::Shininess);
+        RegisterMaterialField(registry, "Material.BaseColor", &PbrMaterialData::BaseColor);
+        RegisterMaterialField(registry, "Material.Metallic", &PbrMaterialData::Metallic);
+        RegisterMaterialField(registry, "Material.Roughness", &PbrMaterialData::Roughness);
+        RegisterMaterialField(registry, "Material.Emissive", &PbrMaterialData::Emissive);
 
         // --- Camera ---
         registry.Register<CameraComponent, float>("Camera.FovY", [](const CameraComponent& camera) { return camera.GetFovY(); }, [](CameraComponent& camera, float value) { camera.SetPerspective(value, camera.GetNearClip(), camera.GetFarClip()); });

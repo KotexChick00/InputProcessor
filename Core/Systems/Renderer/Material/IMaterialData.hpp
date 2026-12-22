@@ -1,5 +1,6 @@
 #pragma once
 #include <pch.h>
+#include <Systems/Renderer/DefaultShaderType.hpp>
 #include <Systems/Renderer/Resource/IShader.hpp>
 
 namespace CoreEngine
@@ -11,6 +12,10 @@ namespace CoreEngine
     {
     public:
         virtual ~IMaterialData() = default;
+
+        // The built-in lit shader (Phong or Pbr) that declares the uniforms ApplyMaterial sets: what a MeshMaterialComponent
+        // without a shader of its own is drawn with.
+        virtual DefaultShaderType GetDefaultShaderType() const { return DefaultShaderType::Phong; }
 
         // Sets the material uniforms on a shader that is already in use (IShader::Use()).
         virtual void ApplyMaterial(IShader* shader) const = 0;
