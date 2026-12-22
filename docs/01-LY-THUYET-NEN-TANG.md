@@ -279,7 +279,7 @@ Mỗi đỉnh mang tọa độ texture `(u, v)` ∈ [0,1]² chỉ ra điểm c�
 - glTF đặt gốc UV ở **trên-trái**.
 - Assimp thống nhất về **dưới-trái**; importer glTF của nó đã **lật V** cho ta.
 
-Hai chỗ lật có sẵn trong pipeline: Assimp (cho glTF) và `OpenglTexture::FromFile` (lật ảnh khi nạp bằng stb). Cộng lại là đã đúng. Nếu importer của ta còn bật `aiProcess_FlipUVs` thì lật **lần thứ ba** → ảnh đảo ngược, thân sói đen. Vì thế `AssimpSceneImporter` **không** dùng `FlipUVs`; quy tắc này nằm trong CLAUDE.md và được test bảo vệ (`SceneImportTextureCoordinates`).
+Hai chỗ lật có sẵn trong pipeline: importer (`GltfMeshReader` cho glTF; Assimp cho định dạng khác đã trả về gốc dưới-trái) và `OpenglTexture::FromFile` (lật ảnh khi nạp bằng stb). Cộng lại là đã đúng. Nếu importer của ta còn bật `aiProcess_FlipUVs` thì lật **lần thứ ba** → ảnh đảo ngược, thân sói đen. Vì thế `AssimpSceneImporter` **không** dùng `FlipUVs`; quy tắc này nằm trong CLAUDE.md và được test bảo vệ (`SceneImportTextureCoordinates`).
 
 ### Tìm file texture
 
@@ -330,19 +330,19 @@ Cửa sổ (`IWindow`) báo sự kiện **thô** bằng kiểu riêng của nó 
 Pipeline nhập model (`Domain/Model/`):
 
 ```
-file (.gltf/.glb/.fbx/.obj)
-  → Assimp → aiScene (cây aiNode + aiMesh + aiMaterial)
-  → AssimpSceneImporter → ImportedScene (dữ liệu trung gian, không phụ thuộc engine)
+file .gltf/.glb → GltfReader → GltfDocument → GltfSceneImporter ┐
+file khác       → Assimp → aiScene → AssimpSceneImporter        ┤
+  → ImportedScene (dữ liệu trung gian, không phụ thuộc engine)
   → ModelNodeBuilder → cây Node (Transform + Mesh + MeshMaterial + đèn)
 ```
 
-Tách `ImportedScene` ra giữa có lý do: importer (phụ thuộc Assimp) và builder (phụ thuộc ECS) không biết nhau; dễ test từng bước và có thể thêm importer khác.
+Tách `ImportedScene` ra giữa có lý do: importer (phụ thuộc Assimp hoặc RapidJSON) và builder (phụ thuộc ECS) không biết nhau; dễ test từng bước, và hai importer dùng chung mọi bước phía sau.
 
 - **Giữ nguyên cây node**: transform cục bộ của file được giữ (`ImportedNode`), **không** nướng vào đỉnh. Nhờ vậy Editor cho phép di chuyển từng bộ phận.
-- **Phân rã ma trận**: ma trận 4×4 của `aiNode` được tách thành TRS. Nếu file có shear mà TRS không biểu diễn được, `HasShear = true` và shear bị bỏ.
+- **Phân rã ma trận**: ma trận 4×4 của node được tách thành TRS. Nếu file có shear mà TRS không biểu diễn được, `HasShear = true` và shear bị bỏ.
 - **Quá nhiều node**: ECS có giới hạn component, nên khi số entity cần dựng vượt `maxEntities`, scene bị **gộp thành một node** (`Flattened`), đỉnh/đèn được biến đổi sang tọa độ thế giới.
 - **Vật liệu glTF PBR → Phong**: chỉ lấy `baseColor` (hoặc màu diffuse với định dạng khác) thành `Diffuse`, cùng texture màu gốc và texture specular nếu có. Specular (0,3) và shininess (32) là **giá trị mặc định** của `ImportedMaterial`, không đọc từ file. PBR thật (metallic-roughness) không được hỗ trợ.
-- **`alphaMode`** đọc qua `AI_MATKEY_GLTF_ALPHAMODE` / `AI_MATKEY_GLTF_ALPHACUTOFF`. Định dạng không có khóa này (FBX, OBJ): `Blend` nếu độ mờ < 1, còn lại `Opaque`. Độ mờ chỉ lấy từ `AI_MATKEY_OPACITY` (thiếu thì là 1), **không** lấy từ alpha của màu diffuse: COLLADA để alpha đó bằng 0 ở vật liệu đặc, lấy nhầm thì model vô hình.
+- **`alphaMode`**: importer glTF đọc thẳng từ JSON; `AssimpSceneImporter` đọc qua `AI_MATKEY_GLTF_ALPHAMODE` / `AI_MATKEY_GLTF_ALPHACUTOFF`. Định dạng không có khóa này (FBX, OBJ): `Blend` nếu độ mờ < 1, còn lại `Opaque`. Độ mờ chỉ lấy từ `AI_MATKEY_OPACITY` (thiếu thì là 1), **không** lấy từ alpha của màu diffuse: COLLADA để alpha đó bằng 0 ở vật liệu đặc, lấy nhầm thì model vô hình.
 - **Chỉ giữ tam giác**: `aiProcess_Triangulate` không đổi điểm và đường thành tam giác, nên một mesh có thể lẫn các mặt 1 hoặc 2 chỉ số. Importer bỏ các mặt đó cùng những đỉnh chỉ chúng dùng; mesh không còn tam giác nào thì bị bỏ qua kèm cảnh báo, phần còn lại của file vẫn nạp.
 - **Vật liệu → thành phần**: `ModelNodeBuilder::AddMesh` luôn tạo `MeshComponent` + `MeshMaterialComponent(PhongMaterialData)`; chỉ khi `Blend` mới thêm `MeshConfigComponent` bật blending; `Mask` chỉ đặt `AlphaCutoff`.
 - **Tầng**: `Core/` chỉ biết `AlphaCutoff` (một số thực), không biết `AlphaMode`. `Domain/` dịch khái niệm của file sang số cho `Core/`.

@@ -26,9 +26,11 @@ namespace Editor
         // The textures the materials use and where each came from (a file path, or the name of an image embedded in
         // the model), once per texture. Borrowed from the resource manager; the caller can tell the TextureLibrary.
         std::vector<std::pair<CoreEngine::ITexture*, std::string>> Textures;
+        // What the file has that isn't shown, or not as the file asks (already logged by the importer).
+        std::vector<std::string> Warnings;
     };
 
-    // Reads a model file (glTF, FBX, OBJ, ...) into a tree of Nodes (Domain's AssimpSceneImporter and ModelNodeBuilder).
+    // Reads a model file (glTF, FBX, OBJ, ...) into a tree of Nodes (Domain's SceneImporterFactory and ModelNodeBuilder).
     class ModelImport
     {
     public:

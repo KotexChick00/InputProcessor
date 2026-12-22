@@ -22,6 +22,7 @@
 #include <glm/gtc/matrix_transform.hpp>
 #include <Model/Importers/AssimpModelImporter/AssimpModelImporter.hpp>
 #include <Model/Importers/AssimpModelImporter/AssimpSceneImporter.hpp>
+#include <Model/Importers/SceneImporterFactory.hpp>
 #include <Model/ModelNodeBuilder.hpp>
 #include <Scene/Node.hpp>
 #include <Camera/OrbitCamera/OrbitCameraController.hpp>
@@ -850,8 +851,8 @@ public:
     static CoreEngine::RendererSystem* GetRenderer() { return CoreEngine::ECS::SystemManager::GetInstance().GetSystem<CoreEngine::RendererSystem>(); }
 
     static std::unique_ptr<CoreEngine::Node> Load(const char* name) {
-        Model::AssimpSceneImporter importer(GetRenderer()->GetResourceManager());
-        const auto scene = importer.ImportScene((std::filesystem::path(TEST_ASSET_DIR) / "features/gltf" / name).string().c_str(), 1000);
+        const std::string file = (std::filesystem::path(TEST_ASSET_DIR) / "features/gltf" / name).string();
+        const auto scene = Model::SceneImporterFactory::Create(Model::SceneImporterFactory::GetSpec(file), GetRenderer()->GetResourceManager())->ImportScene(file.c_str(), 1000);
         assert(scene);
         auto root = CoreEngine::Node::Create("Scene");
         assert(Model::ModelNodeBuilder::Build(*scene, *root, "model"));

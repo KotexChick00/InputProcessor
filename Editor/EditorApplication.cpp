@@ -278,7 +278,12 @@ namespace Editor
         mSelected = result.Root;
         mWindow->RefreshScene();
         FocusSelected();
-        mWindow->SetStatusText(std::format("Opened '{}' in {:.1f} ms: {} nodes, {} meshes, {} vertices, {} triangles{}", result.Root->GetName(), result.LoadMilliseconds, result.NodeCount, result.MeshCount, result.VertexCount, result.TriangleCount, result.Flattened ? " (merged into one node: too many nodes)" : ""));
+        std::string notes = result.Flattened ? " (merged into one node: too many nodes)" : "";
+        if (!result.Warnings.empty())
+        {
+            notes += std::format(", {} warning{} (see the log)", result.Warnings.size(), result.Warnings.size() == 1 ? "" : "s");
+        }
+        mWindow->SetStatusText(std::format("Opened '{}' in {:.1f} ms: {} nodes, {} meshes, {} vertices, {} triangles{}", result.Root->GetName(), result.LoadMilliseconds, result.NodeCount, result.MeshCount, result.VertexCount, result.TriangleCount, notes));
         return true;
     }
 

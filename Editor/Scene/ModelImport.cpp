@@ -1,5 +1,5 @@
 #include <Editor/Scene/ModelImport.hpp>
-#include <Model/Importers/AssimpModelImporter/AssimpSceneImporter.hpp>
+#include <Model/Importers/SceneImporterFactory.hpp>
 #include <Model/ModelNodeBuilder.hpp>
 #include <chrono>
 #include <filesystem>
@@ -12,8 +12,8 @@ namespace Editor
         ModelImportResult result;
         const auto loadStart = std::chrono::steady_clock::now();
 
-        Model::AssimpSceneImporter importer(resources);
-        const std::unique_ptr<Model::ImportedScene> scene = importer.ImportScene(path.c_str(), maxEntities);
+        const std::unique_ptr<Model::ISceneImporter> importer = Model::SceneImporterFactory::Create(Model::SceneImporterFactory::GetSpec(path), resources);
+        const std::unique_ptr<Model::ImportedScene> scene = importer->ImportScene(path.c_str(), maxEntities);
         if (scene == nullptr)
         {
             return result;
@@ -36,6 +36,7 @@ namespace Editor
             }
         }
         result.Flattened = scene->Flattened;
+        result.Warnings = scene->Warnings;
         const auto addTexture = [&result](CoreEngine::ITexture* texture, const std::string& source)
         {
             if (texture == nullptr || source.empty())

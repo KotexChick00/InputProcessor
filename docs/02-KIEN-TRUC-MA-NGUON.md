@@ -39,7 +39,7 @@ flowchart TB
         T4["test_wx_integration"]
     end
     subgraph Domain["Domain/ (đọc model, camera cũ)"]
-        Model["Model: ImportedScene,<br/>AssimpSceneImporter,<br/>ModelNodeBuilder"]
+        Model["Model: ImportedScene,<br/>GltfSceneImporter,<br/>AssimpSceneImporter,<br/>ModelNodeBuilder"]
         Cam["Camera: OrbitCamera,<br/>InputMap"]
     end
     subgraph Core["Core/ (thư viện engine, namespace CoreEngine)"]
@@ -539,13 +539,18 @@ Ai dùng gì: `ComponentContainer<T>` và `OpenglResourceManager` dùng `MemoryC
 
 ```mermaid
 flowchart LR
-    F["file .gltf .glb .fbx .obj"] --> AS["Assimp<br/>aiScene"]
-    AS --> SI["AssimpSceneImporter<br/>ImportScene(file, maxEntities)"]
-    SI --> IS["ImportedScene<br/>ImportedNode: TRS cục bộ,<br/>ImportedMesh, ImportedLight"]
+    F["file model"] --> FA{"SceneImporterFactory<br/>theo đuôi file"}
+    FA -- ".gltf .glb" --> GI["GltfSceneImporter"]
+    FA -- ".fbx .obj .dae ..." --> SI["Assimp → aiScene →<br/>AssimpSceneImporter"]
+    GI --> IS["ImportedScene<br/>ImportedNode: TRS cục bộ,<br/>ImportedMesh, ImportedLight"]
+    SI --> IS
     IS --> NB["ModelNodeBuilder::Build<br/>(scene, parent, tên)"]
     NB --> TREE["Cây Node dưới parent"]
-    TEX["BaseResourceManager<br/>CreateTexture"] -. "texture mượn" .-> SI
+    TEX["BaseResourceManager<br/>CreateTexture"] -. "texture mượn" .-> GI
+    TEX -. "texture mượn" .-> SI
 ```
+
+Hai importer cùng cài đặt `ISceneImporter`; nơi cần đọc một file (`Editor/Scene/ModelImport`) hỏi `SceneImporterFactory`, không gọi thẳng một importer.
 
 `AssimpSceneImporter` (mới) khác `AssimpModelImporter` (cũ): giữ **cây node** với transform cục bộ, trong khi bản cũ nướng transform vào đỉnh và trả `RenderModel`.
 
@@ -610,7 +615,7 @@ flowchart LR
 
 ### Đường cũ còn lại
 
-`AssimpModelImporter` → `RenderModel`/`AdsMaterial` (vẽ riêng) vẫn còn trong `Domain/Model`. **Chỉ còn test (`test_engine_logic`, `test_wx_integration`) và `examples/gltf_viewer.cpp` (không build) dùng nó**; `main.cpp` (`DomainDemo`) và Editor không dùng. Code mới đi qua `AssimpSceneImporter` → `ModelNodeBuilder`; đường cũ là để di chuyển rồi gỡ, không mở rộng.
+`AssimpModelImporter` → `RenderModel`/`AdsMaterial` (vẽ riêng) vẫn còn trong `Domain/Model`. **Chỉ còn test (`test_engine_logic`, `test_wx_integration`) và `examples/gltf_viewer.cpp` (không build) dùng nó**; `main.cpp` (`DomainDemo`) và Editor không dùng. Code mới đi qua `SceneImporterFactory` → `ModelNodeBuilder`; đường cũ là để di chuyển rồi gỡ, không mở rộng.
 
 ## 11. Editor
 
@@ -671,7 +676,7 @@ sequenceDiagram
     participant W as WxEditorWindow
     participant E as EditorApplication
     participant MI as ModelImport
-    participant SI as AssimpSceneImporter
+    participant SI as ISceneImporter
     participant B as ModelNodeBuilder
     participant TL as TextureLibrary
     U->>W: Ctrl+O, chọn file
@@ -679,17 +684,18 @@ sequenceDiagram
     E->>E: kiểm tra còn chỗ trong ECS (EntityCapacity)
     E->>TL: GetResourceManager()
     E->>MI: Load(path, mSceneRoot, tên duy nhất, resources, maxEntities)
+    MI->>MI: SceneImporterFactory chọn importer theo đuôi file
     MI->>SI: ImportScene(path, maxEntities)
     SI-->>MI: ImportedScene (hoặc null)
     MI->>B: Build(scene, parent, tên)
     B-->>MI: Node gốc của model
-    MI-->>E: ModelImportResult (node, mesh, đỉnh, tam giác, texture và nguồn của chúng)
+    MI-->>E: ModelImportResult (node, mesh, đỉnh, tam giác, texture và nguồn của chúng, cảnh báo)
     E->>TL: Register(texture, nguồn) cho từng texture
     E->>E: Select(gốc), RefreshScene, FocusSelected
     E->>W: SetStatusText("Opened ...")
 ```
 
-Kéo thả file model vào cửa sổ Editor đi đúng đường này (`wxEVT_DROP_FILES` gọi `ImportModel`). Model mới được thêm **dưới gốc cảnh** (`mSceneRoot`), với tên không trùng. Thất bại thì node cha không đổi và thanh trạng thái báo lỗi.
+Kéo thả file model vào cửa sổ Editor đi đúng đường này (`wxEVT_DROP_FILES` gọi `ImportModel`). Model mới được thêm **dưới gốc cảnh** (`mSceneRoot`), với tên không trùng. Thất bại thì node cha không đổi và thanh trạng thái báo lỗi. File có phần không đọc được (animation, skin, extension bị bỏ qua...) thì thanh trạng thái thêm `N warnings (see the log)`, nội dung nằm trong log.
 
 Texture của material do importer tự tạo qua resource manager, còn `TextureLibrary` chỉ nhớ nguồn của texture do nó nạp. Vì thế importer ghi thêm nguồn của từng texture vào `ImportedMaterial` (`DiffuseTextureSource`, `SpecularTextureSource`: đường dẫn file đã tìm được, hoặc nhãn ảnh nhúng như `embedded image 0`, không chứa ký tự cấm trong tên file vì ô chọn file của property grid từ chối chúng), `ModelImport::Load` trả danh sách (texture, nguồn) trong `ModelImportResult::Textures`, và `ImportModel` đăng ký chúng bằng `TextureLibrary::Register`: nhờ đó ô Diffuse/Specular Texture của Inspector hiện được nguồn của texture model nhập.
 

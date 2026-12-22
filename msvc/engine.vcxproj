@@ -128,6 +128,7 @@
     <ClCompile Include="$(IPRoot)Domain\Model\Gltf\GltfUri.cpp" />
     <ClCompile Include="$(IPRoot)Domain\Model\Importers\AssimpModelImporter\AssimpModelImporter.cpp" />
     <ClCompile Include="$(IPRoot)Domain\Model\Importers\AssimpModelImporter\AssimpSceneImporter.cpp" />
+    <ClCompile Include="$(IPRoot)Domain\Model\Importers\SceneImporterFactory.cpp" />
     <ClCompile Include="$(IPRoot)Domain\Model\Importers\TexturePathResolver.cpp" />
     <ClCompile Include="$(IPRoot)Domain\Model\ModelNodeBuilder.cpp" />
     <ClCompile Include="$(IPRoot)Domain\Model\RenderModel.cpp" />
@@ -308,6 +309,7 @@
     <ClInclude Include="$(IPRoot)Domain\Model\Importers\ModelImporter\ModelFormatHandler.hpp" />
     <ClInclude Include="$(IPRoot)Domain\Model\Importers\ModelImporter\ModelImporter.hpp" />
     <ClInclude Include="$(IPRoot)Domain\Model\Importers\ModelImporter\ObjModelFormatHandler.hpp" />
+    <ClInclude Include="$(IPRoot)Domain\Model\Importers\SceneImporterFactory.hpp" />
     <ClInclude Include="$(IPRoot)Domain\Model\Importers\TexturePathResolver.hpp" />
     <ClInclude Include="$(IPRoot)Domain\Model\Mesh.hpp" />
     <ClInclude Include="$(IPRoot)Domain\Model\ModelNodeBuilder.hpp" />

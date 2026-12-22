@@ -396,6 +396,9 @@
     <ClCompile Include="$(IPRoot)Domain\Model\Importers\AssimpModelImporter\AssimpSceneImporter.cpp">
       <Filter>Domain\Model\Importers\AssimpModelImporter</Filter>
     </ClCompile>
+    <ClCompile Include="$(IPRoot)Domain\Model\Importers\SceneImporterFactory.cpp">
+      <Filter>Domain\Model\Importers</Filter>
+    </ClCompile>
     <ClCompile Include="$(IPRoot)Domain\Model\Importers\TexturePathResolver.cpp">
       <Filter>Domain\Model\Importers</Filter>
     </ClCompile>
@@ -931,6 +934,9 @@
     </ClInclude>
     <ClInclude Include="$(IPRoot)Domain\Model\Importers\ModelImporter\ObjModelFormatHandler.hpp">
       <Filter>Domain\Model\Importers\ModelImporter</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Domain\Model\Importers\SceneImporterFactory.hpp">
+      <Filter>Domain\Model\Importers</Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Domain\Model\Importers\TexturePathResolver.hpp">
       <Filter>Domain\Model\Importers</Filter>

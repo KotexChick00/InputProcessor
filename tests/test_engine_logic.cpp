@@ -16,6 +16,7 @@
 #include <string>
 #include <string_view>
 #include <format>
+#include <future>
 #include <limits>
 #include <map>
 #include <memory>
@@ -29,6 +30,7 @@
 #include <Model/Importers/AssimpModelImporter/AssimpModelImporter.hpp>
 #include <Model/Importers/AssimpModelImporter/AssimpBoundingBox.h>
 #include <Model/Importers/AssimpModelImporter/AssimpSceneImporter.hpp>
+#include <Model/Importers/SceneImporterFactory.hpp>
 #include <Model/Gltf/GltfAccessorReader.hpp>
 #include <Model/Gltf/GltfError.hpp>
 #include <Model/Gltf/GltfReader.hpp>
@@ -419,10 +421,22 @@ void TestRealGltfImports() {
 
 // KHR_lights_punctual: the light reaches no farther than its range; without one it is infinite, so its light must not
 // be cut near the scene (100 m away the falloff window still lets 99.9 % through).
+// Importer mà Editor chọn cho file: importer glTF riêng cho .gltf và .glb, Assimp cho định dạng khác.
+class FileSceneImporter : public Model::ISceneImporter {
+public:
+    explicit FileSceneImporter(CoreEngine::BaseResourceManager* resources) : mResources(resources) {}
+    std::unique_ptr<Model::ImportedScene> ImportScene(const char* file, size_t maxEntities) override {
+        return Model::SceneImporterFactory::Create(Model::SceneImporterFactory::GetSpec(file ? file : ""), mResources)->ImportScene(file, maxEntities);
+    }
+
+private:
+    CoreEngine::BaseResourceManager* mResources;
+};
+
 void TestSceneImportLightRange() {
     std::cout << "[RUN] Range of the imported lights...\n";
     TestResources resources;
-    Model::AssimpSceneImporter importer(&resources);
+    FileSceneImporter importer(&resources);
     const std::string file = (std::filesystem::path(TEST_ASSET_DIR) / "features/gltf/lights.gltf").string();
     // As a tree, then flattened into one node (at most 2 entities)
     for (size_t maxEntities : { size_t(1000), size_t(2) }) {
@@ -476,7 +490,7 @@ void TestSceneImportFbxSpotCone() {
 void TestSceneImportBuildsNodeTree() {
     std::cout << "[RUN] Importing a model into a Node tree...\n";
     TestResources resources;
-    Model::AssimpSceneImporter importer(&resources);
+    FileSceneImporter importer(&resources);
     auto path = [](const char* name) { return (std::filesystem::path(TEST_ASSET_DIR) / name).string(); };
     ECS::EntityManager& entities = ECS::EntityManager::GetInstance();
 
@@ -580,7 +594,7 @@ void TestSceneImportKeepsGeometry() {
     std::cout << "[RUN] Node tree keeps the geometry of the flattened import...\n";
     TestResources resources;
     Model::AssimpModelImporter reference(&resources);
-    Model::AssimpSceneImporter importer(&resources);
+    FileSceneImporter importer(&resources);
     const std::filesystem::path assets(TEST_ASSET_DIR);
     const std::string cube = (assets / "../../assets/models/Cube/Cube.fbx").string();
     // shear.gltf không có mặt ở đây: TRS bỏ shear nên hình học khác bản phẳng (xem TestSceneImportBuildsNodeTree).
@@ -636,7 +650,7 @@ void TestSceneImportKeepsGeometry() {
 // OBJ, STL, PLY and 3DS don't say: their unit counts as a meter.
 void TestSceneImportLengthsInMeters() {
     std::cout << "[RUN] Imported lengths in meters...\n";
-    Model::AssimpSceneImporter importer(nullptr);
+    FileSceneImporter importer(nullptr);
     struct Sample { const char* File; glm::vec3 Size; };
     const Sample samples[] = {
         { "../../assets/models/Cube/Cube.fbx", { 2, 2, 2 } },
@@ -675,7 +689,7 @@ void TestSceneImportLengthsInMeters() {
 void TestSceneImportTextureCoordinates() {
     std::cout << "[RUN] Importing texture coordinates in the Assimp convention...\n";
     TestResources resources;
-    Model::AssimpSceneImporter importer(&resources);
+    FileSceneImporter importer(&resources);
     const std::string file = (std::filesystem::path(TEST_ASSET_DIR) / "features/gltf/triangle.gltf").string();
     auto scene = importer.ImportScene(file.c_str(), 1000);
     assert(scene && scene->CountMeshes() == 1);
@@ -717,7 +731,7 @@ void TestSceneImportTextureFallback() {
         text.replace(at, original.size(), "\"Nowhere/Deep/texture.png\"");
         std::ofstream(root / "broken.gltf") << text;
         TestResources resources;
-        Model::AssimpSceneImporter importer(&resources);
+        FileSceneImporter importer(&resources);
         const std::string file = (root / "broken.gltf").string();
         auto scene = importer.ImportScene(file.c_str(), 1000);
         assert(scene && resources.externalCount == 1);
@@ -745,7 +759,7 @@ void TestSceneImportAlphaMode() {
         return Model::ImportedMaterial();
     };
 
-    Model::AssimpSceneImporter importer(nullptr);
+    FileSceneImporter importer(nullptr);
     const std::string blendFile = (assets / "features/gltf/alpha_modes.gltf").string();
     auto blend = importer.ImportScene(blendFile.c_str(), 1000);
     assert(blend && blend->CountMeshes() == 3);
@@ -780,7 +794,7 @@ void TestSceneImportAlphaBlending() {
     std::cout << "[RUN] Building Node tree with blending only for Blend materials...\n";
     namespace fs = std::filesystem;
     const fs::path assets = TEST_ASSET_DIR;
-    Model::AssimpSceneImporter importer(nullptr);
+    FileSceneImporter importer(nullptr);
 
     auto blendingOf = [&](const std::string& file, const char* meshName) {
         auto scene = importer.ImportScene(file.c_str(), 1000);
@@ -856,7 +870,7 @@ public:
 void TestSceneImportTextureWrap() {
     std::cout << "[RUN] Importing the wrap modes of glTF samplers...\n";
     ConfiguredResources resources;
-    Model::AssimpSceneImporter importer(&resources);
+    FileSceneImporter importer(&resources);
     const std::string file = (std::filesystem::path(TEST_ASSET_DIR) / "features/gltf/texture_wrap.gltf").string();
     auto scene = importer.ImportScene(file.c_str(), 1000);
     assert(scene && scene->CountMeshes() == 7);
@@ -891,7 +905,7 @@ void TestSceneImportTextureWrap() {
 void TestSceneImportDoubleSided() {
     std::cout << "[RUN] Building Node tree with culling only for single-sided glTF materials...\n";
     const std::filesystem::path assets = TEST_ASSET_DIR;
-    Model::AssimpSceneImporter importer(nullptr);
+    FileSceneImporter importer(nullptr);
     const std::string file = (assets / "features/gltf/double_sided.gltf").string();
     {
         auto scene = importer.ImportScene(file.c_str(), 1000);
@@ -921,7 +935,7 @@ void TestSceneImportDoubleSided() {
 // tam giác quay ngược với normal và bị bỏ khi cull.
 void TestSceneImportFlattenMirroredWinding() {
     std::cout << "[RUN] Flattening a mirrored node keeps its triangles facing their normals...\n";
-    Model::AssimpSceneImporter importer(nullptr);
+    FileSceneImporter importer(nullptr);
     const std::string file = (std::filesystem::path(TEST_ASSET_DIR) / "features/gltf/double_sided.gltf").string();
     auto scene = importer.ImportScene(file.c_str(), 1);
     assert(scene && scene->Flattened && scene->CountMeshes() == 3);
@@ -1158,7 +1172,7 @@ public:
 void TestSceneImportNormalMap() {
     std::cout << "[RUN] Importing glTF normal maps and tangents...\n";
     NormalMapResources resources;
-    Model::AssimpSceneImporter importer(&resources);
+    FileSceneImporter importer(&resources);
     const std::string file = (std::filesystem::path(TEST_ASSET_DIR) / "features/gltf/normal_map.gltf").string();
     {
         auto scene = importer.ImportScene(file.c_str(), 1000);
@@ -1215,7 +1229,7 @@ void TestSceneImportNormalMap() {
 // kiểm là mọi mesh của nó có tangent.
 void TestSceneImportTangentsOfModels() {
     std::cout << "[RUN] Importing the tangents of real models...\n";
-    Model::AssimpSceneImporter importer(nullptr);
+    FileSceneImporter importer(nullptr);
     for (const std::string name : { "fbx/cubes_with_mirroring_and_pivot.fbx", "glb/TestCharacter.glb", "fbx/spider.fbx", "obj/spider.obj" }) {
         auto scene = importer.ImportScene((std::filesystem::path(TEST_ASSET_DIR) / "models" / name).string().c_str(), 1000);
         assert(scene && scene->CountMeshes() > 0);
@@ -2035,29 +2049,45 @@ public:
 void TestGltfImportDamagedFiles() {
     std::cout << "[RUN] Importing damaged glTF files...\n";
     const std::filesystem::path features = std::filesystem::path(TEST_ASSET_DIR) / "features";
-    AcceptingResources resources;
-    size_t imported = 0, refused = 0;
-    for (const char* name : { "glb/embedded.glb", "glb/shared-image.glb", "gltf/lights.gltf", "gltf/normal_map.gltf" }) {
-        const std::filesystem::path path = features / name;
+    // mask 0: cắt ở mọi độ dài; khác 0: XOR từng byte với mask. Trả về số lần nhập được và số lần bị từ chối.
+    const auto damage = [](const std::filesystem::path& path, char mask) {
+        AcceptingResources resources;
+        std::pair<size_t, size_t> counts;
         const std::string original = ReadFileBytes(path);
-        const auto check = [&](const std::string& bytes) {
-            const auto scene = ImportGltf(bytes, &resources, path.parent_path());
-            if (!scene) { ++refused; return; }
-            ++imported;
-            for (const auto& node : scene->Nodes) for (const auto& mesh : node.Meshes) assert(mesh.Data.IsValid());
-        };
-        for (size_t length = 0; length < original.size(); ++length) check(original.substr(0, length));
         std::string changed = original;
         for (size_t i = 0; i < original.size(); ++i) {
-            for (const char mask : { '\xFF', '\x01' }) {
-                changed[i] = static_cast<char>(original[i] ^ mask);
-                check(changed);
-            }
+            changed[i] = static_cast<char>(original[i] ^ mask);
+            const auto scene = ImportGltf(mask ? changed : original.substr(0, i), &resources, path.parent_path());
             changed[i] = original[i];
+            ++(scene ? counts.first : counts.second);
+            if (!scene) continue;
+            for (const auto& node : scene->Nodes) for (const auto& mesh : node.Meshes) assert(mesh.Data.IsValid());
         }
+        return counts;
+    };
+    std::vector<std::future<std::pair<size_t, size_t>>> runs; // khoảng 27.000 lần nhập: chia cho nhiều luồng
+    for (const char* name : { "glb/embedded.glb", "glb/shared-image.glb", "gltf/lights.gltf", "gltf/normal_map.gltf" }) {
+        for (const char mask : { '\0', '\xFF', '\x01' }) runs.push_back(std::async(std::launch::async, damage, features / name, mask));
+    }
+    size_t imported = 0, refused = 0;
+    for (auto& run : runs) {
+        const auto [importedByRun, refusedByRun] = run.get();
+        imported += importedByRun;
+        refused += refusedByRun;
     }
     assert(imported > 0 && refused > 0);
     std::cout << "  -> Damaged glTF files PASS! (" << imported << " imported, " << refused << " refused)\n";
+}
+
+void TestSceneImporterFactorySpec() {
+    std::cout << "[RUN] Choosing the importer of a file...\n";
+    using Model::SceneImporterFactory;
+    using Model::SceneImporterSpec;
+    for (const char* file : { "a.gltf", "a.GLB", "D:/m\xC3\xB4/a.glb", "D:\\models.fbx\\a.Gltf", ".hidden.glb" }) assert(SceneImporterFactory::GetSpec(file) == SceneImporterSpec::Gltf);
+    for (const char* file : { "a.fbx", "a", "gltf", "", "a.gltf/b", "a.glb.obj", "a.gltf2" }) assert(SceneImporterFactory::GetSpec(file) == SceneImporterSpec::Assimp);
+    assert(dynamic_cast<Model::GltfSceneImporter*>(SceneImporterFactory::Create(SceneImporterSpec::Gltf, nullptr).get()));
+    assert(dynamic_cast<Model::AssimpSceneImporter*>(SceneImporterFactory::Create(SceneImporterSpec::Assimp, nullptr).get()));
+    std::cout << "  -> Importer choice PASS!\n";
 }
 
 struct TestCase {
@@ -2101,6 +2131,7 @@ int main(int argc, char** argv) {
         { "GltfAccessorValues", TestGltfAccessorValues },
         { "GltfAccessorBounds", TestGltfAccessorBounds },
         { "SceneImportTextureOrigins", TestSceneImportTextureOrigins },
+        { "SceneImporterFactorySpec", TestSceneImporterFactorySpec },
         { "ModelNodeBuilderLightAndShadow", TestModelNodeBuilderLightAndShadow },
         { "GltfImportGeometry", TestGltfImportGeometry },
         { "GltfImportNodes", TestGltfImportNodes },
