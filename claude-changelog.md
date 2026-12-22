@@ -16,6 +16,8 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 
 | Luật (xếp theo lần thay đổi gần nhất, mới nhất trên cùng) | Thêm ở | Đổi ở |
 |---|---|---|
+| Quy ước đặt tên/định dạng/namespace ("Coding rules") | `ffcf4ad` (AnTruong204) | `013afc2` (làm rõ phạm vi theo thư mục), commit này (`e49c6b4`) (thêm: tên hằng số theo thư mục), commit này (`eb23cf5`) (thêm: clang-format cho mọi module, giới hạn 120 cột, file cũ chỉ định dạng dòng vừa sửa) |
+| Chạy `tools/tidy.ps1` trước khi commit, chỉ sửa dòng vừa đổi, `NOLINT` ghi tên check và lý do (mục "Coding rules") | commit này (`e49c6b4`) | chưa có |
 | glTF/GLB đọc bằng `GltfSceneImporter`, định dạng khác bằng Assimp; chọn qua `SceneImporterFactory`; giữ `Gltf*` đạt (mục "Design principle") | commit này (`9471549`) | commit này (`19c9264`) (nêu rõ thứ gì có cảnh báo) |
 | Xuất glTF: thứ không ghi được phải có cảnh báo, trường mới phải được cả exporter ghi và importer đọc, xuất lỗi thì file cũ còn nguyên (mục "Design principle") | commit này (`9471549`) | commit này (`19c9264`) (thêm: không ghi đè ảnh nguồn đang dùng) |
 | Đơn vị đo theo SI: mét, giây, radian, candela, lux; ô số mới của Editor phải có `PropertyUnit` (mục "Design principle") | commit này (48e12ec) | chưa có |
@@ -48,7 +50,36 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 | Editor chỉ chạm hệ thống ở `TextureLibrary` (sau đó thêm `GridGizmo`) | `58d28d1` (AnTruong204) | `013afc2` (ghi rõ `ImportModel` đi qua `TextureLibrary`) |
 | Chỉ Editor (tool) được dùng `SystemManager::GetSystem<T>()` | `ba81bb0` | `013afc2` (giới hạn vào đúng hai chỗ) |
 | Phân tầng `Core/` ← `Domain/` ← `Editor/` | `ba81bb0` (khi đó chỉ có `Core/`, `Domain/`, Editor là tool trên `Core/`) | `013afc2`, commit này (`9471549`) (Editor được dùng `Domain/` ở thêm một chỗ: `ModelExport`; header chung cũng không được chứa RapidJSON) |
-| Quy ước đặt tên/định dạng/namespace ("Coding rules") | `ffcf4ad` (AnTruong204) | `013afc2` (làm rõ phạm vi theo thư mục) |
+
+---
+
+## commit này (`eb23cf5`): clang-format cho mọi module, giới hạn 120 cột
+
+Loại: **đổi luật** (mục "Coding rules").
+
+Commit gốc của mục "Coding rules": `ffcf4ad`. Commit cấu hình đi kèm (làm trước): `2bd84e7` (`.clang-format`, `Domain/.clang-format`, `Domain/Camera/.clang-format`, `Library/.clang-format`). Không định dạng lại code cũ.
+
+| | Trước (`e49c6b4`) | Sau (commit này (`eb23cf5`)) |
+|---|---|---|
+| Nơi đặt cấu hình | chỉ có `Core/.clang-format` | chuyển lên `.clang-format` ở gốc (dùng cho `Core/`, `Editor/`, `tests/`, `main.cpp`); thêm `Domain/.clang-format` và `Domain/Camera/.clang-format` |
+| Độ rộng dòng | không giới hạn (`ColumnLimit: 0`) | 120 cột, ngắt gần giống CSharpier (đối số xuống dòng, thụt một bậc, dấu đóng ngoặc ở dòng riêng); cần clang-format 22 trở lên |
+| Khi nào chạy clang-format | cả file, sau khi sửa file trong `Core/` | cả file cho file mới ở mọi module; file cũ, kể cả trong `Core/`, chỉ định dạng các dòng vừa sửa (`--lines`), vì phần lớn code cũ viết khi chưa có giới hạn 120 cột |
+| Mô tả style của `Domain/` | tab, ngoặc K&R | thêm: `Domain/Camera/` đặt ngoặc ở dòng mới (mô tả đúng code đang có) |
+
+---
+
+## commit này (`e49c6b4`): clang-tidy và tên hằng số
+
+Loại: **thêm luật** (mục "Coding rules").
+
+Commit gốc của mục "Coding rules": `ffcf4ad`. Commit code đi kèm (làm trước, đã chạy thử trên 102 file): `5ec7876` (`.clang-tidy`, `Core/.clang-tidy`, `Domain/.clang-tidy`, `tools/tidy.ps1`).
+
+| | Trước (`b5c91cd`) | Sau (commit này (`e49c6b4`)) |
+|---|---|---|
+| Chạy clang-tidy | không nhắc tới | chạy `pwsh tools/tidy.ps1` trên file đã `git add` trước khi commit; script chỉ báo dòng vừa đổi, không dọn cảnh báo của code cũ trong commit tính năng; `bugprone-*` và `clang-analyzer-*` là lỗi, các check khác là nhắc nhở |
+| Tắt cảnh báo báo nhầm | không nhắc tới | tại dòng đó, ghi tên check và lý do: `// NOLINT(check-name): reason` |
+| Tên hằng số ("Naming") | không quy định | `Core/`: `UPPER_SNAKE_CASE`; nơi khác: `PascalCase`; `Domain/Camera/` giữ tiền tố `k` |
+| Câu "`Editor/` follows the same naming" | giống hoàn toàn `Core/` | trừ hằng số (nếu không sửa thì mâu thuẫn với luật tên hằng số mới) |
 
 ---
 

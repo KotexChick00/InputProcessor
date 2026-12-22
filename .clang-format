@@ -1,11 +1,22 @@
-# C#-style conventions for the engine (see CLAUDE.md).
+# C#-style conventions of Core/, Editor/, tests/ and main.cpp (see CLAUDE.md). Domain/ has its own files.
 BasedOnStyle: Microsoft
 Language: Cpp
 Standard: c++20
 IndentWidth: 4
 TabWidth: 4
 UseTab: Never
-ColumnLimit: 0
+# Long lines are wrapped much like CSharpier does: the arguments move to the next line, one indent deeper, and take a
+# line each when they do not fit on one; the closing bracket gets its own line.
+# The Break...BracketFunction options need clang-format 22 (Visual Studio 2026).
+ColumnLimit: 120
+BinPackArguments: false
+BinPackParameters: OnePerLine
+BreakAfterOpenBracketFunction: true
+BreakBeforeCloseBracketFunction: true
+BreakTemplateDeclarations: Leave
+AlignOperands: DontAlign
+PenaltyIndentedWhitespace: 10
+BreakStringLiterals: false
 BreakBeforeBraces: Custom
 NamespaceIndentation: All
 AccessModifierOffset: -4

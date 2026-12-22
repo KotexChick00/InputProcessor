@@ -1,0 +1,8 @@
+# Domain/ has two naming styles and both are accepted: Camera/ writes m_target and kPi, the importers write mParent
+# and DefaultLightRange. Everything else comes from the .clang-tidy at the repo root.
+InheritParentConfig: true
+CheckOptions:
+  readability-identifier-naming.PrivateMemberIgnoredRegexp: 'm_[A-Za-z][A-Za-z0-9]*'
+  readability-identifier-naming.ProtectedMemberIgnoredRegexp: 'm_[A-Za-z][A-Za-z0-9]*'
+  readability-identifier-naming.ConstexprVariableIgnoredRegexp: 'k[A-Z][A-Za-z0-9]*'
+  readability-identifier-naming.GlobalConstantIgnoredRegexp: 'k[A-Z][A-Za-z0-9]*'

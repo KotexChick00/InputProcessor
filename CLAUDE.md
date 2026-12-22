@@ -73,19 +73,33 @@ The base design of this codebase is the one of the `2252013/AnTruong-Claude` bra
 
 ## Coding rules (C# style)
 
-These rules are for `Core/` (the formatting part is encoded in `Core/.clang-format`). `Editor/` follows the same naming, Allman/4-space formatting and structure rules, with `namespace Editor` instead of `CoreEngine`. `Domain/` keeps its own existing style (tabs, K&R braces, `Model` / `Domain::Camera::...` namespaces) and new `Domain/` files match the style of their neighbours; don't reformat existing `Domain/` files. After editing a file in `Core/`, run clang-format on it (Visual Studio ships it at `VC/Tools/Llvm/x64/bin/clang-format.exe`):
+These rules are for `Core/` (the formatting part is encoded in the `.clang-format` at the repo root, which also covers `Editor/`, `tests/` and `main.cpp`). `Editor/` follows the same naming (except for constants, see "Naming"), Allman/4-space formatting and structure rules, with `namespace Editor` instead of `CoreEngine`. `Domain/` keeps its own existing style (tabs, K&R braces, `Model` / `Domain::Camera::...` namespaces; `Domain/.clang-format`, and `Domain/Camera/.clang-format` because the camera files put braces on their own line) and new `Domain/` files match the style of their neighbours; don't reformat existing `Domain/` files. Run clang-format (version 22 or newer; Visual Studio 2026 ships it at `VC/Tools/Llvm/x64/bin/clang-format.exe`) on the whole of a new file, but only on the lines you changed in an existing one, in `Core/` too: lines are wrapped at 120 columns, much like CSharpier does, and most of the old code was written without that limit:
 
 ```sh
-clang-format -i --style=file <file>
+clang-format -i --style=file <new file>
+clang-format -i --style=file --lines=<first>:<last> <file>    # only these lines; --lines can be repeated
 ```
 
 clang-format does **not** reformat the bodies of lambdas passed as arguments (e.g. the callbacks in `Application::SetupEvents`, the `WxEngineFrame`/`WxEngineCanvas` handlers in `WxWindow.cpp`): write those blocks in Allman style by hand. `SortIncludes` is off because the wx/glad include order matters.
+
+Before committing C++ changes, run clang-tidy on the staged files. It needs a configured build folder (`-BuildDir <folder>` when it isn't `build/vcpkg-debug`), not a build:
+
+```sh
+pwsh tools/tidy.ps1                 # the staged files
+pwsh tools/tidy.ps1 -Base master    # everything changed since the branch left master
+```
+
+- The checks are in the `.clang-tidy` at the repo root; `Core/.clang-tidy` and `Domain/.clang-tidy` inherit it and only change the naming rules.
+- The script reports only the changed lines. Fix those and leave the warnings of the old code alone: a feature commit carries no cleanup of lines it doesn't otherwise change.
+- `bugprone-*` and `clang-analyzer-*` are errors and must be gone before the commit; the other checks are reminders.
+- A false positive is silenced on its own line, with the check name and the reason: `// NOLINT(check-name): reason`.
 
 **Naming**
 - `PascalCase` for: classes, structs, enums and enum values, **functions/methods** (including private ones), public struct fields (`Width`, `KeyboardInput`), type aliases.
 - Interfaces start with `I`: `IWindow`, `IRendererPlatform`, `IShader`.
 - Private/protected member variables: `m` + PascalCase (`mWindow`, `mConfig`). Static members: `s` + PascalCase (`sInstance`).
 - Local variables and parameters: `camelCase` (`windowConfig`, `deltaTime`).
+- Constants (`constexpr`, `static const`, `const` at namespace or class scope): `UPPER_SNAKE_CASE` in `Core/` (`MAX_ATLAS_SIZE`), `PascalCase` everywhere else (`ShaftLength`); `Domain/Camera/` keeps its `k` prefix (`kPi`). A plain `const` local is a local variable.
 - Macros: `UPPER_SNAKE_CASE` with a prefix (`CORE_*`, `IP_*`).
 - Implementation classes are named `<Backend><Concept>`: `OpenglTexture`, `WxKeyboardInput`.
 
