@@ -6,7 +6,6 @@
 #include <Systems/Animation/Interpolation/KeyInterpolationFactory.hpp>
 #include <Systems/Animation/Property/TypedAnimatableProperty.hpp>
 #include <algorithm>
-#include <cmath>
 #include <vector>
 
 namespace CoreEngine
@@ -99,14 +98,10 @@ namespace CoreEngine
 
         size_t FindKey(float time, float epsilon = 1e-4f) const override
         {
-            for (size_t i = 0; i < mKeys.size(); ++i)
-            {
-                if (std::fabs(mKeys[i].Time - time) <= epsilon)
-                {
-                    return i;
-                }
-            }
-            return NoKey;
+            const auto key = std::lower_bound(
+                mKeys.begin(), mKeys.end(), time - epsilon, [](const Keyframe<T>& k, float t) { return k.Time < t; }
+            );
+            return key != mKeys.end() && key->Time - time <= epsilon ? static_cast<size_t>(key - mKeys.begin()) : NoKey;
         }
 
         float GetEndTime() const override { return mKeys.empty() ? 0.f : mKeys.back().Time; }

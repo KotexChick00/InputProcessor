@@ -151,6 +151,8 @@ static void TestAnimationTrack()
 
         CHECK(track->FindKey(4.f) == 1);
         CHECK(track->FindKey(1.f) == IAnimationTrack::NoKey);
+        CHECK(track->FindKey(3.99995f) == 1 && track->FindKey(4.00005f) == 1); // within epsilon on both sides
+        CHECK(track->FindKey(3.999f) == IAnimationTrack::NoKey && track->FindKey(4.001f) == IAnimationTrack::NoKey);
         track->RemoveKey(0);
         CHECK(track->GetKeyCount() == 1);
 

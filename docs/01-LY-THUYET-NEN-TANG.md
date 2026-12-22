@@ -414,7 +414,7 @@ Thư viện `Domain/Camera` (`OrbitCamera`, `InputMap`, máy trạng thái `Idle
 
 ## 15. Giới hạn đã biết
 
-- **Chưa có xương/skin và chưa đọc animation từ file.** Engine có animation bằng keyframe trên thuộc tính component ([tài liệu 04](04-ANIMATION.md)), nhưng model có xương chỉ hiện ở tư thế bind và không chuyển động.
+- **Chưa có xương/skin.** Engine có animation bằng keyframe trên thuộc tính component ([tài liệu 04](04-ANIMATION.md)) và đọc animation của node từ file glTF, nhưng model có xương chỉ hiện ở tư thế bind và không chuyển động.
 - **Chưa vẽ điểm và đường.** File chỉ có điểm hoặc đường (đám mây điểm PLY, đường OBJ) không hiện gì.
 - **Chưa có emissive, opacity texture.**
 - **Vật liệu là Phong, không phải PBR.** Metallic/roughness của glTF chỉ được xấp xỉ.

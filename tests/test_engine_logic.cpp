@@ -1446,7 +1446,7 @@ void TestGltfReaderReadsFixtures() {
     assert(embedded.Buffers[0].Data[image.ByteOffset] == 0x89 && embedded.Buffers[0].Data[image.ByteOffset + 1] == 'P');
 
     const GltfDocument fox = GltfReader::ReadFile(assets / "models/gltf/Fox.gltf"); // .bin nằm ở file riêng
-    assert(fox.SkinCount == 1 && fox.AnimationCount == 3 && fox.CameraCount == 0);
+    assert(fox.SkinCount == 1 && fox.Animations.size() == 3 && fox.CameraCount == 0);
     assert(fox.Meshes[0].Primitives[0].Attributes.contains("JOINTS_0") && !fox.Buffers[0].Data.empty());
 
     const GltfDocument masked = GltfReader::ReadFile(assets / "features/gltf/alpha_modes_mask.gltf");
@@ -1941,8 +1941,204 @@ void TestGltfImportNodes() {
     assert(!load("invalid.gltf") && !load("missing.gltf"));
     // Tính năng không đọc được phải được báo.
     const auto fox = Model::GltfSceneImporter(nullptr).ImportScene((std::filesystem::path(TEST_ASSET_DIR) / "models/gltf/Fox.gltf").string().c_str(), 1000);
-    assert(HasWarning(*fox, "animation") && HasWarning(*fox, "skin"));
+    assert(fox->Animations.size() == 3 && !HasWarning(*fox, "animation") && HasWarning(*fox, "skin"));
     std::cout << "  -> glTF nodes PASS!\n";
+}
+
+// Đặt các node của model vào tư thế của một clip tại một thời điểm (giây).
+void PoseModel(const Node& model, const std::string& clipName, float time)
+{
+    auto* animator = model.GetComponent<AnimatorComponent>();
+    assert(animator && animator->GetController());
+    const auto clip = animator->GetController()->FindClip(clipName);
+    assert(clip);
+    animator->PreviewClip(*clip, time);
+}
+
+void TestGltfImportAnimations()
+{
+    std::cout << "[RUN] Importing glTF animations...\n";
+    const std::string file = (std::filesystem::path(TEST_ASSET_DIR) / "features/gltf/animation.gltf").string();
+    const auto scene = Model::GltfSceneImporter(nullptr).ImportScene(file.c_str(), 1000);
+    assert(scene && scene->Warnings.empty());
+    const Unique<Node> root = Node::Create("Scene");
+    const Node* model = Model::ModelNodeBuilder::Build(*scene, *root, "model");
+
+    // Mỗi animation là một state; mở file không tự phát.
+    const auto* animator = model->GetComponent<AnimatorComponent>();
+    assert(animator && !animator->IsPlayOnStart() && !animator->IsPlaying());
+    const AnimatorController& controller = *animator->GetController();
+    assert(
+        controller.GetStates().size() == 2 && controller.GetClips().size() == 2 && controller.GetDefaultState() == 0
+    );
+    assert(controller.GetStates()[0].Name == "Move" && controller.GetStates()[1].Name == "Turn");
+    assert(
+        controller.GetStates()[0].Clip->IsLooping() && FloatEqual(controller.GetStates()[1].Clip->GetDuration(), 2.0f)
+    );
+
+    // Hai node anh em cùng tên "Arm" (chỉ node sau chuyển động), và một node có dấu / trong tên.
+    const auto transformOf = [&](size_t child) {
+        return model->GetChild(child)->GetComponent<TransformComponent>();
+    };
+    const auto* tip = model->GetChild(2)->GetChild(0)->GetComponent<TransformComponent>();
+    PoseModel(*model, "Move", 0.25f);
+    assert(
+        Vec3Equal(transformOf(0)->GetPosition(), {-2, 0, 0}) && Vec3Equal(transformOf(1)->GetPosition(), {2, 0.5f, 0})
+    );
+    assert(Vec3Equal(tip->GetScale(), glm::vec3(1))); // STEP: giữ nguyên tới key sau
+    PoseModel(*model, "Move", 0.5f);
+    assert(Vec3Equal(tip->GetScale(), glm::vec3(2)) && Vec3Equal(transformOf(1)->GetPosition(), {2, 1, 0}));
+    PoseModel(*model, "Move", 0.99f);
+    assert(Vec3Equal(tip->GetScale(), glm::vec3(2)));
+
+    // CUBICSPLINE: công thức Hermite của đặc tả (phụ lục C.5), tiếp tuyến nhân với độ dài 2 s của đoạn.
+    const float half = std::sqrt(0.5f);
+    for (const float time : {0.0f, 0.1f, 0.5f, 1.03f, 1.7f, 2.0f})
+    {
+        const float t = time / 2.0f, t2 = t * t, t3 = t2 * t;
+        const glm::vec4 start(0, 0, 0, 1), outTangent(0, 0.5f, 0, 0), end(0, half, 0, half), inTangent(0, -0.25f, 0, 0);
+        const glm::vec4 value = glm::normalize(
+            (2 * t3 - 3 * t2 + 1) * start + 2.0f * (t3 - 2 * t2 + t) * outTangent + (3 * t2 - 2 * t3) * end +
+            2.0f * (t3 - t2) * inTangent
+        );
+        PoseModel(*model, "Turn", time);
+        const glm::quat actual = model->GetComponent<TransformComponent>()->GetRotation();
+        assert(std::fabs(glm::dot(actual, glm::quat(value.w, value.x, value.y, value.z))) > 0.999999f);
+    }
+
+    // Một bước nhảy viết bằng hai key LINEAR sát nhau hơn khoảng mà AnimationTrack::AddKey gộp lại.
+    GlbBuilder jump;
+    const int times = jump.AddFloats({0, 1, 1.00001f, 2}, "SCALAR");
+    const int moves = jump.AddFloats({0, 0, 0, 1, 0, 0, 5, 0, 0, 5, 0, 0}, "VEC3");
+    const auto jumping = ImportGltf(jump.Write(
+        std::format(
+            R"("nodes":[{{}}],"animations":[{{"name":"jump","samplers":[{{"input":{},"output":{}}}],"channels":[{{"sampler":0,"target":{{"node":0,"path":"translation"}}}}]}}])",
+            times,
+            moves
+        )
+    ));
+    const Node* jumper = Model::ModelNodeBuilder::Build(*jumping, *root, "jumper");
+    for (const auto& [time, x] :
+         {std::pair(0.5f, 0.5f), std::pair(0.99f, 0.99f), std::pair(1.001f, 5.0f), std::pair(1.5f, 5.0f)})
+    {
+        PoseModel(*jumper, "jump", time);
+        assert(FloatEqual(jumper->GetComponent<TransformComponent>()->GetPosition().x, x, 1e-3f));
+    }
+    ECS::Shutdown();
+    std::cout << "  -> glTF animations PASS!\n";
+}
+
+// Track tìm node theo tên, còn glTF thì theo chỉ số: những tên mà ModelNodeBuilder tự thêm vào cũng có thể trùng.
+void TestGltfImportAnimationNames()
+{
+    std::cout << "[RUN] Importing glTF animations of nodes with the same name...\n";
+    GlbBuilder file;
+    const int positions = file.AddFloats({0, 0, 0, 1, 0, 0, 0, 1, 0}, "VEC3");
+    const int times = file.AddFloats({0, 1}, "SCALAR");
+    const int moves = file.AddFloats({0, 0, 0, 0, 0, 5}, "VEC3");
+    const auto channel = [&](int node) {
+        return std::format(
+            R"({{"samplers":[{{"input":{},"output":{}}}],"channels":[{{"sampler":0,"target":{{"node":{},"path":"translation"}}}}]}})",
+            times,
+            moves,
+            node
+        );
+    };
+    const std::string primitive = std::format(R"({{"attributes":{{"POSITION":{}}}}})", positions);
+    const auto scene = ImportGltf(file.Write(
+        std::format(
+            R"("meshes":[{{"name":"part","primitives":[{0},{0}]}}],"nodes":[{{"mesh":0,"children":[1,2]}},{{"name":"part-0"}},{{"name":"part-0"}}],"animations":[{1},{2},{1}])",
+            primitive,
+            channel(1),
+            channel(2)
+        )
+    ));
+    assert(scene && scene->Warnings.empty());
+    const Unique<Node> root = Node::Create("Scene");
+    const Node* model = Model::ModelNodeBuilder::Build(*scene, *root, "model");
+    assert(model->GetChildCount() == 4); // hai mesh "part-0", "part-1", rồi hai node của file
+    const auto& states = model->GetComponent<AnimatorComponent>()->GetController()->GetStates();
+    assert(states.size() == 3 && states[0].Name != states[1].Name && states[0].Name != states[2].Name);
+    for (const size_t moved : {0u, 1u})
+    {
+        PoseModel(*model, states[moved].Clip->GetName(), 1.0f);
+        assert(Vec3Equal(model->GetChild(2 + moved)->GetComponent<TransformComponent>()->GetPosition(), {0, 0, 5}));
+        for (size_t i = 0; i < 2; ++i)
+            assert(Vec3Equal(model->GetChild(i)->GetComponent<TransformComponent>()->GetPosition(), glm::vec3(0)));
+    }
+    ECS::Shutdown();
+    std::cout << "  -> glTF animations of nodes with the same name PASS!\n";
+}
+
+// Phần không đọc được thì báo và bỏ, model vẫn mở; chỉ số sai thì từ chối cả file như ở mọi phần khác.
+void TestGltfImportAnimationProblems()
+{
+    std::cout << "[RUN] Importing glTF animations that can't be read...\n";
+    GlbBuilder file;
+    const int times = file.AddFloats({0, 1}, "SCALAR");
+    const int moves = file.AddFloats({0, 0, 0, 0, 0, 5}, "VEC3");
+    const int backwards = file.AddFloats({1, 0}, "SCALAR"), negative = file.AddFloats({-1, 0}, "SCALAR"),
+              noNumber = file.AddFloats({0, NAN}, "SCALAR");
+    const int endless = file.AddFloats({0, 0, 0, 0, INFINITY, 5}, "VEC3");
+    const int turns = file.AddFloats({0, 0, 0, 1, 0, 0, 0, 0}, "VEC4");
+    const auto import = [&](int input,
+                            int output,
+                            const std::string& target,
+                            const std::string& sampler = "",
+                            size_t maxEntities = 1000) {
+        return ImportGltf(
+            file.Write(
+                std::format(
+                    R"("nodes":[{{}},{{}}],"scenes":[{{"nodes":[0]}}],"animations":[{{"name":"walk","samplers":[{{"input":{},"output":{}{}}}],"channels":[{{"sampler":0,"target":{{{}}}}}]}}])",
+                    input,
+                    output,
+                    sampler,
+                    target
+                )
+            ),
+            nullptr,
+            {},
+            maxEntities
+        );
+    };
+    const auto countStates = [](const Model::ImportedScene& scene) {
+        const Unique<Node> root = Node::Create("Scene");
+        const auto* animator = Model::ModelNodeBuilder::Build(scene, *root, "model")->GetComponent<AnimatorComponent>();
+        return animator ? animator->GetController()->GetStates().size() : 0;
+    };
+    const std::string move = R"("node":0,"path":"translation")";
+    const auto good = import(times, moves, move);
+    assert(good && good->Warnings.empty() && countStates(*good) == 1);
+    const auto isSkipped = [&](const std::unique_ptr<Model::ImportedScene>& scene) {
+        return scene && HasWarning(*scene, "walk") && countStates(*scene) == 0;
+    };
+    assert(isSkipped(import(times, moves, R"("node":0,"path":"weights")")));
+    assert(isSkipped(
+        import(times, moves, R"("path":"pointer","extensions":{"KHR_animation_pointer":{"pointer":"/materials/0"}})")
+    ));
+    assert(isSkipped(import(times, moves, R"("node":1,"path":"translation")"))); // node 1 không thuộc scene
+    for (const int input : {backwards, negative, noNumber, moves}) assert(isSkipped(import(input, moves, move)));
+    assert(isSkipped(import(times, endless, move)) && isSkipped(import(times, times, move)));
+    assert(
+        isSkipped(import(times, turns, move)) &&
+        isSkipped(import(times, moves, move, R"(,"interpolation":"CUBICSPLINE")"))
+    );                                                                         // thiếu tiếp tuyến
+    const auto turned = import(times, turns, R"("node":0,"path":"rotation")"); // quaternion dài 0
+    assert(turned && countStates(*turned) == 1);
+
+    assert(
+        !import(99, moves, move) && !import(times, 99, move) &&
+        !import(times, moves, R"("node":9,"path":"translation")")
+    );
+    assert(!import(times, moves, move, R"(,"interpolation":"SMOOTH")"));
+
+    const std::string animated = (std::filesystem::path(TEST_ASSET_DIR) / "features/gltf/animation.gltf").string();
+    const auto flattened = Model::GltfSceneImporter(nullptr).ImportScene(animated.c_str(), 2);
+    assert(
+        flattened && flattened->Flattened && HasWarning(*flattened, "2 animation(s)") && countStates(*flattened) == 0
+    );
+    ECS::Shutdown();
+    std::cout << "  -> glTF animations that can't be read PASS!\n";
 }
 
 // Extension trong extensionsRequired mà ta không hiểu làm đổi cả cách đọc dữ liệu (nén), nên phải từ chối; extension chỉ
@@ -2072,11 +2268,26 @@ void TestGltfImportDamagedFiles() {
             ++(scene ? counts.first : counts.second);
             if (!scene) continue;
             for (const auto& node : scene->Nodes) for (const auto& mesh : node.Meshes) assert(mesh.Data.IsValid());
+            for (const auto& animation : scene->Animations)
+            {
+                for (const auto& channel : animation.Channels)
+                {
+                    assert(channel.Node >= 0 && channel.Node < static_cast<int>(scene->Nodes.size()));
+                    assert(channel.Times.size() == channel.Values.size());
+                    assert(std::is_sorted(channel.Times.begin(), channel.Times.end()));
+                }
+            }
         }
         return counts;
     };
-    std::vector<std::future<std::pair<size_t, size_t>>> runs; // khoảng 27.000 lần nhập: chia cho nhiều luồng
-    for (const char* name : { "glb/embedded.glb", "glb/shared-image.glb", "gltf/lights.gltf", "gltf/normal_map.gltf" }) {
+    std::vector<std::future<std::pair<size_t, size_t>>> runs; // khoảng 34.000 lần nhập: chia cho nhiều luồng
+    for (const char* name :
+         {"glb/embedded.glb",
+          "glb/shared-image.glb",
+          "gltf/lights.gltf",
+          "gltf/normal_map.gltf",
+          "gltf/animation.gltf"})
+    {
         for (const char mask : { '\0', '\xFF', '\x01' }) runs.push_back(std::async(std::launch::async, damage, features / name, mask));
     }
     size_t imported = 0, refused = 0;
@@ -2883,6 +3094,9 @@ int main(int argc, char** argv) {
         { "ModelNodeBuilderLightAndShadow", TestModelNodeBuilderLightAndShadow },
         { "GltfImportGeometry", TestGltfImportGeometry },
         { "GltfImportNodes", TestGltfImportNodes },
+        { "GltfImportAnimations", TestGltfImportAnimations },
+        { "GltfImportAnimationNames", TestGltfImportAnimationNames },
+        { "GltfImportAnimationProblems", TestGltfImportAnimationProblems },
         { "GltfImportExtensions", TestGltfImportExtensions },
         { "GltfImportTextures", TestGltfImportTextures },
         { "GltfImportDamagedFiles", TestGltfImportDamagedFiles },

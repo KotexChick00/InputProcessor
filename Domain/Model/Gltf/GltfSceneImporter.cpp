@@ -1,5 +1,6 @@
 #include <Logger/Logger.hpp>
 #include <Model/Gltf/GltfAccessorReader.hpp>
+#include <Model/Gltf/GltfAnimationReader.hpp>
 #include <Model/Gltf/GltfError.hpp>
 #include <Model/Gltf/GltfMeshReader.hpp>
 #include <Model/Gltf/GltfReader.hpp>
@@ -20,6 +21,7 @@
 #include <limits>
 #include <map>
 #include <optional>
+#include <set>
 #include <string_view>
 #include <tuple>
 #include <utility>
@@ -154,6 +156,7 @@ namespace Model {
 						if (mSources[i] >= 0) AddContent(mDocument.Nodes[static_cast<size_t>(mSources[i])], glm::mat4(1.0f), mResult->Nodes[i]);
 					}
 				}
+				AddAnimations();
 				return std::move(mResult);
 			}
 
@@ -172,7 +175,6 @@ namespace Model {
 			}
 
 			void ReportSkippedParts() {
-				if (mDocument.AnimationCount > 0) Warn(std::format("{} animation(s) are not read", mDocument.AnimationCount));
 				if (mDocument.SkinCount > 0) Warn(std::format("{} skin(s) are not read, the meshes stay in their bind pose", mDocument.SkinCount));
 				if (mDocument.CameraCount > 0) Warn(std::format("{} camera(s) are not read", mDocument.CameraCount));
 				if (mDocument.Scenes.size() > 1) Warn(std::format("only scene {} of {} is read", mDocument.Scene, mDocument.Scenes.size()));
@@ -225,6 +227,73 @@ namespace Model {
 				mResult->Nodes.clear();
 				mResult->Nodes.push_back(std::move(flat));
 				mResult->Flattened = true;
+			}
+
+			void AddAnimations() {
+				if (mDocument.Animations.empty()) return;
+				if (mResult->Flattened) {
+					Warn(
+						std::format(
+							"{} animation(s) are not read, because the nodes are merged into one",
+							mDocument.Animations.size()
+						)
+					);
+					return;
+				}
+				std::vector<int> importedNodes(
+					mDocument.Nodes.size(), -1
+				); // chỉ số trong mResult->Nodes, -1: ngoài scene
+				for (size_t i = 0; i < mSources.size(); ++i) {
+					if (mSources[i] >= 0) importedNodes[static_cast<size_t>(mSources[i])] = static_cast<int>(i);
+				}
+				for (size_t i = 0; i < mDocument.Animations.size(); ++i) {
+					const GltfAnimation& source = mDocument.Animations[i];
+					const std::string name = source.Name.empty() ? std::format("animations[{}]", i) : source.Name;
+					try {
+						ImportedAnimation animation{ name, ReadChannels(source, name, importedNodes) };
+						if (!animation.Channels.empty()) mResult->Animations.push_back(std::move(animation));
+					} catch (const GltfError& error) { // chuyển động hỏng thì model vẫn xem được
+						Warn("animation '" + name + "' is not read: " + error.what());
+					}
+				}
+			}
+
+			std::vector<ImportedAnimationChannel> ReadChannels(
+				const GltfAnimation& source, const std::string& name, const std::vector<int>& importedNodes
+			) {
+				std::vector<ImportedAnimationChannel> result;
+				std::set<std::pair<int, AnimatedProperty>> animated;
+				for (const GltfAnimationChannel& channel : source.Channels) {
+					AnimatedProperty property = AnimatedProperty::Position;
+					switch (channel.Path) {
+					case GltfAnimationPath::Translation: property = AnimatedProperty::Position; break;
+					case GltfAnimationPath::Rotation:    property = AnimatedProperty::Rotation; break;
+					case GltfAnimationPath::Scale:       property = AnimatedProperty::Scale; break;
+					case GltfAnimationPath::Weights:
+						Warn("animation '" + name + "' changes the weights of morph targets, which is not read");
+						continue;
+					case GltfAnimationPath::Other:
+						Warn(
+							"animation '" + name
+							+ "' changes something other than the position, rotation or scale of a node, which is not read"
+						);
+						continue;
+					}
+					const int node = channel.Node >= 0 ? importedNodes[static_cast<size_t>(channel.Node)] : -1;
+					if (node < 0) {
+						Warn("animation '" + name + "' moves a node that is not in the scene, which is not read");
+						continue;
+					}
+					if (!animated.emplace(node, property).second)
+						throw GltfError("it changes the same property of a node twice");
+					ImportedAnimationChannel& imported = result.emplace_back(
+						GltfAnimationReader::Read(
+							mDocument, source.Samplers[static_cast<size_t>(channel.Sampler)], property
+						)
+					);
+					imported.Node = node;
+				}
+				return result;
 			}
 
 			void AddContent(const GltfNode& node, const glm::mat4& transform, ImportedNode& target) { AddContent(node, transform, target, std::string(target.Name)); }

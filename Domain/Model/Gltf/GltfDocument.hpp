@@ -211,6 +211,45 @@ namespace Model {
 		bool operator==(const GltfLight&) const = default;
 	};
 
+	enum class GltfInterpolation {
+		Linear,
+		Step,
+		CubicSpline
+	};
+
+	// Other: chuỗi chỉ một extension mới hiểu ("pointer" của KHR_animation_pointer).
+	enum class GltfAnimationPath {
+		Translation,
+		Rotation,
+		Scale,
+		Weights,
+		Other
+	};
+
+	struct GltfAnimationSampler {
+		int Input = -1;  // accessor thời gian (giây)
+		int Output = -1; // accessor giá trị
+		GltfInterpolation Interpolation = GltfInterpolation::Linear;
+
+		bool operator==(const GltfAnimationSampler&) const = default;
+	};
+
+	struct GltfAnimationChannel {
+		int Sampler = -1; // trong Samplers của cùng animation
+		int Node = -1;
+		GltfAnimationPath Path = GltfAnimationPath::Translation;
+
+		bool operator==(const GltfAnimationChannel&) const = default;
+	};
+
+	struct GltfAnimation {
+		std::string Name;
+		std::vector<GltfAnimationChannel> Channels;
+		std::vector<GltfAnimationSampler> Samplers;
+
+		bool operator==(const GltfAnimation&) const = default;
+	};
+
 	struct GltfDocument {
 		int Scene = -1; // -1 chỉ khi file không có node nào
 		std::vector<GltfScene> Scenes;
@@ -224,11 +263,11 @@ namespace Model {
 		std::vector<GltfSampler> Samplers;
 		std::vector<GltfImage> Images;
 		std::vector<GltfLight> Lights;
+		std::vector<GltfAnimation> Animations;
 		std::vector<std::string> ExtensionsUsed;
 		std::vector<std::string> ExtensionsRequired;
 		// Những phần chỉ đếm để báo là không được đọc.
 		size_t SkinCount = 0;
-		size_t AnimationCount = 0;
 		size_t CameraCount = 0;
 
 		bool operator==(const GltfDocument&) const = default;

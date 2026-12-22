@@ -25,7 +25,7 @@ Cột "File mẫu" là số file có dùng tính năng đó, trên 113 file mẫ
 | Mã | Việc | File mẫu | Phải sửa `Core/Systems/Renderer/`? | Ưu tiên |
 |---|---|---|---|---|
 | A1 | Không ghi lặp dữ liệu dùng chung khi xuất | xem mục 3 | Không | **Đã xong** |
-| A2 | Nhập animation của node | 21 có animation, 7 file đủ chỉ với việc này | Không | Cao |
+| A2 | Nhập animation của node | 21 có animation, 7 file đủ chỉ với việc này | Không | **Đã xong** |
 | A3 | Xuất animation của node | | Không | Cao |
 | A4 | Nhập và xuất camera | 9 | Không | Vừa |
 | A5 | Vật bị ẩn (`KHR_node_visibility`) | 3 | Không | Thấp |
@@ -72,7 +72,9 @@ Mỗi việc là một đợt commit riêng.
 
 ### A2. Nhập animation của node
 
-**Hiện nay.** `GltfReader.cpp:494` chỉ đếm số animation; `GltfSceneImporter.cpp:175` cảnh báo rồi bỏ. Engine đã phát được keyframe vị trí, góc xoay và tỉ lệ (`AnimatorComponent`, `Transform.Position`, `Transform.Rotation`, `Transform.Scale`).
+**Đã xong** (test `GltfImportAnimation*`, file `tests/assets/features/gltf/animation.gltf`). Theo đề nghị 2 và 3 ở mục 7: không tự phát, `CUBICSPLINE` lấy mẫu thành `LINEAR`. Với cả 21 file mẫu có animation, transform của node ở 41 thời điểm mỗi clip khớp với giá trị tính thẳng từ dữ liệu file theo công thức của đặc tả (lệch nhiều nhất 0,00087, ở `InterpolationTest`). Chưa xem bằng mắt trong Editor. Khác với mô tả bên dưới: việc chống trùng tên nằm ở `ModelNodeBuilder`, vì chỉ nơi này biết các node con nó tự thêm. Phần còn lại của mục này là mô tả trước khi sửa.
+
+**Trước khi sửa.** `GltfReader.cpp:494` chỉ đếm số animation; `GltfSceneImporter.cpp:175` cảnh báo rồi bỏ. Engine đã phát được keyframe vị trí, góc xoay và tỉ lệ (`AnimatorComponent`, `Transform.Position`, `Transform.Rotation`, `Transform.Scale`).
 
 **Cần làm.**
 

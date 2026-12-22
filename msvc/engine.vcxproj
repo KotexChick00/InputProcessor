@@ -122,6 +122,7 @@
     <ClCompile Include="$(IPRoot)Domain\Camera\OrbitCamera\States\PanningState.cpp" />
     <ClCompile Include="$(IPRoot)Domain\Model\AdsMaterial.cpp" />
     <ClCompile Include="$(IPRoot)Domain\Model\Gltf\GltfAccessorReader.cpp" />
+    <ClCompile Include="$(IPRoot)Domain\Model\Gltf\GltfAnimationReader.cpp" />
     <ClCompile Include="$(IPRoot)Domain\Model\Gltf\GltfImageFile.cpp" />
     <ClCompile Include="$(IPRoot)Domain\Model\Gltf\GltfMeshReader.cpp" />
     <ClCompile Include="$(IPRoot)Domain\Model\Gltf\GltfReader.cpp" />
@@ -294,6 +295,7 @@
     <ClInclude Include="$(IPRoot)Domain\Camera\OrbitCamera\States\PanningState.hpp" />
     <ClInclude Include="$(IPRoot)Domain\Model\AdsMaterial.hpp" />
     <ClInclude Include="$(IPRoot)Domain\Model\Gltf\GltfAccessorReader.hpp" />
+    <ClInclude Include="$(IPRoot)Domain\Model\Gltf\GltfAnimationReader.hpp" />
     <ClInclude Include="$(IPRoot)Domain\Model\Gltf\GltfDocument.hpp" />
     <ClInclude Include="$(IPRoot)Domain\Model\Gltf\GltfError.hpp" />
     <ClInclude Include="$(IPRoot)Domain\Model\Gltf\GltfImageFile.hpp" />

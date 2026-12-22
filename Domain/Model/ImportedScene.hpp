@@ -85,11 +85,39 @@ namespace Model {
 		std::vector<ImportedLight> Lights;
 	};
 
+	enum class AnimatedProperty {
+		Position,
+		Rotation,
+		Scale
+	};
+
+	enum class AnimationInterpolation {
+		Step, // giữ giá trị của key trước tới key sau
+		Linear // đi thẳng giữa hai key; góc xoay quay đều theo đường ngắn nhất
+	};
+
+	// Chuyển động của một thuộc tính trong transform cục bộ của một node.
+	struct ImportedAnimationChannel {
+		int Node = 0; // chỉ số trong ImportedScene::Nodes
+		AnimatedProperty Property = AnimatedProperty::Position;
+		AnimationInterpolation Interpolation = AnimationInterpolation::Linear;
+		std::vector<float> Times; // giây, tăng ngặt, không âm
+		std::vector<glm::vec4>
+			Values; // mỗi key một giá trị: Position (mét) và Scale ở xyz, Rotation là quaternion x, y, z, w dài 1
+	};
+
+	struct ImportedAnimation {
+		std::string Name;
+		std::vector<ImportedAnimationChannel> Channels; // mỗi thuộc tính của một node có tối đa một channel
+	};
+
 	// Kết quả đọc file theo cây node. Node cha luôn đứng trước node con trong Nodes.
 	struct ImportedScene {
 		std::vector<ImportedNode> Nodes;
 		// true: file quá nhiều node nên đã gộp thành 1 node với đỉnh/đèn theo toạ độ thế giới.
 		bool Flattened = false;
+		// Rỗng khi Flattened: không còn node để chuyển động.
+		std::vector<ImportedAnimation> Animations;
 		// Các texture mà vật liệu trong Nodes dùng, mỗi texture một lần.
 		std::vector<ImportedTexture> Textures;
 		// Những gì file có mà không được đọc hoặc không thể hiện được, để báo cho người dùng.

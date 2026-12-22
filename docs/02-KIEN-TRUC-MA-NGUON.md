@@ -90,7 +90,7 @@ Ba nguyên tắc dựng nên toàn bộ thiết kế:
 | `Core/Memory/` | `LinearAllocator`, `StackAllocator`, `PoolAllocator`, `MemoryManager`, `MemoryChunkManager` | `CoreEngine` |
 | `Core/Logger/`, `Core/Time/`, `Core/UI/` | log (spdlog), thời gian, ImGui | `CoreEngine` |
 | `Domain/Model/` | `ImportedScene`, `ModelNodeBuilder` (→ cây `Node`), `NodeTreeReader` (chiều ngược lại), importer; `RenderModel`, `AdsMaterial` (đường cũ) | `Model` |
-| `Domain/Model/Gltf/` | đọc và ghi glTF/GLB không qua Assimp: `GltfReader` (file → `GltfDocument`), `GltfAccessorReader`, `GltfMeshReader`, `GltfSceneImporter` (→ `ImportedScene`); `GltfSceneExporter` (`ImportedScene` →), `GltfImageFile`, `GltfWriter` (`GltfDocument` → file); `GltfUri`, `GltfError` | `Model` |
+| `Domain/Model/Gltf/` | đọc và ghi glTF/GLB không qua Assimp: `GltfReader` (file → `GltfDocument`), `GltfAccessorReader`, `GltfMeshReader`, `GltfAnimationReader`, `GltfSceneImporter` (→ `ImportedScene`); `GltfSceneExporter` (`ImportedScene` →), `GltfImageFile`, `GltfWriter` (`GltfDocument` → file); `GltfUri`, `GltfError` | `Model` |
 | `Domain/Camera/` | `OrbitCamera` + máy trạng thái, `FreeCamera` (thư viện cũ) | `Domain::Camera` |
 | `Editor/` | `EditorApplication`, `main.cpp` | `Editor` |
 | `Editor/Window/` | `WxEditorWindow`, `WxEditorViewportCanvas`, input của editor | `Editor` |
@@ -602,12 +602,17 @@ flowchart LR
     D --> SI["GltfSceneImporter<br/>cây node, đèn, vật liệu, texture"]
     A["GltfAccessorReader<br/>số thực, chỉ số, sparse"] --> M["GltfMeshReader<br/>tam giác, lật V, normal, tangent"]
     M --> SI
+    A --> AR["GltfAnimationReader<br/>key theo giây,<br/>CUBICSPLINE → LINEAR"]
+    AR --> SI
     SI --> IS["ImportedScene"]
 ```
 
-- **File hỏng không làm hỏng chương trình.** Mọi lớp trên ném `GltfError` khi dữ liệu sai; `ImportScene` bắt lấy, ghi log và trả null. `GltfImportDamagedFiles` cắt và đổi từng byte của bốn file mẫu.
+- **File hỏng không làm hỏng chương trình.** Mọi lớp trên ném `GltfError` khi dữ liệu sai; `ImportScene` bắt lấy, ghi log và trả null. `GltfImportDamagedFiles` cắt và đổi từng byte của năm file mẫu.
 - **`extensionsRequired`.** `KHR_lights_punctual`, `KHR_mesh_quantization`: đọc được. `KHR_materials_*`, `KHR_texture_transform`, `KHR_node_visibility`, `KHR_animation_pointer`: mở và cảnh báo, vì bỏ qua chỉ làm hình khác đi. Còn lại (Draco, meshopt, Basis Universal, extension lạ): từ chối, vì không đọc được dữ liệu.
-- **Không đọc**: skin, animation, morph target, camera, điểm và đường, bộ UV thứ hai, metallic-roughness, occlusion, emissive. Phần nào người dùng cần biết thì có một mục trong `ImportedScene::Warnings`.
+- **Animation của node** (`translation`, `rotation`, `scale`) thành `ImportedScene::Animations`. `ModelNodeBuilder` đặt một `AnimatorComponent` trên node gốc của model: mỗi animation là một clip và một state, lặp lại, state đầu là mặc định, và **không tự phát** (người dùng bấm Play). `CUBICSPLINE` được lấy mẫu thành key `LINEAR` (120 mẫu mỗi giây, tối đa 32 mẫu giữa hai key). Hai key cách nhau dưới 0,2 ms là một bước nhảy: key trước lùi lại một chút, vì `AnimationTrack::AddKey` gộp key cách nhau không quá 0,1 ms.
+- **Tên node chuyển động.** Track tìm node theo tên, còn glTF theo chỉ số. Node chuyển động (và các node cha của nó) trùng tên với node anh em, kể cả node con mà `ModelNodeBuilder` tự thêm, được thêm ` (1)`, ` (2)`...; dấu `/` trong tên thành `_`. Node khác giữ nguyên tên.
+- **Animation hỏng không làm hỏng model.** Thời gian không tăng, thiếu giá trị, số vô hạn: animation đó bị bỏ kèm cảnh báo, model vẫn mở. Chỉ số trỏ ra ngoài file thì từ chối cả file, như mọi phần khác. Animation đổi `weights` hoặc dùng `KHR_animation_pointer`, và mọi animation khi model bị gộp thành một node, cũng bị bỏ kèm cảnh báo.
+- **Không đọc**: skin, morph target, camera, điểm và đường, bộ UV thứ hai, metallic-roughness, occlusion, emissive. Phần nào người dùng cần biết thì có một mục trong `ImportedScene::Warnings`.
 - **Normal và tangent theo đặc tả**: thiếu `NORMAL` thì tính normal phẳng và bỏ `TANGENT` của file; thiếu `TANGENT` thì `MeshTangentGenerator` tính.
 - **Ảnh.** URI tương đối (kể cả bắt đầu bằng `../`) được tìm bằng `TexturePathResolver`. URI là đường dẫn mạng, đường dẫn tuyệt đối hay `http:` không được mở; importer chỉ tìm tên file của nó cạnh model. Ảnh không đọc được chỉ làm mất texture đó, kèm cảnh báo.
 - **Cường độ đèn** nằm riêng ở `ImportedLight::Intensity`. Assimp thì nhân sẵn vào `Color`.
@@ -723,7 +728,7 @@ sequenceDiagram
     E->>W: SetStatusText("Opened ...")
 ```
 
-Kéo thả file model vào cửa sổ Editor đi đúng đường này (`wxEVT_DROP_FILES` gọi `ImportModel`). Model mới được thêm **dưới gốc cảnh** (`mSceneRoot`), với tên không trùng. Thất bại thì node cha không đổi và thanh trạng thái báo lỗi. File có phần không đọc được (animation, skin, extension bị bỏ qua...) thì thanh trạng thái thêm `N warnings (see the log)`, nội dung nằm trong log.
+Kéo thả file model vào cửa sổ Editor đi đúng đường này (`wxEVT_DROP_FILES` gọi `ImportModel`). Model mới được thêm **dưới gốc cảnh** (`mSceneRoot`), với tên không trùng. Thất bại thì node cha không đổi và thanh trạng thái báo lỗi. File có phần không đọc được (morph target, skin, extension bị bỏ qua...) thì thanh trạng thái thêm `N warnings (see the log)`, nội dung nằm trong log.
 
 Texture của material do importer tự tạo qua resource manager, còn `TextureLibrary` chỉ nhớ nguồn của texture do nó nạp. Vì thế importer ghi thêm nguồn của từng texture vào `ImportedMaterial` (`DiffuseTextureSource`, `SpecularTextureSource`: đường dẫn file đã tìm được, hoặc nhãn ảnh nhúng như `embedded image 0`, không chứa ký tự cấm trong tên file vì ô chọn file của property grid từ chối chúng), `ModelImport::Load` trả danh sách (texture, nguồn) trong `ModelImportResult::Textures` (kèm `TextureOrigins`: byte ảnh nhúng và cách lấy mẫu, để xuất lại), và `ImportModel` đăng ký chúng bằng `TextureLibrary::Register`: nhờ đó ô Diffuse/Specular Texture của Inspector hiện được nguồn của texture model nhập.
 
@@ -767,11 +772,11 @@ Test **không dùng framework**: mỗi file có `main()` gọi các hàm `TestXx
 |---|---|---|
 | `test_core` | không | `EventDispatcher`, Logger, Time, các bộ cấp phát (`Linear/Stack/Pool/MemoryManager/MemoryChunkManager`), input wx (máy trạng thái phím/chuột), vòng lặp `Application` (có renderer/cửa sổ giả), `Node`, `TransformComponent`, `Script` (kể cả `OnFixedUpdate`), `SystemManager` (kể cả `FixedUpdate`), bố cục cubemap, skybox của Node gốc, cấp ô bóng (`LightBlockShadowSlots`) |
 | `test_animation` | không | `Core/Systems/Animation`: nội suy, track, clip, thuộc tính, điều kiện, máy trạng thái, chuyển mượt, thứ tự sau `ScriptSystem` |
-| `test_engine_logic` | không | camera cũ (`OrbitCamera` và điều khiển), máy trạng thái input wx, nhập model: UV, texture fallback, `alphaMode`, blending, wrap mode, `doubleSided`, điểm/đường lẫn trong mesh, alpha màu diffuse của COLLADA, tangent và normal map, cây node, glTF thật; ghi glTF, xuất rồi mở lại (`GltfExport*`), đọc cây `Node` (`NodeTree*`) |
+| `test_engine_logic` | không | camera cũ (`OrbitCamera` và điều khiển), máy trạng thái input wx, nhập model: UV, texture fallback, `alphaMode`, blending, wrap mode, `doubleSided`, điểm/đường lẫn trong mesh, alpha màu diffuse của COLLADA, tangent và normal map, cây node, animation của node, glTF thật; ghi glTF, xuất rồi mở lại (`GltfExport*`), đọc cây `Node` (`NodeTree*`) |
 | `test_editor` | không | `MeshPrimitives`, `NodePresets`, `NodeBounds`, `ModelImport` (kể cả texture và nguồn của chúng), `ViewportPicker`, các gizmo, `TextureLibrary` (kể cả `Register`), `FrameStatistics`, `AnimationEditing`, `AnimatorSelection`, công cụ trên model nhập |
 | `test_wx_integration` | **có** (màn hình + OpenGL 4.1) | wx + GL thật: shader, texture nhúng, input wx, framebuffer màu và độ sâu, bóng Directional/Point (Hard, PCF, đổi kích thước map) |
 
-Test nhập model dùng fixture trong `tests/assets` (đường dẫn qua `TEST_ASSET_DIR`), chia hai nhóm: `models/<định dạng>/` (model mẫu để xem, mỗi định dạng một thư mục) và `features/` (tệp kiểm tính năng khác, không phải để xem model: `gltf/`, `glb/`, `textures/`, `skybox/`). Nhóm tính năng có `features/gltf/alpha_modes.gltf`/`.bin` (ba quad: hướng UV, nền đặc, đĩa alpha `BLEND`) và bản `MASK` `features/gltf/alpha_modes_mask.gltf` (`alphaCutoff` 0,3). `tests/assets/features/skybox/` là bộ ảnh có nhãn để kiểm skybox bằng mắt (chưa test nào đọc).
+Test nhập model dùng fixture trong `tests/assets` (đường dẫn qua `TEST_ASSET_DIR`), chia hai nhóm: `models/<định dạng>/` (model mẫu để xem, mỗi định dạng một thư mục) và `features/` (tệp kiểm tính năng khác, không phải để xem model: `gltf/`, `glb/`, `textures/`, `skybox/`). Nhóm tính năng có `features/gltf/alpha_modes.gltf`/`.bin` (ba quad: hướng UV, nền đặc, đĩa alpha `BLEND`) và bản `MASK` `features/gltf/alpha_modes_mask.gltf` (`alphaCutoff` 0,3), và `features/gltf/animation.gltf` (hai animation: `LINEAR`, `STEP` và `CUBICSPLINE`, có node trùng tên và tên có `/`). `tests/assets/features/skybox/` là bộ ảnh có nhãn để kiểm skybox bằng mắt (chưa test nào đọc).
 
 Chạy nhanh trên Windows (PowerShell, tại thư mục gốc repo):
 
@@ -840,4 +845,4 @@ Sửa trong `TexturePathResolver::Resolve` (hai importer dùng chung) / danh sá
 - **Hủy theo đúng thứ tự**: buffer GPU phải được giải phóng khi context GL còn sống ([mục 3](#3-vòng-đời-ứng-dụng)).
 - **Đường importer cũ** (`AssimpModelImporter`, `RenderModel`): chỉ test và example không build còn dùng; không mở rộng.
 - **Tài liệu cũ**: `docs/sua-loi-input-wx.md` là báo cáo lỗi có ngày, giữ nguyên làm lịch sử.
-- **Chưa có** xương/skin, đọc animation từ file, vẽ điểm và đường, emissive, opacity texture, PBR, build Release và CI (xem [mục 15 của tài liệu 01](01-LY-THUYET-NEN-TANG.md#15-giới-hạn-đã-biết)).
+- **Chưa có** xương/skin, đọc animation từ file ngoài glTF, vẽ điểm và đường, emissive, opacity texture, PBR, build Release và CI (xem [mục 15 của tài liệu 01](01-LY-THUYET-NEN-TANG.md#15-giới-hạn-đã-biết)).

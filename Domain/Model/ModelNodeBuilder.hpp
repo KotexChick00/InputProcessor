@@ -15,6 +15,8 @@ namespace Model {
 	// - Mesh có Alpha == AlphaMode::Blend được thêm MeshConfigComponent bật blending.
 	// - Mesh có Sides == FaceSides::Single được thêm MeshConfigComponent bỏ mặt sau (cull).
 	// - Mesh có CastShadows == false được thêm MeshConfigComponent tắt đổ bóng.
+	// - Có animation: node gốc của model có AnimatorComponent, mỗi animation là một clip và một state (lặp lại, không tự phát).
+	//   Node chuyển động (và các node cha của nó) được đổi tên khi tên trùng với node anh em hoặc có dấu '/'.
 	class ModelNodeBuilder {
 	public:
 		// Tạo cây dưới parent, trả về node gốc của model (đặt tên rootName nếu không rỗng).

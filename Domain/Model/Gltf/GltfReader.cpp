@@ -393,6 +393,35 @@ namespace Model {
 			return light;
 		}
 
+		GltfAnimation ReadAnimation(const JsonObject& object, size_t accessorCount, size_t nodeCount) {
+			GltfAnimation animation;
+			animation.Name = object.GetString("name");
+			animation.Samplers = object.ReadArray("samplers", [&](const JsonObject& source) {
+				GltfAnimationSampler sampler;
+				sampler.Input = source.GetRequiredIndex("input", accessorCount);
+				sampler.Output = source.GetRequiredIndex("output", accessorCount);
+				if (source.Find("interpolation")) {
+					sampler.Interpolation = ReadEnum<GltfInterpolation>(
+						source, "interpolation", std::to_array<std::string_view>({ "LINEAR", "STEP", "CUBICSPLINE" })
+					);
+				}
+				return sampler;
+			});
+			animation.Channels = object.ReadArray("channels", [&](const JsonObject& source) {
+				GltfAnimationChannel channel;
+				channel.Sampler = source.GetRequiredIndex("sampler", animation.Samplers.size());
+				const auto target = source.FindObject("target");
+				if (!target) source.Fail("target", "is missing");
+				channel.Node = target->GetIndex("node", nodeCount);
+				static constexpr auto Paths =
+					std::to_array<std::string_view>({ "translation", "rotation", "scale", "weights" });
+				const auto found = std::find(Paths.begin(), Paths.end(), target->GetString("path"));
+				channel.Path = static_cast<GltfAnimationPath>(found - Paths.begin()); // không tìm thấy: Other
+				return channel;
+			});
+			return animation;
+		}
+
 		// size byte đầu của file. Chỉ mở file thường: "NUL", "CON"... là thiết bị của Windows, đọc có thể treo.
 		std::vector<unsigned char> ReadFileBytes(const std::filesystem::path& file, const std::string& name, std::optional<uint64_t> size = std::nullopt) {
 			std::error_code error;
@@ -491,7 +520,6 @@ namespace Model {
 			document.ExtensionsUsed = root.GetStrings("extensionsUsed");
 			document.ExtensionsRequired = root.GetStrings("extensionsRequired");
 			document.SkinCount = root.GetArraySize("skins");
-			document.AnimationCount = root.GetArraySize("animations");
 			document.CameraCount = root.GetArraySize("cameras");
 
 			// Mỗi phần cần số phần tử của phần nó trỏ tới, nên phần được trỏ tới đọc trước.
@@ -518,6 +546,9 @@ namespace Model {
 			const size_t nodeCount = root.GetArraySize("nodes");
 			document.Nodes = root.ReadArray("nodes", [&](const JsonObject& object) {
 				return ReadNode(object, nodeCount, document.Meshes.size(), document.Lights.size());
+			});
+			document.Animations = root.ReadArray("animations", [&](const JsonObject& object) {
+				return ReadAnimation(object, document.Accessors.size(), nodeCount);
 			});
 			document.Scenes = root.ReadArray("scenes", [&](const JsonObject& object) { return ReadScene(object, nodeCount); });
 			document.Scene = root.GetIndex("scene", document.Scenes.size());

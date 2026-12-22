@@ -1110,7 +1110,7 @@ static void TestModelImportWarnings()
     Unique<Node> root = Node::Create("Scene");
     const auto load = [&root](const char* file) { return ModelImport::Load((std::filesystem::path(TEST_ASSET_DIR) / file).string(), *root, "", nullptr, 100000); };
     const std::vector<std::string> warnings = load("models/gltf/Fox.gltf").Warnings;
-    CHECK(warnings.size() == 2); // its animations and its skin aren't read
+    CHECK(warnings.size() == 1); // its skin isn't read
     CHECK(load("features/gltf/triangle.gltf").Warnings.empty());
 }
 

@@ -378,6 +378,9 @@
     <ClCompile Include="$(IPRoot)Domain\Model\Gltf\GltfAccessorReader.cpp">
       <Filter>Domain\Model\Gltf</Filter>
     </ClCompile>
+    <ClCompile Include="$(IPRoot)Domain\Model\Gltf\GltfAnimationReader.cpp">
+      <Filter>Domain\Model\Gltf</Filter>
+    </ClCompile>
     <ClCompile Include="$(IPRoot)Domain\Model\Gltf\GltfImageFile.cpp">
       <Filter>Domain\Model\Gltf</Filter>
     </ClCompile>
@@ -888,6 +891,9 @@
       <Filter>Domain\Model</Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Domain\Model\Gltf\GltfAccessorReader.hpp">
+      <Filter>Domain\Model\Gltf</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Domain\Model\Gltf\GltfAnimationReader.hpp">
       <Filter>Domain\Model\Gltf</Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Domain\Model\Gltf\GltfDocument.hpp">

@@ -1,5 +1,6 @@
 #include <Model/ModelNodeBuilder.hpp>
 #include <glm/gtc/quaternion.hpp>
+#include <Systems/Animation/AnimatorComponent.hpp>
 #include <Systems/Renderer/Components/DirectionalLightComponent.hpp>
 #include <Systems/Renderer/Components/MeshComponent.hpp>
 #include <Systems/Renderer/Components/MeshConfigComponent.hpp>
@@ -12,6 +13,8 @@
 #include <algorithm>
 #include <cmath>
 #include <format>
+#include <unordered_map>
+#include <unordered_set>
 
 namespace Model {
 	using CoreEngine::ColorRGBA;
@@ -92,6 +95,107 @@ namespace Model {
 				AddLightComponent(*child, light);
 			}
 		}
+
+		// Track tìm node theo tên và lấy node anh em đầu tiên có tên đó, nên các node con trong targets phải có tên riêng, không
+		// có dấu '/' (dấu ngăn cách của đường dẫn). Node khác giữ nguyên tên.
+		void MakeNamesFindable(const Node& parent, const std::unordered_set<const Node*>& targets) {
+			std::unordered_set<std::string> names, seen;
+			std::unordered_map<std::string, int> suffixes;
+			for (const auto& child : parent.GetChildren()) names.insert(child->GetName());
+			for (const auto& child : parent.GetChildren()) {
+				std::string base = child->GetName();
+				const bool isFirst = seen.insert(base).second;
+				if (!targets.contains(child.get()) || (isFirst && base.find('/') == std::string::npos)) continue;
+				std::replace(base.begin(), base.end(), '/', '_');
+				std::string name = base;
+				while (!names.insert(name).second) name = std::format("{} ({})", base, ++suffixes[base]);
+				child->SetName(name);
+			}
+		}
+
+		// Đường dẫn của track từ root tới node.
+		std::string GetTargetPath(const Node& root, const Node& node) {
+			std::string path;
+			for (const Node* current = &node; current != &root; current = current->GetParent()) {
+				path.insert(0, path.empty() ? "" : "/");
+				path.insert(0, current->GetName());
+			}
+			return path;
+		}
+
+		template <typename T, typename TConvert>
+		void AddKeys(
+			CoreEngine::AnimationClip& clip,
+			const std::string& path,
+			const char* property,
+			const ImportedAnimationChannel& channel,
+			TConvert convert
+		) {
+			CoreEngine::AnimationTrack<T>* track = clip.AddTrack<T>(path, property);
+			const auto interpolation = channel.Interpolation == AnimationInterpolation::Step
+				? CoreEngine::KeyInterpolationSpec::Step
+				: CoreEngine::KeyInterpolationSpec::Linear;
+			// AddKey gộp hai key cách nhau không quá 0,0001 s. Hai key sát nhau thường là một bước nhảy: lùi key trước lại khi còn
+			// chỗ, để giữ được cả hai giá trị.
+			constexpr float MinKeySpacing = 0.0002f;
+			float earliest = 0.0f;
+			for (size_t i = 0; i < channel.Times.size(); ++i) {
+				float time = channel.Times[i];
+				if (i + 1 < channel.Times.size()) {
+					const float latest = channel.Times[i + 1] - MinKeySpacing;
+					if (time > latest && latest >= earliest) time = latest;
+				}
+				track->AddKey(time, convert(channel.Values[i]), interpolation);
+				earliest = time + MinKeySpacing;
+			}
+		}
+
+		// Mỗi animation thành một clip và một state của cùng một AnimatorController; state đầu là mặc định.
+		void AddAnimations(const ImportedScene& scene, const std::vector<Node*>& nodes) {
+			if (scene.Animations.empty()) return;
+			Node& root = *nodes[0];
+			std::unordered_set<const Node*> targets, parents;
+			for (const ImportedAnimation& animation : scene.Animations) {
+				for (const ImportedAnimationChannel& channel : animation.Channels) {
+					for (const Node* node = nodes[static_cast<size_t>(channel.Node)];
+						node != &root && targets.insert(node).second;
+						node = node->GetParent())
+						parents.insert(node->GetParent());
+				}
+			}
+			for (const Node* node : nodes) {
+				if (parents.contains(node)) MakeNamesFindable(*node, targets);
+			}
+
+			const auto controller = std::make_shared<CoreEngine::AnimatorController>(root.GetName());
+			for (const ImportedAnimation& animation : scene.Animations) {
+				std::string name = animation.Name;
+				for (int i = 1; controller->FindClip(name); ++i) name = std::format("{} ({})", animation.Name, i);
+				const auto clip = controller->CreateClip(name);
+				for (const ImportedAnimationChannel& channel : animation.Channels) {
+					const std::string path = GetTargetPath(root, *nodes[static_cast<size_t>(channel.Node)]);
+					switch (channel.Property) {
+					case AnimatedProperty::Position:
+						AddKeys<glm::vec3>(*clip, path, "Transform.Position", channel, [](const glm::vec4& value) {
+							return glm::vec3(value);
+						});
+						break;
+					case AnimatedProperty::Rotation:
+						AddKeys<glm::quat>(*clip, path, "Transform.Rotation", channel, [](const glm::vec4& value) {
+							return glm::quat(value.w, value.x, value.y, value.z);
+						});
+						break;
+					case AnimatedProperty::Scale:
+						AddKeys<glm::vec3>(*clip, path, "Transform.Scale", channel, [](const glm::vec4& value) {
+							return glm::vec3(value);
+						});
+						break;
+					}
+				}
+				controller->AddState(name, clip);
+			}
+			root.AddComponent<CoreEngine::AnimatorComponent>(controller)->SetPlayOnStart(false); // người dùng bấm Play
+		}
 	}
 
 	Node* ModelNodeBuilder::Build(const ImportedScene& scene, Node& parent, const std::string& rootName) {
@@ -125,6 +229,7 @@ namespace Model {
 			}
 			AddLights(*node, imported);
 		}
+		AddAnimations(scene, nodes);
 		return nodes[0];
 	}
 }
