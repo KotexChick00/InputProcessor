@@ -422,8 +422,12 @@ namespace Model {
 					if (mIsCommitted || !file.IsReplaced) {
 						if (!file.Backup.empty()) std::filesystem::remove(file.Backup, error);
 					}
-					else if (file.Backup.empty()) std::filesystem::remove(file.Target, error);
-					else std::filesystem::rename(file.Backup, file.Target, error); // lỗi thì để lại bản sao: nó là dữ liệu của người dùng
+					else if (file.Backup.empty()) {
+						std::filesystem::remove(file.Target, error);
+					}
+					else {
+						std::filesystem::rename(file.Backup, file.Target, error); // lỗi thì để lại bản sao: nó là dữ liệu của người dùng
+					}
 				}
 				if (!mIsCommitted && !mNewFolder.empty()) std::filesystem::remove(mNewFolder, error); // chỉ xoá được khi còn rỗng
 			}

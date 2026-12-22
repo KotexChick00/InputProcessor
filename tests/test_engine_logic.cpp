@@ -1494,8 +1494,9 @@ void TestGltfReaderValues() {
         "nodes":[{"extras":{"InputProcessor":{"castShadows":{"mesh":false,"light":true}}}},{"extras":[1]}])");
     const GltfMaterial& phong = extended.Materials[0];
     assert(phong.SpecularGlossiness && phong.SpecularGlossiness->DiffuseFactor == glm::vec4(1, 0, 0, 0.5f) && phong.SpecularGlossiness->DiffuseTexture.Index == 0);
-    assert(phong.NormalTexture.Scale == 0.5f && phong.NormalTexture.TexCoord == 1 && phong.NormalTexture.Transform);
-    assert(phong.NormalTexture.Transform->Offset == glm::vec2(0.25f, 0) && phong.NormalTexture.Transform->TexCoord == 0);
+    assert(phong.NormalTexture.Scale == 0.5f && phong.NormalTexture.TexCoord == 1);
+    const auto& transform = phong.NormalTexture.Transform;
+    assert(transform && transform->Offset == glm::vec2(0.25f, 0) && transform->TexCoord == 0);
     assert(phong.OcclusionTexture.Scale == 0.75f);
     assert(phong.Phong && Vec3Equal(phong.Phong->Ambient, { 0.1f, 0.2f, 0.3f }) && phong.Phong->Shininess == 64 && phong.Phong->SpecularTexture.Index == 0);
     assert(!extended.Materials[1].Phong && !extended.Materials[2].Phong); // extras của chương trình khác
@@ -1619,7 +1620,7 @@ void TestGltfAccessorValues() {
     std::cout << "[RUN] Reading glTF accessors...\n";
     using Floats = std::vector<float>;
     using Type = GltfComponentType;
-    const auto readScalars = [](auto values, Type componentType, bool normalized) {
+    const auto readScalars = [](const auto& values, Type componentType, bool normalized) {
         GltfDocument document;
         const int accessor = AddGltfAccessor(document, values, componentType, GltfAccessorType::Scalar, values.size());
         document.Accessors[accessor].Normalized = normalized;
@@ -1762,7 +1763,7 @@ void TestModelNodeBuilderLightAndShadow() {
     mesh.CastShadows = false;
     mesh.Material.Ambient = { 0.2f, 0.3f, 0.4f };
 
-    Unique<Node> root = Node::Create("Scene");
+    const Unique<Node> root = Node::Create("Scene");
     assert(Model::ModelNodeBuilder::Build(scene, *root, "model"));
     const auto* sun = root->FindChild("Sun", true)->GetComponent<DirectionalLightComponent>();
     assert(FloatEqual(sun->Color.Red, 1.0f) && FloatEqual(sun->Color.Green, 0.5f) && FloatEqual(sun->Intensity, 0.8f) && sun->CastShadows);
@@ -1786,11 +1787,11 @@ class GlbBuilder {
 public:
     template <typename T>
     int Add(const std::vector<T>& values, GltfComponentType componentType, const std::string& type, bool normalized = false) {
-        static const std::map<std::string, size_t> componentCounts{ { "SCALAR", 1 }, { "VEC2", 2 }, { "VEC3", 3 }, { "VEC4", 4 } };
+        static const std::map<std::string, size_t> ComponentCounts{ { "SCALAR", 1 }, { "VEC2", 2 }, { "VEC3", 3 }, { "VEC4", 4 } };
         const size_t size = values.size() * sizeof(T);
         mViews += (mCount ? "," : "") + std::format(R"({{"buffer":0,"byteOffset":{},"byteLength":{}}})", mData.size(), size);
         mAccessors += (mCount ? "," : "") + std::format(R"({{"bufferView":{},"componentType":{},"count":{},"type":"{}","normalized":{}}})", mCount,
-            static_cast<int>(componentType), values.size() / componentCounts.at(type), type, normalized);
+            static_cast<int>(componentType), values.size() / ComponentCounts.at(type), type, normalized);
         mData.append(reinterpret_cast<const char*>(values.data()), size);
         mData.resize((mData.size() + 3) / 4 * 4);
         return mCount++;
@@ -2339,7 +2340,7 @@ void TestGltfExportValues() {
         MeshData& data = scene.Nodes[0].Meshes[0].Data;
         data.Normals.clear();
         data.TextureCoordinates.clear();
-        for (const size_t count : { size_t(65535), size_t(65536) }) {
+        for (const size_t count : { size_t{ 65535 }, size_t{ 65536 } }) {
             data.Positions.resize(count);
             const GltfDocument large = exportScene(scene);
             assert(large.Accessors[static_cast<size_t>(large.Meshes[0].Primitives[0].Indices)].ComponentType == (count == 65535 ? GltfComponentType::UnsignedShort : GltfComponentType::UnsignedInt));
@@ -2413,18 +2414,18 @@ void TestGltfExportValues() {
 
 void TestGltfExportFiles() {
     std::cout << "[RUN] Checking the files of an exported glTF...\n";
-    namespace fs = std::filesystem;
-    const fs::path texture = fs::path(TEST_ASSET_DIR) / "features/textures/texture.png";
+    namespace Fs = std::filesystem;
+    const Fs::path texture = Fs::path(TEST_ASSET_DIR) / "features/textures/texture.png";
     const auto root = WriteModelFiles("ip_gltf_export", {});
-    const fs::path folder = root / u8"mô hình gỗ";
-    fs::create_directories(folder / "a");
-    fs::create_directories(folder / "b");
-    const auto count = [](const fs::path& directory) { return std::distance(fs::directory_iterator(directory), fs::directory_iterator()); };
+    const Fs::path folder = root / u8"mô hình gỗ";
+    Fs::create_directories(folder / "a");
+    Fs::create_directories(folder / "b");
+    const auto count = [](const Fs::path& directory) { return std::distance(Fs::directory_iterator(directory), Fs::directory_iterator()); };
     ExportResources resources;
     // Cảnh có một tam giác cho mỗi file ảnh.
-    const auto withImages = [&](const std::vector<fs::path>& images) {
+    const auto withImages = [&](const std::vector<Fs::path>& images) {
         Model::ImportedScene scene;
-        for (const fs::path& image : images) {
+        for (const Fs::path& image : images) {
             Model::ImportedNode& node = scene.Nodes.emplace_back(MakeTriangleScene().Nodes[0]);
             node.Name = ToUtf8(image.filename());
             CoreEngine::ITexture* loaded = resources.CreateTextureFromMemory(nullptr, 0);
@@ -2433,14 +2434,14 @@ void TestGltfExportFiles() {
         }
         return scene;
     };
-    const auto save = [&](const Model::ImportedScene& scene, const fs::path& file) { return Model::GltfSceneExporter().ExportScene(scene, ToUtf8(file).c_str()); };
-    const auto open = [&](const fs::path& file) { return Model::GltfSceneImporter(&resources).ImportScene(ToUtf8(file).c_str(), 1000); };
+    const auto save = [&](const Model::ImportedScene& scene, const Fs::path& file) { return Model::GltfSceneExporter().ExportScene(scene, ToUtf8(file).c_str()); };
+    const auto open = [&](const Fs::path& file) { return Model::GltfSceneImporter(&resources).ImportScene(ToUtf8(file).c_str(), 1000); };
 
     // Tên có dấu và dấu cách, ở thư mục, file và ảnh.
-    const fs::path wood = folder / u8"ảnh gỗ.png", target = folder / u8"cảnh 1.gltf";
-    fs::copy_file(texture, wood);
+    const Fs::path wood = folder / u8"ảnh gỗ.png", target = folder / u8"cảnh 1.gltf";
+    Fs::copy_file(texture, wood);
     assert(save(withImages({ wood }), target));
-    assert(fs::exists(folder / u8"cảnh 1.bin") && ReadFileBytes(folder / u8"cảnh 1_textures" / u8"ảnh gỗ.png") == ReadFileBytes(texture));
+    assert(Fs::exists(folder / u8"cảnh 1.bin") && ReadFileBytes(folder / u8"cảnh 1_textures" / u8"ảnh gỗ.png") == ReadFileBytes(texture));
     auto scene = open(target);
     assert(scene && scene->Warnings.empty() && scene->Nodes[0].Meshes[0].Material.DiffuseTexture);
 
@@ -2455,9 +2456,9 @@ void TestGltfExportFiles() {
     Model::ImportedScene broken = *scene;
     broken.Nodes[0].Position.x = std::numeric_limits<float>::quiet_NaN();
     assert(!save(broken, target) && !save(withImages({ folder / "missing.png" }), target) && !save(*scene, folder / "no such folder" / "x.glb"));
-    fs::create_directory(folder / "taken.gltf"); // một thư mục đã chiếm tên file đích
+    Fs::create_directory(folder / "taken.gltf"); // một thư mục đã chiếm tên file đích
     assert(!save(MakeTriangleScene(), folder / "taken.gltf"));
-    fs::remove(folder / "taken.gltf");
+    Fs::remove(folder / "taken.gltf");
     assert(ReadFileBytes(target) == oldJson && ReadFileBytes(folder / u8"cảnh 1.bin") == oldData && count(folder) == files);
 
     // Hai ảnh khác nhau trùng tên (Windows không phân biệt hoa thường), và một ảnh dùng hai lần.
@@ -2490,16 +2491,16 @@ void TestGltfExportFiles() {
     stbi_image_free(pixels);
     // File không phải ảnh, dù tên là .png.
     std::ofstream(folder / "text.png") << "not an image";
-    assert(!save(withImages({ folder / "text.png" }), root / "text.gltf") && !fs::exists(root / "text.gltf") && !fs::exists(root / "text_textures"));
+    assert(!save(withImages({ folder / "text.png" }), root / "text.gltf") && !Fs::exists(root / "text.gltf") && !Fs::exists(root / "text_textures"));
 
     // Chỉ có đèn: không có file .bin.
     Model::ImportedScene lamp;
     lamp.Nodes.emplace_back().Lights.emplace_back();
-    assert(save(lamp, root / "lamp.gltf") && !fs::exists(root / "lamp.bin") && open(root / "lamp.gltf")->Nodes[0].Lights.size() == 1);
-    assert(!save({}, root / "empty.gltf") && !fs::exists(root / "empty.gltf"));
+    assert(save(lamp, root / "lamp.gltf") && !Fs::exists(root / "lamp.bin") && open(root / "lamp.gltf")->Nodes[0].Lights.size() == 1);
+    assert(!save({}, root / "empty.gltf") && !Fs::exists(root / "empty.gltf"));
     assert(!Model::GltfSceneExporter().ExportScene(lamp, "") && !Model::GltfSceneExporter().ExportScene(lamp, nullptr));
     assert(save(lamp, root / "UPPER.GLB") && ReadFileBytes(root / "UPPER.GLB").substr(0, 4) == "glTF");
-    fs::remove_all(root);
+    Fs::remove_all(root);
     std::cout << "  -> Exported glTF files PASS!\n";
 }
 
@@ -2511,7 +2512,7 @@ void TestNodeTreeRoundTrip() {
     {
         ExportResources resources;
         CoreEngine::ITexture* texture = resources.CreateTextureFromMemory(nullptr, 0);
-        Unique<Node> scene = Node::Create("Scene");
+        const Unique<Node> scene = Node::Create("Scene");
         Node* box = scene->CreateChild("box");
         box->AddComponent<TransformComponent>(glm::vec3(1, 2, 3), glm::angleAxis(0.7f, glm::normalize(glm::vec3(1, 1, 0))), glm::vec3(1, 2, 0.5f));
         box->AddComponent<MeshComponent>(triangle);
@@ -2597,7 +2598,7 @@ void TestNodeTreeRoundTrip() {
 void TestNodeTreeReaderWarnings() {
     std::cout << "[RUN] Reporting what a Node tree export leaves out...\n";
     ConfiguredTexture unknown;
-    Unique<Node> scene = Node::Create("Scene");
+    const Unique<Node> scene = Node::Create("Scene");
     scene->CreateChild("eye")->AddComponent<CameraComponent>();
     scene->CreateChild("sky")->AddComponent<SkyboxComponent>();
     scene->CreateChild("logic")->AddComponent<ScriptComponent>();
@@ -2623,7 +2624,7 @@ void TestNodeTreeReaderWarnings() {
 void TestNodeTreeReaderRoot() {
     std::cout << "[RUN] Reading what the root Node itself carries...\n";
     const auto read = [](const Node& root) { return Model::NodeTreeReader::Read(root, [](CoreEngine::ITexture*) { return Model::ImportedTexture(); }); };
-    Unique<Node> scene = Node::Create("Scene");
+    const Unique<Node> scene = Node::Create("Scene");
     scene->CreateChild("child")->AddComponent<TransformComponent>(glm::vec3(1, 0, 0));
     assert(read(*scene).Nodes.size() == 1 && read(*scene).Warnings.empty());
 
@@ -2642,13 +2643,13 @@ void TestNodeTreeReaderRoot() {
 // Ảnh nguồn nằm trong thư mục ảnh của file đích không được bị ghi đè bằng ảnh khác trùng tên: lần xuất sau còn đọc nó.
 void TestGltfExportKeepsSourceImages() {
     std::cout << "[RUN] Exporting twice over the images the scene uses...\n";
-    namespace fs = std::filesystem;
-    const fs::path textures = fs::path(TEST_ASSET_DIR) / "features/textures";
+    namespace Fs = std::filesystem;
+    const Fs::path textures = Fs::path(TEST_ASSET_DIR) / "features/textures";
     const auto root = WriteModelFiles("ip_gltf_export", {});
-    fs::create_directories(root / "other");
-    fs::create_directories(root / "scene_textures");
-    fs::copy_file(textures / "texture.png", root / "other/wood.png");
-    fs::copy_file(textures / "alpha_disc.png", root / "scene_textures/wood.png");
+    Fs::create_directories(root / "other");
+    Fs::create_directories(root / "scene_textures");
+    Fs::copy_file(textures / "texture.png", root / "other/wood.png");
+    Fs::copy_file(textures / "alpha_disc.png", root / "scene_textures/wood.png");
     const std::string first = ReadFileBytes(root / "other/wood.png"), second = ReadFileBytes(root / "scene_textures/wood.png");
     ExportResources resources;
     Model::ImportedScene scene;
@@ -2666,15 +2667,15 @@ void TestGltfExportKeepsSourceImages() {
         assert(ImageBytesOf(*again, again->Nodes[1].Meshes[0].Material.DiffuseTexture) == first);
         assert(ImageBytesOf(*again, again->Nodes[2].Meshes[0].Material.DiffuseTexture) == second);
     }
-    assert(std::distance(fs::directory_iterator(root / "scene_textures"), fs::directory_iterator()) == 2);
-    fs::remove_all(root);
+    assert(std::distance(Fs::directory_iterator(root / "scene_textures"), Fs::directory_iterator()) == 2);
+    Fs::remove_all(root);
     std::cout << "  -> Source images PASS!\n";
 }
 
 // Một file đích không thay được: mọi file cũ còn nguyên, kể cả những file đứng trước nó.
 void TestGltfExportRestoresFiles() {
     std::cout << "[RUN] Exporting over files that can't be replaced...\n";
-    namespace fs = std::filesystem;
+    namespace Fs = std::filesystem;
     const auto root = WriteModelFiles("ip_gltf_export", {});
     ExportResources resources;
     CoreEngine::ITexture* texture = resources.CreateTextureFromMemory(nullptr, 0);
@@ -2682,13 +2683,13 @@ void TestGltfExportRestoresFiles() {
         Model::ImportedScene scene = MakeTriangleScene();
         scene.Nodes[0].Meshes[0].Data.Positions[0].x = x;
         scene.Nodes[0].Meshes[0].Material.DiffuseTexture = texture;
-        const std::string bytes = ReadFileBytes(fs::path(TEST_ASSET_DIR) / "features/textures" / image);
+        const std::string bytes = ReadFileBytes(Fs::path(TEST_ASSET_DIR) / "features/textures" / image);
         scene.Textures.push_back({ texture, "picture", std::make_shared<const std::vector<unsigned char>>(bytes.begin(), bytes.end()), {} });
         return scene;
     };
     const auto snapshot = [&] {
         std::map<std::string, std::string> files;
-        for (const auto& entry : fs::recursive_directory_iterator(root)) {
+        for (const auto& entry : Fs::recursive_directory_iterator(root)) {
             if (entry.is_regular_file()) files[ToUtf8(entry.path())] = ReadFileBytes(entry.path());
         }
         return files;
@@ -2707,16 +2708,16 @@ void TestGltfExportRestoresFiles() {
         const std::ifstream reader(root / "scene.gltf", std::ios::binary); // như một chương trình đang xem file
         assert(!Model::GltfSceneExporter().ExportScene(makeScene("texture.png", -3), file.c_str()) && snapshot() == old);
     }
-    constexpr fs::perms Write = fs::perms::owner_write | fs::perms::group_write | fs::perms::others_write;
+    constexpr Fs::perms Write = Fs::perms::owner_write | Fs::perms::group_write | Fs::perms::others_write;
     for (const char* name : { "scene.bin", "scene.gltf" }) {
-        fs::permissions(root / name, Write, fs::perm_options::remove);
-        assert((fs::status(root / name).permissions() & fs::perms::owner_write) == fs::perms::none);
+        Fs::permissions(root / name, Write, Fs::perm_options::remove);
+        assert((Fs::status(root / name).permissions() & Fs::perms::owner_write) == Fs::perms::none);
         assert(!Model::GltfSceneExporter().ExportScene(makeScene("texture.png", -3), file.c_str()) && snapshot() == old);
-        fs::permissions(root / name, Write, fs::perm_options::add);
+        Fs::permissions(root / name, Write, Fs::perm_options::add);
     }
 #endif
     assert(Model::GltfSceneExporter().ExportScene(makeScene("texture.png", -3), file.c_str()) && snapshot().size() == old.size() && snapshot() != old);
-    fs::remove_all(root);
+    Fs::remove_all(root);
     std::cout << "  -> Older files PASS!\n";
 }
 
@@ -2724,7 +2725,7 @@ void TestGltfExportRestoresFiles() {
 void TestNodeTreeReaderRenderStates() {
     std::cout << "[RUN] Reporting the render states a Node tree export leaves out...\n";
     const auto countWarnings = [](const std::function<void(MeshConfigComponent&, PhongMaterialData&)>& change) {
-        Unique<Node> scene = Node::Create("Scene");
+        const Unique<Node> scene = Node::Create("Scene");
         Node* node = scene->CreateChild("glass");
         node->AddComponent<MeshComponent>(MakeTriangleScene().Nodes[0].Meshes[0].Data);
         auto* config = node->AddComponent<MeshConfigComponent>();
@@ -2742,18 +2743,30 @@ void TestNodeTreeReaderRenderStates() {
         config.DepthOptions.Operation = CoreEngine::DepthOperation::ReadOnly;
     };
     // Đúng những trạng thái ModelNodeBuilder đặt khi mở lại file.
-    assert(countWarnings([](auto&, auto&) {}) == 0);
-    assert(countWarnings([&](auto& config, auto&) { blend(config); }) == 0);
-    assert(countWarnings([](auto& config, auto& material) { config.CullFaceOptions.Enabled = true; config.CastShadows = false; material.AlphaCutoff = 0.5f; }) == 0);
+    const size_t asOpened = countWarnings([](auto&, auto&) {});
+    const size_t transparent = countWarnings([&](auto& config, auto&) { blend(config); });
+    const size_t culled = countWarnings([](auto& config, auto& material) { config.CullFaceOptions.Enabled = true; config.CastShadows = false; material.AlphaCutoff = 0.5f; });
 
-    assert(countWarnings([](auto& config, auto&) { config.DepthOptions.Enabled = false; }) == 1);
-    assert(countWarnings([](auto& config, auto&) { config.DepthOptions.Operation = CoreEngine::DepthOperation::ReadOnly; }) == 1);
-    assert(countWarnings([](auto& config, auto&) { config.DepthOptions.PassFunc = CoreEngine::DepthPassFunc::Always; }) == 1);
-    assert(countWarnings([](auto& config, auto&) { config.StencilOptions.Enabled = true; }) == 1);
-    assert(countWarnings([](auto& config, auto&) { config.RenderOrder = 2; }) == 1);
-    assert(countWarnings([](auto& config, auto&) { config.CullFaceOptions.Enabled = true; config.CullFaceOptions.CullFaceMode = CoreEngine::CullFaceMode::Front; }) == 1);
-    assert(countWarnings([&](auto& config, auto&) { blend(config); config.BlendOptions.DestinationFactorRGBFunc = CoreEngine::BlendRGBFactorFunc::One; }) == 1);
-    assert(countWarnings([&](auto& config, auto& material) { blend(config); material.AlphaCutoff = 0.5f; }) == 1);
+    const size_t noDepthTest = countWarnings([](auto& config, auto&) { config.DepthOptions.Enabled = false; });
+    const size_t noDepthWrite = countWarnings([](auto& config, auto&) { config.DepthOptions.Operation = CoreEngine::DepthOperation::ReadOnly; });
+    const size_t otherDepthFunction = countWarnings([](auto& config, auto&) { config.DepthOptions.PassFunc = CoreEngine::DepthPassFunc::Always; });
+    const size_t stencil = countWarnings([](auto& config, auto&) { config.StencilOptions.Enabled = true; });
+    const size_t drawOrder = countWarnings([](auto& config, auto&) { config.RenderOrder = 2; });
+    const size_t frontCulled = countWarnings([](auto& config, auto&) { config.CullFaceOptions.Enabled = true; config.CullFaceOptions.CullFaceMode = CoreEngine::CullFaceMode::Front; });
+    const size_t additive = countWarnings([&](auto& config, auto&) { blend(config); config.BlendOptions.DestinationFactorRGBFunc = CoreEngine::BlendRGBFactorFunc::One; });
+    const size_t cutoffAndBlend = countWarnings([&](auto& config, auto& material) { blend(config); material.AlphaCutoff = 0.5f; });
+
+    assert(asOpened == 0);
+    assert(transparent == 0);
+    assert(culled == 0);
+    assert(noDepthTest == 1);
+    assert(noDepthWrite == 1);
+    assert(otherDepthFunction == 1);
+    assert(stencil == 1);
+    assert(drawOrder == 1);
+    assert(frontCulled == 1);
+    assert(additive == 1);
+    assert(cutoffAndBlend == 1);
     std::cout << "  -> Render states PASS!\n";
 }
 

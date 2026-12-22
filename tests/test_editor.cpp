@@ -1154,7 +1154,7 @@ static void TestModelExportScene()
     {
         SeparateTextures resources;
         TextureLibrary library;
-        Unique<Node> root = Node::Create("Scene");
+        const Unique<Node> root = Node::Create("Scene");
         std::vector<Bytes> images;
         size_t nodeCount = 0;
         size_t meshCount = 0;
@@ -1182,7 +1182,7 @@ static void TestModelExportScene()
             CHECK(saved.Succeeded && saved.Warnings.empty());
             CHECK(saved.NodeCount == nodeCount && saved.MeshCount == meshCount);
 
-            Unique<Node> again = Node::Create("Again");
+            const Unique<Node> again = Node::Create("Again");
             const ModelImportResult opened = ModelImport::Load(path, *again, "", &resources, 1000);
             CHECK(opened.Root != nullptr && opened.Warnings.empty());
             CHECK(opened.NodeCount == nodeCount + 1); // the two models get one node above them
