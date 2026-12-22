@@ -2,7 +2,7 @@
 
 Tài liệu này mô tả hệ thống Animation trong `Core/Systems/Animation/`: nó gồm những gì, tính ra giá trị thế nào, chạy lúc nào trong một frame, dùng từ code và từ Editor ra sao. Cấu trúc chung của engine nằm ở [02-KIEN-TRUC-MA-NGUON.md](02-KIEN-TRUC-MA-NGUON.md).
 
-Animation ở đây là **keyframe trên thuộc tính của component**: vị trí, góc xoay, tỉ lệ, màu và cường độ đèn, màu vật liệu, góc nhìn camera. Đây không phải animation xương; xem [mục 11](#11-giới-hạn-và-lỗi-đã-biết).
+Animation ở đây là **keyframe trên thuộc tính của component**: vị trí, góc xoay, tỉ lệ, màu và cường độ đèn, màu vật liệu, góc nhìn camera. Đây không phải animation xương; xem [mục 11](#11-giới-hạn-đã-biết).
 
 ## Mục lục
 
@@ -16,7 +16,7 @@ Animation ở đây là **keyframe trên thuộc tính của component**: vị t
 8. [Dùng trong Editor](#8-dùng-trong-editor)
 9. [Mở rộng](#9-mở-rộng)
 10. [Test](#10-test)
-11. [Giới hạn và lỗi đã biết](#11-giới-hạn-và-lỗi-đã-biết)
+11. [Giới hạn đã biết](#11-giới-hạn-đã-biết)
 
 ---
 
@@ -194,6 +194,8 @@ sequenceDiagram
 
 Tách làm hai có lý do: **logic** (đổi state, dùng trigger) chạy ở bước cố định nên kết quả không phụ thuộc FPS; **hình ảnh** được tính mỗi frame để chuyển động mượt.
 
+`SampleFrame` lấy mẫu tại thời gian của state cộng **phần dư** `Time::GetFixedRemainder()` (nhân với các tốc độ), không cộng `dt` của `OnUpdate`: `dt` là thời gian thật của cả frame, phần lớn đã được các bước cố định tính rồi, nên cộng nó làm chuyển động giật và chạy trước thời gian thật. Test `AnimationFollowsRealTime` giữ điều này ở 30, 60 và 144 FPS.
+
 Animator đang tạm dừng hoặc đã dừng **không ghi** vào component, nên các thuộc tính đó sửa tay được. Ngoại lệ: nó ghi đúng một lần sau `Stop`, `SetTime`, đổi state hoặc gắn lại controller. `PreviewClip` ghi ngay khi được gọi.
 
 | Lệnh của `AnimatorComponent` | Tác dụng |
@@ -338,7 +340,7 @@ Code của Editor mà hủy node phải gọi `WxEditorWindow::NodeRemoving(node
 
 | Bộ test | Phần Animation |
 |---|---|
-| `test_animation` (không cần cửa sổ) | nội suy, track, registry, clip, điều kiện, máy trạng thái, parameter, chuyển mượt, thứ tự script trước animation |
+| `test_animation` (không cần cửa sổ) | nội suy, track, registry, clip, điều kiện, máy trạng thái, parameter, chuyển mượt, thứ tự script trước animation, chuyển động khớp thời gian thật |
 | `test_editor` (không cần cửa sổ) | nhóm `AnimationEditing`, `AnimatorSelection` |
 
 ```sh
@@ -347,22 +349,9 @@ ctest --preset vcpkg-debug -R animation
 
 Đồ thị, thanh thời gian và hai panel không có test tự động: kiểm bằng cách chạy Editor.
 
-## 11. Giới hạn và lỗi đã biết
+## 11. Giới hạn đã biết
 
 - **Chưa có xương và skin**, và **chưa đọc animation từ file model**. Model có xương hiện ở tư thế gốc và đứng yên.
 - **Chưa lưu được ra đĩa**: controller và clip tạo trong Editor mất khi đóng chương trình.
 - **Không có** blend tree, nhiều lớp (layer), sự kiện trong clip.
 - Không ngắt được một lần chuyển đang dở bằng transition khác; chỉ `Play(state)` và `CrossFade` từ code làm được.
-
-### Lỗi: chuyển động bị giật khi FPS khác nhịp bước cố định
-
-**Hiện tượng.** Đo bằng clip chạy đều 1 đơn vị/giây ở 60 FPS, bước cố định 0,02 giây. Mỗi frame lẽ ra đi 0,0167:
-
-| | Đi được mỗi frame | Lệch so với thời gian thật |
-|---|---|---|
-| Hiện tại | cứ 6 frame thì 1 frame đứng yên, 5 frame đi 0,0200 | từ 0 tới +0,0167 giây |
-| Truyền phần dư | đều 0,0167 | 0 |
-
-**Nguyên nhân.** `AnimatorComponent::SampleFrame(float remainder)` cần **phần dư** sau các bước cố định, vì bước cố định đã cộng phần thời gian còn lại rồi. `AnimationSystem::OnUpdate(float deltaTime)` lại chuyển nguyên `deltaTime`, nay là thời gian thật của cả frame, nên một phần thời gian bị tính hai lần. Khi hệ thống Animation được viết (`0ed94ce`), `Update` nhận đúng phần dư; commit `61fb49d` trên nhánh khác đổi nó thành thời gian thật và chuyển phần dư sang `Time::GetFixedRemainder()`. Hai nhánh sửa hai file khác nhau nên khi gộp Git không báo xung đột, và test gọi thẳng `OnUpdate` với phần dư nên không phát hiện.
-
-**Hướng sửa** (chưa làm): `AnimationSystem::OnUpdate` dùng `Time::GetInstance()->GetFixedRemainder()` thay cho `deltaTime`. Lỗi chỉ ảnh hưởng hình ảnh hiện ra; state, transition và trigger chạy ở bước cố định nên vẫn đúng.

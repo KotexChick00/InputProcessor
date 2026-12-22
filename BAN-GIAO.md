@@ -8,7 +8,7 @@ Cập nhật: 2026-12-22. Luật làm việc nằm ở `CLAUDE.md`, lịch sử 
 - **Nhánh làm tiếp là `claude/animation-normal-map`**, đã push theo yêu cầu của chủ repo. Merge commit `35268b7` gộp hai phần:
   - hệ thống Animation (`claude/editor-frame-statistics`, `096bf2e`);
   - normal map, wrap mode, `doubleSided`, bỏ điểm/đường và alpha màu diffuse khi nhập model (`claude/fix-import-points-diffuse-alpha`, `808e2ec`).
-- Gộp vào `master` (`6bfe3f0`) không xung đột. Việc còn lại: sửa lỗi giật ở mục 7, click thử các mục chưa kiểm tra, rồi mở PR (mục 4).
+- Gộp vào `master` (`6bfe3f0`) không xung đột. Việc còn lại: click thử các mục chưa kiểm tra, rồi mở PR (mục 4).
 - Tài liệu hệ thống Animation: [docs/04-ANIMATION.md](docs/04-ANIMATION.md).
 
 ## 2. Các nhánh
@@ -16,7 +16,7 @@ Cập nhật: 2026-12-22. Luật làm việc nằm ở `CLAUDE.md`, lịch sử 
 | Nhánh | Commit | Trên GitHub | Trạng thái |
 |---|---|---|---|
 | `master` | `6bfe3f0` | có | Đã có đo hiệu năng. Bản `master` ở máy còn ở `3bb4f0d`, cần cập nhật |
-| `claude/animation-normal-map` | `35268b7`, sau đó là commit tài liệu | có | **Nhánh làm tiếp**, chứa mọi nhánh `claude/*` bên dưới trừ hai nhánh ở `61892d7` |
+| `claude/animation-normal-map` | `35268b7`, sau đó là commit tài liệu và commit sửa lỗi giật | có | **Nhánh làm tiếp**, chứa mọi nhánh `claude/*` bên dưới trừ hai nhánh ở `61892d7` |
 | `claude/fix-import-points-diffuse-alpha` | `808e2ec` | có | Sửa importer, trên nền normal map. Đã nằm trong nhánh làm tiếp |
 | `claude/lucid-liskov-1541a0` | `5149b51` | không | Normal map và MikkTSpace. Đã nằm trong nhánh làm tiếp |
 | `claude/gltf-wrap-mode-double-sided` | `08f6257` | có | Wrap mode của texture, `doubleSided`. Đã nằm trong nhánh làm tiếp |
@@ -44,10 +44,9 @@ Nền là hệ thống Animation của `2252013/AnTruong-Claude` (clip, keyframe
 
 ## 4. Việc tiếp theo
 
-1. Sửa lỗi chuyển động bị giật (mục 7), kèm test truyền thời gian như vòng lặp thật.
-2. Chủ repo click thử các mục chưa kiểm tra ở mục 6.
-3. Khi chủ repo đồng ý, mở PR từ `claude/animation-normal-map` vào `master` (PR 22 đã đóng sau khi merge, không dùng lại được).
-4. Nếu `master` có thêm commit trước lúc đó, gộp `origin/master` vào nhánh rồi build và test lại. Hai file `msvc/*.filters` là file sinh tự động: khi xung đột, lấy một bên rồi chạy `py msvc/generate.py`.
+1. Chủ repo click thử các mục chưa kiểm tra ở mục 6.
+2. Khi chủ repo đồng ý, mở PR từ `claude/animation-normal-map` vào `master` (PR 22 đã đóng sau khi merge, không dùng lại được).
+3. Nếu `master` có thêm commit trước lúc đó, gộp `origin/master` vào nhánh rồi build và test lại. Hai file `msvc/*.filters` là file sinh tự động: khi xung đột, lấy một bên rồi chạy `py msvc/generate.py`.
 
 ## 5. Build và test
 
@@ -68,6 +67,8 @@ ctest --preset vcpkg-debug
 Bộ `wx_integration` cần màn hình và OpenGL 4.1; bốn bộ còn lại thì không.
 
 ## 6. Đã kiểm tra
+
+Sau khi sửa lỗi giật (`AnimationSystem` dùng `Time::GetFixedRemainder()`), bản MSVC Debug: 5/5 bộ test đạt; hình khớp thời gian thật ở 30, 60 và 144 FPS (test `AnimationFollowsRealTime`).
 
 Trên `35268b7` (nhánh làm tiếp), bản MSVC Debug:
 
@@ -95,7 +96,7 @@ Chưa kiểm tra:
 
 ## 7. Cần biết khi làm tiếp
 
-- **Lỗi đã biết: chuyển động bị giật.** `AnimationSystem::OnUpdate` chuyển thời gian cả frame vào `AnimatorComponent::SampleFrame`, nơi cần phần dư sau các bước cố định. Đo ở 60 FPS: cứ 6 frame thì 1 frame đứng yên, 5 frame đi 0,0200 thay vì 0,0167. Lỗi sinh ra khi gộp `61fb49d` (đổi ý nghĩa của `dt`) với `0ed94ce` (viết theo ý nghĩa cũ). Chi tiết và hướng sửa: [mục 11 của docs/04-ANIMATION.md](docs/04-ANIMATION.md#11-giới-hạn-và-lỗi-đã-biết).
+- **`dt` của `OnUpdate` là thời gian thật của frame**, không phải phần dư sau các bước cố định. System nào nội suy giữa hai bước cố định phải lấy `Time::GetFixedRemainder()`. `AnimationSystem` từng dùng nhầm `dt` sau khi gộp `61fb49d` (đổi nghĩa của `dt`) với `0ed94ce` (viết theo nghĩa cũ), làm chuyển động bị giật; đã sửa, test `AnimationFollowsRealTime` giữ.
 - Controller và clip **chỉ nằm trong bộ nhớ**, chưa có chức năng lưu: đóng Editor là mất.
 - Transition tạo mới bật sẵn `Has Exit Time`, nên có thể tự chuyển state khi clip chạy hết. Muốn chỉ chuyển theo điều kiện thì bỏ tick ô này.
 - Trong `AnimatorPanel::UpdateParameterValues`, dòng Float hoặc Int đang chọn cố ý không được cập nhật, để không ghi đè số đang gõ.

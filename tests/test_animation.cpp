@@ -25,7 +25,9 @@
 #include <Systems/Script/ScriptComponent.hpp>
 #include <Systems/Script/ScriptSystem.hpp>
 #include <Systems/Transform/TransformComponent.hpp>
+#include <Time/Time.hpp>
 #include <glm/gtc/constants.hpp>
+#include <algorithm>
 #include <cmath>
 #include <iostream>
 #include <string_view>
@@ -548,9 +550,11 @@ static void TestAnimatorCrossFade()
         CHECK(NearlyEqual(transform->GetPosition().x, 5.f, 1e-3f));
         CHECK(NearlyEqual(light->Intensity, 3.f, 1e-3f));
         CHECK(NearlyEqual(transform->GetScale().x, 2.f));
-        // The frame's remainder moves the blend on smoothly.
-        system.OnUpdate(0.02f);
+        // What is left of the frame after the fixed steps moves the blend on smoothly; its real time must not matter.
+        Time::GetInstance()->SetFixedRemainder(0.02f);
+        system.OnUpdate(0.5f);
         CHECK(NearlyEqual(transform->GetPosition().x, 6.f, 1e-3f));
+        Time::GetInstance()->SetFixedRemainder(0.f);
 
         // At the end, the destination becomes the current state.
         for (int i = 0; i < 6; ++i)
@@ -612,6 +616,57 @@ static void TestAnimationSystem()
     ECS::Shutdown();
 }
 
+// Runs the frames the way Application::Run does (StepFixed, then Update with the frame's real time): the value
+// shown must be the one of the real time at any frame rate, without frames that stand still or run ahead.
+static void TestAnimationFollowsRealTime()
+{
+    Time* time = Time::GetInstance();
+    for (const float framesPerSecond : {30.f, 60.f, 144.f})
+    {
+        time->SetFixedDeltaTime(0.02f);
+        time->SetTimeNow(0.f);
+        time->SetFixedTime(0.f);
+        time->SetFixedRemainder(0.f);
+        time->SetDeltaTime(1.f / framesPerSecond);
+
+        ECS::SystemManager& systems = ECS::SystemManager::GetInstance();
+        systems.Shutdown();
+        systems.AddSystem<AnimationSystem>();
+        CHECK(systems.Init());
+        {
+            // x moves by 1 per second.
+            Shared<AnimatorController> controller = std::make_shared<AnimatorController>("Line");
+            Shared<AnimationClip> clip = controller->CreateClip("Line", AnimationWrapMode::Once);
+            AnimationTrack<glm::vec3>* track = clip->AddTrack<glm::vec3>("", "Transform.Position");
+            track->AddKey(0.f, glm::vec3(0.f));
+            track->AddKey(100.f, {100.f, 0.f, 0.f});
+            controller->AddState("Line", clip);
+            Unique<Node> root = Node::Create("Root");
+            TransformComponent* transform = root->AddComponent<TransformComponent>();
+            AnimatorComponent* animator = root->AddComponent<AnimatorComponent>(controller);
+
+            float largestError = 0.f;
+            for (int frame = 1; frame <= 120; ++frame)
+            {
+                time->SetTimeNow(static_cast<float>(frame) / framesPerSecond);
+                time->StepFixed(0.3333f, [&systems](float fixedDeltaTime) { systems.FixedUpdate(fixedDeltaTime); });
+                systems.Update(time->GetDeltaTime());
+                if (animator->IsPlaying()) // From the first fixed step on
+                {
+                    largestError = std::max(largestError, std::fabs(transform->GetPosition().x - time->GetTimeNow()));
+                }
+            }
+            CHECK(animator->IsPlaying());
+            CHECK(largestError < 1e-3f);
+        }
+        ECS::Shutdown();
+    }
+    time->SetTimeNow(0.f);
+    time->SetFixedTime(0.f);
+    time->SetFixedRemainder(0.f);
+    time->SetDeltaTime(0.f);
+}
+
 // -----------------------------------------------------------------------------
 // Entry point
 // -----------------------------------------------------------------------------
@@ -634,6 +689,7 @@ int main(int argc, char** argv)
         {"AnimatorSetParameter", TestAnimatorSetParameter},
         {"AnimatorCrossFade", TestAnimatorCrossFade},
         {"AnimationSystem", TestAnimationSystem},
+        {"AnimationFollowsRealTime", TestAnimationFollowsRealTime},
     };
 
     std::string_view filter = argc > 1 ? argv[1] : "";
