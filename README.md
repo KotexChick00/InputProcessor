@@ -10,11 +10,11 @@ Có hai chương trình chạy trên ECS của engine: `Editor` (target `Editor`
 
 Trong Editor, menu **File → Open Model... (Ctrl+O)** dùng hộp thoại hệ thống để chọn model (`.gltf`, `.glb`, `.fbx`, `.obj`, `.dae`, `.3ds`, `.stl`, `.ply`); model được thêm vào cảnh thành một cây node mới và Editor căn camera vào nó. Mở lỗi thì cảnh hiện tại được giữ nguyên.
 
-Menu **File → Export Scene... (Ctrl+E)** ghi cả cảnh ra `.glb` (một file) hoặc `.gltf` (kèm `.bin` và thư mục `_textures`); mở lại trong Editor vẫn như cũ. Camera, skybox, script và animation không được ghi, thanh trạng thái sẽ báo khi cảnh có chúng.
+Menu **File → Export Scene... (Ctrl+E)** ghi cả cảnh ra `.glb` (một file) hoặc `.gltf` (kèm `.bin` và thư mục `_textures`); mở lại trong Editor vẫn như cũ. Clip của animator được ghi khi nó đổi vị trí, góc xoay hay tỉ lệ. Camera, skybox, script, máy trạng thái và track khác của animator không được ghi, thanh trạng thái sẽ báo khi cảnh có chúng.
 
 glTF/GLB được đọc bằng importer của dự án (`GltfSceneImporter`), định dạng khác bằng Assimp (`AssimpSceneImporter`); cả hai đi qua `ModelNodeBuilder`. Đọc được: mesh, transform của node, normal, UV, vertex color, màu base color, texture base color/specular/normal (file ngoài hoặc PNG/JPEG nhúng; đường dẫn texture gãy, hay gặp ở FBX, được tìm lại theo tên file cạnh model hoặc trong thư mục `textures`), đèn, và `alphaMode` của glTF (`OPAQUE`, `MASK` với `alphaCutoff`, `BLEND`). Model hiển thị tĩnh với ánh sáng Phong đơn giản; chưa đọc bones/skin của file, animation của định dạng ngoài glTF, emissive/opacity texture và pipeline PBR đầy đủ. Chỉ tam giác được vẽ: điểm và đường trong file bị bỏ qua.
 
-Engine có hệ thống animation riêng: keyframe trên thuộc tính của component (vị trí, góc xoay, tỉ lệ, đèn, vật liệu, camera), phát bằng máy trạng thái kiểu Unity Animator. Tạo và sửa trong Editor ở khung **View → Animation**, hoặc bằng code; xem [docs/04-ANIMATION.md](docs/04-ANIMATION.md). Animation của node trong file glTF được đọc thành clip (bấm Play để xem). Clip và controller chưa lưu được ra file.
+Engine có hệ thống animation riêng: keyframe trên thuộc tính của component (vị trí, góc xoay, tỉ lệ, đèn, vật liệu, camera), phát bằng máy trạng thái kiểu Unity Animator. Tạo và sửa trong Editor ở khung **View → Animation**, hoặc bằng code; xem [docs/04-ANIMATION.md](docs/04-ANIMATION.md). Animation của node trong file glTF được đọc thành clip (bấm Play để xem). File → Export Scene ghi clip của node trở lại; máy trạng thái (tham số, transition) chưa lưu được ra file.
 
 Thanh trạng thái của Editor hiện FPS và thời gian mỗi frame; sau khi mở model nó hiện thời gian nạp.
 

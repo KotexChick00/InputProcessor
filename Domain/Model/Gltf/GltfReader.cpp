@@ -419,6 +419,11 @@ namespace Model {
 				channel.Path = static_cast<GltfAnimationPath>(found - Paths.begin()); // không tìm thấy: Other
 				return channel;
 			});
+			if (const auto extras = object.FindOwnExtras(); extras && extras->Find("wrapMode")) {
+				animation.Wrap = ReadEnum<GltfAnimationWrap>(
+					*extras, "wrapMode", std::to_array<std::string_view>({ "loop", "once", "pingPong" })
+				);
+			}
 			return animation;
 		}
 

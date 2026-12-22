@@ -67,6 +67,14 @@ namespace Model {
 			return result;
 		}
 
+		AnimationWrap ToWrap(GltfAnimationWrap wrap) {
+			switch (wrap) {
+			case GltfAnimationWrap::Once:     return AnimationWrap::Once;
+			case GltfAnimationWrap::PingPong: return AnimationWrap::PingPong;
+			default:                          return AnimationWrap::Loop;
+			}
+		}
+
 		using SamplerKey = std::tuple<WrapMethod, WrapMethod, MinFilterMethod, MagFilterMethod>;
 		SamplerKey ToKey(const TextureConfiguration& sampler) {
 			return { sampler.WrapSMethod, sampler.WrapTMethod, sampler.MinFilter, sampler.MagFilter };
@@ -250,7 +258,9 @@ namespace Model {
 					const GltfAnimation& source = mDocument.Animations[i];
 					const std::string name = source.Name.empty() ? std::format("animations[{}]", i) : source.Name;
 					try {
-						ImportedAnimation animation{ name, ReadChannels(source, name, importedNodes) };
+						ImportedAnimation animation{
+							name, ToWrap(source.Wrap), ReadChannels(source, name, importedNodes)
+						};
 						if (!animation.Channels.empty()) mResult->Animations.push_back(std::move(animation));
 					} catch (const GltfError& error) { // chuyển động hỏng thì model vẫn xem được
 						Warn("animation '" + name + "' is not read: " + error.what());

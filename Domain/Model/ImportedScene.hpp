@@ -106,8 +106,16 @@ namespace Model {
 			Values; // mỗi key một giá trị: Position (mét) và Scale ở xyz, Rotation là quaternion x, y, z, w dài 1
 	};
 
+	// Khi phát tới cuối.
+	enum class AnimationWrap {
+		Once, // dừng ở tư thế cuối
+		Loop, // phát lại từ đầu
+		PingPong // phát ngược lại, rồi lại xuôi
+	};
+
 	struct ImportedAnimation {
 		std::string Name;
+		AnimationWrap Wrap = AnimationWrap::Loop; // file không nêu: Loop
 		std::vector<ImportedAnimationChannel> Channels; // mỗi thuộc tính của một node có tối đa một channel
 	};
 

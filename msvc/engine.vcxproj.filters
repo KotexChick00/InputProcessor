@@ -375,6 +375,9 @@
     <ClCompile Include="$(IPRoot)Domain\Model\AdsMaterial.cpp">
       <Filter>Domain\Model</Filter>
     </ClCompile>
+    <ClCompile Include="$(IPRoot)Domain\Model\AnimationTrackReader.cpp">
+      <Filter>Domain\Model</Filter>
+    </ClCompile>
     <ClCompile Include="$(IPRoot)Domain\Model\Gltf\GltfAccessorReader.cpp">
       <Filter>Domain\Model\Gltf</Filter>
     </ClCompile>
@@ -888,6 +891,9 @@
       <Filter>Domain\Camera\OrbitCamera\States</Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Domain\Model\AdsMaterial.hpp">
+      <Filter>Domain\Model</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Domain\Model\AnimationTrackReader.hpp">
       <Filter>Domain\Model</Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Domain\Model\Gltf\GltfAccessorReader.hpp">

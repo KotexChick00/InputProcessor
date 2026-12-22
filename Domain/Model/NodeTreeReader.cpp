@@ -1,3 +1,4 @@
+#include <Model/AnimationTrackReader.hpp>
 #include <Model/NodeTreeReader.hpp>
 #include <Systems/Animation/AnimatorComponent.hpp>
 #include <Systems/Renderer/Components/CameraComponent.hpp>
@@ -13,6 +14,7 @@
 #include <Systems/Transform/TransformComponent.hpp>
 
 #include <algorithm>
+#include <unordered_map>
 #include <utility>
 
 namespace Model {
@@ -29,6 +31,32 @@ namespace Model {
 			const auto depthOperation = blend.Enabled ? CoreEngine::DepthOperation::ReadOnly : CoreEngine::DepthOperation::ReadAndWrite;
 			return !depth.Enabled || depth.PassFunc != CoreEngine::DepthPassFunc::Less || depth.Operation != depthOperation || config.StencilOptions.Enabled || config.RenderOrder != 0 ||
 				(blend.Enabled && !isAlphaBlending) || (config.CullFaceOptions.Enabled && config.CullFaceOptions.CullFaceMode != CoreEngine::CullFaceMode::Back);
+		}
+
+		AnimationWrap ToWrap(CoreEngine::AnimationWrapMode mode) {
+			switch (mode) {
+			case CoreEngine::AnimationWrapMode::Once:     return AnimationWrap::Once;
+			case CoreEngine::AnimationWrapMode::PingPong: return AnimationWrap::PingPong;
+			default:                                      return AnimationWrap::Loop;
+			}
+		}
+
+		// Khác với máy trạng thái mà ModelNodeBuilder dựng khi mở lại file: mỗi clip một state, không có gì khác.
+		bool HasOtherStates(
+			const CoreEngine::AnimatorComponent& animator, const std::vector<const CoreEngine::AnimationClip*>& clips
+		) {
+			const CoreEngine::AnimatorController& controller = *animator.GetController();
+			const std::vector<CoreEngine::AnimatorState>& states = controller.GetStates();
+			if (animator.IsPlayOnStart() || animator.GetSpeed() != 1.0f || !controller.GetParameters().empty())
+				return true;
+			if (!controller.GetAnyStateTransitions().empty() || controller.GetDefaultState() != 0
+				|| states.size() != clips.size())
+				return true;
+			for (size_t i = 0; i < states.size(); ++i) {
+				if (states[i].Clip.get() != clips[i] || states[i].Name != clips[i]->GetName()) return true;
+				if (states[i].Speed != 1.0f || !states[i].Transitions.empty()) return true;
+			}
+			return false;
 		}
 
 		class TreeReader {
@@ -70,8 +98,37 @@ namespace Model {
 				}
 				const int index = static_cast<int>(mResult.Nodes.size());
 				mResult.Nodes.push_back(std::move(result));
+				mIndices[&node] = index;
 				if (isAtWorldOrigin) mResult.Nodes.push_back(std::move(content));
 				for (const auto& child : node.GetChildren()) AddNode(*child, index, hasParentTransform || transform);
+			}
+
+			// Gọi sau khi mọi node đã được thêm: track của một animator trỏ tới các node con.
+			void AddAnimations() {
+				for (const auto& [node, animator] : mAnimators) {
+					std::vector<const CoreEngine::AnimationClip*> clips;
+					const bool isFirst = mResult.Animations.empty();
+					if (animator->GetController()) {
+						for (const auto& clip : animator->GetController()->GetClips()) {
+							if (AddClip(*node, *clip)) clips.push_back(clip.get());
+						}
+					}
+					if (clips.empty()) {
+						Warn(*node, "its animator has no clip that can be exported");
+						continue;
+					}
+					if (HasOtherStates(*animator, clips)) {
+						Warn(
+							*node, "the state machine and the settings of its animator are not exported, only the clips"
+						);
+					}
+					if (!isFirst) {
+						Warn(
+							*node,
+							"its clips are exported next to those of another animator: opened again, a single animator has them all"
+						);
+					}
+				}
 			}
 
 			ImportedScene TakeResult() { return std::move(mResult); }
@@ -97,7 +154,53 @@ namespace Model {
 				ReportSkipped<CoreEngine::CameraComponent>(node, "camera");
 				ReportSkipped<CoreEngine::SkyboxComponent>(node, "skybox");
 				ReportSkipped<CoreEngine::ScriptComponent>(node, "scripts");
-				ReportSkipped<CoreEngine::AnimatorComponent>(node, "animator");
+				if (const auto* animator = GetEnabled<CoreEngine::AnimatorComponent>(node, "animator"))
+					mAnimators.emplace_back(&node, animator);
+			}
+
+			// false khi clip không có gì ghi được.
+			bool AddClip(const Node& node, const CoreEngine::AnimationClip& clip) {
+				ImportedAnimation result;
+				result.Name = clip.GetName();
+				result.Wrap = ToWrap(clip.GetWrapMode());
+				const std::string clipLabel = "clip '" + clip.GetName() + "'";
+				Node& root = *Node::FromEntity(node.GetEntityID()); // ResolveTarget không nhận const
+				for (const auto& track : clip.GetTracks()) {
+					if (track->GetKeyCount() == 0) continue;
+					const std::string label = clipLabel + ": its track of " + track->GetProperty()->GetName() + " on '"
+						+ track->GetTargetPath() + "' ";
+					std::optional<ImportedAnimationChannel> channel =
+						AnimationTrackReader::Read(*track, clip.GetLength());
+					if (!channel) {
+						Warn(node, label + "is not exported: a file only holds positions, rotations and scales");
+						continue;
+					}
+					const Node* target = CoreEngine::AnimationClip::ResolveTarget(root, track->GetTargetPath());
+					const auto* transform = target ? target->GetComponent<CoreEngine::TransformComponent>() : nullptr;
+					if (!transform || !transform->IsEnabled()) {
+						Warn(node, label + "has no node to move and is not exported");
+						continue;
+					}
+					channel->Node = mIndices.at(target);
+					// Rotation và RotationEuler cùng đổi góc xoay; khi phát, track đứng sau ghi đè.
+					const auto overridden = std::find_if(
+						result.Channels.begin(), result.Channels.end(), [&](const ImportedAnimationChannel& other) {
+							return other.Node == channel->Node && other.Property == channel->Property;
+						}
+					);
+					if (overridden != result.Channels.end()) {
+						Warn(node, label + "replaces another track of the same rotation, which is not exported");
+						*overridden = std::move(*channel);
+						continue;
+					}
+					result.Channels.push_back(std::move(*channel));
+				}
+				if (result.Channels.empty()) {
+					Warn(node, clipLabel + " has no keys that can be exported");
+					return false;
+				}
+				mResult.Animations.push_back(std::move(result));
+				return true;
 			}
 
 			void AddMesh(const Node& node, ImportedNode& target) {
@@ -183,6 +286,8 @@ namespace Model {
 			}
 
 			const NodeTreeReader::TextureLookup& mFindTexture;
+			std::unordered_map<const Node*, int> mIndices; // chỉ số trong mResult.Nodes
+			std::vector<std::pair<const Node*, const CoreEngine::AnimatorComponent*>> mAnimators;
 			ImportedScene mResult;
 		};
 	}
@@ -190,6 +295,7 @@ namespace Model {
 	ImportedScene NodeTreeReader::Read(const CoreEngine::Node& root, const TextureLookup& findTexture) {
 		TreeReader reader(findTexture);
 		reader.AddRoot(root);
+		reader.AddAnimations();
 		return reader.TakeResult();
 	}
 }

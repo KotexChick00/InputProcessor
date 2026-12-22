@@ -18,6 +18,7 @@
 #include <format>
 #include <fstream>
 #include <map>
+#include <set>
 #include <span>
 #include <string_view>
 #include <system_error>
@@ -96,6 +97,7 @@ namespace Model {
 				mDocument.Scenes.resize(1);
 				mDocument.Nodes.resize(mScene.Nodes.size()); // node i của file là node i của cảnh; node thêm cho đèn đứng sau
 				for (size_t i = 0; i < mScene.Nodes.size(); ++i) AddNode(mScene.Nodes[i], static_cast<int>(i));
+				for (const ImportedAnimation& animation : mScene.Animations) AddAnimation(animation);
 
 				GltfBuffer& buffer = mDocument.Buffers[0];
 				buffer.ByteLength = buffer.Data.size();
@@ -253,7 +255,7 @@ namespace Model {
 			}
 
 			// Trả về accessor đã ghi nếu nó cùng vai trò, cùng kiểu và giống từng byte.
-			// role: tên thuộc tính của đỉnh, hoặc "indices".
+			// role: tên thuộc tính của đỉnh, "indices", hoặc "times" và "values" của animation.
 			int AddAccessor(
 				const std::string& role,
 				std::span<const std::byte> bytes,
@@ -377,6 +379,87 @@ namespace Model {
 				mDocument.Images.push_back(std::move(result));
 				mImages.push_back(std::move(image));
 				return static_cast<int>(mImages.size()) - 1;
+			}
+
+			void AddAnimation(const ImportedAnimation& source) {
+				const std::string label = "animation '" + source.Name + "' ";
+				if (source.Channels.empty()) throw GltfError(label + "changes nothing");
+				GltfAnimation result;
+				result.Name = source.Name;
+				switch (source.Wrap) {
+				case AnimationWrap::Once:     result.Wrap = GltfAnimationWrap::Once; break;
+				case AnimationWrap::Loop:     result.Wrap = GltfAnimationWrap::Loop; break;
+				case AnimationWrap::PingPong: result.Wrap = GltfAnimationWrap::PingPong; break;
+				}
+				std::set<std::pair<int, AnimatedProperty>> animated;
+				for (const ImportedAnimationChannel& channel : source.Channels) {
+					if (channel.Node < 0 || static_cast<size_t>(channel.Node) >= mScene.Nodes.size())
+						throw GltfError(label + "moves a node that does not exist");
+					if (!animated.emplace(channel.Node, channel.Property).second)
+						throw GltfError(label + "changes the same property of a node twice");
+					GltfAnimationChannel target;
+					target.Node = channel.Node;
+					switch (channel.Property) {
+					case AnimatedProperty::Position: target.Path = GltfAnimationPath::Translation; break;
+					case AnimatedProperty::Rotation: target.Path = GltfAnimationPath::Rotation; break;
+					case AnimatedProperty::Scale:    target.Path = GltfAnimationPath::Scale; break;
+					}
+					target.Sampler = FindOrAdd(result.Samplers, ToSampler(channel, label));
+					result.Channels.push_back(target);
+				}
+				mDocument.Animations.push_back(std::move(result));
+			}
+
+			GltfAnimationSampler ToSampler(const ImportedAnimationChannel& channel, const std::string& label) {
+				const std::vector<float>& times = channel.Times;
+				bool valid = !times.empty() && times.size() == channel.Values.size() && times.front() >= 0.0f
+					&& std::isfinite(times.back());
+				for (size_t i = 1; valid && i < times.size(); ++i) valid = times[i] > times[i - 1]; // NaN cũng sai
+				if (!valid) throw GltfError(label + "has keys whose times are not increasing from 0");
+
+				std::vector<glm::vec3> vectors;
+				std::vector<glm::vec4> rotations;
+				const bool isRotation = channel.Property == AnimatedProperty::Rotation;
+				for (const glm::vec4& value : channel.Values) {
+					const float length = glm::length(value);
+					if (!std::isfinite(length)) throw GltfError(label + "has a value that is not a finite number");
+					if (isRotation && length == 0.0f) throw GltfError(label + "has a rotation of length zero");
+					if (isRotation) rotations.push_back(value / length);
+					else vectors.emplace_back(value);
+				}
+
+				GltfAnimationSampler result;
+				if (channel.Interpolation == AnimationInterpolation::Step)
+					result.Interpolation = GltfInterpolation::Step;
+				result.Input = AddAccessor(
+					"times",
+					std::as_bytes(std::span(times)),
+					times.size(),
+					GltfAccessorType::Scalar,
+					GltfComponentType::Float,
+					0
+				);
+				GltfAccessor& input = mDocument.Accessors[static_cast<size_t>(result.Input)];
+				input.Min = { times.front() }; // đặc tả bắt buộc có hai số này
+				input.Max = { times.back() };
+				result.Output = isRotation
+					? AddAccessor(
+						  "values",
+						  std::as_bytes(std::span(rotations)),
+						  rotations.size(),
+						  GltfAccessorType::Vec4,
+						  GltfComponentType::Float,
+						  0
+					  )
+					: AddAccessor(
+						  "values",
+						  std::as_bytes(std::span(vectors)),
+						  vectors.size(),
+						  GltfAccessorType::Vec3,
+						  GltfComponentType::Float,
+						  0
+					  );
+				return result;
 			}
 
 			void AddLights(const ImportedNode& source, GltfNode& node) {

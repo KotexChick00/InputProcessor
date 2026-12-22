@@ -83,6 +83,9 @@ namespace Model {
 					Text("mimeType", image.MimeType);
 					Index("bufferView", image.BufferView);
 				});
+				Array("animations", mDocument.Animations, [&](const GltfAnimation& animation) {
+					WriteAnimation(animation);
+				});
 				Array("accessors", mDocument.Accessors, [&](const GltfAccessor& accessor) { WriteAccessor(accessor); });
 				Array("bufferViews", mDocument.BufferViews, [&](const GltfBufferView& view) {
 					Index("buffer", view.Buffer);
@@ -216,6 +219,32 @@ namespace Model {
 						Number(material.Phong->Shininess);
 						WriteTexture("specularTexture", material.Phong->SpecularTexture);
 					});
+				}
+			}
+
+			void WriteAnimation(const GltfAnimation& animation) {
+				static constexpr std::array<const char*, 3> Interpolations{ "LINEAR", "STEP", "CUBICSPLINE" };
+				static constexpr std::array<const char*, 5> Paths{
+					"translation", "rotation", "scale", "weights", "pointer"
+				};
+				static constexpr std::array<const char*, 3> WrapModes{ "loop", "once", "pingPong" };
+				Text("name", animation.Name);
+				Array("channels", animation.Channels, [&](const GltfAnimationChannel& channel) {
+					Index("sampler", channel.Sampler);
+					Object("target", [&] {
+						Index("node", channel.Node);
+						Text("path", Paths.at(static_cast<size_t>(channel.Path)));
+					});
+				});
+				Array("samplers", animation.Samplers, [&](const GltfAnimationSampler& sampler) {
+					Index("input", sampler.Input);
+					Index("output", sampler.Output);
+					if (sampler.Interpolation != GltfInterpolation::Linear) {
+						Text("interpolation", Interpolations.at(static_cast<size_t>(sampler.Interpolation)));
+					}
+				});
+				if (animation.Wrap != GltfAnimationWrap::Loop) {
+					OwnExtras([&] { Text("wrapMode", WrapModes.at(static_cast<size_t>(animation.Wrap))); });
 				}
 			}
 

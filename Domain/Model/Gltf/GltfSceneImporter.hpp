@@ -9,7 +9,7 @@
 namespace Model {
 	// Đọc file .gltf và .glb (glTF 2.0) thành ImportedScene.
 	//
-	// Không đọc: skin, animation, morph target, camera, điểm và đường, metallic-roughness, occlusion, emissive. Những gì bị bỏ mà
+	// Không đọc: skin, morph target, camera, điểm và đường, metallic-roughness, occlusion, emissive. Những gì bị bỏ mà
 	// người dùng cần biết nằm trong ImportedScene::Warnings.
 	class GltfSceneImporter : public ISceneImporter {
 	public:

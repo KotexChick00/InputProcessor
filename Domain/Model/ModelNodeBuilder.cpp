@@ -150,6 +150,14 @@ namespace Model {
 			}
 		}
 
+		CoreEngine::AnimationWrapMode ToWrapMode(AnimationWrap wrap) {
+			switch (wrap) {
+			case AnimationWrap::Once:     return CoreEngine::AnimationWrapMode::Once;
+			case AnimationWrap::PingPong: return CoreEngine::AnimationWrapMode::PingPong;
+			default:                      return CoreEngine::AnimationWrapMode::Loop;
+			}
+		}
+
 		// Mỗi animation thành một clip và một state của cùng một AnimatorController; state đầu là mặc định.
 		void AddAnimations(const ImportedScene& scene, const std::vector<Node*>& nodes) {
 			if (scene.Animations.empty()) return;
@@ -171,7 +179,7 @@ namespace Model {
 			for (const ImportedAnimation& animation : scene.Animations) {
 				std::string name = animation.Name;
 				for (int i = 1; controller->FindClip(name); ++i) name = std::format("{} ({})", animation.Name, i);
-				const auto clip = controller->CreateClip(name);
+				const auto clip = controller->CreateClip(name, ToWrapMode(animation.Wrap));
 				for (const ImportedAnimationChannel& channel : animation.Channels) {
 					const std::string path = GetTargetPath(root, *nodes[static_cast<size_t>(channel.Node)]);
 					switch (channel.Property) {

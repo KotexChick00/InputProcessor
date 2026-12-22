@@ -242,8 +242,16 @@ namespace Model {
 		bool operator==(const GltfAnimationChannel&) const = default;
 	};
 
+	// extras.InputProcessor.wrapMode: glTF để chương trình phát tự chọn.
+	enum class GltfAnimationWrap {
+		Loop,
+		Once,
+		PingPong
+	};
+
 	struct GltfAnimation {
 		std::string Name;
+		GltfAnimationWrap Wrap = GltfAnimationWrap::Loop;
 		std::vector<GltfAnimationChannel> Channels;
 		std::vector<GltfAnimationSampler> Samplers;
 

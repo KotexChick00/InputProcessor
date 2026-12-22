@@ -26,7 +26,7 @@ Cột "File mẫu" là số file có dùng tính năng đó, trên 113 file mẫ
 |---|---|---|---|---|
 | A1 | Không ghi lặp dữ liệu dùng chung khi xuất | xem mục 3 | Không | **Đã xong** |
 | A2 | Nhập animation của node | 21 có animation, 7 file đủ chỉ với việc này | Không | **Đã xong** |
-| A3 | Xuất animation của node | | Không | Cao |
+| A3 | Xuất animation của node | | Không | **Đã xong** |
 | A4 | Nhập và xuất camera | 9 | Không | Vừa |
 | A5 | Vật bị ẩn (`KHR_node_visibility`) | 3 | Không | Thấp |
 | A6 | Xuất riêng một node | | Không | Thấp |
@@ -96,7 +96,9 @@ Mỗi việc là một đợt commit riêng.
 
 ### A3. Xuất animation của node
 
-**Hiện nay.** `NodeTreeReader.cpp:96` chỉ cảnh báo là animator không được xuất. Editor không có cách lưu nào khác, nên clip mất khi đóng chương trình.
+**Đã xong** (test `NodeTreeAnimation*`, `GltfExportAnimationProblems`). `AnimationTrackReader` đổi track thành channel, `NodeTreeReader` tìm node đích, `GltfSceneExporter` và `GltfWriter` ghi ra. Với 113 file mẫu của Khronos, cảnh mở ra, xuất lại rồi mở lại giữ nguyên node, component và ma trận thế giới của mọi node ở 21 thời điểm của mỗi clip; validator báo 0 lỗi, 0 cảnh báo. Ngoài yêu cầu bên dưới: hai animator trong một cảnh bị cảnh báo, vì khi mở lại chỉ còn một. Phần còn lại của mục này là mô tả trước khi sửa.
+
+**Trước khi sửa.** `NodeTreeReader.cpp:96` chỉ cảnh báo là animator không được xuất. Editor không có cách lưu nào khác, nên clip mất khi đóng chương trình.
 
 **Cần làm.**
 
