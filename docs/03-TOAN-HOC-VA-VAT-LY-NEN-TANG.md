@@ -406,7 +406,7 @@ Hai điểm đáng chú ý: (1) mỗi lần chọn, picker tính lại hộp bao
 
 ## 11. Ánh sáng như tia và định luật nghịch đảo bình phương
 
-Engine dùng **quang học hình học**: ánh sáng đi thẳng từ nguồn tới bề mặt, không có nhiễu xạ, phản xạ nhiều lần (ánh sáng gián tiếp) hay bóng đổ. Mỗi pixel chỉ hỏi "mỗi đèn chiếu vào điểm này mạnh bao nhiêu" rồi cộng lại.
+Engine dùng **quang học hình học**: ánh sáng đi thẳng từ nguồn tới bề mặt, không có nhiễu xạ hay phản xạ nhiều lần (ánh sáng gián tiếp). Mỗi pixel chỉ hỏi "mỗi đèn chiếu vào điểm này mạnh bao nhiêu" rồi cộng lại; bóng đổ được tính riêng bằng shadow map (tài liệu 02, mục Bóng).
 
 **Định luật nghịch đảo bình phương.** Một nguồn điểm phát công suất `Φ` đều mọi hướng. Năng lượng lan trên mặt cầu bán kính `d` có diện tích `4π d²`, nên **công suất trên một đơn vị diện tích** (độ rọi, *irradiance*) tại khoảng cách `d`, trên mặt vuông góc với tia, là:
 

@@ -391,7 +391,7 @@ Vai trò:
 | `BaseResourceManager` | tạo và **sở hữu** buffer/shader/texture/cubemap; tra theo id; chia sẻ texture theo đường dẫn |
 | `CameraManager` | camera chính (đặt tường minh, hoặc camera bật đầu tiên) |
 | `LightManager` | gom đèn thành `LightBlockData`; đèn mặc định nếu cảnh không có đèn; cấp ô bóng; giữ ambient và `ShadowSettings` (cấu hình **chung cho cả cảnh**) |
-| `BaseFrameBufferManager` | tạo framebuffer: `IFrameColorBuffer` (texture màu), `IFrameDepthBuffer` (texture độ sâu, **mặc định không stencil**: atlas bóng; `CreateDepthFrameBuffer(w, h, true)` tạo một texture `DEPTH24_STENCIL8` gộp cả hai, `HasStencil()` báo có hay không), `IFrameDepthCubeBuffer` (cubemap độ sâu, vẽ từng mặt: bóng đèn Point) |
+| `BaseFrameBufferManager` | tạo framebuffer: `IFrameColorBuffer` (texture màu), `IFrameDepthBuffer` (texture độ sâu, **mặc định không stencil**: atlas bóng; `CreateDepthFrameBuffer(w, h, true)` tạo một texture `DEPTH24_STENCIL8` gộp cả hai, `HasStencil()` báo có hay không), `IFrameDepthCubeBuffer` (mảng cubemap độ sâu, vẽ từng mặt: bóng đèn Point) |
 | `ShadowRenderer` | vẽ bóng trước cảnh (không phải system; `RendererSystem` sở hữu) |
 | `ISoftShadowStrategy` | cách lọc bóng (Hard, PCF): hàm GLSL chèn vào shader Phong |
 | `SkyboxComponent` | cubemap của bầu trời; chỉ skybox của Node **gốc** được vẽ |
@@ -448,11 +448,12 @@ flowchart TD
 
 ### Bóng
 
-- Đèn nào bật `CastShadows` thì được cấp chỗ trong `LightManager::BuildLightBlock`: đèn Directional trước, rồi đèn Spot **gần camera nhất** chia các ô còn lại của **một atlas độ sâu 2×2** (`MAX_SHADOW_MAPS = 4`); đèn Point gần nhất nhận **một cubemap độ sâu** mỗi đèn (`MAX_POINT_SHADOW_MAPS = 2`, lưu khoảng cách / range; Spot cũng lưu như vậy). Đèn thừa vẫn chiếu sáng nhưng không có bóng (log WARN một lần).
+- Đèn nào trong `LightBlock` bật `CastShadows` cũng có bóng, `LightManager::BuildLightBlock` cấp chỗ theo thứ tự component: đèn Directional rồi đèn Spot mỗi đèn **một ô của atlas độ sâu** (`MAX_SHADOW_MAPS = 12`), đèn Point mỗi đèn **một cubemap trong một mảng cubemap độ sâu** (`MAX_POINT_SHADOW_MAPS = 16`, lưu khoảng cách / range; Spot cũng lưu như vậy).
+- Thêm đèn không làm bóng mất chi tiết: mỗi ô luôn rộng `AtlasSize / 2`, atlas nở từ 2×2 sang 4×2 rồi 4×3 ô khi có quá 4 rồi quá 8 đèn; mảng cubemap cũng nở theo số đèn. Cả hai chỉ nở, không co lại cho tới khi đổi kích thước trong `ShadowSettings`. Bộ nhớ ở kích thước mặc định: atlas 64, 128 hoặc 192 MB, thêm 24 MB cho mỗi đèn Point.
 - `ShadowRenderer` vẽ các mesh đục có `CastShadows` (mesh blending không bao giờ đổ bóng) rồi ghi `ShadowMatrices`/`ShadowTiles` vào `LightBlock`. Bias cộng thêm một **normal offset** theo độ rộng bộ lọc để bóng không tách khỏi vật (peter-panning).
 - `ShadowSettings` (bật/tắt, `SoftShadowSpec` Hard/PCF, bán kính PCF, kích thước atlas và cubemap, `DirectionalDistance`) là cấu hình **chung** nằm trong `LightManager` như ambient; Editor chỉnh ở panel Lighting. Riêng từng đèn chỉ có `CastShadows` và `ShadowBias`.
 - Lọc bóng là một `ISoftShadowStrategy` (tạo qua `IRendererPlatform::CreateSoftShadowStrategy`, hoặc `RendererSystem::SetSoftShadowStrategy`); hàm GLSL của nó thay các marker `// @SAMPLE_SHADOW`, `// @SAMPLE_POINT_SHADOW` trong shader Phong, mỗi chiến lược một bản Phong biên dịch sẵn.
-- Texture unit: cubemap bóng Point 13, 14; atlas 15. Texture vật liệu xoay vòng trong unit 0..12 (`OpenglShader`), nên không đè bóng.
+- Texture unit: mảng cubemap bóng Point 14; atlas 15. Texture vật liệu xoay vòng trong unit 0..13 (`OpenglShader`), nên không đè bóng.
 - Vật `MASK` đổ bóng đúng phần đặc của nó: hai shader độ sâu cũng thử alpha như shader Phong (alpha = `Diffuse.a` × alpha màu đỉnh × alpha texture, `discard` khi dưới `uAlphaCutoff`). `ShadowRenderer::DrawCasters` đặt `uAlphaCutoff = 0` trước mỗi mesh rồi gọi `IMaterialData::ApplyShadowMaterial` (`PhongMaterialData` ghi các uniform `SHADER_UNIFORM_SHADOW_ALPHA_*` khi `AlphaCutoff > 0`); material kiểu khác không ghi gì thì đổ bóng đầy. Kiểm bằng `ShadowApplication` trong `test_wx_integration` (alpha phẳng và alpha texture, đèn point và directional).
 
 ### Skybox

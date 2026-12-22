@@ -24,7 +24,7 @@ namespace CoreEngine
         ColorRGBA Color;           // Only RGB is used
         float Intensity;           // Scales Color
         float Range;               // No light beyond it
-        bool CastShadows = false;  // Gets a shadow cubemap, nearest point lights first (LightManager::BuildLightBlock)
+        bool CastShadows = false;  // Gets a shadow cubemap (LightManager::BuildLightBlock)
         float ShadowBias = 0.005f; // Fraction of the distance to the light, against shadow acne (plus a normal offset growing with the filter at a grazing angle)
     };
 }

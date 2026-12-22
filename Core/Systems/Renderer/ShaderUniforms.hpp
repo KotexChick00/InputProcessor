@@ -40,14 +40,14 @@ namespace CoreEngine
     inline constexpr const char* SHADER_UNIFORM_SHADOW_ALPHA_HAS_TEXTURE = "uAlphaHasTexture";          // bool
     inline constexpr const char* SHADER_UNIFORM_SHADOW_ALPHA_TEXTURE = "uAlphaTexture";                 // sampler2D
     // Lit shaders: the directional/spot shadow atlas (sampler2D) and one of its texels in uv (vec2), the point light
-    // cubemaps (samplerCube, slot 0 and 1). The samplers always point at their own texture unit, so they never share
+    // cubemaps (samplerCubeArray, a cubemap per slot). The samplers always point at their own texture unit, so they never share
     // one with a sampler of another type; material textures stay below the first shadow unit.
     inline constexpr const char* SHADER_UNIFORM_SHADOW_ATLAS = "uShadowAtlas";
     inline constexpr const char* SHADER_UNIFORM_SHADOW_TEXEL_SIZE = "uShadowTexelSize";
-    inline constexpr const char* SHADER_UNIFORM_POINT_SHADOW_MAPS[] = {"uPointShadowMap0", "uPointShadowMap1"};
-    inline constexpr unsigned int POINT_SHADOW_TEXTURE_UNIT_FIRST = 13; // Slot i uses unit 13 + i
+    inline constexpr const char* SHADER_UNIFORM_POINT_SHADOW_MAPS = "uPointShadowMaps";
+    inline constexpr unsigned int POINT_SHADOW_TEXTURE_UNIT = 14;
     inline constexpr unsigned int SHADOW_ATLAS_TEXTURE_UNIT = 15;
-    inline constexpr unsigned int FIRST_SHADOW_TEXTURE_UNIT = POINT_SHADOW_TEXTURE_UNIT_FIRST;
+    inline constexpr unsigned int FIRST_SHADOW_TEXTURE_UNIT = POINT_SHADOW_TEXTURE_UNIT;
 
     // Lines of the built-in lit shader replaced by the ISoftShadowStrategy's functions when it is compiled.
     inline constexpr const char* SHADER_SAMPLE_SHADOW_MARKER = "// @SAMPLE_SHADOW";

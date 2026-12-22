@@ -33,7 +33,7 @@ void main()
     // Attribute locations match MeshData: 0 position, 1 normal, 2 texture coordinate, 3 color, 4 tangent.
     // The pipeline uniforms default to identity matrices; the renderer sets Model/NormalMatrix from the
     // TransformComponent and View/Projection from the main camera.
-    inline constexpr const char* DEFAULT_PHONG_VERTEX_SHADER = R"(#version 330 core
+    inline constexpr const char* DEFAULT_PHONG_VERTEX_SHADER = R"(#version 410 core
 layout(location = 0) in vec3 aPosition;
 layout(location = 1) in vec3 aNormal;
 layout(location = 2) in vec2 aTextureCoordinate;
@@ -67,7 +67,7 @@ void main()
 }
 )";
 
-    inline constexpr const char* DEFAULT_PHONG_FRAGMENT_SHADER = R"(#version 330 core
+    inline constexpr const char* DEFAULT_PHONG_FRAGMENT_SHADER = R"(#version 410 core
 struct Material
 {
     vec4 Ambient;
@@ -124,16 +124,15 @@ layout(std140) uniform LightBlock
     DirectionalLight uDirectionalLights[4];
     PointLight uPointLights[16];
     SpotLight uSpotLights[8];
-    mat4 uShadowMatrices[4];
-    vec4 uShadowTiles[4];
+    mat4 uShadowMatrices[12];
+    vec4 uShadowTiles[12];
 };
 
 // Shadows (Shadow/ShadowRenderer): the directional/spot maps share the tiles of one atlas, each point light has a
-// cubemap storing its distance divided by its range.
+// cubemap of the array storing its distance divided by its range.
 uniform sampler2D uShadowAtlas;
 uniform vec2 uShadowTexelSize = vec2(1.0 / 4096.0);
-uniform samplerCube uPointShadowMap0;
-uniform samplerCube uPointShadowMap1;
+uniform samplerCubeArray uPointShadowMaps;
 // How far the ISoftShadowStrategy's samples reach around the looked-up point (set by its ApplyUniforms, 0 for one
 // sample): in atlas texels for SampleShadow, as an angle (radians) for SamplePointShadow. The normal offset of the
 // shadow lookups grows with it.
@@ -226,7 +225,7 @@ float SpotShadowFactor(vec4 shadow, vec3 lightPosition, float range, float cosOu
 float PointShadowFactor(vec4 shadow, vec3 lightPosition, float range, vec3 normal, vec3 lightDirection)
 {
     // A face spans 90 degrees (2 units of direction) over its texels
-    float texelAngle = 2.0 / float(textureSize(uPointShadowMap0, 0).x);
+    float texelAngle = 2.0 / float(textureSize(uPointShadowMaps, 0).x);
     float footprint = uPointShadowFilterAngle + texelAngle; // Radians
 
     vec3 position = NormalOffsetPosition(length(lightPosition - vFragPosition) * footprint, normal, lightDirection);
@@ -237,12 +236,7 @@ float PointShadowFactor(vec4 shadow, vec3 lightPosition, float range, vec3 norma
         return 0.0;
     }
     float bias = currentDepth * shadow.y;
-    // A sampler array can only be indexed by a constant in GLSL 330
-    if (int(shadow.x) == 0)
-    {
-        return SamplePointShadow(uPointShadowMap0, fragToLight, currentDepth, bias);
-    }
-    return SamplePointShadow(uPointShadowMap1, fragToLight, currentDepth, bias);
+    return SamplePointShadow(uPointShadowMaps, shadow.x, fragToLight, currentDepth, bias);
 }
 
 // Diffuse + specular of one light: lightDirection points from the fragment to the light.

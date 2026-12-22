@@ -20,9 +20,10 @@ namespace CoreEngine
         // It can call the Phong shader's `float ShadowDepthAt(vec2 uv, vec4 tile)` (depth stored in the map at uv)
         // and use `uShadowTexelSize` (vec2, one texel of the atlas in uv).
         virtual const char* GetSampleShadowSource() const = 0;
-        // Defines `float SamplePointShadow(samplerCube map, vec3 fragToLight, float currentDepth, float bias)`: 0 lit
-        // .. 1 in shadow, for a point light's cubemap. The map stores the distance to the light divided by its range,
-        // as currentDepth; fragToLight is the direction to sample (from the light to the fragment).
+        // Defines `float SamplePointShadow(samplerCubeArray maps, float cube, vec3 fragToLight, float currentDepth, float
+        // bias)`: 0 lit .. 1 in shadow, for a point light's cubemap (the one numbered cube). It stores the distance to the
+        // light divided by its range, as currentDepth; fragToLight is the direction to sample (from the light to the
+        // fragment).
         virtual const char* GetSamplePointShadowSource() const = 0;
 
         // Takes its runtime parameters from the settings (called every frame before the draws).

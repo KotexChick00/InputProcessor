@@ -38,7 +38,7 @@ const vec3 PCF_SAMPLE_DIRECTIONS[20] = vec3[](
     vec3(1, 1, 0), vec3(1, -1, 0), vec3(-1, -1, 0), vec3(-1, 1, 0),
     vec3(1, 0, 1), vec3(-1, 0, 1), vec3(1, 0, -1), vec3(-1, 0, -1),
     vec3(0, 1, 1), vec3(0, -1, 1), vec3(0, -1, -1), vec3(0, 1, -1));
-float SamplePointShadow(samplerCube map, vec3 fragToLight, float currentDepth, float bias)
+float SamplePointShadow(samplerCubeArray maps, float cube, vec3 fragToLight, float currentDepth, float bias)
 {
     // An angle: the penumbra already grows with the distance to the light
     float diskRadius = uPcfPointDiskRadius;
@@ -46,7 +46,7 @@ float SamplePointShadow(samplerCube map, vec3 fragToLight, float currentDepth, f
     float shadow = 0.0;
     for (int i = 0; i < 20; ++i)
     {
-        float closestDepth = texture(map, direction + PCF_SAMPLE_DIRECTIONS[i] * diskRadius).r;
+        float closestDepth = texture(maps, vec4(direction + PCF_SAMPLE_DIRECTIONS[i] * diskRadius, cube)).r;
         shadow += currentDepth - bias > closestDepth ? 1.0 : 0.0;
     }
     return shadow / 20.0;

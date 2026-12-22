@@ -562,9 +562,28 @@ public:
         light->SetEnabled(false);
     }
 
+    // How far the edge at z = 0.5 of the shadow around (2, 0, 0) fades, in shadow map texels (of texel meters): reads the
+    // plane from the middle of the shadow to the light, in steps of a tenth of a texel.
+    float MeasureShadowEdge(float texel) {
+        Render();
+        const int shadowed = Read(glm::vec3(2, 0, 0)), lit = Read(glm::vec3(2, 0, 1.0f));
+        assert(shadowed + 60 < lit);
+        float first = 1.0f, last = 0.0f;
+        const int steps = static_cast<int>(10.0f / texel);
+        for (int step = 0; step < steps; ++step) {
+            const float z = static_cast<float>(step) * texel * 0.1f;
+            const int red = Read(glm::vec3(2, 0, z));
+            if (red > shadowed + 1 && red < lit - 1) {
+                first = std::min(first, z);
+                last = std::max(last, z);
+            }
+        }
+        return std::max(last - first, 0.0f) / texel;
+    }
+
     // PCF averages (2r + 1)^2 samples one shadow map texel apart, so the edge of a shadow fades over 2r texels. The light
     // travels along (1, -1, 0): the cube at height 2 shadows the plane at x = 2, and the edge of its shadow at z = 0.5 is
-    // as long in the shadow map as on the plane.
+    // as long in the shadow map as on the plane. More lights with a shadow don't make the texels larger.
     void CheckPcfWidth() {
         CoreEngine::ECS::Actor cube = ShadowApplication::CreateMeshActor(ShadowApplication::CreateCube(0.5f), glm::vec3(0, 2, 0));
         CoreEngine::ECS::Actor sun = CoreEngine::ECS::CreateActor();
@@ -582,26 +601,98 @@ public:
             lights.SetShadowSettings(settings);
             const float texel = 2.0f * settings.DirectionalDistance / static_cast<float>(settings.AtlasSize);
 
-            // Along the plane from the middle of the shadow to the light, in steps of a tenth of a texel
-            Render();
-            const int shadowed = Read(glm::vec3(2, 0, 0)), lit = Read(glm::vec3(2, 0, 1.0f));
-            assert(shadowed + 60 < lit);
-            float first = 1.0f, last = 0.0f;
-            const int steps = static_cast<int>(10.0f / texel);
-            for (int step = 0; step < steps; ++step) {
-                const float z = static_cast<float>(step) * texel * 0.1f;
-                const int red = Read(glm::vec3(2, 0, z));
-                if (red > shadowed + 1 && red < lit - 1) {
-                    first = std::min(first, z);
-                    last = std::max(last, z);
-                }
-            }
-            const float width = std::max(last - first, 0.0f) / texel;
+            const float width = MeasureShadowEdge(texel);
             std::cout << "  PCF radius " << radius << ": the edge fades over " << width << " texels, expected " << 2 * radius << "\n";
             assert(std::abs(width - 2.0f * radius) < 0.5f);
+
+            // Spot lights without light, each with a shadow map: 1 + 4 maps, then 1 + 8
+            for (int spotCount : {4, 8}) {
+                std::vector<CoreEngine::ECS::Actor> spots;
+                for (int index = 0; index < spotCount; ++index) {
+                    spots.push_back(CoreEngine::ECS::CreateActor());
+                    spots.back().AddComponent<CoreEngine::TransformComponent>()->SetPosition(glm::vec3(0, 5, 0));
+                    auto* spot = spots.back().AddComponent<CoreEngine::SpotLightComponent>();
+                    spot->Intensity = 0.0f;
+                    spot->CastShadows = true;
+                }
+                const float widthOfMany = MeasureShadowEdge(texel);
+                std::cout << "    with " << spotCount << " more shadow maps: " << widthOfMany << "\n";
+                assert(std::abs(widthOfMany - width) < 0.15f);
+                for (CoreEngine::ECS::Actor& spot : spots) CoreEngine::ECS::DestroyActor(spot);
+            }
         }
         lights.SetShadowSettings(before);
         light->SetEnabled(false);
+        cube.GetComponent<CoreEngine::MeshComponent>()->SetEnabled(false);
+    }
+
+    // Every light with CastShadows has its shadow, whatever their number: lights around a cube that all shine on it, up to
+    // as many as the LightBlock holds of each type. Where the cube shadows a light, turning that light's shadow off must
+    // bring back its whole light, as when it shines alone.
+    void CheckEveryLightCastsItsShadow() {
+        CoreEngine::ECS::Actor cube = ShadowApplication::CreateMeshActor(ShadowApplication::CreateCube(0.5f), glm::vec3(0, 0.5f, 0));
+
+        struct ShadowedLight {
+            CoreEngine::ECS::IComponent* Component;
+            bool* CastShadows;
+            glm::vec3 InShadow;
+        };
+        for (const std::string type : {"directional", "spot", "point"}) {
+            const int count = type == "directional" ? CoreEngine::MAX_DIRECTIONAL_LIGHTS : type == "spot" ? CoreEngine::MAX_SPOT_LIGHTS : CoreEngine::MAX_POINT_LIGHTS;
+            std::vector<CoreEngine::ECS::Actor> actors;
+            std::vector<ShadowedLight> lights;
+            // Together they stay below 1, so nothing is cut
+            const float brightness = 0.9f / static_cast<float>(count);
+            for (int index = 0; index < count; ++index) {
+                const float angle = glm::radians(360.0f * static_cast<float>(index) / static_cast<float>(count));
+                const glm::vec3 side(std::cos(angle), 0, std::sin(angle));
+                const CoreEngine::ColorRGBA white(1, 1, 1);
+                actors.push_back(CoreEngine::ECS::CreateActor());
+                CoreEngine::ECS::Actor& actor = actors.back();
+                auto* transform = actor.AddComponent<CoreEngine::TransformComponent>();
+                transform->SetPosition(side * 2.0f + glm::vec3(0, 2.5f, 0));
+                transform->SetForward(glm::normalize(-side * 2.0f - glm::vec3(0, 2.0f, 0)));
+                const glm::vec3 inShadow = side * -0.8f;
+                if (type == "directional") {
+                    auto* light = actor.AddComponent<CoreEngine::DirectionalLightComponent>(white, brightness);
+                    lights.push_back({light, &light->CastShadows, inShadow});
+                } else if (type == "spot") {
+                    auto* light = actor.AddComponent<CoreEngine::SpotLightComponent>(glm::radians(30.0f), glm::radians(40.0f), white, brightness * 10.0f, 20.0f);
+                    lights.push_back({light, &light->CastShadows, inShadow});
+                } else {
+                    auto* light = actor.AddComponent<CoreEngine::PointLightComponent>(white, brightness * 10.0f, 20.0f);
+                    lights.push_back({light, &light->CastShadows, inShadow});
+                }
+            }
+
+            for (ShadowedLight& light : lights) light.Component->SetEnabled(false);
+            std::vector<int> alone;
+            for (ShadowedLight& light : lights) {
+                light.Component->SetEnabled(true);
+                Render();
+                alone.push_back(Read(light.InShadow));
+                light.Component->SetEnabled(false);
+            }
+            for (ShadowedLight& light : lights) {
+                light.Component->SetEnabled(true);
+                *light.CastShadows = true;
+            }
+            std::cout << "  " << count << " " << type << " lights, taken by each one's shadow (its light alone):";
+            bool allShadowed = true;
+            for (size_t index = 0; index < lights.size(); ++index) {
+                Render();
+                const int shadowed = Read(lights[index].InShadow);
+                *lights[index].CastShadows = false;
+                Render();
+                const int taken = Read(lights[index].InShadow) - shadowed;
+                *lights[index].CastShadows = true;
+                std::cout << " " << taken << "(" << alone[index] << ")";
+                allShadowed &= alone[index] >= 5 && std::abs(taken - alone[index]) <= 2;
+            }
+            std::cout << "\n" << std::flush; // Before the assert
+            assert(allShadowed);
+            for (CoreEngine::ECS::Actor& actor : actors) CoreEngine::ECS::DestroyActor(actor);
+        }
         cube.GetComponent<CoreEngine::MeshComponent>()->SetEnabled(false);
     }
 
@@ -639,6 +730,7 @@ public:
         CheckInverseSquareFalloff();
         CheckPcfWidth();
         CheckToneMapping();
+        CheckEveryLightCastsItsShadow();
         checked = true;
         RequestClose();
     }

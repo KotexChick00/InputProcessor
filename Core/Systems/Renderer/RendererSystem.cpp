@@ -332,8 +332,7 @@ namespace CoreEngine
         }
 
         LightManager& lightManager = LightManager::GetInstance();
-        const glm::vec3 viewPosition = camera != nullptr ? camera->GetPosition() : DEFAULT_VIEW_POSITION;
-        lightManager.BuildLightBlock(mLightBlock, mShadowCasters, viewPosition);
+        lightManager.BuildLightBlock(mLightBlock, mShadowCasters);
         if (mShadowRenderer != nullptr)
         {
             mShadowRenderer->Render(mShadowCasters, mLightBlock, meshes, camera, lightManager.GetShadowSettings(), mConfiguration.ViewPortOptions);

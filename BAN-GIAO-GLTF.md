@@ -116,7 +116,7 @@ Nguồn, đã đọc bản gốc ngày 2026-12-22:
 **Texture và màu**
 
 - `OpenglResourceManager::CreateTexture` dùng chung một texture cho mỗi đường dẫn. Một ảnh có thể vừa là màu (sRGB) vừa là dữ liệu (tuyến tính), nên không gian màu phải nằm trong khóa của bộ nhớ đệm. `mSampledTextures` của importer cũng vậy.
-- `OpenglShader::SetUniformTexture` cấp đơn vị texture xoay vòng trong khoảng 0–12 và chỉ bind `GL_TEXTURE_2D`. Texture IBL (hai cubemap và một bảng BRDF) cần đơn vị cố định, và vòng cấp phải tránh các đơn vị đó. Đơn vị 13–15 là của bóng đổ.
+- `OpenglShader::SetUniformTexture` cấp đơn vị texture xoay vòng trong khoảng 0–13 và chỉ bind `GL_TEXTURE_2D`. Texture IBL (hai cubemap và một bảng BRDF) cần đơn vị cố định, và vòng cấp phải tránh các đơn vị đó. Đơn vị 14 và 15 là của bóng đổ.
 - Khi chuyển sang tính màu tuyến tính, blending và màu người dùng chọn trong Inspector cũng đổi. Cần chốt màu trong Inspector là sRGB hay tuyến tính.
 - Cubemap thuận tay trái, thế giới thuận tay phải: shader skybox lấy mẫu với `-z` (`GetCubeMapDirection` trong `CubeMapImageTypes.hpp`). IBL phải dùng cùng quy ước.
 - Cảnh không có đèn được `LightManager` thêm một đèn hướng mặc định (`LightManager.cpp:193-195`). Khi có IBL phải tắt đèn đó, nếu không ảnh sáng hơn tham chiếu.
@@ -196,12 +196,12 @@ Công thức mã hóa là `pow(x, 1/2.2)` để khớp ảnh tham chiếu. Hệ 
 
 | Đơn vị | Dùng cho |
 |---|---|
-| 0–12 | Texture của vật liệu, cấp xoay vòng (không đổi) |
-| 13–15 | Bóng đổ (không đổi) |
+| 0–13 | Texture của vật liệu, cấp xoay vòng (không đổi) |
+| 14–15 | Bóng đổ (không đổi) |
 | 16–18 | IBL: irradiance, cubemap phản chiếu, bảng BRDF |
 | 19–20 | Để dành cho skin và morph target |
 
-OpenGL 4.1 bảo đảm ít nhất 80 đơn vị tính chung và 16 sampler cho mỗi tầng shader. Shader PBR dùng 11: 5 của vật liệu, 3 của IBL, 3 của bóng.
+OpenGL 4.1 bảo đảm ít nhất 80 đơn vị tính chung và 16 sampler cho mỗi tầng shader. Shader PBR dùng 10: 5 của vật liệu, 3 của IBL, 2 của bóng.
 
 **Skin và morph target** chưa chốt ở đây; trình riêng trước bước 6.
 
