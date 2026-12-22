@@ -16,15 +16,17 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 
 | Luật (xếp theo lần thay đổi gần nhất, mới nhất trên cùng) | Thêm ở | Đổi ở |
 |---|---|---|
+| `main()` của mọi executable test gọi `ExitOnFailure()` trước tiên (mục "Build & test") | commit này (hash chờ điền) | chưa có |
+| Đèn nhập từ file: góc nón là nửa góc, FBX phải chia đôi; `range` của glTF đọc từ metadata (mục "Design principle") | commit này (hash chờ điền) | chưa có |
+| Mô tả Renderer (mục "Core architecture") | `a2f09f9` | commit này (`01c8307`) (mô tả: skybox, bóng, framebuffer tách ba loại, depth không stencil), commit này (0b64af1) (mô tả: vật MASK chỉ đổ bóng phần đặc), commit này (6b665bf) (mô tả: framebuffer độ sâu có stencil tùy chọn), commit này (hash chờ điền) (mô tả: mọi đèn của `LightBlock` đều có chỗ cho bóng, atlas và mảng cubemap nở theo số đèn, `LightFrustum`, texture unit 14–15, phơi sáng và tone mapping) |
+| Mô tả Editor (mục "Build & test") | `8456413` | commit này (`01c8307`) (mô tả: `SkyboxInspector`, panel Lighting, kéo thả file để mở model), commit này (75fa6c3) (mô tả: `ImportModel` đăng ký texture của model vào `TextureLibrary`), commit này (hash chờ điền) (mô tả: panel Lighting có tone mapping và phơi sáng của camera Editor) |
+| Mô tả vị trí fixture test: hai nhóm `models/<định dạng>/` và `features/` (mục "Build & test", "Design principle") | commit này (0215165) | commit này (hash chờ điền) (mô tả: thêm `features/fbx/`) |
 | Normal map: quy ước tangent, `MeshTangentGenerator`, không dùng `aiProcess_CalcTangentSpace` (mục "Design principle") | commit này (f99313f) | chưa có |
 | Danh sách thư viện phụ thuộc (mục "Build & test") | `ffcf4ad` | commit này (f99313f) (mô tả: thêm MikkTSpace) |
 | Animation (`Systems/Animation/`), `AnimationSystem` chạy sau `ScriptSystem`, `AnimatorComponent::SetParameter` (mục "Core architecture") | commit này (b038bbf) | chưa có |
 | Panel Animator/Animation; node phải báo `NodeRemoving` trước khi bị hủy, panel giữ animator bằng `AnimatorSelection` (mục "Editor") | commit này (b038bbf) | chưa có |
 | Test Animation có executable riêng `test_animation`; `AnimationEditing`, `AnimatorSelection` là nguồn Editor của `test_editor` (mục "Build & test") | commit này (b038bbf) | chưa có |
 | Ô thống kê khung hình và thời gian nạp model của Editor (mục "Build & test", "Editor") | commit này (b5c91cd) | chưa có |
-| Mô tả vị trí fixture test: hai nhóm `models/<định dạng>/` và `features/` (mục "Build & test", "Design principle") | commit này (0215165) | chưa có |
-| Mô tả Renderer (mục "Core architecture") | `a2f09f9` | commit này (`01c8307`) (mô tả: skybox, bóng, framebuffer tách ba loại, depth không stencil), commit này (0b64af1) (mô tả: vật MASK chỉ đổ bóng phần đặc), commit này (6b665bf) (mô tả: framebuffer độ sâu có stencil tùy chọn) |
-| Mô tả Editor (mục "Build & test") | `8456413` | commit này (`01c8307`) (mô tả: `SkyboxInspector`, panel Lighting, kéo thả file để mở model), commit này (75fa6c3) (mô tả: `ImportModel` đăng ký texture của model vào `TextureLibrary`) |
 | Alpha của material: importer đọc `alphaMode`, blending chỉ cho `Blend`, `Mask` dùng `AlphaCutoff` trong shader (mục "Design principle") | commit này (`bcf8795`) | commit này (`01c8307`) (mô tả: thêm `alpha_modes_mask.gltf`), commit này (0b64af1) (thêm: shader độ sâu của bóng cũng discard theo `AlphaCutoff`) |
 | Không dựng lại property grid sau khi một ô combo (`AddEnum`) đổi (mục "Build & test", "Editor") | commit này (`b6e0626`) | chưa có |
 | Mô tả vòng lặp `Application` (mục "Core architecture") | `ffcf4ad` | commit này (`01c8307`) (mô tả: bước FixedUpdate; ghi lỗi đã biết của `dt`), commit này (`37ff1e3`) (mô tả: bỏ lỗi đã biết, `dt` là thời gian thật, thêm `GetFixedRemainder()`) |
@@ -44,6 +46,25 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 | Chỉ Editor (tool) được dùng `SystemManager::GetSystem<T>()` | `ba81bb0` | `013afc2` (giới hạn vào đúng hai chỗ) |
 | Phân tầng `Core/` ← `Domain/` ← `Editor/` | `ba81bb0` (khi đó chỉ có `Core/`, `Domain/`, Editor là tool trên `Core/`) | `013afc2` |
 | Quy ước đặt tên/định dạng/namespace ("Coding rules") | `ffcf4ad` (AnTruong204) | `013afc2` (làm rõ phạm vi theo thư mục) |
+
+---
+
+## commit này (hash chờ điền): đèn, bóng và tone mapping
+
+Loại: **thêm luật** (`ExitOnFailure`, mục "Build & test"; đèn nhập từ file, mục "Design principle") và **mô tả** (Renderer, Editor, vị trí fixture).
+
+Commit code đi kèm (làm trước, đã build bằng MSVC, năm bộ test đạt): `a000674`, `2693adf`, `03c684f`, `8dfa370`, `a7a7b38`, `fe9744a`, `bf1f492`, `43c74a7`.
+
+Đối chiếu với luật khác: không mâu thuẫn. Phơi sáng là của camera, còn tone mapping là của cả cảnh như ambient và `ShadowSettings`, nên câu "these settings are scene-wide" của mục Editor vẫn đúng và chỉ thêm câu nói riêng về phơi sáng.
+
+| | Trước (`43c74a7`) | Sau (commit này (hash chờ điền)) |
+|---|---|---|
+| Mục "Build & test", test | không nói gì; `assert` hỏng mở hộp thoại của MSVC và chờ bấm, ctest chỉ báo "Timeout" | `main()` của mọi executable test gọi `ExitOnFailure()` (`tests/ExitOnFailure.hpp`) trước tiên |
+| Mục "Build & test", fixture | `features/` có `gltf/`, `glb/` | thêm `fbx/` |
+| Mục "Design principle", đèn nhập từ file | chưa có | góc nón của engine là nửa góc; FBX ghi cả góc nên importer chia đôi (`ConeAngleToHalfAngle`); `range` của glTF vào `ImportedLight::Range`, 0 là không giới hạn; giữ `SceneImportFbxSpotCone` và `SceneImportLightRange` đạt |
+| Mục "Core architecture", Renderer: bóng | atlas 2x2 ô (`MAX_SHADOW_MAPS = 4`) và 2 cubemap (`MAX_POINT_SHADOW_MAPS = 2`), cấp cho đèn gần camera nhất; texture unit 13–15 | mọi đèn trong `LightBlock` đều có chỗ (12 ô atlas, 16 cubemap trong một mảng), nở theo số đèn, mỗi ô vẫn rộng `AtlasSize / 2`; mỗi mesh chỉ vẽ vào map nhìn thấy nó (`LightFrustum`); texture unit 14–15 |
+| Mục "Core architecture", Renderer: màu | chưa có | phơi sáng của camera (EV) và tone mapping của cảnh (`ToneMappingSpec`), áp ở cuối shader Phong, mặc định tắt |
+| Mục "Editor", panel Lighting | ambient và `ShadowSettings` | thêm tone mapping, và `Viewport Exposure` của camera Editor |
 
 ---
 
