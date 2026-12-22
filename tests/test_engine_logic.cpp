@@ -438,6 +438,28 @@ void TestSceneImportLightRange() {
     std::cout << "  -> Light range PASS!\n";
 }
 
+// FBX stores the full angle of a spot light's cones, the engine (as glTF) half of it: spot_light.fbx has 40 and 60 degrees.
+void TestSceneImportFbxSpotCone() {
+    std::cout << "[RUN] Cones of an FBX spot light...\n";
+    TestResources resources;
+    Model::AssimpSceneImporter importer(&resources);
+    auto scene = importer.ImportScene((std::filesystem::path(TEST_ASSET_DIR) / "features/fbx/spot_light.fbx").string().c_str(), 1000);
+    assert(scene);
+    Unique<Node> root = Node::Create("Scene");
+    assert(Model::ModelNodeBuilder::Build(*scene, *root, "spot"));
+
+    int spotCount = 0;
+    for (const SpotLightComponent& light : LightManager::GetInstance().GetSpotLights()) {
+        std::cout << "  half-angles " << glm::degrees(light.InnerConeAngle) << " and " << glm::degrees(light.OuterConeAngle) << " degrees, expected 20 and 30\n";
+        assert(FloatEqual(light.InnerConeAngle, glm::radians(20.0f)) && FloatEqual(light.OuterConeAngle, glm::radians(30.0f)));
+        const TransformComponent* transform = ECS::ComponentManager::GetInstance().GetComponentByEntityID<TransformComponent>(light.GetOwner());
+        assert(transform && Vec3Equal(transform->GetWorldPosition(), { 0, 3, 0 }) && Vec3Equal(transform->GetForward(), { 0, -1, 0 }));
+        ++spotCount;
+    }
+    assert(spotCount == 1);
+    std::cout << "  -> FBX spot cone PASS!\n";
+}
+
 void TestSceneImportBuildsNodeTree() {
     std::cout << "[RUN] Importing a model into a Node tree...\n";
     TestResources resources;
@@ -1304,6 +1326,7 @@ int main(int argc, char** argv) {
         { "SceneImportNormalMap", TestSceneImportNormalMap },
         { "SceneImportTangentsOfModels", TestSceneImportTangentsOfModels },
         { "SceneImportLightRange", TestSceneImportLightRange },
+        { "SceneImportFbxSpotCone", TestSceneImportFbxSpotCone },
         { "SceneImportBuildsNodeTree", TestSceneImportBuildsNodeTree },
         { "CameraBoundariesAndKeyboard", TestCameraBoundariesAndKeyboard },
         { "CameraBindingsAndGestures", TestCameraBindingsAndGestures },

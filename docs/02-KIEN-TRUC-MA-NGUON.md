@@ -561,6 +561,7 @@ Ngoài ra `ModelNodeBuilder`:
 - Node có đúng một đèn đã thẳng hàng −Z và đặt tại gốc node: đèn nằm trên node; ngược lại mỗi đèn là một node con có vị trí/hướng riêng.
 - Màu đèn của file có thể > 1 (đã nhân cường độ): phần vượt 1 tách ra thành `Intensity`, `Color` giữ trong [0, 1].
 - Tầm (`range`) của đèn điểm/spot lấy từ file glTF. File không cho thì đèn chiếu xa vô hạn theo `KHR_lights_punctual`; engine dùng `UnlimitedLightRange = 1000`, ở cách 100 m vẫn còn 99,9% ánh sáng.
+- Góc nón của đèn spot trong engine là **nửa góc** như glTF. FBX ghi cả góc, nên importer chia đôi khi file là FBX.
 - Normal map và `normalTexture.scale` chép sang `PhongMaterialData`; tangent đã có sẵn trong `MeshData` (của file, hoặc do `MeshTangentGenerator` tính lúc nạp).
 
 ### Đường cũ còn lại

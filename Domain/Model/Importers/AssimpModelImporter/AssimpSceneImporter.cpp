@@ -2,6 +2,7 @@
 #include <Logger/Logger.hpp>
 #include <Systems/Renderer/Components/MeshTangentGenerator.hpp>
 #include <assimp/GltfMaterial.h>
+#include <assimp/commonMetaData.h>
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
@@ -68,9 +69,17 @@ namespace Model {
 			return count;
 		}
 
+		// Góc nón của spot trong aiLight giữ nguyên như trong file: glTF ghi nửa góc, FBX ghi cả góc (InnerAngle, OuterAngle).
+		// Trả về hệ số đổi sang nửa góc.
+		float ConeAngleToHalfAngle(const aiScene* scene) {
+			aiString format;
+			const bool isFbx = scene->mMetaData && scene->mMetaData->Get(AI_METADATA_SOURCE_FORMAT, format) && std::string(format.C_Str()).find("FBX") != std::string::npos;
+			return isFbx ? 0.5f : 1.0f;
+		}
+
 		// Đổi aiLight sang ImportedLight, áp `transform` lên vị trí/hướng. false nếu loại đèn không hỗ trợ.
-		// node: node chứa đèn.
-		bool ConvertLight(const aiLight* light, const aiNode* node, const aiMatrix4x4& transform, ImportedLight& result) {
+		// node: node chứa đèn, trong scene.
+		bool ConvertLight(const aiScene* scene, const aiLight* light, const aiNode* node, const aiMatrix4x4& transform, ImportedLight& result) {
 			result.Name = light->mName.C_Str();
 			switch (light->mType) {
 			case aiLightSource_DIRECTIONAL: result.Type = LightType::Directional; break;
@@ -89,8 +98,9 @@ namespace Model {
 			result.Position = glm::vec3(position.x, position.y, position.z);
 			result.Direction = glm::vec3(direction.x, direction.y, direction.z);
 			result.Color = glm::vec3(light->mColorDiffuse.r, light->mColorDiffuse.g, light->mColorDiffuse.b);
-			result.InnerConeAngle = light->mAngleInnerCone;
-			result.OuterConeAngle = light->mAngleOuterCone;
+			const float coneScale = ConeAngleToHalfAngle(scene);
+			result.InnerConeAngle = light->mAngleInnerCone * coneScale;
+			result.OuterConeAngle = light->mAngleOuterCone * coneScale;
 			// aiLight không có chỗ cho `range` của glTF: Assimp để nó trong metadata của node.
 			float range = 0.0f;
 			if (node && node->mMetaData && node->mMetaData->Get("PBR_LightRange", range)) result.Range = range;
@@ -179,7 +189,7 @@ namespace Model {
 			const aiLight* light = scene->mLights[i];
 			if (scene->mRootNode->FindNode(light->mName) != node) continue;
 			ImportedLight converted;
-			if (ConvertLight(light, node, aiMatrix4x4(), converted)) imported.Lights.push_back(std::move(converted));
+			if (ConvertLight(scene, light, node, aiMatrix4x4(), converted)) imported.Lights.push_back(std::move(converted));
 		}
 
 		const int index = static_cast<int>(result.Nodes.size());
@@ -210,7 +220,7 @@ namespace Model {
 			const aiLight* light = scene->mLights[i];
 			const aiNode* node = scene->mRootNode->FindNode(light->mName);
 			ImportedLight converted;
-			if (ConvertLight(light, node, WorldMatrix(node), converted)) flat.Lights.push_back(std::move(converted));
+			if (ConvertLight(scene, light, node, WorldMatrix(node), converted)) flat.Lights.push_back(std::move(converted));
 		}
 
 		result.Nodes.push_back(std::move(flat));
