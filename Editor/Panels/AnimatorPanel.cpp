@@ -13,6 +13,7 @@
 #include <wx/stattext.h>
 #include <wx/textdlg.h>
 #include <algorithm>
+#include <charconv>
 #include <cmath>
 #include <format>
 
@@ -731,8 +732,12 @@ namespace Editor
         else if (group.starts_with(ConditionGroup))
         {
             AnimatorTransition* transition = GetSelectedTransition();
-            const size_t index = static_cast<size_t>(std::atoi(group.c_str() + std::char_traits<char>::length(ConditionGroup)));
-            if (transition == nullptr || index >= transition->GetConditions().size())
+            const std::string number = group.substr(std::char_traits<char>::length(ConditionGroup));
+            const char* numberEnd = number.data() + number.size();
+            size_t index = 0;
+            const std::from_chars_result parsed = std::from_chars(number.data(), numberEnd, index);
+            const bool isIndex = parsed.ec == std::errc() && parsed.ptr == numberEnd;
+            if (transition == nullptr || !isIndex || index >= transition->GetConditions().size())
             {
                 return;
             }

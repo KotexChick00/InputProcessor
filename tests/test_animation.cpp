@@ -166,9 +166,10 @@ static void TestAnimationTrack()
         AnimationTrack<glm::quat>* rotation = clip.AddTrack<glm::quat>("", "Transform.Rotation");
         rotation->AddKey(0.f, glm::quat(1.f, 0.f, 0.f, 0.f));
         rotation->AddKey(1.f, glm::angleAxis(glm::radians(170.f), glm::vec3(0.f, 1.f, 0.f)));
-        for (float t = 0.f; t <= 1.f; t += 0.1f)
+        for (int step = 0; step <= 10; ++step)
         {
-            CHECK(NearlyEqual(glm::length(rotation->Evaluate(t)), 1.f));
+            const float time = static_cast<float>(step) / 10.f;
+            CHECK(NearlyEqual(glm::length(rotation->Evaluate(time)), 1.f));
         }
         CHECK(NearlyEqual(glm::degrees(glm::angle(rotation->Evaluate(0.5f))), 85.f, 1e-2f));
     }

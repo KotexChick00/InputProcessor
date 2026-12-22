@@ -524,7 +524,13 @@ namespace Editor
         AnimatorGraphSelection selection;
         selection.Kind = AnimatorGraphSelectionKind::State;
         selection.State = mController->GetStates().size() - 1;
-        SetNodePosition(selection.State, glm::vec2(static_cast<float>(point.x - mPan.x - NodeWidth / 2), static_cast<float>(point.y - mPan.y - NodeHeight / 2)));
+        SetNodePosition(
+            selection.State,
+            glm::vec2(
+                static_cast<float>(point.x - mPan.x) - NodeWidth / 2.f,
+                static_cast<float>(point.y - mPan.y) - NodeHeight / 2.f
+            )
+        );
         mSelection = selection;
         Refresh();
         if (mStructureChanged)
