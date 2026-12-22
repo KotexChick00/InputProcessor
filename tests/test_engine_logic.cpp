@@ -824,6 +824,110 @@ void TestSceneImportFlattenMirroredWinding() {
     std::cout << "  -> Mirrored winding PASS!\n";
 }
 
+// Ghi các file { tên, nội dung } vào một thư mục tạm riêng rồi trả về thư mục đó.
+std::filesystem::path WriteModelFiles(const std::string& folder, const std::vector<std::pair<std::string, std::string>>& files) {
+    const std::filesystem::path root = std::filesystem::temp_directory_path() / folder;
+    std::filesystem::remove_all(root);
+    std::filesystem::create_directories(root);
+    for (const auto& [name, text] : files) std::ofstream(root / name) << text;
+    return root;
+}
+
+// Renderer chỉ vẽ tam giác: mesh lẫn đường/điểm chỉ giữ tam giác, và đỉnh riêng của đường/điểm (normal NaN, nằm xa
+// tam giác) không được còn lại trong mesh. Đường đứng trước tam giác trong file nên chỉ số phải được đánh lại.
+void TestSceneImportMixedPrimitives() {
+    std::cout << "[RUN] Importing a mesh that mixes a triangle with a line and a point...\n";
+    const auto root = WriteModelFiles("ip_mixed_primitives", { { "mixed.obj",
+        "v 5 5 5\nv 9 9 9\nv 0 0 0\nv 1 0 0\nv 0 1 0\nv 7 7 7\n"
+        "l 1 2\nf 3 4 5\np 6\n" } });
+    Model::AssimpSceneImporter importer(nullptr);
+    const std::string file = (root / "mixed.obj").string();
+    for (const size_t maxEntities : { size_t(1000), size_t(1) }) { // cây node, rồi gộp thành một node
+        auto scene = importer.ImportScene(file.c_str(), maxEntities);
+        assert(scene && scene->Flattened == (maxEntities == 1) && scene->CountMeshes() == 1);
+        for (const auto& node : scene->Nodes) {
+            for (const auto& mesh : node.Meshes) {
+                const auto& data = mesh.Data;
+                assert(data.IsValid() && data.Indices.size() == 3 && data.Positions.size() == 3 && data.Normals.size() == 3);
+                const glm::vec3 corners[3] = { glm::vec3(0, 0, 0), glm::vec3(1, 0, 0), glm::vec3(0, 1, 0) };
+                for (size_t i = 0; i < 3; i++) {
+                    assert(glm::distance(data.Positions[data.Indices[i]], corners[i]) < 1e-5f);
+                    assert(glm::distance(data.Normals[data.Indices[i]], glm::vec3(0, 0, 1)) < 1e-5f); // sai cả khi NaN
+                }
+            }
+        }
+    }
+    std::filesystem::remove_all(root);
+    std::cout << "  -> Mixed primitives PASS!\n";
+}
+
+// File chỉ có đường, hoặc đám mây điểm (không có mặt nào), không được thành tam giác giả: đọc được nhưng không có mesh.
+void TestSceneImportWithoutTriangles() {
+    std::cout << "[RUN] Importing files with only lines or points gives no mesh...\n";
+    const auto root = WriteModelFiles("ip_without_triangles", {
+        { "lines.obj", "v 0 0 0\nv 1 0 0\nv 0 1 0\nv 0 0 1\nl 1 2\nl 2 3\nl 3 4\n" },
+        { "points.ply", "ply\nformat ascii 1.0\nelement vertex 4\nproperty float x\nproperty float y\nproperty float z\nend_header\n"
+                        "0 0 0\n1 0 0\n0 1 0\n0 0 1\n" } });
+    Model::AssimpSceneImporter importer(nullptr);
+    for (const char* name : { "lines.obj", "points.ply" }) {
+        const std::string file = (root / name).string();
+        for (const size_t maxEntities : { size_t(1000), size_t(1) }) {
+            auto scene = importer.ImportScene(file.c_str(), maxEntities);
+            assert(scene && !scene->Nodes.empty() && scene->CountMeshes() == 0);
+        }
+    }
+    std::filesystem::remove_all(root);
+    std::cout << "  -> Files without triangles PASS!\n";
+}
+
+// COLLADA khai báo độ trong suốt bằng <transparent>/<transparency>, không bằng alpha của màu diffuse: file có diffuse
+// alpha 0 mà không có <transparent> là vật liệu đục.
+void TestSceneImportColladaDiffuseAlpha() {
+    std::cout << "[RUN] Importing COLLADA materials takes the opacity from <transparent>, not the diffuse alpha...\n";
+    const auto document = [](const std::string& transparency) {
+        return R"(<?xml version="1.0" encoding="utf-8"?>
+<COLLADA xmlns="http://www.collada.org/2005/11/COLLADASchema" version="1.4.1">
+<asset><up_axis>Y_UP</up_axis></asset>
+<library_effects><effect id="fx"><profile_COMMON><technique sid="common"><phong>
+<diffuse><color>0.2 0.4 0.6 0</color></diffuse>)" + transparency + R"(
+</phong></technique></profile_COMMON></effect></library_effects>
+<library_materials><material id="mat"><instance_effect url="#fx"/></material></library_materials>
+<library_geometries><geometry id="geo"><mesh>
+<source id="pos"><float_array id="pos-array" count="9">0 0 0 1 0 0 0 1 0</float_array>
+<technique_common><accessor source="#pos-array" count="3" stride="3"><param name="X" type="float"/><param name="Y" type="float"/><param name="Z" type="float"/></accessor></technique_common></source>
+<vertices id="vert"><input semantic="POSITION" source="#pos"/></vertices>
+<triangles count="1" material="m"><input semantic="VERTEX" source="#vert" offset="0"/><p>0 1 2</p></triangles>
+</mesh></geometry></library_geometries>
+<library_visual_scenes><visual_scene id="scene"><node id="node"><instance_geometry url="#geo"><bind_material><technique_common>
+<instance_material symbol="m" target="#mat"/></technique_common></bind_material></instance_geometry></node></visual_scene></library_visual_scenes>
+<scene><instance_visual_scene url="#scene"/></scene>
+</COLLADA>
+)";
+    };
+    const auto root = WriteModelFiles("ip_collada_alpha", {
+        { "opaque.dae", document("") },
+        { "blend.dae", document("<transparent><color>1 1 1 1</color></transparent><transparency><float>0.5</float></transparency>") } });
+
+    Model::AssimpSceneImporter importer(nullptr);
+    const auto materialOf = [&](const char* name) {
+        const std::string file = (root / name).string();
+        auto scene = importer.ImportScene(file.c_str(), 1000);
+        assert(scene && scene->CountMeshes() == 1);
+        for (const auto& node : scene->Nodes) {
+            if (!node.Meshes.empty()) return node.Meshes[0].Material;
+        }
+        assert(false && "mesh not found");
+        return Model::ImportedMaterial();
+    };
+    const Model::ImportedMaterial blend = materialOf("blend.dae");
+    assert(blend.Alpha == Model::AlphaMode::Blend && FloatEqual(blend.BaseColor.a, 0.5f));
+    const Model::ImportedMaterial opaque = materialOf("opaque.dae");
+    assert(FloatEqual(opaque.BaseColor.r, 0.2f) && FloatEqual(opaque.BaseColor.g, 0.4f) && FloatEqual(opaque.BaseColor.b, 0.6f));
+    assert(opaque.Alpha == Model::AlphaMode::Opaque && FloatEqual(opaque.BaseColor.a, 1.0f));
+    std::filesystem::remove_all(root);
+    std::cout << "  -> COLLADA diffuse alpha PASS!\n";
+}
+
 // Quad 2x2 trên mặt XY, normal +Z, UV của đỉnh (x, y) cho bởi textureCoordinate.
 template <typename TTextureCoordinate>
 MeshData MakeQuad(TTextureCoordinate&& textureCoordinate) {
@@ -1154,6 +1258,9 @@ int main(int argc, char** argv) {
         { "SceneImportTextureWrap", TestSceneImportTextureWrap },
         { "SceneImportDoubleSided", TestSceneImportDoubleSided },
         { "SceneImportFlattenMirroredWinding", TestSceneImportFlattenMirroredWinding },
+        { "SceneImportMixedPrimitives", TestSceneImportMixedPrimitives },
+        { "SceneImportWithoutTriangles", TestSceneImportWithoutTriangles },
+        { "SceneImportColladaDiffuseAlpha", TestSceneImportColladaDiffuseAlpha },
         { "MeshTangentsFollowTextureCoordinates", TestMeshTangentsFollowTextureCoordinates },
         { "MeshTangentsSplitMirroredSeam", TestMeshTangentsSplitMirroredSeam },
         { "MeshTangentsNeedTheirInputs", TestMeshTangentsNeedTheirInputs },

@@ -166,7 +166,8 @@ namespace Model {
 		}
 
 		for (unsigned int i = 0; i < node->mNumMeshes; i++) {
-			imported.Meshes.push_back(ProcessMesh(scene->mMeshes[node->mMeshes[i]], aiMatrix4x4(), scene, directory));
+			ImportedMesh mesh;
+			if (ProcessMesh(scene->mMeshes[node->mMeshes[i]], aiMatrix4x4(), scene, directory, mesh)) imported.Meshes.push_back(std::move(mesh));
 		}
 
 		// Đèn thuộc node đầu tiên trùng tên (cách Assimp tra cứu).
@@ -195,7 +196,8 @@ namespace Model {
 			stack.pop_back();
 			const aiMatrix4x4 world = WorldMatrix(node);
 			for (unsigned int i = 0; i < node->mNumMeshes; i++) {
-				flat.Meshes.push_back(ProcessMesh(scene->mMeshes[node->mMeshes[i]], world, scene, directory));
+				ImportedMesh mesh;
+				if (ProcessMesh(scene->mMeshes[node->mMeshes[i]], world, scene, directory, mesh)) flat.Meshes.push_back(std::move(mesh));
 			}
 			for (unsigned int i = node->mNumChildren; i > 0; i--) stack.push_back(node->mChildren[i - 1]);
 		}
@@ -210,9 +212,26 @@ namespace Model {
 		result.Flattened = true;
 	}
 
-	ImportedMesh AssimpSceneImporter::ProcessMesh(const aiMesh* mesh, const aiMatrix4x4& transform, const aiScene* scene, const std::string& directory) {
-		ImportedMesh result;
+	bool AssimpSceneImporter::ProcessMesh(const aiMesh* mesh, const aiMatrix4x4& transform, const aiScene* scene, const std::string& directory, ImportedMesh& result) {
 		result.Name = mesh->mName.C_Str();
+
+		// Renderer chỉ vẽ tam giác, còn aiProcess_Triangulate giữ nguyên điểm (mặt 1 đỉnh) và đường (2 đỉnh): bỏ các mặt đó.
+		// Không dùng aiProcess_SortByPType: nó báo lỗi cả file khi có một mesh rỗng.
+		std::vector<bool> used(mesh->mNumVertices, false);
+		unsigned int triangleCount = 0;
+		for (unsigned int i = 0; i < mesh->mNumFaces; i++) {
+			const aiFace& face = mesh->mFaces[i];
+			if (face.mNumIndices != 3) continue;
+			triangleCount++;
+			for (unsigned int j = 0; j < 3; j++) used[face.mIndices[j]] = true;
+		}
+		if (triangleCount == 0) {
+			IP_ENGINE_WARN("AssimpSceneImporter: Mesh '{}' has no triangles (points and lines are not supported), skip", result.Name);
+			return false;
+		}
+		if (triangleCount < mesh->mNumFaces) {
+			IP_ENGINE_WARN("AssimpSceneImporter: Mesh '{}' has {} points or lines (not supported), skip them", result.Name, mesh->mNumFaces - triangleCount);
+		}
 
 		aiMatrix3x3 normalMatrix = aiMatrix3x3(transform);
 		normalMatrix.Inverse().Transpose();
@@ -221,7 +240,11 @@ namespace Model {
 		const bool hasUvs = mesh->mTextureCoords[0] != nullptr;
 		result.HasVertexColors = mesh->HasVertexColors(0);
 		data.Positions.reserve(mesh->mNumVertices);
+		std::vector<unsigned int> newIndices(mesh->mNumVertices, 0);
 		for (unsigned int i = 0; i < mesh->mNumVertices; i++) {
+			// Đỉnh riêng của điểm/đường: normal của nó là NaN, và nó làm khung bao rộng hơn phần được vẽ.
+			if (!used[i]) continue;
+			newIndices[i] = static_cast<unsigned int>(data.Positions.size());
 			const aiVector3D position = transform * mesh->mVertices[i];
 			data.Positions.emplace_back(position.x, position.y, position.z);
 
@@ -250,14 +273,15 @@ namespace Model {
 		const bool mirrored = aiMatrix3x3(transform).Determinant() < 0.0f;
 		for (unsigned int i = 0; i < mesh->mNumFaces; i++) {
 			const aiFace& face = mesh->mFaces[i];
-			for (unsigned int j = 0; j < face.mNumIndices; j++) data.Indices.push_back(face.mIndices[mirrored ? face.mNumIndices - 1 - j : j]);
+			if (face.mNumIndices != 3) continue;
+			for (unsigned int j = 0; j < 3; j++) data.Indices.push_back(newIndices[face.mIndices[mirrored ? 2 - j : j]]);
 		}
 
 		// Tính cả khi vật liệu không có normal map: Editor có thể gán sau. Mesh thiếu UV thì không có tangent.
 		if (data.Tangents.empty()) CoreEngine::MeshTangentGenerator::Generate(data);
 
 		result.Material = ProcessMaterial(scene->mMaterials[mesh->mMaterialIndex], scene, directory);
-		return result;
+		return true;
 	}
 
 	ImportedMaterial AssimpSceneImporter::ProcessMaterial(const aiMaterial* material, const aiScene* scene, const std::string& directory) {
@@ -266,8 +290,10 @@ namespace Model {
 		aiColor4D color(1.0f, 1.0f, 1.0f, 1.0f);
 		if (material->Get(AI_MATKEY_BASE_COLOR, color) != AI_SUCCESS) {
 			material->Get(AI_MATKEY_COLOR_DIFFUSE, color);
+			// Không lấy alpha của màu diffuse: COLLADA khai báo độ trong suốt riêng, file đục vẫn có thể ghi alpha 0.
 			float opacity = 1.0f;
-			if (material->Get(AI_MATKEY_OPACITY, opacity) == AI_SUCCESS) color.a = opacity;
+			material->Get(AI_MATKEY_OPACITY, opacity); // không có thì giữ 1
+			color.a = opacity;
 		}
 		result.BaseColor = glm::vec4(color.r, color.g, color.b, color.a);
 

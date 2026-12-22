@@ -21,7 +21,8 @@ namespace Model {
 
 	private:
 		void ProcessNode(const aiNode* node, int parent, const aiScene* scene, const std::string& directory, ImportedScene& result);
-		ImportedMesh ProcessMesh(const aiMesh* mesh, const aiMatrix4x4& transform, const aiScene* scene, const std::string& directory);
+		// false nếu mesh không có tam giác nào (chỉ có điểm/đường, đám mây điểm, mesh rỗng): không có gì để vẽ.
+		bool ProcessMesh(const aiMesh* mesh, const aiMatrix4x4& transform, const aiScene* scene, const std::string& directory, ImportedMesh& result);
 		ImportedMaterial ProcessMaterial(const aiMaterial* material, const aiScene* scene, const std::string& directory);
 		// source: nguồn của texture trả về (file đã tìm được, hoặc tên ảnh nhúng), rỗng khi không có texture.
 		CoreEngine::ITexture* LoadTexture(const aiMaterial* material, aiTextureType type, const aiScene* scene, const std::string& directory, std::string& source);
