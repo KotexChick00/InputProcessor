@@ -144,6 +144,7 @@ namespace Model {
 	};
 
 	// extras.InputProcessor của material: các giá trị Phong mà glTF không có chỗ chứa. Mặc định như ImportedMaterial.
+	// Vật liệu có khối này là vật liệu Phong của engine; metallic và roughness của nó chỉ để trình xem khác dùng.
 	struct GltfPhongExtras {
 		glm::vec3 Ambient{ 1.0f };
 		glm::vec3 Specular{ 0.3f };
@@ -165,6 +166,7 @@ namespace Model {
 		GltfTextureInfo OcclusionTexture;
 		GltfTextureInfo EmissiveTexture;
 		glm::vec3 EmissiveFactor{ 0.0f };
+		float EmissiveStrength = 1.0f; // KHR_materials_emissive_strength: nhân với EmissiveFactor
 		GltfAlphaMode Alpha = GltfAlphaMode::Opaque;
 		float AlphaCutoff = 0.5f;
 		bool DoubleSided = false;

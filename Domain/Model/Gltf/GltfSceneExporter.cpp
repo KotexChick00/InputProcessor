@@ -312,12 +312,13 @@ namespace Model {
 				CheckFinite(source.Shininess, "a shininess");
 				CheckFinite(source.NormalScale, "a normal map scale");
 				CheckFinite(source.AlphaCutoff, "an alpha cutoff");
+				CheckFinite(source.Metallic, "a metallic factor");
+				CheckFinite(source.Roughness, "a roughness factor");
+				CheckFinite(source.Emissive, "an emissive color");
+				CheckFinite(source.OcclusionStrength, "an occlusion strength");
 				GltfMaterial result;
 				result.HasMetallicRoughness = true;
 				result.BaseColorFactor = glm::clamp(source.BaseColor, 0.0f, 1.0f);
-				result.MetallicFactor = 0.0f;
-				// Blinn-Phong có số mũ n sáng gần giống GGX có alpha^2 = 2 / (n + 2), và alpha = roughness^2.
-				result.RoughnessFactor = std::pow(2.0f / (std::max(source.Shininess, 0.0f) + 2.0f), 0.25f);
 				result.BaseColorTexture = GetTexture(source.DiffuseTexture);
 				result.NormalTexture = GetTexture(source.NormalTexture);
 				if (source.NormalTexture) result.NormalTexture.Scale = source.NormalScale;
@@ -330,9 +331,33 @@ namespace Model {
 				case AlphaMode::Blend: result.Alpha = GltfAlphaMode::Blend; break;
 				}
 				result.DoubleSided = source.Sides != FaceSides::Single;
-				const GltfPhongExtras phong{ source.Ambient, source.Specular, source.Shininess, GetTexture(source.SpecularTexture) };
-				if (phong != GltfPhongExtras()) result.Phong = phong;
+				if (source.Shading == ShadingModel::Phong) AddPhong(source, result);
+				else AddMetallicRoughness(source, result);
 				return result;
+			}
+
+			void AddMetallicRoughness(const ImportedMaterial& source, GltfMaterial& result) {
+				result.MetallicFactor = std::clamp(source.Metallic, 0.0f, 1.0f);
+				result.RoughnessFactor = std::clamp(source.Roughness, 0.0f, 1.0f);
+				result.MetallicRoughnessTexture = GetTexture(source.MetallicRoughnessTexture);
+				result.OcclusionTexture = GetTexture(source.OcclusionTexture);
+				if (source.OcclusionTexture)
+					result.OcclusionTexture.Scale = std::clamp(source.OcclusionStrength, 0.0f, 1.0f);
+				result.EmissiveTexture = GetTexture(source.EmissiveTexture);
+				// emissiveFactor không được quá 1: phần hơn nằm ở KHR_materials_emissive_strength.
+				const glm::vec3 emissive = glm::max(source.Emissive, 0.0f);
+				result.EmissiveStrength = std::max({ emissive.r, emissive.g, emissive.b, 1.0f });
+				result.EmissiveFactor = emissive / result.EmissiveStrength;
+			}
+
+			void AddPhong(const ImportedMaterial& source, GltfMaterial& result) {
+				result.MetallicFactor = 0.0f;
+				// Blinn-Phong có số mũ n sáng gần giống GGX có alpha^2 = 2 / (n + 2), và alpha = roughness^2.
+				result.RoughnessFactor = std::pow(2.0f / (std::max(source.Shininess, 0.0f) + 2.0f), 0.25f);
+				// Luôn ghi, cả khi toàn giá trị mặc định: đây là dấu để importer mở lại thành Phong chứ không phải PBR.
+				result.Phong = GltfPhongExtras{
+					source.Ambient, source.Specular, source.Shininess, GetTexture(source.SpecularTexture)
+				};
 			}
 
 			GltfTextureInfo GetTexture(const CoreEngine::ITexture* texture) {

@@ -121,6 +121,7 @@ namespace Model {
 				for (const GltfMaterial& material : mDocument.Materials) {
 					addTransform({ &material.BaseColorTexture, &material.MetallicRoughnessTexture, &material.NormalTexture, &material.OcclusionTexture, &material.EmissiveTexture });
 					if (material.Phong) addTransform({ &material.Phong->SpecularTexture });
+					if (material.EmissiveStrength != 1.0f) used.insert("KHR_materials_emissive_strength");
 					if (!material.SpecularGlossiness) continue;
 					used.insert("KHR_materials_pbrSpecularGlossiness");
 					addTransform({ &material.SpecularGlossiness->DiffuseTexture, &material.SpecularGlossiness->SpecularGlossinessTexture });
@@ -210,16 +211,7 @@ namespace Model {
 				if (material.Alpha != GltfAlphaMode::Opaque) Text("alphaMode", AlphaModes.at(static_cast<size_t>(material.Alpha)));
 				Float("alphaCutoff", material.AlphaCutoff, 0.5f);
 				if (material.DoubleSided) Bool("doubleSided", true);
-				if (material.SpecularGlossiness) {
-					const GltfSpecularGlossiness& source = *material.SpecularGlossiness;
-					Extension("KHR_materials_pbrSpecularGlossiness", [&] {
-						if (source.DiffuseFactor != glm::vec4(1.0f)) Vector("diffuseFactor", source.DiffuseFactor);
-						WriteTexture("diffuseTexture", source.DiffuseTexture);
-						if (source.SpecularFactor != glm::vec3(1.0f)) Vector("specularFactor", source.SpecularFactor);
-						Float("glossinessFactor", source.GlossinessFactor, 1.0f);
-						WriteTexture("specularGlossinessTexture", source.SpecularGlossinessTexture);
-					});
-				}
+				WriteMaterialExtensions(material);
 				if (material.Phong) {
 					// Ghi cả giá trị mặc định: mặc định này là của engine, không phải của đặc tả, nên có thể đổi sau này.
 					OwnExtras([&] {
@@ -230,6 +222,27 @@ namespace Model {
 						WriteTexture("specularTexture", material.Phong->SpecularTexture);
 					});
 				}
+			}
+
+			// Mọi extension của một vật liệu nằm trong cùng một khối.
+			void WriteMaterialExtensions(const GltfMaterial& material) {
+				if (material.EmissiveStrength == 1.0f && !material.SpecularGlossiness) return;
+				Object("extensions", [&] {
+					if (material.EmissiveStrength != 1.0f) {
+						Object("KHR_materials_emissive_strength", [&] {
+							Float("emissiveStrength", material.EmissiveStrength);
+						});
+					}
+					if (!material.SpecularGlossiness) return;
+					const GltfSpecularGlossiness& source = *material.SpecularGlossiness;
+					Object("KHR_materials_pbrSpecularGlossiness", [&] {
+						if (source.DiffuseFactor != glm::vec4(1.0f)) Vector("diffuseFactor", source.DiffuseFactor);
+						WriteTexture("diffuseTexture", source.DiffuseTexture);
+						if (source.SpecularFactor != glm::vec3(1.0f)) Vector("specularFactor", source.SpecularFactor);
+						Float("glossinessFactor", source.GlossinessFactor, 1.0f);
+						WriteTexture("specularGlossinessTexture", source.SpecularGlossinessTexture);
+					});
+				});
 			}
 
 			void WriteCamera(const GltfCamera& camera) {

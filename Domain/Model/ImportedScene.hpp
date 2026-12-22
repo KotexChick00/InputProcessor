@@ -28,19 +28,36 @@ namespace Model {
 		Double       // vẽ cả hai mặt, mặt sau được chiếu sáng với normal lật lại
 	};
 
-	// Vật liệu của một mesh trong file model (tương ứng PhongMaterialData của ECS).
+	// Cách vật liệu được chiếu sáng, quyết định trường nào của ImportedMaterial có nghĩa.
+	enum class ShadingModel {
+		Phong, // định dạng không có metallic-roughness (FBX, OBJ...), và file glTF do engine xuất từ vật liệu Phong
+		Pbr    // metallic-roughness của glTF
+	};
+
+	// Vật liệu của một mesh trong file model (tương ứng PhongMaterialData hoặc PbrMaterialData của ECS).
 	struct ImportedMaterial {
-		glm::vec4 BaseColor{ 1.0f };
+		ShadingModel Shading = ShadingModel::Phong;
+		glm::vec4 BaseColor{ 1.0f }; // Pbr: màu tuyến tính
 		// glTF: lấy từ alphaMode. Định dạng khác (FBX, OBJ...) không có khoá này: Blend nếu opacity < 1, ngược lại Opaque.
 		AlphaMode Alpha = AlphaMode::Opaque;
 		float AlphaCutoff = 0.5f; // chỉ dùng khi Alpha == Mask
 		FaceSides Sides = FaceSides::Unspecified;
+		// Chỉ của Phong.
 		glm::vec3 Ambient{ 1.0f };
 		glm::vec3 Specular{ 0.3f };
 		float Shininess = 32.0f;
+		// Chỉ của Pbr, mặc định như đặc tả glTF. Texture tương ứng (nếu có) nhân với các số này.
+		float Metallic = 1.0f;
+		float Roughness = 1.0f;
+		glm::vec3 Emissive{ 0.0f }; // màu tuyến tính, được lớn hơn 1
+		float OcclusionStrength = 1.0f; // 0: bỏ qua OcclusionTexture
 		// Texture thuộc resource manager của renderer (mượn, không sở hữu). nullptr nếu không có.
-		CoreEngine::ITexture* DiffuseTexture = nullptr;
-		CoreEngine::ITexture* SpecularTexture = nullptr;
+		CoreEngine::ITexture* DiffuseTexture = nullptr; // Phong: màu khuếch tán. Pbr: màu nền
+		CoreEngine::ITexture* SpecularTexture = nullptr; // chỉ của Phong
+		// Chỉ của Pbr: roughness ở kênh G và metallic ở kênh B, độ che khuất ở kênh R, màu tự phát sáng.
+		CoreEngine::ITexture* MetallicRoughnessTexture = nullptr;
+		CoreEngine::ITexture* OcclusionTexture = nullptr;
+		CoreEngine::ITexture* EmissiveTexture = nullptr;
 		// Normal map (tangent space, trục Y theo chiều V tăng như glTF/OpenGL); NormalScale nhân vào X và Y của nó.
 		CoreEngine::ITexture* NormalTexture = nullptr;
 		float NormalScale = 1.0f;

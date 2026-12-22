@@ -888,10 +888,13 @@ public:
     }
 
     static glm::ivec2 WrapOf(CoreEngine::Node& root, const std::string& node) {
-        const auto* material = root.FindChild(node, true)->GetComponent<CoreEngine::MeshMaterialComponent>()->GetMaterialDataAs<CoreEngine::PhongMaterialData>();
-        assert(material && material->DiffuseTexture);
+        const auto* material =
+            root.FindChild(node, true)
+                ->GetComponent<CoreEngine::MeshMaterialComponent>()
+                ->GetMaterialDataAs<CoreEngine::PbrMaterialData>();
+        assert(material && material->BaseColorTexture);
         glm::ivec2 wrap(0);
-        glBindTexture(GL_TEXTURE_2D, material->DiffuseTexture->GetTextureId());
+        glBindTexture(GL_TEXTURE_2D, material->BaseColorTexture->GetTextureId());
         glGetTexParameteriv(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, &wrap.x);
         glGetTexParameteriv(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, &wrap.y);
         glBindTexture(GL_TEXTURE_2D, 0);
@@ -1002,7 +1005,7 @@ public:
     }
 
     // Lit from +-X, +-Y and +-Z with a white diffuse only, the pixel is max(dot(normal, light), 0): the six of them give
-    // the normal back, whose length is 1.
+    // the normal back, whose length is 1. PBR gamma encodes that light, and a dielectric reflects about 3% less of it.
     glm::vec3 MeasureNormal(const glm::vec3& point, bool front) {
         const glm::vec3 forward(0, 0, front ? -1 : 1);
         cameraTransform->SetPosition(point - forward * 5.0f);
@@ -1018,10 +1021,11 @@ public:
                 unsigned char pixel[4] = {};
                 glReadPixels(static_cast<GLint>(viewport.Width / 2), static_cast<GLint>(viewport.Height / 2), 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, pixel);
                 assert(glGetError() == GL_NO_ERROR);
-                normal[axis] += side * static_cast<float>(pixel[0]) / 255.0f;
+                const float light = static_cast<float>(pixel[0]) / 255.0f;
+                normal[axis] += side * (isPbr ? std::pow(light, 2.2f) : light);
             }
         }
-        return normal;
+        return isPbr ? glm::normalize(normal) : normal;
     }
 
     void Check(const char* name, bool front, const glm::vec3& expected) {
@@ -1029,8 +1033,8 @@ public:
         assert(node);
         const glm::vec3 normal = MeasureNormal(glm::vec3(node->GetComponent<CoreEngine::TransformComponent>()->GetModelMatrix()[3]), front);
         const bool matches = glm::length(normal - expected) < 0.03f;
-        std::cout << "  " << name << (front ? " (front)" : " (back)") << ": normal " << normal.x << " " << normal.y << " " << normal.z
-                  << (matches ? "" : "  <- WRONG") << "\n";
+        std::cout << (isPbr ? "  PBR " : "  Phong ") << name << (front ? " (front)" : " (back)") << ": normal "
+                  << normal.x << " " << normal.y << " " << normal.z << (matches ? "" : "  <- WRONG") << "\n";
         allMatch = allMatch && matches;
     }
 
@@ -1038,11 +1042,39 @@ public:
         if (checked) return;
         const CoreEngine::ColorRGBA ambient = CoreEngine::LightManager::GetInstance().GetAmbient();
         CoreEngine::LightManager::GetInstance().SetAmbient(CoreEngine::ColorRGBA(0, 0, 0));
+        for (const bool usePbr : {true, false})
+        {
+            isPbr = usePbr;
+            CheckNormals();
+        }
+        std::cout.flush(); // The table above, even when the assert ends the program
+        assert(allMatch);
+
+        CoreEngine::LightManager::GetInstance().SetAmbient(ambient);
+        checked = true;
+        RequestClose();
+    }
+
+    // White without a highlight, with the normal map the file gives. A glTF file opens with PBR materials.
+    void SetWhite(CoreEngine::MeshMaterialComponent& component) const
+    {
+        auto* opened = component.GetMaterialDataAs<CoreEngine::PbrMaterialData>();
+        assert(opened);
+        opened->Metallic = 0;
+        if (isPbr) return;
+        const CoreEngine::PbrMaterialData source = *opened;
+        auto& phong = component.EmplaceMaterialData<CoreEngine::PhongMaterialData>();
+        phong.Specular = CoreEngine::ColorRGBA(0, 0, 0);
+        phong.NormalTexture = source.NormalTexture;
+        phong.NormalScale = source.NormalScale;
+        phong.DoubleSided = source.DoubleSided;
+    }
+
+    void CheckNormals()
+    {
         root = GltfMaterialApplication::Load("normal_map.gltf");
-        root->Traverse([](CoreEngine::Node& node) {
-            if (auto* material = node.GetComponent<CoreEngine::MeshMaterialComponent>()) {
-                material->GetMaterialDataAs<CoreEngine::PhongMaterialData>()->Specular = CoreEngine::ColorRGBA(0, 0, 0);
-            }
+        root->Traverse([this](CoreEngine::Node& node) {
+            if (auto* material = node.GetComponent<CoreEngine::MeshMaterialComponent>()) SetWhite(*material);
         });
 
         Check("plain", true, {0, 0, 1}); // No normal map: the vertex normal
@@ -1063,13 +1095,7 @@ public:
         // A mesh without tangents ignores its normal map
         root->FindChild("upright", true)->GetComponent<CoreEngine::MeshComponent>()->EditMeshData([](CoreEngine::MeshData& data) { data.Tangents.clear(); });
         Check("upright", true, {0, 0, 1});
-        std::cout.flush(); // The table above, even when the assert ends the program
-        assert(allMatch);
-
         root.reset();
-        CoreEngine::LightManager::GetInstance().SetAmbient(ambient);
-        checked = true;
-        RequestClose();
     }
 
 private:
@@ -1077,6 +1103,7 @@ private:
     CoreEngine::TransformComponent* sunTransform = nullptr;
     std::unique_ptr<CoreEngine::Node> root;
     bool allMatch = true;
+    bool isPbr = false; // The shader being checked
 };
 
 // PBR materials drawn by the real renderer: a plane seen from straight above, whose normal, light and material change. The

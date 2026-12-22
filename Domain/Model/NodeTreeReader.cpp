@@ -9,6 +9,7 @@
 #include <Systems/Renderer/Components/PointLightComponent.hpp>
 #include <Systems/Renderer/Components/SkyboxComponent.hpp>
 #include <Systems/Renderer/Components/SpotLightComponent.hpp>
+#include <Systems/Renderer/Material/PbrMaterialData.hpp>
 #include <Systems/Renderer/Material/PhongMaterialData.hpp>
 #include <Systems/Script/ScriptComponent.hpp>
 #include <Systems/Transform/TransformComponent.hpp>
@@ -339,27 +340,59 @@ namespace Model {
 				mesh.HasVertexColors = !mesh.Data.Colors.empty(); // không có material: renderer vẽ bằng màu đỉnh
 				const auto* component = GetEnabled<CoreEngine::MeshMaterialComponent>(node, "material");
 				if (!component) return;
-				const auto* source = component->GetMaterialDataAs<CoreEngine::PhongMaterialData>();
-				if (component->GetShader() || !source) Warn(node, "its material has a shader of its own, which is not exported");
-				if (!source) return;
-				ImportedMaterial& material = mesh.Material;
-				mesh.HasVertexColors = mesh.HasVertexColors && source->UseVertexColor;
-				material.BaseColor = glm::vec4(ToVector(source->Diffuse), source->Diffuse.Alpha);
-				material.Ambient = ToVector(source->Ambient);
-				material.Specular = ToVector(source->Specular);
-				material.Shininess = source->Shininess;
-				if (source->AlphaCutoff > 0.0f) {
-					material.Alpha = AlphaMode::Mask;
-					material.AlphaCutoff = source->AlphaCutoff;
-				}
-				if (source->DoubleSided) material.Sides = FaceSides::Double;
-				material.DiffuseTexture = ReadTexture(node, source->DiffuseTexture, material.DiffuseTextureSource);
-				material.SpecularTexture = ReadTexture(node, source->SpecularTexture, material.SpecularTextureSource);
-				material.NormalTexture = ReadTexture(node, source->NormalTexture, material.NormalTextureSource);
-				material.NormalScale = source->NormalScale;
+				const auto* phong = component->GetMaterialDataAs<CoreEngine::PhongMaterialData>();
+				const auto* pbr = component->GetMaterialDataAs<CoreEngine::PbrMaterialData>();
+				if (component->GetShader() || (!phong && !pbr))
+					Warn(node, "its material has a shader of its own, which is not exported");
+				if (phong) ReadPhong(node, *phong, mesh);
+				else if (pbr) ReadPbr(node, *pbr, mesh);
 			}
 
-			CoreEngine::ITexture* ReadTexture(const Node& node, CoreEngine::ITexture* texture, std::string& source) {
+			// Các trường mà PhongMaterialData và PbrMaterialData cùng có.
+			template <typename TMaterialData>
+			void ReadCommonFields(const Node& node, const TMaterialData& source, ImportedMesh& mesh) {
+				ImportedMaterial& material = mesh.Material;
+				mesh.HasVertexColors = mesh.HasVertexColors && source.UseVertexColor;
+				if (source.AlphaCutoff > 0.0f) {
+					material.Alpha = AlphaMode::Mask;
+					material.AlphaCutoff = source.AlphaCutoff;
+				}
+				if (source.DoubleSided) material.Sides = FaceSides::Double;
+				material.NormalTexture = ReadTexture(node, source.NormalTexture, &material.NormalTextureSource);
+				material.NormalScale = source.NormalScale;
+			}
+
+			void ReadPhong(const Node& node, const CoreEngine::PhongMaterialData& source, ImportedMesh& mesh) {
+				ReadCommonFields(node, source, mesh);
+				ImportedMaterial& material = mesh.Material;
+				material.Shading = ShadingModel::Phong;
+				material.BaseColor = glm::vec4(ToVector(source.Diffuse), source.Diffuse.Alpha);
+				material.Ambient = ToVector(source.Ambient);
+				material.Specular = ToVector(source.Specular);
+				material.Shininess = source.Shininess;
+				material.DiffuseTexture = ReadTexture(node, source.DiffuseTexture, &material.DiffuseTextureSource);
+				material.SpecularTexture = ReadTexture(node, source.SpecularTexture, &material.SpecularTextureSource);
+			}
+
+			void ReadPbr(const Node& node, const CoreEngine::PbrMaterialData& source, ImportedMesh& mesh) {
+				ReadCommonFields(node, source, mesh);
+				ImportedMaterial& material = mesh.Material;
+				material.Shading = ShadingModel::Pbr;
+				material.BaseColor = glm::vec4(ToVector(source.BaseColor), source.BaseColor.Alpha);
+				material.Metallic = source.Metallic;
+				material.Roughness = source.Roughness;
+				material.Emissive = ToVector(source.Emissive);
+				material.OcclusionStrength = source.OcclusionStrength;
+				material.DiffuseTexture = ReadTexture(node, source.BaseColorTexture, &material.DiffuseTextureSource);
+				material.MetallicRoughnessTexture = ReadTexture(node, source.MetallicRoughnessTexture);
+				material.OcclusionTexture = ReadTexture(node, source.OcclusionTexture);
+				material.EmissiveTexture = ReadTexture(node, source.EmissiveTexture);
+			}
+
+			// source: nhận nguồn của texture (ImportedMaterial::DiffuseTextureSource).
+			CoreEngine::ITexture* ReadTexture(
+				const Node& node, CoreEngine::ITexture* texture, std::string* source = nullptr
+			) {
 				if (!texture) return nullptr;
 				auto known = std::find_if(mResult.Textures.begin(), mResult.Textures.end(), [&](const ImportedTexture& other) { return other.Texture == texture; });
 				if (known == mResult.Textures.end()) {
@@ -371,7 +404,7 @@ namespace Model {
 					found.Texture = texture;
 					known = mResult.Textures.insert(known, std::move(found));
 				}
-				source = known->Source;
+				if (source) *source = known->Source;
 				return texture;
 			}
 

@@ -8,6 +8,7 @@
 #include <Systems/Renderer/Components/MeshMaterialComponent.hpp>
 #include <Systems/Renderer/Components/PointLightComponent.hpp>
 #include <Systems/Renderer/Components/SpotLightComponent.hpp>
+#include <Systems/Renderer/Material/PbrMaterialData.hpp>
 #include <Systems/Renderer/Material/PhongMaterialData.hpp>
 #include <Systems/Transform/TransformComponent.hpp>
 
@@ -23,23 +24,57 @@ namespace Model {
 	using CoreEngine::TransformComponent;
 
 	namespace {
+		ColorRGBA ToColor(const glm::vec4& color) {
+			return ColorRGBA(color.r, color.g, color.b, color.a);
+		}
+		ColorRGBA ToColor(const glm::vec3& color) {
+			return ColorRGBA(color.r, color.g, color.b);
+		}
+
+		// Các trường mà PhongMaterialData và PbrMaterialData cùng có.
+		template <typename TMaterialData>
+		Unique<TMaterialData> CreateMaterialData(const ImportedMesh& mesh) {
+			auto result = std::make_unique<TMaterialData>();
+			result->UseVertexColor = mesh.HasVertexColors;
+			if (mesh.Material.Alpha == AlphaMode::Mask) result->AlphaCutoff = mesh.Material.AlphaCutoff;
+			result->DoubleSided = mesh.Material.Sides == FaceSides::Double;
+			result->NormalTexture = mesh.Material.NormalTexture;
+			result->NormalScale = mesh.Material.NormalScale;
+			return result;
+		}
+
+		Unique<CoreEngine::IMaterialData> CreatePhong(const ImportedMesh& mesh) {
+			const ImportedMaterial& source = mesh.Material;
+			auto result = CreateMaterialData<CoreEngine::PhongMaterialData>(mesh);
+			result->Diffuse = ToColor(source.BaseColor);
+			result->Ambient = ToColor(source.Ambient);
+			result->Specular = ToColor(source.Specular);
+			result->Shininess = source.Shininess;
+			result->DiffuseTexture = source.DiffuseTexture;
+			result->SpecularTexture = source.SpecularTexture;
+			return result;
+		}
+
+		Unique<CoreEngine::IMaterialData> CreatePbr(const ImportedMesh& mesh) {
+			const ImportedMaterial& source = mesh.Material;
+			auto result = CreateMaterialData<CoreEngine::PbrMaterialData>(mesh);
+			result->BaseColor = ToColor(source.BaseColor);
+			result->BaseColorTexture = source.DiffuseTexture;
+			result->Metallic = source.Metallic;
+			result->Roughness = source.Roughness;
+			result->MetallicRoughnessTexture = source.MetallicRoughnessTexture;
+			result->Emissive = ToColor(source.Emissive);
+			result->EmissiveTexture = source.EmissiveTexture;
+			result->OcclusionTexture = source.OcclusionTexture;
+			result->OcclusionStrength = source.OcclusionStrength;
+			return result;
+		}
+
 		void AddMesh(Node& node, const ImportedMesh& mesh) {
 			node.AddComponent<CoreEngine::MeshComponent>(mesh.Data);
-
-			auto material = std::make_unique<CoreEngine::PhongMaterialData>();
-			material->Diffuse = ColorRGBA(mesh.Material.BaseColor.r, mesh.Material.BaseColor.g, mesh.Material.BaseColor.b, mesh.Material.BaseColor.a);
-			material->Ambient = ColorRGBA(mesh.Material.Ambient.r, mesh.Material.Ambient.g, mesh.Material.Ambient.b);
-			material->Specular = ColorRGBA(mesh.Material.Specular.r, mesh.Material.Specular.g, mesh.Material.Specular.b);
-			material->Shininess = mesh.Material.Shininess;
-			material->UseVertexColor = mesh.HasVertexColors;
-			if (mesh.Material.Alpha == AlphaMode::Mask) material->AlphaCutoff = mesh.Material.AlphaCutoff;
-			material->DoubleSided = mesh.Material.Sides == FaceSides::Double;
-			material->DiffuseTexture = mesh.Material.DiffuseTexture;
-			material->SpecularTexture = mesh.Material.SpecularTexture;
-			material->NormalTexture = mesh.Material.NormalTexture;
-			material->NormalScale = mesh.Material.NormalScale;
-			Unique<CoreEngine::IMaterialData> materialData = std::move(material);
-			node.AddComponent<CoreEngine::MeshMaterialComponent>(std::move(materialData));
+			node.AddComponent<CoreEngine::MeshMaterialComponent>(
+				mesh.Material.Shading == ShadingModel::Pbr ? CreatePbr(mesh) : CreatePhong(mesh)
+			);
 
 			// Mesh không cần trạng thái riêng thì vẽ với trạng thái của renderer.
 			const bool blend = mesh.Material.Alpha == AlphaMode::Blend;

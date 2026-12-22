@@ -352,6 +352,9 @@ namespace Model {
 			material.OcclusionTexture = ReadTextureInfo(object, "occlusionTexture", textureCount, "strength");
 			material.EmissiveTexture = ReadTextureInfo(object, "emissiveTexture", textureCount);
 			object.ReadVector("emissiveFactor", material.EmissiveFactor);
+			if (const auto extension = object.FindExtension("KHR_materials_emissive_strength")) {
+				material.EmissiveStrength = extension->GetFloat("emissiveStrength", 1.0f);
+			}
 			if (object.Find("alphaMode")) {
 				material.Alpha = ReadEnum<GltfAlphaMode>(object, "alphaMode", std::to_array<std::string_view>({ "OPAQUE", "MASK", "BLEND" }));
 			}

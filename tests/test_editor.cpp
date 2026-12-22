@@ -39,6 +39,7 @@
 #include <Systems/Renderer/Components/MeshMaterialComponent.hpp>
 #include <Systems/Renderer/Components/PointLightComponent.hpp>
 #include <Systems/Renderer/Components/SpotLightComponent.hpp>
+#include <Systems/Renderer/Material/PbrMaterialData.hpp>
 #include <Systems/Renderer/Material/PhongMaterialData.hpp>
 #include <Systems/Transform/TransformComponent.hpp>
 #include <glm/gtc/constants.hpp>
@@ -1100,9 +1101,13 @@ static void TestModelImportTextures()
         CHECK(meshNode != nullptr);
         if (meshNode != nullptr)
         {
-            const PhongMaterialData* material = meshNode->GetComponent<MeshMaterialComponent>()->GetMaterialDataAs<PhongMaterialData>();
-            CHECK(material != nullptr && material->DiffuseTexture == &resources.Texture);
-            CHECK(material != nullptr && std::filesystem::path(library.GetPath(material->DiffuseTexture)).filename() == "texture.png");
+            const PbrMaterialData* material =
+                meshNode->GetComponent<MeshMaterialComponent>()->GetMaterialDataAs<PbrMaterialData>();
+            CHECK(material != nullptr && material->BaseColorTexture == &resources.Texture);
+            CHECK(
+                material != nullptr &&
+                std::filesystem::path(library.GetPath(material->BaseColorTexture)).filename() == "texture.png"
+            );
         }
     }
     ECS::Shutdown();

@@ -30,6 +30,7 @@ namespace Model {
 	namespace {
 		using CoreEngine::MagFilterMethod;
 		using CoreEngine::MinFilterMethod;
+		using CoreEngine::TextureColorSpace;
 		using CoreEngine::TextureConfiguration;
 		using CoreEngine::WrapMethod;
 
@@ -41,7 +42,7 @@ namespace Model {
 
 		bool IsSupported(std::string_view extension) {
 			return extension == "KHR_lights_punctual" || extension == "KHR_mesh_quantization"
-				|| extension == "KHR_node_visibility";
+				|| extension == "KHR_node_visibility" || extension == "KHR_materials_emissive_strength";
 		}
 
 		WrapMethod ToWrapMethod(int value) {
@@ -420,26 +421,59 @@ namespace Model {
 				}
 				result.AlphaCutoff = source.AlphaCutoff;
 				result.Sides = source.DoubleSided ? FaceSides::Double : FaceSides::Single;
-				result.DiffuseTexture = LoadTexture(source.BaseColorTexture, name, result.DiffuseTextureSource);
-				if (source.SpecularGlossiness) {
-					if (!source.HasMetallicRoughness) result.BaseColor = source.SpecularGlossiness->DiffuseFactor;
-					if (!result.DiffuseTexture) result.DiffuseTexture = LoadTexture(source.SpecularGlossiness->DiffuseTexture, name, result.DiffuseTextureSource);
-					result.SpecularTexture = LoadTexture(source.SpecularGlossiness->SpecularGlossinessTexture, name, result.SpecularTextureSource);
-				}
-				result.NormalTexture = LoadTexture(source.NormalTexture, name, result.NormalTextureSource);
+				result.NormalTexture =
+					LoadTexture(source.NormalTexture, name, TextureColorSpace::Linear, &result.NormalTextureSource);
 				result.NormalScale = source.NormalTexture.Scale;
-				if (source.Phong) {
-					result.Ambient = source.Phong->Ambient;
-					result.Specular = source.Phong->Specular;
-					result.Shininess = source.Phong->Shininess;
-					if (source.Phong->SpecularTexture.Index >= 0) result.SpecularTexture = LoadTexture(source.Phong->SpecularTexture, name, result.SpecularTextureSource);
-				}
+				// Khối extras là dấu của vật liệu Phong do engine xuất. Vật liệu chỉ có specular-glossiness được vẽ gần đúng bằng Phong.
+				const bool isPhong = source.Phong || (source.SpecularGlossiness && !source.HasMetallicRoughness);
+				if (isPhong) ReadPhong(source, name, result);
+				else ReadMetallicRoughness(source, name, result);
 				return result;
 			}
 
+			void ReadMetallicRoughness(const GltfMaterial& source, const std::string& name, ImportedMaterial& result) {
+				result.Shading = ShadingModel::Pbr;
+				result.Metallic = source.MetallicFactor;
+				result.Roughness = source.RoughnessFactor;
+				result.Emissive = source.EmissiveFactor * source.EmissiveStrength;
+				result.OcclusionStrength = source.OcclusionTexture.Scale;
+				result.DiffuseTexture =
+					LoadTexture(source.BaseColorTexture, name, TextureColorSpace::Srgb, &result.DiffuseTextureSource);
+				result.MetallicRoughnessTexture =
+					LoadTexture(source.MetallicRoughnessTexture, name, TextureColorSpace::Linear);
+				result.OcclusionTexture = LoadTexture(source.OcclusionTexture, name, TextureColorSpace::Linear);
+				result.EmissiveTexture = LoadTexture(source.EmissiveTexture, name, TextureColorSpace::Srgb);
+			}
+
+			// Shader Phong tính trên màu đã mã hóa, nên mọi texture của nó giữ nguyên số trong ảnh (Linear).
+			void ReadPhong(const GltfMaterial& source, const std::string& name, ImportedMaterial& result) {
+				const auto load = [&](const GltfTextureInfo& info, std::string& textureSource) {
+					return LoadTexture(info, name, TextureColorSpace::Linear, &textureSource);
+				};
+				result.DiffuseTexture = load(source.BaseColorTexture, result.DiffuseTextureSource);
+				if (source.SpecularGlossiness) {
+					const GltfSpecularGlossiness& gloss = *source.SpecularGlossiness;
+					if (!source.HasMetallicRoughness) result.BaseColor = gloss.DiffuseFactor;
+					if (!result.DiffuseTexture)
+						result.DiffuseTexture = load(gloss.DiffuseTexture, result.DiffuseTextureSource);
+					result.SpecularTexture = load(gloss.SpecularGlossinessTexture, result.SpecularTextureSource);
+				}
+				if (!source.Phong) return;
+				result.Ambient = source.Phong->Ambient;
+				result.Specular = source.Phong->Specular;
+				result.Shininess = source.Phong->Shininess;
+				if (source.Phong->SpecularTexture.Index >= 0)
+					result.SpecularTexture = load(source.Phong->SpecularTexture, result.SpecularTextureSource);
+			}
+
 			// source: như ImportedMaterial::DiffuseTextureSource. nullptr khi vật liệu không có texture này hoặc không nạp được ảnh.
-			CoreEngine::ITexture* LoadTexture(const GltfTextureInfo& info, const std::string& materialName, std::string& source) {
-				source.clear();
+			CoreEngine::ITexture* LoadTexture(
+				const GltfTextureInfo& info,
+				const std::string& materialName,
+				TextureColorSpace colorSpace,
+				std::string* source = nullptr
+			) {
+				if (source) source->clear();
 				if (info.Index < 0 || !mResourceManager) return nullptr;
 				const int coordinateSet = info.Transform && info.Transform->TexCoord ? *info.Transform->TexCoord : info.TexCoord;
 				if (coordinateSet != 0) Warn(std::format("material '{}' has a texture on TEXCOORD_{}, drawn with TEXCOORD_0", materialName, coordinateSet));
@@ -453,29 +487,32 @@ namespace Model {
 					return nullptr;
 				}
 				const TextureConfiguration sampler = texture.Sampler >= 0 ? ToTextureConfiguration(mDocument.Samplers[static_cast<size_t>(texture.Sampler)]) : TextureConfiguration();
-				auto [entry, isNew] = mTextures.try_emplace({ texture.Source, ToKey(sampler) });
+				// Một ảnh có thể vừa là màu vừa là số đo: mỗi không gian màu là một texture riêng.
+				auto [entry, isNew] = mTextures.try_emplace({ texture.Source, ToKey(sampler), colorSpace });
 				if (isNew) {
 					try {
-						entry->second = CreateTexture(texture.Source, sampler);
+						entry->second = CreateTexture(texture.Source, sampler, colorSpace);
 					}
 					catch (const GltfError& error) {
 						Warn(std::format("material '{}': {}", materialName, error.what()));
 					}
 					if (entry->second.Texture) Record(entry->second);
 				}
-				source = entry->second.Source;
+				if (source) *source = entry->second.Source;
 				return entry->second.Texture;
 			}
 
 			// Ném GltfError khi không có ảnh.
-			ImportedTexture CreateTexture(int imageIndex, const TextureConfiguration& sampler) {
+			ImportedTexture CreateTexture(
+				int imageIndex, const TextureConfiguration& sampler, TextureColorSpace colorSpace
+			) {
 				const GltfImage& image = mDocument.Images[static_cast<size_t>(imageIndex)];
 				ImportedTexture result;
 				result.Sampler = sampler;
 				if (image.BufferView >= 0 || GltfUri::IsDataUri(image.Uri)) {
 					result.Source = std::format("embedded image {}", imageIndex);
 					result.EmbeddedBytes = GetEmbeddedBytes(imageIndex);
-					result.Texture = CreateFromBytes(*result.EmbeddedBytes, sampler, result.Source);
+					result.Texture = CreateFromBytes(*result.EmbeddedBytes, sampler, colorSpace, result.Source);
 					return result;
 				}
 				result.Source = FindImageFile(image.Uri);
@@ -484,21 +521,29 @@ namespace Model {
 				// OpenglTexture::FromFile mở file bằng bảng mã ANSI của Windows, nên không thấy file có chữ ngoài ASCII trong đường dẫn.
 				const bool isAscii = std::all_of(result.Source.begin(), result.Source.end(), [](char character) { return static_cast<unsigned char>(character) < 0x80; });
 				if (isAscii && ToKey(sampler) == ToKey(TextureConfiguration())) {
-					result.Texture = mResourceManager->CreateTexture(result.Source);
+					result.Texture = mResourceManager->CreateTexture(result.Source, colorSpace);
 					if (!result.Texture) throw GltfError("the image '" + result.Source + "' can't be read");
 					return result;
 				}
-				// CreateTexture dùng chung một texture cho mỗi đường dẫn (cả với Editor): đổi cách lấy mẫu của nó sẽ đổi mọi nơi khác.
+				// CreateTexture dùng chung một texture cho mỗi đường dẫn và không gian màu (cả với Editor): đổi cách lấy mẫu của nó
+				// sẽ đổi mọi nơi khác.
 				std::ifstream stream(PathFromUtf8(result.Source), std::ios::binary);
 				const std::vector<unsigned char> bytes{ std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>() };
-				result.Texture = CreateFromBytes(bytes, sampler, result.Source);
+				result.Texture = CreateFromBytes(bytes, sampler, colorSpace, result.Source);
 				return result;
 			}
 
-			CoreEngine::ITexture* CreateFromBytes(const std::vector<unsigned char>& bytes, const TextureConfiguration& sampler, const std::string& name) {
+			CoreEngine::ITexture* CreateFromBytes(
+				const std::vector<unsigned char>& bytes,
+				const TextureConfiguration& sampler,
+				TextureColorSpace colorSpace,
+				const std::string& name
+			) {
 				CoreEngine::ITexture* texture = nullptr;
 				if (!bytes.empty() && bytes.size() <= static_cast<size_t>(std::numeric_limits<int>::max())) {
-					texture = mResourceManager->CreateTextureFromMemory(bytes.data(), static_cast<unsigned int>(bytes.size()));
+					texture = mResourceManager->CreateTextureFromMemory(
+						bytes.data(), static_cast<unsigned int>(bytes.size()), colorSpace
+					);
 				}
 				if (!texture) throw GltfError("the image '" + name + "' can't be read");
 				texture->Config(sampler);
@@ -542,7 +587,7 @@ namespace Model {
 			// Những gì đã đọc, để vật liệu và ảnh dùng chung chỉ được tạo một lần. Ảnh nạp lỗi cũng được nhớ (Texture là nullptr).
 			std::vector<std::optional<ImportedMaterial>> mMaterials;
 			std::optional<ImportedMaterial> mDefaultMaterial;
-			std::map<std::pair<int, SamplerKey>, ImportedTexture> mTextures;
+			std::map<std::tuple<int, SamplerKey, TextureColorSpace>, ImportedTexture> mTextures;
 			std::map<int, std::shared_ptr<const std::vector<unsigned char>>> mEmbeddedImages;
 		};
 	}

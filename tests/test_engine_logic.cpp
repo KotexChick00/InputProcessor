@@ -55,6 +55,7 @@
 #include <Systems/Renderer/Components/SkyboxComponent.hpp>
 #include <Systems/Renderer/Components/SpotLightComponent.hpp>
 #include <Systems/Renderer/LightManager.hpp>
+#include <Systems/Renderer/Material/PbrMaterialData.hpp>
 #include <Systems/Renderer/Material/PhongMaterialData.hpp>
 #include <Systems/Script/ScriptComponent.hpp>
 #include <Systems/Transform/TransformComponent.hpp>
@@ -584,8 +585,9 @@ void TestSceneImportBuildsNodeTree() {
         bool found = false;
         root->Traverse([&](Node& node) {
             if (!node.HasComponent<MeshMaterialComponent>()) return;
-            const PhongMaterialData* material = node.GetComponent<MeshMaterialComponent>()->GetMaterialDataAs<PhongMaterialData>();
-            assert(material && material->DiffuseTexture == &resources.texture);
+            const PbrMaterialData* material =
+                node.GetComponent<MeshMaterialComponent>()->GetMaterialDataAs<PbrMaterialData>();
+            assert(material && material->BaseColorTexture == &resources.texture);
             found = true;
         });
         assert(found);
@@ -832,7 +834,7 @@ void TestSceneImportAlphaBlending() {
         Model::ModelNodeBuilder::Build(*scene, *root, "alpha");
         Node* node = root->FindChild(meshName, true);
         assert(node && node->HasComponent<MeshMaterialComponent>());
-        return node->GetComponent<MeshMaterialComponent>()->GetMaterialDataAs<PhongMaterialData>()->AlphaCutoff;
+        return node->GetComponent<MeshMaterialComponent>()->GetMaterialDataAs<PbrMaterialData>()->AlphaCutoff;
     };
 
     const std::string blendFile = (assets / "features/gltf/alpha_modes.gltf").string();
@@ -865,6 +867,7 @@ void TestSceneImportAlphaBlending() {
 class ConfiguredTexture : public CoreEngine::ITexture {
 public:
     CoreEngine::TextureConfiguration Applied;
+    CoreEngine::TextureColorSpace ColorSpace = CoreEngine::TextureColorSpace::Linear;
     void Config(const CoreEngine::TextureConfiguration& config) override { Applied = config; }
     CoreEngine::TextureID GetTextureId() const override { return 1; }
 };
@@ -873,20 +876,28 @@ class ConfiguredResources : public TestResources {
 public:
     std::vector<std::unique_ptr<ConfiguredTexture>> Created;
     CoreEngine::ITexture* CreateTexture(
-        const std::string& path, CoreEngine::TextureColorSpace = CoreEngine::TextureColorSpace::Linear
+        const std::string& path, CoreEngine::TextureColorSpace colorSpace = CoreEngine::TextureColorSpace::Linear
     ) override
     {
         TestResources::CreateTexture(path);
-        return Created.emplace_back(std::make_unique<ConfiguredTexture>()).get();
+        return Add(colorSpace);
     }
     CoreEngine::ITexture* CreateTextureFromMemory(
         const unsigned char* data,
         unsigned int size,
-        CoreEngine::TextureColorSpace = CoreEngine::TextureColorSpace::Linear
+        CoreEngine::TextureColorSpace colorSpace = CoreEngine::TextureColorSpace::Linear
     ) override
     {
         TestResources::CreateTextureFromMemory(data, size);
-        return Created.emplace_back(std::make_unique<ConfiguredTexture>()).get();
+        return Add(colorSpace);
+    }
+
+protected:
+    CoreEngine::ITexture* Add(CoreEngine::TextureColorSpace colorSpace)
+    {
+        ConfiguredTexture* texture = Created.emplace_back(std::make_unique<ConfiguredTexture>()).get();
+        texture->ColorSpace = colorSpace;
+        return texture;
     }
 };
 
@@ -1234,7 +1245,11 @@ void TestSceneImportNormalMap() {
 
         Unique<Node> root = Node::Create("Scene");
         Model::ModelNodeBuilder::Build(*scene, *root, "normal_map");
-        auto materialOf = [&](const char* node) { return root->FindChild(node, true)->GetComponent<MeshMaterialComponent>()->GetMaterialDataAs<PhongMaterialData>(); };
+        auto materialOf = [&](const char* node) {
+            return root->FindChild(node, true)
+                ->GetComponent<MeshMaterialComponent>()
+                ->GetMaterialDataAs<PbrMaterialData>();
+        };
         assert(materialOf("upright")->NormalTexture == &resources.texture && FloatEqual(materialOf("upright")->NormalScale, 1.0f));
         assert(FloatEqual(materialOf("half_scale")->NormalScale, 0.5f));
         assert(!materialOf("plain")->NormalTexture);
@@ -2467,17 +2482,19 @@ void TestGltfWriterRoundTrip() {
 class ExportResources : public ConfiguredResources {
 public:
     CoreEngine::ITexture* CreateTexture(
-        const std::string& path, CoreEngine::TextureColorSpace = CoreEngine::TextureColorSpace::Linear
+        const std::string& path, CoreEngine::TextureColorSpace colorSpace = CoreEngine::TextureColorSpace::Linear
     ) override
     {
         const bool isAscii = std::all_of(path.begin(), path.end(), [](unsigned char character) { return character < 0x80; });
-        return isAscii ? Created.emplace_back(std::make_unique<ConfiguredTexture>()).get() : nullptr;
+        return isAscii ? Add(colorSpace) : nullptr;
     }
     CoreEngine::ITexture* CreateTextureFromMemory(
-        const unsigned char*, unsigned int, CoreEngine::TextureColorSpace = CoreEngine::TextureColorSpace::Linear
+        const unsigned char*,
+        unsigned int,
+        CoreEngine::TextureColorSpace colorSpace = CoreEngine::TextureColorSpace::Linear
     ) override
     {
-        return Created.emplace_back(std::make_unique<ConfiguredTexture>()).get();
+        return Add(colorSpace);
     }
 };
 
@@ -2523,6 +2540,7 @@ void AssertSameScene(const Model::ImportedScene& before, const Model::ImportedSc
             for (size_t i = 0; i < x.Colors.size(); ++i) assert(x.Colors[i].Red == y.Colors[i].Red && x.Colors[i].Green == y.Colors[i].Green && x.Colors[i].Blue == y.Colors[i].Blue && x.Colors[i].Alpha == y.Colors[i].Alpha);
             const Model::ImportedMaterial &p = a.Meshes[m].Material, &q = b.Meshes[m].Material;
             assert(p.BaseColor == q.BaseColor && p.Alpha == q.Alpha && (p.Alpha != Model::AlphaMode::Mask || p.AlphaCutoff == q.AlphaCutoff));
+            assert(p.Shading == q.Shading && p.Metallic == q.Metallic && p.Roughness == q.Roughness);
             assert(p.Ambient == q.Ambient && p.Specular == q.Specular && p.Shininess == q.Shininess && (!p.NormalTexture || p.NormalScale == q.NormalScale));
             assert(q.Sides == (p.Sides == Model::FaceSides::Single ? Model::FaceSides::Single : Model::FaceSides::Double)); // glTF chỉ có có/không
             AssertSameTexture(before, p.DiffuseTexture, after, q.DiffuseTexture);
@@ -2587,7 +2605,10 @@ void TestGltfExportValues() {
     {
         Model::ImportedScene scene = MakeTriangleScene();
         const GltfDocument plain = exportScene(scene);
-        assert(!plain.Materials[0].Phong && plain.Materials[0].DoubleSided && plain.Materials[0].MetallicFactor == 0);
+        assert(
+            plain.Materials[0].Phong == Model::GltfPhongExtras() && plain.Materials[0].DoubleSided &&
+            plain.Materials[0].MetallicFactor == 0
+        );
         assert(plain.Accessors[0].Min == (std::vector<double>{ -1, 0, 0 }) && plain.Accessors[0].Max == (std::vector<double>{ 1, 2, static_cast<double>(0.1f) }));
         const int normals = plain.Meshes[0].Primitives[0].Attributes.at("NORMAL"), indices = plain.Meshes[0].Primitives[0].Indices;
         assert(GltfAccessorReader(plain).ReadFloats(normals, GltfAccessorType::Vec3) == (std::vector<float>{ 0, 0, 1, 0, 0, 1, 0, 0, 1 }));
@@ -2745,6 +2766,247 @@ void TestGltfExportSharedData()
 
     std::filesystem::remove_all(root);
     std::cout << "  -> Shared glTF data PASS!\n";
+}
+
+// Mọi giá trị của một vật liệu PBR, mỗi giá trị khác mặc định và khác nhau.
+void AssertPbrMaterial(
+    const Node& node,
+    const std::function<bool(const CoreEngine::ITexture*, const std::string&, CoreEngine::TextureColorSpace)>& isImage
+)
+{
+    using CoreEngine::TextureColorSpace;
+    const auto* component = node.GetComponent<MeshMaterialComponent>();
+    const auto* material = component ? component->GetMaterialDataAs<PbrMaterialData>() : nullptr;
+    assert(material && !component->GetShader());
+    const auto isColor = [](const ColorRGBA& color, const glm::vec4& expected) {
+        return glm::vec4(color.Red, color.Green, color.Blue, color.Alpha) == expected;
+    };
+    assert(isColor(material->BaseColor, {0.5f, 0.25f, 0.125f, 0.75f}));
+    assert(material->Metallic == 0.25f && material->Roughness == 0.75f);
+    assert(isColor(material->Emissive, {4, 2, 0, 1}));
+    assert(material->NormalScale == 0.5f && material->OcclusionStrength == 0.625f);
+    assert(material->AlphaCutoff == 0.375f && material->DoubleSided && !material->UseVertexColor);
+    assert(isImage(material->BaseColorTexture, "color.png", TextureColorSpace::Srgb));
+    assert(isImage(material->EmissiveTexture, "color.png", TextureColorSpace::Srgb));
+    assert(isImage(material->MetallicRoughnessTexture, "data.png", TextureColorSpace::Linear));
+    assert(isImage(material->OcclusionTexture, "data.png", TextureColorSpace::Linear));
+    assert(isImage(material->NormalTexture, "color.png", TextureColorSpace::Linear)); // ảnh màu mang thêm vai trò số đo
+}
+
+// Vật liệu metallic-roughness mở thành PBR với mọi hệ số và texture, mỗi ảnh được nạp theo vai trò: màu là sRGB, số đo là
+// tuyến tính. Xuất rồi mở lại thì vẫn đủ, và ảnh mang hai vai trò chỉ được ghi một lần.
+void TestGltfPbrMaterial()
+{
+    std::cout << "[RUN] Importing and exporting a metallic-roughness material...\n";
+    const std::filesystem::path images = std::filesystem::path(TEST_ASSET_DIR) / "features/textures";
+    const auto root = WriteModelFiles("ip_gltf_pbr", {});
+    std::filesystem::copy_file(images / "texture.png", root / "color.png");
+    std::filesystem::copy_file(images / "normal_tilt.png", root / "data.png");
+    GlbBuilder file;
+    const int positions = file.AddFloats({0, 0, 0, 1, 0, 0, 0, 1, 0}, "VEC3");
+    const std::string bytes = file.Write(
+        std::format(
+            R"("nodes":[{{"name":"model","mesh":0}}],"meshes":[{{"primitives":[{{"attributes":{{"POSITION":{}}},"material":0}}]}}],)",
+            positions
+        ) +
+        R"("materials":[{"pbrMetallicRoughness":{"baseColorFactor":[0.5,0.25,0.125,0.75],"baseColorTexture":{"index":0},)"
+        R"("metallicFactor":0.25,"roughnessFactor":0.75,"metallicRoughnessTexture":{"index":1}},)"
+        R"("normalTexture":{"index":0,"scale":0.5},"occlusionTexture":{"index":1,"strength":0.625},)"
+        R"("emissiveTexture":{"index":0},"emissiveFactor":[1,0.5,0],"alphaMode":"MASK","alphaCutoff":0.375,"doubleSided":true,)"
+        R"("extensions":{"KHR_materials_emissive_strength":{"emissiveStrength":4}}}],)"
+        R"("extensionsUsed":["KHR_materials_emissive_strength"],"extensionsRequired":["KHR_materials_emissive_strength"],)"
+        R"("textures":[{"source":0},{"source":1}],"images":[{"uri":"color.png"},{"uri":"data.png"}])"
+    );
+    const auto build = [](const Model::ImportedScene& scene) {
+        Unique<Node> tree = Node::Create("Scene");
+        assert(Model::ModelNodeBuilder::Build(scene, *tree));
+        return tree;
+    };
+    const auto check = [&](const Node& tree, const Model::ImportedScene& scene) {
+        const Node* node = tree.FindChild("model", true);
+        assert(node && scene.Warnings.empty() && scene.Textures.size() == 3); // color.png hai lần
+        AssertPbrMaterial(
+            *node, [&](const auto* texture, const std::string& name, CoreEngine::TextureColorSpace space) {
+                return ImageBytesOf(scene, texture) == ReadFileBytes(root / name) &&
+                    static_cast<const ConfiguredTexture*>(texture)->ColorSpace == space;
+            }
+        );
+    };
+    {
+        ExportResources resources;
+        const auto scene = ImportGltf(bytes, &resources, root);
+        assert(scene && resources.Created.size() == 3);
+        const Unique<Node> tree = build(*scene);
+        check(*tree, *scene);
+
+        const Model::ImportedScene read = Model::NodeTreeReader::Read(*tree, [&](CoreEngine::ITexture* wanted) {
+            for (const Model::ImportedTexture& known : scene->Textures)
+            {
+                if (known.Texture == wanted) return known;
+            }
+            return Model::ImportedTexture();
+        });
+        assert(read.Warnings.empty() && read.Textures.size() == 3);
+        for (const char* name : {"again.gltf", "again.glb"})
+        {
+            const std::string target = (root / name).string();
+            assert(Model::GltfSceneExporter().ExportScene(read, target.c_str()));
+            const GltfDocument document = GltfReader::ReadFile(root / name);
+            assert(document.Images.size() == 2 && document.Textures.size() == 2 && document.Materials.size() == 1);
+            const Model::GltfMaterial& written = document.Materials[0];
+            assert(!written.Phong && written.EmissiveFactor == glm::vec3(1, 0.5f, 0) && written.EmissiveStrength == 4);
+            const auto again = Model::GltfSceneImporter(&resources).ImportScene(target.c_str(), 1000);
+            assert(again);
+            check(*build(*again), *again);
+        }
+    }
+    ECS::Shutdown();
+    std::filesystem::remove_all(root);
+    std::cout << "  -> PBR material PASS!\n";
+}
+
+// Vật liệu nào của file mở thành PBR, và vật liệu nào vẫn là Phong.
+void TestGltfImportShadingModel()
+{
+    std::cout << "[RUN] Choosing between PBR and Phong...\n";
+    using Model::ShadingModel;
+    const std::filesystem::path images = std::filesystem::path(TEST_ASSET_DIR) / "features/textures";
+    GlbBuilder file;
+    const int positions = file.AddFloats({0, 0, 0, 1, 0, 0, 0, 1, 0}, "VEC3");
+    const auto import = [&](const std::string& material, ExportResources& resources) {
+        const std::string mesh = std::format(
+            R"("nodes":[{{"mesh":0}}],"meshes":[{{"primitives":[{{"attributes":{{"POSITION":{}}}{}}}]}}],)",
+            positions,
+            material.empty() ? "" : R"(,"material":0)"
+        );
+        const auto scene = ImportGltf(
+            file.Write(
+                mesh + (material.empty() ? "" : "\"materials\":[" + material + "],") +
+                R"("textures":[{"source":0}],"images":[{"uri":"texture.png"}])"
+            ),
+            &resources,
+            images
+        );
+        assert(scene && scene->Warnings.empty());
+        return scene->Nodes[0].Meshes[0].Material;
+    };
+    ExportResources none;
+
+    // Đặc tả: không có vật liệu, hay vật liệu không nêu gì, là kim loại trắng nhám.
+    for (const char* material : {"", "{}"})
+    {
+        const Model::ImportedMaterial read = import(material, none);
+        assert(read.Shading == ShadingModel::Pbr && read.BaseColor == glm::vec4(1));
+        assert(read.Metallic == 1 && read.Roughness == 1 && read.Emissive == glm::vec3(0));
+    }
+
+    const std::string gloss =
+        R"("extensions":{"KHR_materials_pbrSpecularGlossiness":{"diffuseFactor":[1,0.5,0,1],"diffuseTexture":{"index":0},"specularGlossinessTexture":{"index":0}}})";
+    ExportResources glossOnly;
+    const Model::ImportedMaterial phong = import("{" + gloss + "}", glossOnly);
+    assert(phong.Shading == ShadingModel::Phong && phong.BaseColor.g == 0.5f);
+    assert(phong.DiffuseTexture && phong.SpecularTexture == phong.DiffuseTexture && glossOnly.Created.size() == 1);
+    assert(glossOnly.Created[0]->ColorSpace == CoreEngine::TextureColorSpace::Linear); // Phong tính trên màu đã mã hóa
+
+    // Có cả hai khối: metallic-roughness là khối đầy đủ, khối kia không được nạp.
+    ExportResources both;
+    const Model::ImportedMaterial pbr =
+        import(R"({"pbrMetallicRoughness":{"metallicFactor":0.5},)" + gloss + "}", both);
+    assert(pbr.Shading == ShadingModel::Pbr && pbr.Metallic == 0.5f && pbr.BaseColor == glm::vec4(1));
+    assert(!pbr.DiffuseTexture && !pbr.SpecularTexture && both.Created.empty());
+
+    // extras.InputProcessor là dấu của vật liệu Phong do engine xuất, dù rỗng.
+    ExportResources own;
+    const Model::ImportedMaterial marked =
+        import(R"({"pbrMetallicRoughness":{"baseColorTexture":{"index":0}},"extras":{"InputProcessor":{}}})", own);
+    assert(marked.Shading == ShadingModel::Phong && marked.DiffuseTexture && own.Created.size() == 1);
+    assert(own.Created[0]->ColorSpace == CoreEngine::TextureColorSpace::Linear);
+    std::cout << "  -> Shading model PASS!\n";
+}
+
+// Vật liệu Phong toàn giá trị mặc định vẫn mở lại thành Phong.
+void TestGltfExportDefaultPhong()
+{
+    std::cout << "[RUN] Exporting a Phong material with the default values...\n";
+    const auto root = WriteModelFiles("ip_gltf_export", {});
+    const std::string file = (root / "scene.gltf").string();
+    {
+        const Unique<Node> scene = Node::Create("Scene");
+        Node* node = scene->CreateChild("plain");
+        node->AddComponent<TransformComponent>();
+        node->AddComponent<MeshComponent>(MakeTriangleScene().Nodes[0].Meshes[0].Data);
+        node->AddComponent<MeshMaterialComponent>();
+        const Model::ImportedScene read = Model::NodeTreeReader::Read(*scene, [](CoreEngine::ITexture*) {
+            return Model::ImportedTexture();
+        });
+        assert(Model::GltfSceneExporter().ExportScene(read, file.c_str()));
+        const auto again = Model::GltfSceneImporter(nullptr).ImportScene(file.c_str(), 1000);
+        assert(again);
+        const Unique<Node> opened = Node::Create("Again");
+        assert(Model::ModelNodeBuilder::Build(*again, *opened));
+        const auto* material = opened->FindChild("plain", true)->GetComponent<MeshMaterialComponent>();
+        assert(material && material->GetMaterialDataAs<PhongMaterialData>());
+    }
+    ECS::Shutdown();
+    std::filesystem::remove_all(root);
+    std::cout << "  -> Default Phong material PASS!\n";
+}
+
+// Số của vật liệu PBR mà glTF không ghi được: ngoài khoảng thì về biên, không hữu hạn thì không ghi file.
+void TestGltfExportPbrValues()
+{
+    std::cout << "[RUN] Exporting PBR values glTF has limits for...\n";
+    const auto root = WriteModelFiles("ip_gltf_export", {});
+    Model::ImportedScene scene = MakeTriangleScene();
+    Model::ImportedMaterial& material = scene.Nodes[0].Meshes[0].Material;
+    material.Shading = Model::ShadingModel::Pbr;
+    const auto save = [&] {
+        return Model::GltfSceneExporter().ExportScene(scene, (root / "scene.gltf").string().c_str());
+    };
+    const Model::ImportedMaterial good = material;
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    const std::vector<std::function<void()>> breaks{
+        [&] { material.Metallic = nan; },
+        [&] { material.Roughness = nan; },
+        [&] { material.Emissive.g = nan; },
+        [&] { material.OcclusionStrength = nan; },
+    };
+    for (const auto& breakMaterial : breaks)
+    {
+        breakMaterial();
+        assert(!save() && std::filesystem::is_empty(root));
+        material = good;
+    }
+
+    material.BaseColor = {2, 0.5f, -1, 1};
+    material.Metallic = 1.5f;
+    material.Roughness = -0.5f;
+    material.Emissive = {0.5f, -1, 0};
+    assert(save());
+    const Model::GltfMaterial written = GltfReader::ReadFile(root / "scene.gltf").Materials.at(0);
+    assert(written.BaseColorFactor == glm::vec4(1, 0.5f, 0, 1));
+    assert(written.MetallicFactor == 1 && written.RoughnessFactor == 0);
+    assert(written.EmissiveFactor == glm::vec3(0.5f, 0, 0) && written.EmissiveStrength == 1);
+    assert(ReadFileBytes(root / "scene.gltf").find("extensions") == std::string::npos);
+    std::filesystem::remove_all(root);
+    std::cout << "  -> PBR values PASS!\n";
+}
+
+// Nhiều extension trên một vật liệu nằm chung một khối "extensions": khóa trùng nhau thì trình đọc chỉ thấy một.
+void TestGltfMaterialExtensions()
+{
+    std::cout << "[RUN] Writing several extensions on one material...\n";
+    GltfDocument document;
+    Model::GltfMaterial& material = document.Materials.emplace_back();
+    material.EmissiveFactor = {1, 1, 1};
+    material.EmissiveStrength = 2.5f;
+    material.SpecularGlossiness.emplace().GlossinessFactor = 0.5f;
+    document.ExtensionsUsed = {"KHR_materials_emissive_strength", "KHR_materials_pbrSpecularGlossiness"};
+    const std::string json = GltfWriter::WriteJson(document);
+    assert(GltfReader::Read(AsBytes(json), {}) == document);
+    const size_t first = json.find("\"extensions\"");
+    assert(first != std::string::npos && json.find("\"extensions\"", first + 1) == std::string::npos);
+    std::cout << "  -> Material extensions PASS!\n";
 }
 
 void TestGltfExportFiles() {
@@ -3740,70 +4002,75 @@ int main(int argc, char** argv) {
     ExitOnFailure();
     // Temporary tests (see CLAUDE.md) are added here with the suffix _temporary and removed once the change is confirmed.
     const TestCase tests[] = {
-        { "OrbitCamera", TestOrbitCamera },
-        { "OrbitCameraController", TestOrbitCameraController },
-        { "WxInputStateMachine", TestWxInputStateMachine },
-        { "WxInputTapWithinOneFrame", TestWxInputTapWithinOneFrame },
-        { "RealGltfImports", TestRealGltfImports },
-        { "SceneImportKeepsGeometry", TestSceneImportKeepsGeometry },
-        { "SceneImportTextureCoordinates", TestSceneImportTextureCoordinates },
-        { "SceneImportTextureFallback", TestSceneImportTextureFallback },
-        { "SceneImportAlphaMode", TestSceneImportAlphaMode },
-        { "SceneImportAlphaBlending", TestSceneImportAlphaBlending },
-        { "SceneImportTextureWrap", TestSceneImportTextureWrap },
-        { "SceneImportDoubleSided", TestSceneImportDoubleSided },
-        { "SceneImportFlattenMirroredWinding", TestSceneImportFlattenMirroredWinding },
-        { "SceneImportMixedPrimitives", TestSceneImportMixedPrimitives },
-        { "SceneImportWithoutTriangles", TestSceneImportWithoutTriangles },
-        { "SceneImportColladaDiffuseAlpha", TestSceneImportColladaDiffuseAlpha },
-        { "MeshTangentsFollowTextureCoordinates", TestMeshTangentsFollowTextureCoordinates },
-        { "MeshTangentsSplitMirroredSeam", TestMeshTangentsSplitMirroredSeam },
-        { "MeshTangentsNeedTheirInputs", TestMeshTangentsNeedTheirInputs },
-        { "SceneImportNormalMap", TestSceneImportNormalMap },
-        { "SceneImportTangentsOfModels", TestSceneImportTangentsOfModels },
-        { "SceneImportLightRange", TestSceneImportLightRange },
-        { "SceneImportFbxSpotCone", TestSceneImportFbxSpotCone },
-        { "SceneImportLengthsInMeters", TestSceneImportLengthsInMeters },
-        { "SceneImportBuildsNodeTree", TestSceneImportBuildsNodeTree },
-        { "GltfUri", TestGltfUri },
-        { "GltfReaderReadsFixtures", TestGltfReaderReadsFixtures },
-        { "GltfReaderValues", TestGltfReaderValues },
-        { "GltfReaderRejects", TestGltfReaderRejects },
-        { "GltfAccessorValues", TestGltfAccessorValues },
-        { "GltfAccessorBounds", TestGltfAccessorBounds },
-        { "SceneImportTextureOrigins", TestSceneImportTextureOrigins },
-        { "SceneImporterFactorySpec", TestSceneImporterFactorySpec },
-        { "ModelNodeBuilderLightAndShadow", TestModelNodeBuilderLightAndShadow },
-        { "GltfImportGeometry", TestGltfImportGeometry },
-        { "GltfImportNodes", TestGltfImportNodes },
-        { "GltfImportAnimations", TestGltfImportAnimations },
-        { "GltfImportAnimationNames", TestGltfImportAnimationNames },
-        { "GltfImportAnimationProblems", TestGltfImportAnimationProblems },
-        { "GltfImportExtensions", TestGltfImportExtensions },
-        { "GltfImportTextures", TestGltfImportTextures },
-        { "GltfImportDamagedFiles", TestGltfImportDamagedFiles },
-        { "GltfWriterRoundTrip", TestGltfWriterRoundTrip },
-        { "GltfExportRoundTrip", TestGltfExportRoundTrip },
-        { "GltfExportValues", TestGltfExportValues },
-        { "GltfExportSharedData", TestGltfExportSharedData },
-        { "GltfExportFiles", TestGltfExportFiles },
-        { "NodeTreeRoundTrip", TestNodeTreeRoundTrip },
-        { "NodeTreeReaderWarnings", TestNodeTreeReaderWarnings },
-        { "NodeTreeReaderRoot", TestNodeTreeReaderRoot },
-        { "GltfImportCameras", TestGltfImportCameras },
-        { "NodeTreeCameras", TestNodeTreeCameras },
-        { "GltfImportNodeVisibility", TestGltfImportNodeVisibility },
-        { "NodeTreeVisibility", TestNodeTreeVisibility },
-        { "NodeTreeSingleNode", TestNodeTreeSingleNode },
-        { "GltfImportChooseScene", TestGltfImportChooseScene },
-        { "NodeTreeAnimations", TestNodeTreeAnimations },
-        { "NodeTreeAnimationWarnings", TestNodeTreeAnimationWarnings },
-        { "GltfExportAnimationProblems", TestGltfExportAnimationProblems },
-        { "GltfExportKeepsSourceImages", TestGltfExportKeepsSourceImages },
-        { "GltfExportRestoresFiles", TestGltfExportRestoresFiles },
-        { "NodeTreeReaderRenderStates", TestNodeTreeReaderRenderStates },
-        { "CameraBoundariesAndKeyboard", TestCameraBoundariesAndKeyboard },
-        { "CameraBindingsAndGestures", TestCameraBindingsAndGestures },
+        {"OrbitCamera", TestOrbitCamera},
+        {"OrbitCameraController", TestOrbitCameraController},
+        {"WxInputStateMachine", TestWxInputStateMachine},
+        {"WxInputTapWithinOneFrame", TestWxInputTapWithinOneFrame},
+        {"RealGltfImports", TestRealGltfImports},
+        {"SceneImportKeepsGeometry", TestSceneImportKeepsGeometry},
+        {"SceneImportTextureCoordinates", TestSceneImportTextureCoordinates},
+        {"SceneImportTextureFallback", TestSceneImportTextureFallback},
+        {"SceneImportAlphaMode", TestSceneImportAlphaMode},
+        {"SceneImportAlphaBlending", TestSceneImportAlphaBlending},
+        {"SceneImportTextureWrap", TestSceneImportTextureWrap},
+        {"SceneImportDoubleSided", TestSceneImportDoubleSided},
+        {"SceneImportFlattenMirroredWinding", TestSceneImportFlattenMirroredWinding},
+        {"SceneImportMixedPrimitives", TestSceneImportMixedPrimitives},
+        {"SceneImportWithoutTriangles", TestSceneImportWithoutTriangles},
+        {"SceneImportColladaDiffuseAlpha", TestSceneImportColladaDiffuseAlpha},
+        {"MeshTangentsFollowTextureCoordinates", TestMeshTangentsFollowTextureCoordinates},
+        {"MeshTangentsSplitMirroredSeam", TestMeshTangentsSplitMirroredSeam},
+        {"MeshTangentsNeedTheirInputs", TestMeshTangentsNeedTheirInputs},
+        {"SceneImportNormalMap", TestSceneImportNormalMap},
+        {"SceneImportTangentsOfModels", TestSceneImportTangentsOfModels},
+        {"SceneImportLightRange", TestSceneImportLightRange},
+        {"SceneImportFbxSpotCone", TestSceneImportFbxSpotCone},
+        {"SceneImportLengthsInMeters", TestSceneImportLengthsInMeters},
+        {"SceneImportBuildsNodeTree", TestSceneImportBuildsNodeTree},
+        {"GltfUri", TestGltfUri},
+        {"GltfReaderReadsFixtures", TestGltfReaderReadsFixtures},
+        {"GltfReaderValues", TestGltfReaderValues},
+        {"GltfReaderRejects", TestGltfReaderRejects},
+        {"GltfAccessorValues", TestGltfAccessorValues},
+        {"GltfAccessorBounds", TestGltfAccessorBounds},
+        {"SceneImportTextureOrigins", TestSceneImportTextureOrigins},
+        {"SceneImporterFactorySpec", TestSceneImporterFactorySpec},
+        {"ModelNodeBuilderLightAndShadow", TestModelNodeBuilderLightAndShadow},
+        {"GltfImportGeometry", TestGltfImportGeometry},
+        {"GltfImportNodes", TestGltfImportNodes},
+        {"GltfImportAnimations", TestGltfImportAnimations},
+        {"GltfImportAnimationNames", TestGltfImportAnimationNames},
+        {"GltfImportAnimationProblems", TestGltfImportAnimationProblems},
+        {"GltfImportExtensions", TestGltfImportExtensions},
+        {"GltfImportTextures", TestGltfImportTextures},
+        {"GltfImportDamagedFiles", TestGltfImportDamagedFiles},
+        {"GltfWriterRoundTrip", TestGltfWriterRoundTrip},
+        {"GltfExportRoundTrip", TestGltfExportRoundTrip},
+        {"GltfExportValues", TestGltfExportValues},
+        {"GltfExportSharedData", TestGltfExportSharedData},
+        {"GltfPbrMaterial", TestGltfPbrMaterial},
+        {"GltfImportShadingModel", TestGltfImportShadingModel},
+        {"GltfExportDefaultPhong", TestGltfExportDefaultPhong},
+        {"GltfExportPbrValues", TestGltfExportPbrValues},
+        {"GltfMaterialExtensions", TestGltfMaterialExtensions},
+        {"GltfExportFiles", TestGltfExportFiles},
+        {"NodeTreeRoundTrip", TestNodeTreeRoundTrip},
+        {"NodeTreeReaderWarnings", TestNodeTreeReaderWarnings},
+        {"NodeTreeReaderRoot", TestNodeTreeReaderRoot},
+        {"GltfImportCameras", TestGltfImportCameras},
+        {"NodeTreeCameras", TestNodeTreeCameras},
+        {"GltfImportNodeVisibility", TestGltfImportNodeVisibility},
+        {"NodeTreeVisibility", TestNodeTreeVisibility},
+        {"NodeTreeSingleNode", TestNodeTreeSingleNode},
+        {"GltfImportChooseScene", TestGltfImportChooseScene},
+        {"NodeTreeAnimations", TestNodeTreeAnimations},
+        {"NodeTreeAnimationWarnings", TestNodeTreeAnimationWarnings},
+        {"GltfExportAnimationProblems", TestGltfExportAnimationProblems},
+        {"GltfExportKeepsSourceImages", TestGltfExportKeepsSourceImages},
+        {"GltfExportRestoresFiles", TestGltfExportRestoresFiles},
+        {"NodeTreeReaderRenderStates", TestNodeTreeReaderRenderStates},
+        {"CameraBoundariesAndKeyboard", TestCameraBoundariesAndKeyboard},
+        {"CameraBindingsAndGestures", TestCameraBindingsAndGestures},
     };
 
     // Optional name filter (substring), like test_core and test_editor: test_engine_logic Geometry
