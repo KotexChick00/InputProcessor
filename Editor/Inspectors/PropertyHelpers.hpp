@@ -104,7 +104,7 @@ namespace Editor
         static Function Get(const wxPGProperty& property);
 
         // The merge key of the step an edit of field makes (EditorApplication::CommitEdit): a value changed notch by
-        // notch is one step. Empty for a switch: off and on again would be a step that does nothing.
+        // notch is one step. Empty for a switch or a choice: changed and changed back would be a step that does nothing.
         static std::string GetMergeKey(const wxPGProperty& property, const std::string& field);
     };
 }

@@ -788,7 +788,7 @@ sequenceDiagram
 
 Điều cần nhớ:
 
-- **Một thao tác là một bước.** Kéo gizmo hay kéo key chỉ được chốt khi thả chuột (hoặc khi mất capture, hay một lệnh khác chen vào). Mở một model là một bước. Sửa liên tiếp cùng một ô, mỗi lần cách nhau không quá 1 giây, cũng là một bước, vì chúng có cùng khóa gộp (`mergeKey`); hộp chọn (checkbox) không gộp.
+- **Một thao tác là một bước.** Kéo gizmo hay kéo key chỉ được chốt khi thả chuột (hoặc khi mất capture, hay một lệnh khác chen vào). Mở một model là một bước. Sửa liên tiếp cùng một ô, mỗi lần cách nhau không quá 1 giây, cũng là một bước, vì chúng có cùng khóa gộp (`mergeKey`); hộp chọn (checkbox) và ô lựa chọn (enum) không gộp.
 - **Không phải bước:** chọn node, camera của Editor, xem animation, vị trí ô trên đồ thị state, giá trị parameter lúc đang chạy, panel Lighting.
 - **New Scene xóa lịch sử.** Khi đang kéo gizmo hay key thì Undo bị từ chối, thanh trạng thái báo lý do.
 - **Lịch sử không giữ con trỏ node hay `EntityID` trần**: node có thể đã bị hủy và id có thể đã thuộc về node khác. Bước chỉ giữ `SceneNodeId` và bản ghi.

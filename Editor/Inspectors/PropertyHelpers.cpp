@@ -215,6 +215,8 @@ namespace Editor
 
     std::string PropertyEdit::GetMergeKey(const wxPGProperty& property, const std::string& field)
     {
-        return property.GetValueType() == "bool" ? std::string() : field;
+        const bool isChoice =
+            property.GetValueType() == "bool" || dynamic_cast<const wxEnumProperty*>(&property) != nullptr;
+        return isChoice ? std::string() : field;
     }
 }

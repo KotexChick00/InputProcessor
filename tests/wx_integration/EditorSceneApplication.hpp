@@ -222,6 +222,8 @@ public:
             &EditorSceneApplication::CheckUndoWhileLinking,
             &EditorSceneApplication::CheckUndoStateSteps,
             &EditorSceneApplication::CheckUndoSameFieldOfTwoAnimators,
+            &EditorSceneApplication::ShowNewCamera,
+            &EditorSceneApplication::CheckUndoChoiceChangedBack,
         };
         const size_t step = static_cast<size_t>(mFrame / FramesPerStep) - 1;
         (this->*Steps[step])();
@@ -967,6 +969,25 @@ private:
     {
         NewScene();
         CreateNode(Editor::NodePreset::Cube, nullptr);
+    }
+
+    void ShowNewCamera()
+    {
+        NewScene();
+        CreateNode(Editor::NodePreset::Camera, nullptr);
+    }
+
+    // A choice changed and changed back right away: two steps, or Undo would seem to do nothing.
+    void CheckUndoChoiceChangedBack()
+    {
+        const auto& camera = *GetSelected()->GetComponent<CoreEngine::CameraComponent>();
+        const auto projection = camera.GetProjection();
+        wxPropertyGrid& grid = *GetInspectorField("Projection").GetGrid();
+        grid.ChangePropertyValue(&GetInspectorField("Projection"), 1);
+        grid.ChangePropertyValue(&GetInspectorField("Projection"), 0);
+        assert(camera.GetProjection() == projection && GetUndoName() == "Change Camera Projection");
+        PressUndo();
+        assert(camera.GetProjection() != projection && GetUndoName() == "Change Camera Projection");
     }
 
     // The fields still show the node that Undo has just destroyed: they are filled again between two frames. A node

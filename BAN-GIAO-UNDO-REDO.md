@@ -39,7 +39,7 @@ Cập nhật: 2026-12-23. Code và số dòng được đối chiếu ở commit
 
 | Lỗi | Chỗ | Ghi chú |
 |---|---|---|
-| Đổi một ô lựa chọn (enum) rồi đổi lại trong 1 giây thành một bước không làm gì | `Editor/Inspectors/PropertyHelpers.cpp:216` | Chỉ `bool` không có khóa gộp. Sửa: trả khóa rỗng cho cả enum |
+| ~~Đổi một ô lựa chọn (enum) rồi đổi lại trong 1 giây thành một bước không làm gì~~ | `Editor/Inspectors/PropertyHelpers.cpp:216` | **Đã sửa:** ô enum không có khóa gộp; test `CheckUndoChoiceChangedBack` |
 | Undo việc xóa track làm vùng chọn sang track khác | `Editor/Panels/AnimationPanel.cpp:326` | Nhớ track theo số thứ tự. Add Key sau đó vào nhầm track |
 | Undo việc xóa transition có thể làm vùng chọn sang transition bên cạnh | `Editor/Panels/AnimatorGraphCtrl.cpp` | State nguồn đi theo id, transition vẫn theo số thứ tự |
 | Tên state bị từ chối, rồi Undo khi ô đã mất focus: có thể hoàn tác nhầm bước trước | `Editor/Inspectors/AnimatorStateInspector.cpp:37` | Chỉ đọc mã, chưa chứng minh được |
