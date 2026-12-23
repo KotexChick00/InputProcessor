@@ -1,5 +1,6 @@
 #include <Systems/Transform/TransformComponent.hpp>
 #include <Scene/Node.hpp>
+#include <glm/gtc/constants.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 
 namespace CoreEngine
@@ -20,6 +21,36 @@ namespace CoreEngine
         );
         const float longest = std::max({glm::length(cofactor[0]), glm::length(cofactor[1]), glm::length(cofactor[2])});
         return longest > 0.f ? cofactor / longest : cofactor;
+    }
+
+    // Whether two unit quaternions are one rotation, up to their last digits. A quaternion and its negative are.
+    static bool IsSameRotation(const glm::quat& a, const glm::quat& b)
+    {
+        constexpr float TOLERANCE = 1e-6f;
+        const float sign = glm::dot(a, b) < 0.f ? -1.f : 1.f;
+        return std::abs(a.x - sign * b.x) < TOLERANCE && std::abs(a.y - sign * b.y) < TOLERANCE &&
+            std::abs(a.z - sign * b.z) < TOLERANCE && std::abs(a.w - sign * b.w) < TOLERANCE;
+    }
+
+    // angles with whole turns added to each, to come as near to reference as they can (radians).
+    static glm::vec3 NearestTurns(const glm::vec3& angles, const glm::vec3& reference)
+    {
+        return angles + glm::two_pi<float>() * glm::round((reference - angles) / glm::two_pi<float>());
+    }
+
+    // The angles of a rotation with a yaw of 90 or -90 degrees that are nearest to reference. There x and z turn around
+    // one axis: the rotation only says x - z (at 90) or x + z (at -90). z stays and x takes the whole change.
+    static glm::vec3 LockedEuler(const glm::mat3& rotation, float cosYaw, const glm::vec3& reference)
+    {
+        const float yaw = std::atan2(-rotation[0][2], cosYaw);
+        const float side = yaw > 0.f ? 1.f : -1.f;
+        const float combined = std::atan2(side * rotation[1][0], rotation[1][1]); // x - side * z
+        const float pitch = NearestTurns(glm::vec3(combined + side * reference.z), glm::vec3(reference.x)).x;
+
+        const glm::vec2 yaws =
+            NearestTurns(glm::vec3(yaw, glm::pi<float>() - yaw, 0.f), glm::vec3(reference.y, reference.y, 0.f));
+        const bool isFirst = std::abs(yaws.x - reference.y) <= std::abs(yaws.y - reference.y);
+        return {pitch, isFirst ? yaws.x : yaws.y, reference.z};
     }
 
     TransformComponent::TransformComponent()
@@ -51,17 +82,40 @@ namespace CoreEngine
     void TransformComponent::SetRotation(const glm::quat& rotation)
     {
         mRotation = glm::normalize(rotation);
+        FollowRotationEuler();
         MarkDirty();
     }
 
     void TransformComponent::SetRotationEuler(const glm::vec3& eulerRadians)
     {
-        SetRotation(glm::quat(eulerRadians));
+        mRotationEuler = eulerRadians;
+        mRotation = glm::normalize(glm::quat(eulerRadians));
+        MarkDirty();
     }
 
     glm::vec3 TransformComponent::GetRotationEuler() const
     {
-        return glm::eulerAngles(mRotation);
+        if (IsSameRotation(glm::normalize(glm::quat(mRotationEuler)), mRotation))
+        {
+            return mRotationEuler;
+        }
+
+        const glm::mat3 matrix = glm::mat3_cast(mRotation);
+        const float cosYaw = std::hypot(matrix[0][0], matrix[0][1]);
+        if (cosYaw < 1e-3f) // Within 0.06 degrees of the lock, where eulerAngles gives x and z from rounding errors
+        {
+            return LockedEuler(matrix, cosYaw, mRotationEuler);
+        }
+
+        // Two sets of angles give a rotation, each with any whole turns: (x, y, z) and (x + pi, pi - y, z + pi).
+        const glm::vec3 angles = glm::eulerAngles(mRotation);
+        const glm::vec3 first = NearestTurns(angles, mRotationEuler);
+        const glm::vec3 second = NearestTurns(
+            {angles.x + glm::pi<float>(), glm::pi<float>() - angles.y, angles.z + glm::pi<float>()}, mRotationEuler
+        );
+        const glm::vec3 toFirst = first - mRotationEuler;
+        const glm::vec3 toSecond = second - mRotationEuler;
+        return glm::dot(toFirst, toFirst) <= glm::dot(toSecond, toSecond) ? first : second;
     }
 
     void TransformComponent::Rotate(float angleRadians, const glm::vec3& localAxis)
@@ -187,6 +241,7 @@ namespace CoreEngine
         if (scale.x != 0.f && scale.y != 0.f && scale.z != 0.f)
         {
             mRotation = glm::normalize(glm::quat_cast(glm::mat3(axisX / scale.x, axisY / scale.y, axisZ / scale.z)));
+            FollowRotationEuler();
         }
         MarkDirty();
     }

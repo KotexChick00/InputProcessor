@@ -60,7 +60,7 @@ Các thuộc tính có sẵn được đăng ký trong `Property/BuiltInAnimatab
 |---|---|---|
 | `Transform.Position`, `Transform.Scale` | `glm::vec3` | tọa độ cục bộ của node |
 | `Transform.Rotation` | `glm::quat` | luôn quay theo cung ngắn nhất |
-| `Transform.RotationEuler` | `glm::vec3` | radian; quay được hơn nửa vòng (0 → 2π là một vòng đủ) |
+| `Transform.RotationEuler` | `glm::vec3` | radian; quay được hơn nửa vòng (0 → 2π là một vòng đủ), cả với key ghi bằng Add Key |
 | `DirectionalLight.Color`, `PointLight.Color`, `SpotLight.Color` | `ColorRGBA` | |
 | `DirectionalLight.Intensity`, `PointLight.Intensity`, `SpotLight.Intensity` | `float` | |
 | `PointLight.Range`, `SpotLight.Range` | `float` | |
@@ -209,7 +209,7 @@ Trước lần đầu ghi vào một thuộc tính, animator nhớ giá trị đ
 
 - Sửa tay một thuộc tính đang được animate trong lúc chạy, tạm dừng hoặc xem thử thì chỗ sửa đó mất khi `Stop`. Trong Editor nó cũng không thành một bước Undo.
 - `SwapSceneValues()` tạm tráo tư thế với các giá trị đã nhớ, gọi lần nữa thì tráo lại. Lịch sử của Editor dùng nó để đọc cảnh như khi không có animation.
-- Giá trị được nhớ và trả lại nguyên từng chữ số. Component giữ phép quay bằng quaternion, nên đọc `Transform.RotationEuler` rồi ghi lại thì lệch ở những chữ số cuối. Vì vậy khi track ghi góc Euler, animator nhớ `Transform.Rotation` (`AnimatablePropertyRegistry::SetStored`).
+- Giá trị được nhớ và trả lại nguyên từng chữ số. Component giữ phép quay bằng quaternion, nên đọc `Transform.RotationEuler` rồi ghi lại thì lệch ở những chữ số cuối. Vì vậy khi track ghi góc Euler, animator nhớ `Transform.Rotation` (`AnimatablePropertyRegistry::SetStored`). Quaternion lại không nói được góc Euler nào đã có (0° hay 360°), nên nó nhớ kèm `Transform.RotationEuler` (`SetCompanion`): trả góc trước, rồi trả đúng quaternion.
 - Node bị hủy giữa chừng thì được bỏ qua. Id của entity được dùng lại, nên node được nhận ra bằng id cùng số thế hệ (`EntityManager::GetGeneration`).
 - Hủy `AnimatorComponent` thì không trả lại gì; gọi `Stop()` trước nếu cần.
 

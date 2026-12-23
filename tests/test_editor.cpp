@@ -824,6 +824,28 @@ static void TestComponentRecordersRotation()
     CHECK(missed == 0);
 }
 
+// A full turn leaves the rotation as it was and is still an edit of the angles, which Undo gives back.
+static void TestComponentRecordersEulerTurns()
+{
+    const IComponentRecorder* recorder = ComponentRecorders::Find("Transform");
+    CHECK(recorder != nullptr);
+    if (recorder == nullptr)
+    {
+        return;
+    }
+    const Unique<Node> node = Node::Create();
+    auto* transform = node->AddComponent<TransformComponent>();
+    const Shared<const IComponentRecord> before = recorder->Capture(*node);
+    transform->SetRotationEuler({0.0f, glm::radians(360.0f), 0.0f});
+    CHECK(!recorder->Matches(*node, before.get()));
+    const Shared<const IComponentRecord> turned = recorder->Capture(*node);
+    recorder->Apply(*node, before.get());
+    CHECK(glm::length(transform->GetRotationEuler()) < 0.001f);
+    recorder->Apply(*node, turned.get());
+    CHECK(std::abs(glm::degrees(transform->GetRotationEuler().y) - 360.0f) < 0.01f);
+    CHECK(recorder->Matches(*node, turned.get()));
+}
+
 static void TestMeshPrimitives()
 {
     CheckPrimitive(PrimitiveShape::Cube, glm::vec3(-0.5f), glm::vec3(0.5f), true);
@@ -3300,6 +3322,7 @@ int main(int argc, char** argv)
         {"ComponentRecordersMesh", TestComponentRecordersMesh},
         {"ComponentRecordersCamera", TestComponentRecordersCamera},
         {"ComponentRecordersRotation", TestComponentRecordersRotation},
+        {"ComponentRecordersEulerTurns", TestComponentRecordersEulerTurns},
         {"SceneHistoryDelete", TestSceneHistoryDelete},
         {"SceneHistoryEntityIdReused", TestSceneHistoryEntityIdReused},
         {"SceneHistoryCreate", TestSceneHistoryCreate},

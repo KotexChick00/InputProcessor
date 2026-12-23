@@ -803,6 +803,57 @@ static void TestAnimatorStopSharedRotation()
     ECS::Shutdown();
 }
 
+// Euler keys recorded at a yaw of 0 and 120 degrees turn the node around its up axis, the short way of the angles.
+static void TestAnimatorRecordEulerKeys()
+{
+    {
+        const Unique<Node> root = Node::Create("Hero");
+        TransformComponent* transform = root->AddComponent<TransformComponent>();
+        const Shared<AnimatorController> controller = std::make_shared<AnimatorController>("Turns");
+        const Shared<AnimationClip> clip = controller->CreateClip("Turn", AnimationWrapMode::Once);
+        auto* track = clip->AddTrack<glm::vec3>("", "Transform.RotationEuler");
+        CHECK(track->RecordKey(*root, 0.f, KeyInterpolationSpec::Linear));
+        transform->SetRotationEuler({0.f, glm::radians(120.f), 0.f});
+        CHECK(track->RecordKey(*root, 1.f, KeyInterpolationSpec::Linear));
+        for (const float time : {0.25f, 0.5f})
+        {
+            CHECK(track->Apply(*root, time));
+            CHECK(Vec3Near(transform->GetRotation() * glm::vec3(0.f, 1.f, 0.f), {0.f, 1.f, 0.f}));
+        }
+    }
+    ECS::Shutdown();
+}
+
+// Stop gives back the Euler angles that were there, not only the rotation, whichever of the two kinds of track wrote.
+static void TestAnimatorStopKeepsEulerAngles()
+{
+    {
+        const Unique<Node> root = Node::Create("Hero");
+        TransformComponent* transform = root->AddComponent<TransformComponent>();
+        const Shared<AnimatorController> controller = std::make_shared<AnimatorController>("Turns");
+        const Shared<AnimationClip> euler = controller->CreateClip("Euler", AnimationWrapMode::Loop);
+        euler->AddTrack<glm::vec3>("", "Transform.RotationEuler")->AddKey(0.f, {0.f, 1.f, 0.f});
+        const Shared<AnimationClip> quaternion = controller->CreateClip("Quaternion", AnimationWrapMode::Loop);
+        quaternion->AddTrack<glm::quat>("", "Transform.Rotation")
+            ->AddKey(0.f, glm::angleAxis(1.f, glm::vec3(1.f, 0.f, 0.f)));
+        AnimatorComponent* animator = root->AddComponent<AnimatorComponent>(controller);
+        const glm::vec3 written(0.f, glm::radians(270.f), 0.f);
+        for (const auto& order : {std::vector{euler}, std::vector{euler, quaternion}, std::vector{quaternion, euler}})
+        {
+            transform->SetRotationEuler(written);
+            const glm::quat before = transform->GetRotation();
+            for (const Shared<AnimationClip>& clip : order)
+            {
+                animator->PreviewClip(*clip, 0.f);
+            }
+            animator->Stop();
+            CHECK(IsSameTurn(transform->GetRotation(), before));
+            CHECK(Vec3Near(transform->GetRotationEuler(), written));
+        }
+    }
+    ECS::Shutdown();
+}
+
 // A clip that holds the node at the given x, on the path from the animator's node.
 static Shared<AnimatorController> MakeHoldController(const std::string& path, float x)
 {
@@ -1383,6 +1434,8 @@ int main(int argc, char** argv)
         {"AnimatorStopSharedRotation", TestAnimatorStopSharedRotation},
         {"AnimatorStopTwoAnimators", TestAnimatorStopTwoAnimators},
         {"AnimatorStopExactRotation", TestAnimatorStopExactRotation},
+        {"AnimatorRecordEulerKeys", TestAnimatorRecordEulerKeys},
+        {"AnimatorStopKeepsEulerAngles", TestAnimatorStopKeepsEulerAngles},
         {"AnimatorStopWithoutTarget", TestAnimatorStopWithoutTarget},
         {"AnimatorSwapSceneValues", TestAnimatorSwapSceneValues},
         {"AnimatorRemoveState", TestAnimatorRemoveState},

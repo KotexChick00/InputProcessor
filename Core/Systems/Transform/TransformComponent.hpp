@@ -27,7 +27,9 @@ namespace CoreEngine
         // --- Local rotation ---
         CORE_FORCE_INLINE const glm::quat& GetRotation() const { return mRotation; }
         void SetRotation(const glm::quat& rotation);
-        // Euler angles in radians (pitch around X, yaw around Y, roll around Z).
+        // Euler angles in radians (pitch around X, yaw around Y, roll around Z). Many angles give one rotation: the getter
+        // gives the ones set here as long as the rotation stays theirs (120 or 360 degrees of yaw stay). A rotation set
+        // another way moves them to the angles of it nearest to the ones before, so many small turns add up.
         void SetRotationEuler(const glm::vec3& eulerRadians);
         glm::vec3 GetRotationEuler() const;
         // Rotates by angleRadians around an axis of the entity's local space.
@@ -80,11 +82,14 @@ namespace CoreEngine
         glm::vec3 GetDirection(const glm::vec3& localAxis) const;
         // Recomputes the cached matrices when this transform, its parent or the parent's matrices changed.
         void UpdateMatrices() const;
+        // Brings mRotationEuler along after mRotation was set another way.
+        void FollowRotationEuler() { mRotationEuler = GetRotationEuler(); }
 
     private:
         glm::vec3 mPosition = glm::vec3(0.f);
         glm::quat mRotation = glm::quat(1.f, 0.f, 0.f, 0.f);
         glm::vec3 mScale = glm::vec3(1.f);
+        glm::vec3 mRotationEuler = glm::vec3(0.f); // Angles of mRotation, the ones it was reached with
 
         // Cache, updated by UpdateMatrices() (mutable: written by the const getters)
         mutable glm::mat4 mLocalMatrix = glm::mat4(1.f);

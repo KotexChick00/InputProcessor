@@ -19,8 +19,8 @@ namespace CoreEngine
         AnimatedValueBackup(const AnimatedValueBackup&) = delete;
         AnimatedValueBackup& operator=(const AnimatedValueBackup&) = delete;
 
-        // Call before track writes to target. Keeps the current value of its property, unless this backup or another
-        // one keeps one already.
+        // Call before track writes to target. Keeps the current value of its property (and of that one's companion),
+        // unless this backup or another one keeps one already.
         void Keep(const Node& target, const IAnimationTrack& track);
         // Gives back every value no other backup holds and forgets them all. A node destroyed since is left out.
         void Restore();
@@ -44,6 +44,7 @@ namespace CoreEngine
             uint32_t TakenOff = 0;         // How many backups holding it have taken the pose off
         };
 
+        void KeepProperty(const Node& target, const IAnimatableProperty& property);
         static TargetID GetTargetID(ECS::EntityID entity);
         // Null when the node is gone.
         static Node* FindTarget(const TargetID& targetID);

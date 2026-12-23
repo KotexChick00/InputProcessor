@@ -97,14 +97,24 @@ namespace Editor
         {
             glm::vec3 Position;
             glm::quat Rotation;
+            glm::vec3 RotationEuler; // Says what the rotation can't: 0 and 360 degrees are one quaternion
             glm::vec3 Scale;
 
             bool operator==(const TransformValues& other) const
             {
-                return Position == other.Position && Scale == other.Scale && IsSameRotation(Rotation, other.Rotation);
+                return Position == other.Position && Scale == other.Scale && IsSameRotation(Rotation, other.Rotation) &&
+                    IsSameAngles(RotationEuler, other.RotationEuler);
             }
 
         private:
+            // A real edit of an angle changes the rotation, so this only has to tell other angles of one rotation
+            // apart, which differ by far more than the tolerance (radians).
+            static bool IsSameAngles(const glm::vec3& a, const glm::vec3& b)
+            {
+                constexpr float Tolerance = 1e-3f;
+                return glm::all(glm::lessThan(glm::abs(a - b), glm::vec3(Tolerance)));
+            }
+
             // SetRotation normalizes what it gets, so a rotation given back differs in its last digits. A quaternion
             // and its negative are the same rotation.
             static bool IsSameRotation(const glm::quat& a, const glm::quat& b)
@@ -125,12 +135,17 @@ namespace Editor
         protected:
             TransformValues Read(const TransformComponent& transform) const override
             {
-                return {transform.GetPosition(), transform.GetRotation(), transform.GetScale()};
+                return {
+                    transform.GetPosition(),
+                    transform.GetRotation(),
+                    transform.GetRotationEuler(),
+                    transform.GetScale()};
             }
 
             void Write(TransformComponent& transform, const TransformValues& values) const override
             {
                 transform.SetPosition(values.Position);
+                transform.SetRotationEuler(values.RotationEuler); // First: SetRotation gives the exact quaternion back
                 transform.SetRotation(values.Rotation);
                 transform.SetScale(values.Scale);
             }

@@ -1157,6 +1157,67 @@ static void TestTransformZeroScale()
 
 // Lights shine and cameras look along the axes of the model matrix, as the meshes beside them are drawn: also under a
 // parent with a mirroring or non-uniform scale.
+// The Euler angles written are read back, also where the quaternion alone gives others (a yaw beyond 90 degrees).
+static void TestTransformRotationEuler()
+{
+    TransformComponent transform;
+    const auto shows = [&transform](const glm::vec3& degrees) {
+        const glm::vec3 difference = glm::degrees(transform.GetRotationEuler()) - degrees;
+        return glm::all(glm::lessThan(glm::abs(difference), glm::vec3(0.01f)));
+    };
+    for (const glm::vec3& degrees : {
+             glm::vec3(0.f, 120.f, 0.f),
+             glm::vec3(0.f, 270.f, 0.f),
+             glm::vec3(0.f, 360.f, 0.f),
+             glm::vec3(-200.f, 95.f, 450.f),
+         })
+    {
+        transform.SetRotationEuler(glm::radians(degrees));
+        CHECK(shows(degrees));
+    }
+
+    // A rotation set another way reads as the angles nearest to the last written ones
+    transform.SetRotationEuler(glm::radians(glm::vec3(0.f, 120.f, 0.f)));
+    transform.SetRotation(glm::angleAxis(glm::radians(130.f), glm::vec3(0.f, 1.f, 0.f)));
+    CHECK(shows({0.f, 130.f, 0.f}));
+    // and going back to the written rotation gives the written angles again
+    transform.SetRotationEuler(glm::radians(glm::vec3(0.f, 270.f, 0.f)));
+    const glm::quat written = transform.GetRotation();
+    transform.SetRotation(glm::angleAxis(glm::radians(10.f), glm::vec3(1.f, 0.f, 0.f)));
+    transform.SetRotation(written);
+    CHECK(shows({0.f, 270.f, 0.f}));
+}
+
+// A rotation turned little by little (a gizmo drag, Rotate in a script) adds up in the angles, past half a turn and
+// through a yaw of 90 degrees, where x and z turn around one axis.
+static void TestTransformRotationEulerFollows()
+{
+    for (const float tilt : {0.f, 30.f})
+    {
+        TransformComponent transform;
+        const glm::quat tilted = glm::angleAxis(glm::radians(tilt), glm::vec3(1.f, 0.f, 0.f));
+        transform.SetRotation(tilted);
+        float largestError = 0.f;
+        for (int step = 1; step <= 720; ++step)
+        {
+            const float yaw = static_cast<float>(step);
+            transform.SetRotation(glm::angleAxis(glm::radians(yaw), glm::vec3(0.f, 1.f, 0.f)) * tilted);
+            const glm::vec3 difference = glm::degrees(transform.GetRotationEuler()) - glm::vec3(tilt, yaw, 0.f);
+            largestError =
+                std::max({largestError, std::abs(difference.x), std::abs(difference.y), std::abs(difference.z)});
+        }
+        std::cout << "    tilt " << tilt << ": largest error " << largestError << " degrees\n";
+        CHECK(largestError < 0.1f);
+    }
+
+    TransformComponent transform;
+    for (int step = 0; step < 100; ++step)
+    {
+        transform.Rotate(glm::radians(-2.f), {0.f, 1.f, 0.f});
+    }
+    CHECK(std::abs(glm::degrees(transform.GetRotationEuler().y) + 200.f) < 0.1f);
+}
+
 static void TestTransformDirections()
 {
     const auto axis = [](const TransformComponent& transform, const glm::vec3& local) {
@@ -1866,6 +1927,8 @@ int main(int argc, char** argv)
         {"NodeHierarchy", TestNodeHierarchy},
         {"NodeTransform", TestNodeTransform},
         {"TransformZeroScale", TestTransformZeroScale},
+        {"TransformRotationEuler", TestTransformRotationEuler},
+        {"TransformRotationEulerFollows", TestTransformRotationEulerFollows},
         {"TransformDirections", TestTransformDirections},
         {"Scripts", TestScripts},
         {"SystemManagerLifecycle", TestSystemManagerLifecycle},

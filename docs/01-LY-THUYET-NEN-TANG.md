@@ -109,7 +109,7 @@ Local = T(position) · R(rotation) · S(scale)
 
 Áp lên đỉnh theo thứ tự: co giãn → quay → dịch chuyển.
 
-**Vì sao dùng quaternion thay vì góc Euler cho góc quay?** Tránh *gimbal lock*, nội suy và hợp góc quay gọn, và không tích lũy sai số kiểu ma trận. `SetRotationEuler` chỉ để nhập/hiển thị cho con người.
+**Vì sao dùng quaternion thay vì góc Euler cho góc quay?** Tránh *gimbal lock*, nội suy và hợp góc quay gọn, và không tích lũy sai số kiểu ma trận. `SetRotationEuler` chỉ để nhập/hiển thị cho con người. Nhiều bộ góc cho cùng một phép quay, và từ quaternion chỉ lấy lại được góc Y trong ±90°, nên `TransformComponent` nhớ bộ góc ghi lần cuối: `GetRotationEuler` trả đúng nó khi phép quay còn khớp, còn nếu phép quay được đặt cách khác (`SetRotation`: gizmo, script, track quaternion) thì góc nhớ đi theo, lấy bộ tương đương gần góc trước nhất, nên nhiều bước xoay nhỏ cộng dồn được quá nửa vòng. Ở Y = ±90° (gimbal lock) phép quay chỉ cho biết x−z hoặc x+z: z giữ nguyên, x nhận phần thay đổi.
 
 ### Cây cảnh (scene graph)
 

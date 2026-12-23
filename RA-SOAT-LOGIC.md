@@ -1,6 +1,6 @@
 # Rà soát logic nghiệp vụ
 
-Ngày 2026-12-23, ở commit `d7a66dc`. Phạm vi: đọc hết mã của `Core/`, `Domain/`, `Editor/` và `main.cpp`; không gồm `tests/`, `examples/` và thư viện ngoài. Đợt này chỉ ghi lại phát hiện. Sau đó mười một lỗi đã được sửa, mỗi lỗi kèm test: năm lỗi ở mục "Sửa trước", rồi N2, N3, N4, rồi L7 và L8, rồi L6, L14, T6, T2 và T3; phần mô tả bên dưới, số dòng và số liệu vẫn là của commit trên.
+Ngày 2026-12-23, ở commit `d7a66dc`. Phạm vi: đọc hết mã của `Core/`, `Domain/`, `Editor/` và `main.cpp`; không gồm `tests/`, `examples/` và thư viện ngoài. Đợt này chỉ ghi lại phát hiện. Sau đó mười bảy lỗi đã được sửa, mỗi lỗi kèm test: năm lỗi ở mục "Sửa trước", rồi N2, N3, N4, rồi L7 và L8, rồi L6, L14, T6, T2, T3, T4 và N8; phần mô tả bên dưới, số dòng và số liệu vẫn là của commit trên.
 
 - **T**: trái lý thuyết đồ họa hoặc animation.
 - **N**: trái với cách đa số người dùng làm, hoặc với các phần mềm quen thuộc như Unity và Blender.
@@ -49,7 +49,7 @@ Lúc rà soát Editor chưa có undo, nên L1, L2, N1 và N3 đều không lấy
 | T1 | Cao | (đã sửa) Bỏ qua `Ks`, `Ns`, `Ke` của OBJ, FBX, DAE | Chạy |
 | T2 | Cao | (đã sửa) Skybox co thành ô nhỏ với camera trực giao | Chạy |
 | T3 | Vừa | (đã sửa) Vệt sáng sai chỗ với camera trực giao | Chạy |
-| T4 | Vừa | Key góc Euler làm vật lộn nhào thay vì xoay một trục | Chạy |
+| T4 | Vừa | (đã sửa) Key góc Euler làm vật lộn nhào thay vì xoay một trục | Chạy |
 | T5 | Vừa | Bóng của đèn Directional biến mất khi camera lùi xa | Chạy |
 | T6 | Vừa | (đã sửa) Hướng của đèn và camera sai khi node cha có tỉ lệ âm hoặc không đều | Chạy |
 | T7 | Vừa | `CrossFade` giữa lúc đang chuyển làm tư thế nhảy | Chạy |
@@ -65,7 +65,7 @@ Lúc rà soát Editor chưa có undo, nên L1, L2, N1 và N3 đều không lấy
 | N5 | Vừa | Kéo Opacity không có tác dụng | Chạy |
 | N6 | Vừa | Tắt ngọn đèn duy nhất thì cảnh sáng lên | Chạy |
 | N7 | Vừa | Camera ở trong phòng thì không chọn được đồ vật bên trong | Chạy |
-| N8 | Vừa | Gõ góc Y = 120, chọn lại node thì thấy 180, 60, 180 | Chạy |
+| N8 | Vừa | (đã sửa) Gõ góc Y = 120, chọn lại node thì thấy 180, 60, 180 | Chạy |
 | N9 | Vừa | Nhánh đã thu gọn trong Hierarchy tự bung ra | Chạy |
 | N10 | Vừa | Không xem được qua node Camera | Đọc |
 | N11 | Thấp | New Scene giữ ánh sáng và phơi sáng của cảnh cũ | Chạy |
@@ -74,7 +74,7 @@ Lúc rà soát Editor chưa có undo, nên L1, L2, N1 và N3 đều không lấy
 | N14 | Thấp | Các điểm nhỏ khác trong Editor | Đọc |
 | N15 | Thấp | Kéo chuột xoay camera của `DomainDemo` ngược chiều với Editor | Đọc |
 
-Tổng: 46 mục, gồm 9 Cao, 21 Vừa, 16 Thấp. Đã sửa cả 9 mục Cao, 5 mục Vừa và 1 mục Thấp; còn 31 mục: 16 Vừa, 15 Thấp.
+Tổng: 46 mục, gồm 9 Cao, 21 Vừa, 16 Thấp. Đã sửa cả 9 mục Cao, 7 mục Vừa và 1 mục Thấp; còn 29 mục: 14 Vừa, 15 Thấp.
 
 ## L. Dễ gây lỗi
 
@@ -231,6 +231,8 @@ Tổng: 46 mục, gồm 9 Cao, 21 Vừa, 16 Thấp. Đã sửa cả 9 mục Cao,
 - **Nguyên nhân:** `Transform` chỉ giữ quaternion. Khi ghi key, góc được tính ngược lại và Y chỉ nằm trong ±90°, nên 120° thành (180, 60, 180). Thuộc tính này được thêm để quay hơn nửa vòng (`docs/04-ANIMATION.md:63`), nhưng nút Add Key không làm được điều đó.
 - **Dẫn chứng:** `Core/Systems/Transform/TransformComponent.cpp:50-53`, `Core/Systems/Animation/Property/BuiltInAnimatableProperties.cpp:51`, `Core/Systems/Animation/AnimationTrack.hpp` (`RecordKey`).
 - **Hướng sửa:** khi ghi key, chọn bộ góc tương đương gần key trước nhất; hoặc lưu góc Euler người dùng đã nhập cạnh quaternion. Cách thứ hai sửa luôn N8.
+- **Kiểm lại ở `2534db4`:** lỗi còn nguyên, đo được đúng các số trên.
+- **Đã sửa (chủ repo chọn cách thứ hai):** `TransformComponent` nhớ góc Euler ghi lần cuối cạnh quaternion; `GetRotationEuler` trả nó khi phép quay còn khớp. `SetRotation` (gizmo, `Rotate`, track quaternion) và `SetWorldMatrix` đưa góc đi theo, lấy bộ gần góc trước nhất, nên xoay dần quá nửa vòng vẫn cộng đúng (lúc đầu chưa làm: xoay gizmo 200° thì đọc ra −160°). Animator nhớ kèm góc này khi trả giá trị (`SetCompanion`), Undo ghi và so nó. File glTF không lưu nó: mở lại thì góc đọc từ quaternion. Test: `TransformRotationEuler`, `TransformRotationEulerFollows` (`test_core`), `AnimatorRecordEulerKeys`, `AnimatorStopKeepsEulerAngles` (`test_animation`), `ComponentRecordersEulerTurns` (`test_editor`).
 
 ### T5. Vùng bóng của đèn Directional (Vừa)
 
@@ -328,6 +330,7 @@ Tổng: 46 mục, gồm 9 Cao, 21 Vừa, 16 Thấp. Đã sửa cả 9 mục Cao,
 
 - **Đã thử:** gõ Y = 120, góc đọc lại từ quaternion là (180, 60, 180). Hướng của vật đúng, nhưng sửa tiếp một ô sẽ cho kết quả khó đoán.
 - **Dẫn chứng:** `Editor/Inspectors/TransformInspector.cpp:16` và `:30`. Cùng nguyên nhân với T4.
+- **Đã sửa** cùng T4: Inspector đọc lại đúng góc đã gõ.
 
 ### N9. Hierarchy tự bung ra (Vừa)
 

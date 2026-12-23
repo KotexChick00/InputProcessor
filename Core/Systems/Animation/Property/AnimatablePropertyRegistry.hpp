@@ -34,6 +34,9 @@ namespace CoreEngine
         // a quaternion. Reading one and writing it back changes the last digits, so whoever keeps a value keeps the
         // stored one (IAnimatableProperty::GetStored). Both are registered already.
         void SetStored(std::string_view name, std::string_view stored);
+        // The companion is kept and given back with the stored property name (IAnimatableProperty::GetCompanion).
+        // Both are registered already.
+        void SetCompanion(std::string_view name, std::string_view companion);
 
         // nullptr when no property has that name.
         const IAnimatableProperty* Find(std::string_view name) const;

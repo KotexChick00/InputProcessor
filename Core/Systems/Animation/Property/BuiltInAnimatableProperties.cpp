@@ -50,6 +50,8 @@ namespace CoreEngine
         // Euler angles in radians: unlike Rotation, keys can turn more than half a turn (0 -> 2*pi spins once).
         registry.Register<TransformComponent, glm::vec3>("Transform.RotationEuler", [](const TransformComponent& transform) { return transform.GetRotationEuler(); }, [](TransformComponent& transform, const glm::vec3& value) { transform.SetRotationEuler(value); });
         registry.SetStored("Transform.RotationEuler", "Transform.Rotation");
+        // The quaternion can't tell which Euler angles were there: they are given back first, then the exact rotation.
+        registry.SetCompanion("Transform.Rotation", "Transform.RotationEuler");
         registry.Register<TransformComponent, glm::vec3>("Transform.Scale", [](const TransformComponent& transform) { return transform.GetScale(); }, [](TransformComponent& transform, const glm::vec3& value) { transform.SetScale(value); });
 
         // --- Lights ---

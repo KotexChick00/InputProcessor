@@ -800,7 +800,7 @@ sequenceDiagram
 - **Bản ghi dùng chung, không chép thừa.** Phần không đổi giữ bản ghi cũ. Đỉnh của mesh được chia sẻ (`MeshComponent::ShareMeshData`) và chỉ được chép khi có người sửa. Texture vẫn thuộc resource manager.
 - **Tư thế của animation không phải là cảnh.** Lúc so, animator tạm trả giá trị của cảnh (`AnimatorComponent::SwapSceneValues`), nên Add Key giữa lúc xem thành một bước mà tư thế đang xem thì không.
 - **Animator do Undo dựng lại thì đứng yên**, kể cả khi bật Play On Start, vì animator vừa thêm trong Editor cũng chờ Play.
-- **Phép quay so có sai số** 10⁻⁶ cho mỗi thành phần của quaternion (hai quaternion ngược dấu là một), vì chuẩn hóa lại làm lệch chữ số cuối. Mọi giá trị khác so bằng tuyệt đối.
+- **Phép quay so có sai số** 10⁻⁶ cho mỗi thành phần của quaternion (hai quaternion ngược dấu là một), vì chuẩn hóa lại làm lệch chữ số cuối. Góc Euler đã ghi của `Transform` được nhớ và so kèm (sai số 10⁻³ radian): 0° và 360° là một quaternion nhưng là hai lần sửa. Mọi giá trị khác so bằng tuyệt đối.
 - **Đổi tên và đổi cha giữ track** ([tài liệu 04](04-ANIMATION.md#track-tìm-node-bằng-đường-dẫn)).
 
 Giới hạn: `ComponentRecorders` phải biết từng trường của component. Thiếu một trường thì sửa trường đó không sinh bước, và không có gì báo thiếu; xem [Thêm một component](#thêm-một-component).

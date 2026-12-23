@@ -21,6 +21,10 @@ namespace CoreEngine
         // property in a form that loses digits (AnimatablePropertyRegistry::SetStored).
         CORE_FORCE_INLINE const IAnimatableProperty& GetStored() const { return mStored != nullptr ? *mStored : *this; }
 
+        // A second value kept and given back with this stored one, because writing the other form changes it too
+        // (AnimatablePropertyRegistry::SetCompanion). Null: none.
+        CORE_FORCE_INLINE const IAnimatableProperty* GetCompanion() const { return mCompanion; }
+
         // True when node has the component holding this property.
         virtual bool IsAvailableOn(const Node& node) const = 0;
         // Factory method: an empty track of the right value type (AnimationTrack<T>) for this property on the
@@ -38,5 +42,6 @@ namespace CoreEngine
 
         std::string mName;
         const IAnimatableProperty* mStored = nullptr; // Null: itself
+        const IAnimatableProperty* mCompanion = nullptr;
     };
 }

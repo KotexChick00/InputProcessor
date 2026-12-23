@@ -25,6 +25,16 @@ namespace CoreEngine
     void AnimatedValueBackup::Keep(const Node& target, const IAnimationTrack& track)
     {
         const IAnimatableProperty& property = track.GetProperty()->GetStored();
+        KeepProperty(target, property);
+        // Kept after, so given back before: the property's own value has the last word.
+        if (const IAnimatableProperty* companion = property.GetCompanion())
+        {
+            KeepProperty(target, *companion);
+        }
+    }
+
+    void AnimatedValueBackup::KeepProperty(const Node& target, const IAnimatableProperty& property)
+    {
         const KeptKey key{GetTargetID(target.GetEntityID()), &property};
         if (mKept.contains(key))
         {
