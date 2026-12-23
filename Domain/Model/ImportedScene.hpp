@@ -8,6 +8,7 @@
 #include <glm/gtc/quaternion.hpp>
 
 #include <algorithm>
+#include <cmath>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -88,6 +89,21 @@ namespace Model {
 		bool HasVertexColors = false;
 		bool CastShadows = true;
 	};
+
+	// true: TRS đọc ra từ matrix (ghép lại thành recomposed) làm mất một phần của nó, tức matrix có shear. Mỗi cột của phần
+	// 3x3 được so theo độ dài của chính nó (tỉ lệ của trục đó), nên node rất nhỏ và rất lớn được xét như nhau; số hạng thứ
+	// hai là nhiễu làm tròn của ma trận float, cho cột gần bằng 0. Vị trí được chép nguyên nên không so.
+	inline bool IsShearDropped(const glm::mat4& matrix, const glm::mat4& recomposed) {
+		const float longest = std::max(
+			{ glm::length(glm::vec3(matrix[0])), glm::length(glm::vec3(matrix[1])), glm::length(glm::vec3(matrix[2])) }
+		);
+		for (int column = 0; column < 3; ++column) {
+			const float tolerance = 1e-4f * glm::length(glm::vec3(matrix[column])) + 1e-6f * longest;
+			// Viết ngược phép so để NaN (ma trận có số quá lớn) cũng tính là khác.
+			if (!(glm::length(recomposed[column] - matrix[column]) <= tolerance)) return true;
+		}
+		return !(std::fabs(recomposed[3][3] - matrix[3][3]) <= 1e-4f); // hàng cuối của ma trận
+	}
 
 	// Một node của file model, giữ nguyên transform cục bộ (không áp vào đỉnh).
 	struct ImportedNode {

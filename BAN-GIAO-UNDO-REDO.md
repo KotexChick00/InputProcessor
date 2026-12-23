@@ -9,7 +9,7 @@ Cập nhật: 2026-12-23. Code và số dòng được đối chiếu ở commit
 - **Tính năng đã xong:** Edit > Undo (`Ctrl+Z`) và Redo (`Ctrl+Y`) cho node, component và animation. L7 và L8 của [RA-SOAT-LOGIC.md](RA-SOAT-LOGIC.md) đã sửa.
 - **Chưa push, chưa có PR, chưa vào `master`.** Nhánh cắt từ `238d392` và hơn `origin/master` 14 commit (theo lần fetch gần nhất trên máy). Chủ repo dặn: hỏi trước mỗi commit, không push.
 - **Đã kiểm độc lập cả nhánh** (`238d392..1047297`): 0 lỗi Critical, 2 Important, 6 nhỏ. Bốn lỗi đã sửa ở `6c5d40c`, bốn lỗi nhỏ còn lại ở mục 4.
-- **Đã rà các phép so sánh số thực** theo yêu cầu của chủ repo: [RA-SOAT-SO-SANH.md](RA-SOAT-SO-SANH.md). Mới ghi lại, chưa sửa chỗ nào.
+- **Đã rà các phép so sánh số thực** theo yêu cầu của chủ repo: [RA-SOAT-SO-SANH.md](RA-SOAT-SO-SANH.md). S1 đã sửa (nhánh `claude/float-comparison-undo-redo-cf286b`); S2 đến S4 đang làm lần lượt.
 
 ## 2. Các commit
 
@@ -31,7 +31,7 @@ Cập nhật: 2026-12-23. Code và số dòng được đối chiếu ở commit
 ## 3. Việc tiếp theo
 
 1. **Chủ repo quyết định cách đưa nhánh vào `master`.**
-2. **Chủ repo chọn mục nào trong S1 đến S4** của [RA-SOAT-SO-SANH.md](RA-SOAT-SO-SANH.md) được sửa. Nên làm S1 trước: importer bỏ shear của node có tỉ lệ nhỏ mà không cảnh báo, trái với luật trong `CLAUDE.md`. S1 và S2 đổi importer, nên phải giữ các test mà `CLAUDE.md` nêu và xem lại trên một model glTF và một model FBX.
+2. **Chủ repo chọn mục nào trong S1 đến S4** của [RA-SOAT-SO-SANH.md](RA-SOAT-SO-SANH.md) được sửa. S1 đã sửa. S2 đổi importer, nên phải giữ các test mà `CLAUDE.md` nêu và xem lại trên một model glTF và một model FBX.
 3. **Bấm thử bằng tay** các mục "Chưa kiểm tra" ở mục 6.
 4. **Các lỗi nhỏ** ở mục 4, khi chủ repo muốn.
 

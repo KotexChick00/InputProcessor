@@ -1,6 +1,6 @@
 # Rà soát phép so sánh số thực
 
-Ngày 2026-12-23, ở commit `1047297`; số dòng đã tính cả các chỗ sửa sau lần kiểm cuối của nhánh Undo/Redo. Phạm vi: `Core/`, `Domain/`, `Editor/`, `main.cpp`, GLSL trong mã, và `tests/`; không gồm `Library/`, `examples/`. Đợt này chỉ ghi lại phát hiện, chưa sửa gì.
+Ngày 2026-12-23, ở commit `1047297`; số dòng đã tính cả các chỗ sửa sau lần kiểm cuối của nhánh Undo/Redo. Phạm vi: `Core/`, `Domain/`, `Editor/`, `main.cpp`, GLSL trong mã, và `tests/`; không gồm `Library/`, `examples/`. Đợt rà chỉ ghi lại phát hiện; mục nào đã sửa sau đó thì ghi **Đã sửa** ở đầu mục.
 
 **Cách tìm.** clang-tidy 22 với truy vấn riêng, chạy trên cả 172 file nguồn: mọi `==`, `!=` có số thực, kiểu của glm, kiểu của engine và container (cả trong `operator==` mặc định), mọi phép so với một ngưỡng. GLSL và các hàm như `std::equal` thì tìm bằng `grep`. So sánh để kiểm khoảng hợp lệ (`x > 0`, `x <= 0`, số lớn quá tầm của `float`) và để chia trường hợp (dấu của định thức, vật nằm ngoài vùng nhìn) không liệt kê, vì đó không phải so bằng.
 
@@ -10,23 +10,27 @@ Ngày 2026-12-23, ở commit `1047297`; số dòng đã tính cả các chỗ s�
 
 ### S1. Ngưỡng nhận ra shear không theo tỉ lệ của node
 
-- **Chỗ:** [GltfSceneImporter.cpp:129](Domain/Model/Gltf/GltfSceneImporter.cpp#L129), [AssimpSceneImporter.cpp:208](Domain/Model/Importers/AssimpModelImporter/AssimpSceneImporter.cpp#L208).
-- **Phép so:** `|a - b| <= 1e-4 * max(1, |b|)` cho từng phần tử của ma trận.
-- **Vì sao sai:** phần tử nhỏ hơn 1 được so với một ngưỡng cố định `1e-4`. Node có tỉ lệ 0,01 (cm sang m) có mọi phần tử cỡ 0,01, nên ngưỡng đó bằng 1 % của chúng. Ở đầu kia, node có tỉ lệ 1000 thì phần tử gần 0 cũng chỉ được lệch `1e-4`, nhỏ hơn sai số làm tròn.
-- **Đã đo** (importer glTF thật; 2000 phép xoay ngẫu nhiên cho cột 2, 200 cho mỗi góc của cột 3):
+**Đã sửa.**
 
-| Tỉ lệ của node | Không có shear mà vẫn cảnh báo | Góc shear nhỏ nhất, trong các góc đã thử, luôn được cảnh báo |
-|---|---|---|
-| 0,0001 | 0 % | không có, thử tới 45° |
-| 0,001 | 0 % | 10° |
-| 0,01 | 0 % | 1° |
-| 0,1 | 0 % | 0,1° |
-| 1 đến 100 | 0 % | 0,01° |
-| 1000 | 0,1 % | 0,01° |
-| 10 000 | 0,5 % | 0,01° |
+- **Chỗ cũ:** `GltfSceneImporter.cpp:129`, `AssimpSceneImporter.cpp:208` (commit `1047297`).
+- **Phép so cũ:** `|a - b| <= 1e-4 * max(1, |b|)` cho từng phần tử của ma trận.
+- **Nguyên nhân:** phần tử nhỏ hơn 1 được so với một ngưỡng cố định `1e-4`. Node có tỉ lệ 0,01 (cm sang m) có mọi phần tử cỡ 0,01, nên ngưỡng đó bằng 1 % của chúng. Ở đầu kia, node có tỉ lệ 1000 thì phần tử gần 0 cũng chỉ được lệch `1e-4`, nhỏ hơn sai số làm tròn.
+- **Đã đo trước khi sửa** (2000 phép xoay ngẫu nhiên không shear; 200 cho mỗi góc trong 0,01°, 0,1°, 1°, 10°, 45°; importer Assimp đọc file COLLADA):
 
-- **Hậu quả:** shear bị bỏ mà không báo, trái với luật "thứ gì importer bỏ thì có một mục trong `Warnings`". Importer Assimp dùng đúng công thức này nhưng chưa đo riêng.
-- **Hướng sửa:** so theo độ dài cột của ma trận (tỉ lệ của node) thay cho `max(1, |b|)`; phần vị trí không cần so.
+| Tỉ lệ của node | glTF: báo nhầm | glTF: góc nhỏ nhất luôn được cảnh báo | Assimp: báo nhầm | Assimp: góc nhỏ nhất luôn được cảnh báo |
+|---|---|---|---|---|
+| 0,0001 | 0 % | không có | 0 % | không có (45°: 2/200) |
+| 0,001 | 0 % | 10° | 0 % | 45° |
+| 0,01 | 0 % | 1° | 0 % | 10° |
+| 0,1 | 0 % | 0,1° | 0 % | 1° |
+| 1 | 0 % | 0,01° | 0 % | 0,1° |
+| 100 | 0 % | 0,01° | 0 % | 0,01° |
+| 1000 | 0,1 % | 0,01° | 0,05 % | 0,01° |
+| 10 000 | 0,15 % | 0,01° | 0,65 % | 0,01° |
+
+- **Hậu quả:** shear bị bỏ mà không báo, trái với luật "thứ gì importer bỏ thì có một mục trong `Warnings`".
+- **Cách sửa:** hai importer dùng chung `Model::IsShearDropped` ([ImportedScene.hpp:96](Domain/Model/ImportedScene.hpp#L96)). Mỗi cột của phần 3×3 được so theo độ dài của chính nó, `1e-4 * độ dài cột + 1e-6 * độ dài cột dài nhất`; số hạng thứ hai để cột gần bằng 0 (node bị ép dẹt, chỉ còn nhiễu làm tròn) không bị báo nhầm. Vị trí được chép nguyên nên không so.
+- **Test:** `GltfImportShearScale`, `SceneImportShearScale` (tỉ lệ 0,0001 đến 10 000: không báo nhầm trong 2000, 200/200 shear 1° được cảnh báo). Trong 30 model của `tests/assets`, chỉ `shear.gltf` có cảnh báo.
 
 ### S2. Đèn lệch tới 0,81° được coi là thẳng hàng với node
 
@@ -61,7 +65,7 @@ Ngày 2026-12-23, ở commit `1047297`; số dòng đã tính cả các chỗ s�
 | `Core/.../HorizontalCrossLayoutHandler.cpp:16`, `VerticalCrossLayoutHandler.cpp:16` | tỉ lệ ảnh 4:3, 3:4 (số nguyên) | 4 px | ✔ |
 | `Domain/Model/ImportedLight.hpp:41` | đèn nằm ở gốc node | 0,1 mm | ✔ |
 | `Domain/Model/ImportedLight.hpp:43` | đèn chiếu theo -Z | 0,81° | ⚠ S2 |
-| `Domain/.../GltfSceneImporter.cpp:129`, `AssimpSceneImporter.cpp:208` | ma trận ghép lại với ma trận gốc | 1e-4 | ⚠ S1 |
+| `Domain/Model/ImportedScene.hpp:96` (`IsShearDropped`) | ma trận ghép lại với ma trận gốc | 1e-4 theo độ dài cột | ✔ Đã sửa (S1) |
 | `Domain/.../AssimpSceneImporter.cpp:393` | opacity có là 1 không | 0,999 | ✔ Một nấc màu 8 bit là 0,0039. `CLAUDE.md` ghi "opacity < 1" |
 | `Editor/History/ComponentRecorders.cpp:113` | phép quay của Transform | 1e-6 mỗi thành phần | ✔ Khoảng 0,0002°, nhỏ hơn nấc 0,001° của Inspector |
 | `Domain/Camera/InputMap.hpp:59` | bánh xe có quay không | 0,0001 | ✔ Thư viện camera cũ |

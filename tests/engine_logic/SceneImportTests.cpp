@@ -24,6 +24,7 @@
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
+#include <format>
 #include <iostream>
 #include <string>
 #include <variant>
@@ -528,6 +529,62 @@ void TestSceneImportWarnings()
     assert(fox && fox->Warnings.size() == 2); // 3 animation và skin của mesh
     std::cout << "  -> Import warnings PASS!\n";
 }
+
+// Một file COLLADA có một tam giác và các node đã cho.
+std::string DaeWithNodes(const std::string& nodes)
+{
+    return R"(<?xml version="1.0" encoding="utf-8"?>
+<COLLADA xmlns="http://www.collada.org/2005/11/COLLADASchema" version="1.4.1">
+<asset><up_axis>Y_UP</up_axis></asset>
+<library_geometries><geometry id="g"><mesh>
+<source id="p"><float_array id="pa" count="9">0 0 0 1 0 0 0 1 0</float_array><technique_common><accessor source="#pa" count="3" stride="3"><param name="X" type="float"/><param name="Y" type="float"/><param name="Z" type="float"/></accessor></technique_common></source>
+<vertices id="v"><input semantic="POSITION" source="#p"/></vertices>
+<triangles count="1"><input semantic="VERTEX" source="#v" offset="0"/><p>0 1 2</p></triangles>
+</mesh></geometry></library_geometries>
+<library_visual_scenes><visual_scene id="s">
+<node id="m" name="m"><instance_geometry url="#g"/></node>
+)" + nodes +
+        R"(
+</visual_scene></library_visual_scenes>
+<scene><instance_visual_scene url="#s"/></scene>
+</COLLADA>
+)";
+}
+
+// Như GltfImportShearScale, cho importer Assimp (file COLLADA ghi ma trận của node theo hàng).
+void TestSceneImportShearScale()
+{
+    std::cout << "[RUN] Finding the shear of tiny and huge nodes read by Assimp...\n";
+    const auto countSheared = [](const std::vector<glm::mat4>& matrices) {
+        std::string nodes;
+        for (size_t n = 0; n < matrices.size(); ++n)
+        {
+            std::string numbers;
+            for (int i = 0; i < 16; ++i) numbers += std::format("{}{:.9g}", i ? " " : "", matrices[n][i % 4][i / 4]);
+            nodes += std::format(R"(<node id="n{0}" name="n{0}"><matrix>{1}</matrix></node>)", n, numbers);
+        }
+        const auto root = WriteModelFiles("ip_shear_scale", {{"shear.dae", DaeWithNodes(nodes)}});
+        const auto scene =
+            Model::AssimpSceneImporter(nullptr).ImportScene((root / "shear.dae").string().c_str(), 100000);
+        assert(scene && !scene->Flattened);
+        std::filesystem::remove_all(root);
+        size_t count = 0, seen = 0;
+        for (const auto& node : scene->Nodes)
+        {
+            if (!node.Name.starts_with("n")) continue;
+            ++seen;
+            count += node.HasShear;
+        }
+        assert(seen == matrices.size());
+        return count;
+    };
+    for (const float scale : {10000.0f, 1000.0f, 1.0f, 0.01f, 1e-3f, 1e-4f})
+    {
+        assert(countSheared(ShearedMatrices(2000, scale, 0.0f)) == 0);
+        assert(countSheared(ShearedMatrices(200, scale, 1.0f)) == 200);
+    }
+    std::cout << "  -> Assimp shear scale PASS!\n";
+}
 }
 
 std::vector<TestCase> GetSceneImportTests()
@@ -545,5 +602,6 @@ std::vector<TestCase> GetSceneImportTests()
         {"SceneImportFbxSpotCone", TestSceneImportFbxSpotCone},
         {"ModelNodeBuilderLightAndShadow", TestModelNodeBuilderLightAndShadow},
         {"SceneImportWarnings", TestSceneImportWarnings},
+        {"SceneImportShearScale", TestSceneImportShearScale},
     };
 }

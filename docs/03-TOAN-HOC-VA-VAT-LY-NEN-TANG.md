@@ -178,7 +178,7 @@ Hàng là các trục (vì `Rᵀ = R⁻¹`), cột cuối là `−Rᵀ·eye`. C�
 
 ### Phân rã ma trận về TRS
 
-`aiMatrix4x4::Decompose` tách ma trận của `aiNode` thành `scaling`, `rotation`, `position`: `position` là cột dịch chuyển, `scaling` là độ dài các trục cơ sở, `rotation` là các trục đã chuẩn hóa. Ma trận có **shear** (xiên) không viết được thành `T·R·S`, nên importer ghép lại rồi so với bản gốc (sai số tương đối 1e−4); lệch thì đặt `HasShear` và bỏ shear.
+`aiMatrix4x4::Decompose` tách ma trận của `aiNode` thành `scaling`, `rotation`, `position`: `position` là cột dịch chuyển, `scaling` là độ dài các trục cơ sở, `rotation` là các trục đã chuẩn hóa. Ma trận có **shear** (xiên) không viết được thành `T·R·S`, nên importer ghép lại rồi so với bản gốc (`IsShearDropped`: mỗi cột của phần 3×3 lệch không quá 1e−4 độ dài của nó); lệch thì đặt `HasShear` và bỏ shear.
 
 ## 4. Quaternion
 

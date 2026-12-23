@@ -121,14 +121,7 @@ namespace Model {
 			node.Position = glm::vec3(matrix[3]);
 			node.Rotation = NormalizeRotation(glm::quat_cast(ToRotation(linear, scale)));
 			node.Scale = scale;
-			const glm::mat4 recomposed = Compose(node.Position, node.Rotation, node.Scale);
-			for (int column = 0; column < 4; ++column) {
-				for (int row = 0; row < 4; ++row) {
-					const float expected = matrix[column][row];
-					// Viết ngược phép so để NaN (ma trận có số quá lớn) cũng tính là khác.
-					if (!(std::fabs(recomposed[column][row] - expected) <= 1e-4f * std::max(1.0f, std::fabs(expected)))) node.HasShear = true;
-				}
-			}
+			node.HasShear = IsShearDropped(matrix, Compose(node.Position, node.Rotation, node.Scale));
 		}
 
 		// Một lần đổi GltfDocument thành ImportedScene.

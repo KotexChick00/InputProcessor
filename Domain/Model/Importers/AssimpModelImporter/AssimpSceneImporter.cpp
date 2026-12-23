@@ -125,6 +125,28 @@ namespace Model {
 			return true;
 		}
 
+		// aiMatrix4x4 ghi theo hàng, glm theo cột.
+		glm::mat4 ToGlm(const aiMatrix4x4& matrix) {
+			return {
+				matrix.a1,
+				matrix.b1,
+				matrix.c1,
+				matrix.d1,
+				matrix.a2,
+				matrix.b2,
+				matrix.c2,
+				matrix.d2,
+				matrix.a3,
+				matrix.b3,
+				matrix.c3,
+				matrix.d3,
+				matrix.a4,
+				matrix.b4,
+				matrix.c4,
+				matrix.d4,
+			};
+		}
+
 		// Ma trận toạ độ thế giới của node (cộng dồn từ gốc xuống).
 		aiMatrix4x4 WorldMatrix(const aiNode* node) {
 			aiMatrix4x4 world;
@@ -201,16 +223,8 @@ namespace Model {
 		imported.Position = glm::vec3(position.x, position.y, position.z);
 		imported.Rotation = glm::quat(rotation.w, rotation.x, rotation.y, rotation.z);
 		imported.Scale = glm::vec3(scaling.x, scaling.y, scaling.z);
-		const aiMatrix4x4 recomposed(scaling, rotation, position);
-		for (unsigned int row = 0; row < 4 && !imported.HasShear; row++) {
-			for (unsigned int column = 0; column < 4; column++) {
-				const float expected = node->mTransformation[row][column];
-				if (std::fabs(recomposed[row][column] - expected) > 1e-4f * std::max(1.0f, std::fabs(expected))) {
-					imported.HasShear = true;
-					break;
-				}
-			}
-		}
+		imported.HasShear =
+			IsShearDropped(ToGlm(node->mTransformation), ToGlm(aiMatrix4x4(scaling, rotation, position)));
 		if (imported.HasShear) mResult->Warn("node '" + imported.Name + "' has a shear, which is dropped");
 
 		for (unsigned int i = 0; i < node->mNumMeshes; i++) {

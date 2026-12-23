@@ -8,8 +8,11 @@
 #include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <glm/gtc/matrix_transform.hpp>
+#include <glm/gtc/quaternion.hpp>
 #include <iterator>
 #include <memory>
+#include <random>
 #include <string>
 #include <utility>
 #include <vector>
@@ -26,6 +29,24 @@ inline bool FloatEqual(float a, float b, float eps = 1e-4f) {
 // Helper: check vec3 equality
 inline bool Vec3Equal(const glm::vec3& a, const glm::vec3& b, float eps = 1e-3f) {
     return glm::length(a - b) < eps;
+}
+
+// count ma trận, mỗi cái một phép xoay ngẫu nhiên (luôn cùng một dãy), tỉ lệ scale và một shear degrees độ giữa hai trục.
+inline std::vector<glm::mat4> ShearedMatrices(size_t count, float scale, float degrees)
+{
+    std::mt19937 random(1); // NOLINT(bugprone-random-generator-seed): test cần cùng một dãy phép xoay mỗi lần chạy
+    std::normal_distribution<float> normal;
+    glm::mat4 shear(1.0f);
+    shear[1][0] = std::tan(glm::radians(degrees));
+    std::vector<glm::mat4> matrices;
+    for (size_t i = 0; i < count; ++i)
+    {
+        const glm::quat rotation(normal(random), normal(random), normal(random), normal(random));
+        matrices.push_back(
+            glm::mat4_cast(glm::normalize(rotation)) * shear * glm::scale(glm::mat4(1.0f), glm::vec3(scale))
+        );
+    }
+    return matrices;
 }
 
 // Ghi các file { tên, nội dung } vào một thư mục tạm riêng rồi trả về thư mục đó.

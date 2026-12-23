@@ -103,6 +103,42 @@ void TestGltfImportGeometry() {
     std::cout << "  -> glTF geometry PASS!\n";
 }
 
+// Số node bị báo có shear khi mỗi ma trận là một node của file glTF.
+size_t CountShearedNodes(const std::vector<glm::mat4>& matrices)
+{
+    std::string nodes, roots;
+    for (size_t n = 0; n < matrices.size(); ++n)
+    {
+        std::string numbers;
+        for (int i = 0; i < 16; ++i) numbers += std::format("{}{:.9g}", i ? "," : "", matrices[n][i / 4][i % 4]);
+        nodes += std::format(R"({}{{"matrix":[{}]}})", n ? "," : "", numbers);
+        roots += std::format("{}{}", n ? "," : "", n);
+    }
+    const auto scene = ImportGltf(
+        GltfJson(R"("nodes":[)" + nodes + R"(],"scenes":[{"nodes":[)" + roots + R"(]}],"scene":0)"), nullptr, {}, 100000
+    );
+    assert(scene);
+    return static_cast<size_t>(std::count_if(scene->Nodes.begin(), scene->Nodes.end(), [](const auto& node) {
+        return node.HasShear;
+    }));
+}
+
+// Shear được tìm ra theo tỉ lệ của node: node rất nhỏ (cm, mm) và rất lớn được xét như nhau.
+void TestGltfImportShearScale()
+{
+    std::cout << "[RUN] Finding the shear of tiny and huge glTF nodes...\n";
+    for (const float scale : {10000.0f, 1000.0f, 1.0f, 0.01f, 1e-3f, 1e-4f})
+    {
+        assert(CountShearedNodes(ShearedMatrices(2000, scale, 0.0f)) == 0);
+        assert(CountShearedNodes(ShearedMatrices(200, scale, 1.0f)) == 200);
+    }
+    // Node bị ép dẹt, một cột chỉ còn nhiễu làm tròn: không phải shear.
+    glm::mat4 flat(1.0f);
+    flat[1] = glm::vec4(1e-9f, 0.0f, 0.0f, 0.0f);
+    assert(CountShearedNodes({flat}) == 0);
+    std::cout << "  -> glTF shear scale PASS!\n";
+}
+
 void TestGltfImportNodes() {
     std::cout << "[RUN] Importing glTF nodes...\n";
     const std::filesystem::path assets = std::filesystem::path(TEST_ASSET_DIR) / "features/gltf";
@@ -676,6 +712,7 @@ std::vector<TestCase> GetGltfImportTests()
     return {
         {"GltfImportGeometry", TestGltfImportGeometry},
         {"GltfImportNodes", TestGltfImportNodes},
+        {"GltfImportShearScale", TestGltfImportShearScale},
         {"GltfImportAnimations", TestGltfImportAnimations},
         {"GltfImportAnimationNames", TestGltfImportAnimationNames},
         {"GltfImportAnimationProblems", TestGltfImportAnimationProblems},
