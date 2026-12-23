@@ -70,7 +70,8 @@ void main()
 )";
 
     // The lit fragment shaders (Phong, Pbr) only differ in their material and in how it reflects a light. Each one is put
-    // together (GetDefaultShaderSources of the OpenglRendererPlatform) from four parts:
+    // together (GetDefaultShaderSources of the OpenglRendererPlatform) from the GLSL version, the MAX_* constants of
+    // LightData.hpp as macros, and four parts:
     //   1. LIT_FRAGMENT_INPUTS: the camera, the lights, their shadows and attenuation.
     //   2. Its own material: `uniform Material uMaterial` (with DoubleSided, HasNormalTexture, NormalTexture and
     //      NormalScale, which part 3 reads), `struct Surface` (with Normal, the rest is its own) and
@@ -78,13 +79,12 @@ void main()
     //      from one light. lightDirection points from the fragment to the light.
     //   3. LIT_FRAGMENT_LIGHTING: the normals of the fragment and the sum of the lights.
     //   4. Its own main().
-    inline constexpr const char* LIT_FRAGMENT_INPUTS = R"(#version 410 core
+    inline constexpr const char* LIT_FRAGMENT_INPUTS = R"(
 uniform vec3 uViewPosition = vec3(0.0, 0.0, 1.0);
 uniform float uExposure = 1.0; // Factor, from the camera's EV
 uniform int uToneMapping = 0;  // ToneMappingSpec: 0 none, 1 Reinhard
 
 // Lights (LightData.hpp, std140): colors are premultiplied by the intensity.
-// The array sizes must match MAX_DIRECTIONAL_LIGHTS, MAX_POINT_LIGHTS, MAX_SPOT_LIGHTS and MAX_SHADOW_MAPS.
 // Shadow: x: slot of the light's shadow map (< 0: none), y: depth bias.
 struct DirectionalLight
 {
@@ -112,11 +112,11 @@ layout(std140) uniform LightBlock
 {
     vec4 uAmbient;
     ivec4 uLightCounts;
-    DirectionalLight uDirectionalLights[4];
-    PointLight uPointLights[16];
-    SpotLight uSpotLights[8];
-    mat4 uShadowMatrices[12];
-    vec4 uShadowTiles[12];
+    DirectionalLight uDirectionalLights[MAX_DIRECTIONAL_LIGHTS];
+    PointLight uPointLights[MAX_POINT_LIGHTS];
+    SpotLight uSpotLights[MAX_SPOT_LIGHTS];
+    mat4 uShadowMatrices[MAX_SHADOW_MAPS];
+    vec4 uShadowTiles[MAX_SHADOW_MAPS];
 };
 
 // Shadows (Shadow/ShadowRenderer): the directional/spot maps share the tiles of one atlas, each point light has a
@@ -288,14 +288,14 @@ Normals ReadNormals()
 vec3 ShadeLights(Surface surface, vec3 meshNormal)
 {
     vec3 color = vec3(0.0);
-    for (int i = 0; i < min(uLightCounts.x, 4); ++i)
+    for (int i = 0; i < min(uLightCounts.x, MAX_DIRECTIONAL_LIGHTS); ++i)
     {
         vec3 lightDirection = normalize(-uDirectionalLights[i].Direction.xyz);
         float lit = uDirectionalLights[i].Shadow.x >= 0.0 ? 1.0 - ShadowFactor(uDirectionalLights[i].Shadow, meshNormal, lightDirection) : 1.0;
         color += lit * Shade(lightDirection, uDirectionalLights[i].Color.rgb, surface);
     }
 
-    for (int i = 0; i < min(uLightCounts.y, 16); ++i)
+    for (int i = 0; i < min(uLightCounts.y, MAX_POINT_LIGHTS); ++i)
     {
         vec3 toLight = uPointLights[i].PositionRange.xyz - vFragPosition;
         float lightDistance = length(toLight);
@@ -311,7 +311,7 @@ vec3 ShadeLights(Surface surface, vec3 meshNormal)
         }
     }
 
-    for (int i = 0; i < min(uLightCounts.z, 8); ++i)
+    for (int i = 0; i < min(uLightCounts.z, MAX_SPOT_LIGHTS); ++i)
     {
         vec3 toLight = uSpotLights[i].PositionRange.xyz - vFragPosition;
         float lightDistance = length(toLight);
