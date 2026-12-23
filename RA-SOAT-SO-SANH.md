@@ -129,8 +129,9 @@ Ngày 2026-12-23, ở commit `1047297`; số dòng đã tính cả các chỗ s�
 | `NearlyEqual` (`test_editor.cpp:103`, `:108`), `Vec3Equal` (`TestHelpers.hpp:27`) | 1e-3 | ○ Rộng gấp 10 lần các hàm cùng tên ở bộ test khác |
 | `IsSameTurn` (`test_animation.cpp:65`, `test_editor.cpp:1120`) | 1e-6 mỗi thành phần | ✔ Hai bản giống nhau |
 | `SameRotation` (`test_editor.cpp`) | 1e-4 mỗi thành phần | ✔ Đã sửa (S3) |
-| `NodeTreeTests.cpp:453` | `dot > 0.99999`: 0,5° | ○ So hai clip đã lấy mẫu lại |
-| `GltfImportTests.cpp:208`, `GltfExportTests.cpp:42` | `dot > 0.999999`: 0,16° | ✔ |
+| `NodeTreeTests.cpp:453` | `IsSameRotation`, 1e-4 mỗi thành phần | ✔ Đã sửa (cũ `dot > 0.99999`: 0,5°); đo được lệch 1,5e-5 |
+| `GltfExportTests.cpp:42` | `IsSameRotation`, 1e-6 | ✔ Đã sửa (cũ `dot > 1 - 1e-6`: 0,16°); đo được lệch 6e-8 |
+| `GltfImportTests.cpp`, `CUBICSPLINE` | `IsSameRotation`, 3e-4 | ✔ Đã sửa (cũ `dot > 0.999999`: 0,16°); đo được lệch 1,8e-4 do lấy mẫu |
 | `NormalMapTests.cpp:52`, `:64`, `:167`; `SceneImportTests.cpp:218`, `:283` | 1e-3, hai chỗ sau nhân với cỡ model | ✔ |
 | Màu pixel ở `wx_integration` | 2 đến 10 nấc trên 255 | ✔ |
 | 265 phép so tuyệt đối | | ✔ Gần hết so giá trị được chép nguyên; không dòng nào so tuyệt đối với kết quả của phép tính lượng giác |

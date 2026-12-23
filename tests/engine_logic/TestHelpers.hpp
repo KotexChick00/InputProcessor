@@ -31,6 +31,15 @@ inline bool Vec3Equal(const glm::vec3& a, const glm::vec3& b, float eps = 1e-3f)
     return glm::length(a - b) < eps;
 }
 
+// Cùng một phép quay (q và -q là một), so từng thành phần. Không so bằng tích vô hướng: nó gần như phẳng khi hai phép quay
+// sát nhau, dot > 1 - 1e-6 còn nhận hai phép quay lệch 0,16 độ.
+inline bool IsSameRotation(const glm::quat& a, const glm::quat& b, float tolerance = 1e-4f)
+{
+    const float sign = glm::dot(a, b) < 0.0f ? -1.0f : 1.0f;
+    const glm::vec4 difference(a.x - sign * b.x, a.y - sign * b.y, a.z - sign * b.z, a.w - sign * b.w);
+    return glm::all(glm::lessThan(glm::abs(difference), glm::vec4(tolerance)));
+}
+
 // count ma trận, mỗi cái một phép xoay ngẫu nhiên (luôn cùng một dãy), tỉ lệ scale và một shear degrees độ giữa hai trục.
 inline std::vector<glm::mat4> ShearedMatrices(size_t count, float scale, float degrees)
 {

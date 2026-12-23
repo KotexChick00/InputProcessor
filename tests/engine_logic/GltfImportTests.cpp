@@ -139,6 +139,17 @@ void TestGltfImportShearScale()
     std::cout << "  -> glTF shear scale PASS!\n";
 }
 
+// Các test so phép quay dựa vào hàm này: lệch 0,05 độ không phải cùng một phép quay.
+void TestGltfImportRotationCompare()
+{
+    std::cout << "[RUN] Comparing rotations of the glTF tests...\n";
+    const glm::vec3 axis(0.0f, 0.0f, 1.0f);
+    const glm::quat turn = glm::angleAxis(glm::radians(40.0f), axis);
+    assert(IsSameRotation(turn, turn) && IsSameRotation(turn, -turn));
+    assert(!IsSameRotation(turn, glm::angleAxis(glm::radians(40.05f), axis)));
+    std::cout << "  -> Rotation compare PASS!\n";
+}
+
 void TestGltfImportNodes() {
     std::cout << "[RUN] Importing glTF nodes...\n";
     const std::filesystem::path assets = std::filesystem::path(TEST_ASSET_DIR) / "features/gltf";
@@ -241,7 +252,8 @@ void TestGltfImportAnimations()
         );
         PoseModel(*model, "Turn", time);
         const glm::quat actual = model->GetComponent<TransformComponent>()->GetRotation();
-        assert(std::fabs(glm::dot(actual, glm::quat(value.w, value.x, value.y, value.z))) > 0.999999f);
+        // CUBICSPLINE được lấy mẫu thành key tuyến tính: giữa hai mẫu lệch tới 1,8e-4 (khoảng 0,02 độ).
+        assert(IsSameRotation(actual, glm::quat(value.w, value.x, value.y, value.z), 3e-4f));
     }
 
     // Một bước nhảy viết bằng hai key LINEAR sát nhau hơn khoảng mà AnimationTrack::AddKey gộp lại.
@@ -711,6 +723,7 @@ std::vector<TestCase> GetGltfImportTests()
 {
     return {
         {"GltfImportGeometry", TestGltfImportGeometry},
+        {"GltfImportRotationCompare", TestGltfImportRotationCompare},
         {"GltfImportNodes", TestGltfImportNodes},
         {"GltfImportShearScale", TestGltfImportShearScale},
         {"GltfImportAnimations", TestGltfImportAnimations},
