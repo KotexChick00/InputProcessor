@@ -83,6 +83,7 @@
     <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Components\MeshTangentGenerator.cpp" />
     <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Components\SkyboxComponent.cpp" />
     <ClCompile Include="$(IPRoot)Core\Systems\Renderer\LightManager.cpp" />
+    <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Material\BaseLitMaterialData.cpp" />
     <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Material\PbrMaterialData.cpp" />
     <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Material\PhongMaterialData.cpp" />
     <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglConstantFactory.cpp" />
@@ -223,7 +224,9 @@
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\IRendererPlatform.hpp" />
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\LightData.hpp" />
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\LightManager.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Material\BaseLitMaterialData.hpp" />
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Material\IMaterialData.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Material\LitShaderUniforms.hpp" />
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Material\PbrMaterialData.hpp" />
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Material\PbrShaderUniforms.hpp" />
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Material\PhongMaterialData.hpp" />

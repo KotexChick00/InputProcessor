@@ -29,8 +29,8 @@ void main()
 
     // Shaders of the meshes whose MeshMaterialComponent has no shader: Phong or metallic-roughness PBR, as their
     // IMaterialData asks (GetDefaultShaderType), with the scene ambient and every light of the LightBlock (LightData.hpp,
-    // filled by the LightManager); uniform names in ShaderUniforms.hpp, Material/PhongShaderUniforms.hpp and
-    // Material/PbrShaderUniforms.hpp, material set by PhongMaterialData and PbrMaterialData.
+    // filled by the LightManager); uniform names in ShaderUniforms.hpp and in Material/ (LitShaderUniforms.hpp,
+    // PhongShaderUniforms.hpp and PbrShaderUniforms.hpp), material set by PhongMaterialData and PbrMaterialData.
     // They share the vertex shader. Attribute locations match MeshData: 0 position, 1 normal, 2 texture coordinate,
     // 3 color, 4 tangent.
     // The pipeline uniforms default to identity matrices; the renderer sets Model/NormalMatrix from the
@@ -597,9 +597,9 @@ void main()
 )";
 
     // Depth pass of a directional/spot shadow map (Shadow/ShadowRenderer): only the depth seen by the light.
-    // Alpha test: a material with uAlphaCutoff > 0 (PhongMaterialData::ApplyShadowMaterial) doesn't cast a shadow where
-    // its base color alpha (the lit shader's: Diffuse, vertex color, diffuse texture) is below the cutoff. The same
-    // uniforms and test are in DEFAULT_POINT_SHADOW_DEPTH_FRAGMENT_SHADER.
+    // Alpha test: a material with uAlphaCutoff > 0 (BaseLitMaterialData::ApplyShadowMaterial) doesn't cast a shadow
+    // where its base color alpha (the lit shader's: Diffuse, vertex color, diffuse texture) is below the cutoff. The
+    // same uniforms and test are in DEFAULT_POINT_SHADOW_DEPTH_FRAGMENT_SHADER.
     inline constexpr const char* DEFAULT_SHADOW_DEPTH_VERTEX_SHADER = R"(#version 330 core
 layout(location = 0) in vec3 aPosition;
 layout(location = 2) in vec2 aTextureCoordinate;

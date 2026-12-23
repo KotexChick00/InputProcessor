@@ -31,21 +31,8 @@ namespace Model {
 			return ColorRGBA(color.r, color.g, color.b);
 		}
 
-		// Các trường mà PhongMaterialData và PbrMaterialData cùng có.
-		template <typename TMaterialData>
-		Unique<TMaterialData> CreateMaterialData(const ImportedMesh& mesh) {
-			auto result = std::make_unique<TMaterialData>();
-			result->UseVertexColor = mesh.HasVertexColors;
-			if (mesh.Material.Alpha == AlphaMode::Mask) result->AlphaCutoff = mesh.Material.AlphaCutoff;
-			result->DoubleSided = mesh.Material.Sides == FaceSides::Double;
-			result->NormalTexture = mesh.Material.NormalTexture;
-			result->NormalScale = mesh.Material.NormalScale;
-			return result;
-		}
-
-		Unique<CoreEngine::IMaterialData> CreatePhong(const ImportedMesh& mesh) {
-			const ImportedMaterial& source = mesh.Material;
-			auto result = CreateMaterialData<CoreEngine::PhongMaterialData>(mesh);
+		Unique<CoreEngine::BaseLitMaterialData> CreatePhong(const ImportedMaterial& source) {
+			auto result = std::make_unique<CoreEngine::PhongMaterialData>();
 			result->Diffuse = ToColor(source.BaseColor);
 			result->Ambient = ToColor(source.Ambient);
 			result->Specular = ToColor(source.Specular);
@@ -55,9 +42,8 @@ namespace Model {
 			return result;
 		}
 
-		Unique<CoreEngine::IMaterialData> CreatePbr(const ImportedMesh& mesh) {
-			const ImportedMaterial& source = mesh.Material;
-			auto result = CreateMaterialData<CoreEngine::PbrMaterialData>(mesh);
+		Unique<CoreEngine::BaseLitMaterialData> CreatePbr(const ImportedMaterial& source) {
+			auto result = std::make_unique<CoreEngine::PbrMaterialData>();
 			result->BaseColor = ToColor(source.BaseColor);
 			result->BaseColorTexture = source.DiffuseTexture;
 			result->Metallic = source.Metallic;
@@ -72,11 +58,21 @@ namespace Model {
 			return result;
 		}
 
+		Unique<CoreEngine::IMaterialData> CreateMaterial(const ImportedMesh& mesh) {
+			const ImportedMaterial& source = mesh.Material;
+			Unique<CoreEngine::BaseLitMaterialData> result =
+				source.Shading == ShadingModel::Pbr ? CreatePbr(source) : CreatePhong(source);
+			result->UseVertexColor = mesh.HasVertexColors;
+			if (source.Alpha == AlphaMode::Mask) result->AlphaCutoff = source.AlphaCutoff;
+			result->DoubleSided = source.Sides == FaceSides::Double;
+			result->NormalTexture = source.NormalTexture;
+			result->NormalScale = source.NormalScale;
+			return result;
+		}
+
 		void AddMesh(Node& node, const ImportedMesh& mesh) {
 			node.AddComponent<CoreEngine::MeshComponent>(mesh.Data);
-			node.AddComponent<CoreEngine::MeshMaterialComponent>(
-				mesh.Material.Shading == ShadingModel::Pbr ? CreatePbr(mesh) : CreatePhong(mesh)
-			);
+			node.AddComponent<CoreEngine::MeshMaterialComponent>(CreateMaterial(mesh));
 
 			// Mesh không cần trạng thái riêng thì vẽ với trạng thái của renderer.
 			const bool blend = mesh.Material.Alpha == AlphaMode::Blend;

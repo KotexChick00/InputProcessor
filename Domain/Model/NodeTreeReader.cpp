@@ -344,13 +344,13 @@ namespace Model {
 				const auto* pbr = component->GetMaterialDataAs<CoreEngine::PbrMaterialData>();
 				if (component->GetShader() || (!phong && !pbr))
 					Warn(node, "its material has a shader of its own, which is not exported");
-				if (phong) ReadPhong(node, *phong, mesh);
-				else if (pbr) ReadPbr(node, *pbr, mesh);
+				if (const auto* lit = component->GetMaterialDataAs<CoreEngine::BaseLitMaterialData>())
+					ReadCommonFields(node, *lit, mesh);
+				if (phong) ReadPhong(node, *phong, mesh.Material);
+				else if (pbr) ReadPbr(node, *pbr, mesh.Material);
 			}
 
-			// Các trường mà PhongMaterialData và PbrMaterialData cùng có.
-			template <typename TMaterialData>
-			void ReadCommonFields(const Node& node, const TMaterialData& source, ImportedMesh& mesh) {
+			void ReadCommonFields(const Node& node, const CoreEngine::BaseLitMaterialData& source, ImportedMesh& mesh) {
 				ImportedMaterial& material = mesh.Material;
 				mesh.HasVertexColors = mesh.HasVertexColors && source.UseVertexColor;
 				if (source.AlphaCutoff > 0.0f) {
@@ -362,9 +362,7 @@ namespace Model {
 				material.NormalScale = source.NormalScale;
 			}
 
-			void ReadPhong(const Node& node, const CoreEngine::PhongMaterialData& source, ImportedMesh& mesh) {
-				ReadCommonFields(node, source, mesh);
-				ImportedMaterial& material = mesh.Material;
+			void ReadPhong(const Node& node, const CoreEngine::PhongMaterialData& source, ImportedMaterial& material) {
 				material.Shading = ShadingModel::Phong;
 				material.BaseColor = glm::vec4(ToVector(source.Diffuse), source.Diffuse.Alpha);
 				material.Ambient = ToVector(source.Ambient);
@@ -374,9 +372,7 @@ namespace Model {
 				material.SpecularTexture = ReadTexture(node, source.SpecularTexture, &material.SpecularTextureSource);
 			}
 
-			void ReadPbr(const Node& node, const CoreEngine::PbrMaterialData& source, ImportedMesh& mesh) {
-				ReadCommonFields(node, source, mesh);
-				ImportedMaterial& material = mesh.Material;
+			void ReadPbr(const Node& node, const CoreEngine::PbrMaterialData& source, ImportedMaterial& material) {
 				material.Shading = ShadingModel::Pbr;
 				material.BaseColor = glm::vec4(ToVector(source.BaseColor), source.BaseColor.Alpha);
 				material.Metallic = source.Metallic;

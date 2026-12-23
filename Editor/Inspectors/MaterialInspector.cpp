@@ -5,6 +5,7 @@
 
 namespace Editor
 {
+    using CoreEngine::BaseLitMaterialData;
     using CoreEngine::MeshMaterialComponent;
     using CoreEngine::PbrMaterialData;
     using CoreEngine::PhongMaterialData;
@@ -90,12 +91,35 @@ namespace Editor
     bool MaterialInspector::Apply(CoreEngine::Node& node, const PropertyChange& change)
     {
         auto* component = node.GetComponent<MeshMaterialComponent>();
+        if (auto* lit = component->GetMaterialDataAs<BaseLitMaterialData>();
+            lit != nullptr && ApplyShared(*lit, change))
+        {
+            return false;
+        }
         if (auto* phong = component->GetMaterialDataAs<PhongMaterialData>())
         {
             return ApplyPhong(*phong, change);
         }
         auto* pbr = component->GetMaterialDataAs<PbrMaterialData>();
         return pbr != nullptr && ApplyPbr(*pbr, change);
+    }
+
+    bool MaterialInspector::ApplyShared(BaseLitMaterialData& material, const PropertyChange& change)
+    {
+        const wxPGProperty& property = *change.FieldProperty;
+        if (change.Field == "Use Vertex Color")
+        {
+            material.UseVertexColor = PropertyReader::ReadBool(property);
+        }
+        else if (change.Field == "Normal Scale")
+        {
+            material.NormalScale = PropertyReader::ReadFloat(property);
+        }
+        else
+        {
+            return false;
+        }
+        return true;
     }
 
     bool MaterialInspector::ApplyPbr(PbrMaterialData& material, const PropertyChange& change)
@@ -138,14 +162,6 @@ namespace Editor
         {
             material.Unlit = PropertyReader::ReadBool(property);
         }
-        else if (change.Field == "Use Vertex Color")
-        {
-            material.UseVertexColor = PropertyReader::ReadBool(property);
-        }
-        else if (change.Field == "Normal Scale")
-        {
-            material.NormalScale = PropertyReader::ReadFloat(property);
-        }
         else if (change.Field == "Occlusion Strength")
         {
             material.OcclusionStrength = PropertyReader::ReadFloat(property);
@@ -175,14 +191,6 @@ namespace Editor
         else if (change.Field == "Shininess")
         {
             material.Shininess = PropertyReader::ReadFloat(property);
-        }
-        else if (change.Field == "Use Vertex Color")
-        {
-            material.UseVertexColor = PropertyReader::ReadBool(property);
-        }
-        else if (change.Field == "Normal Scale")
-        {
-            material.NormalScale = PropertyReader::ReadFloat(property);
         }
         else if (change.Field == "Diffuse Texture" || change.Field == "Specular Texture" || change.Field == "Normal Texture")
         {

@@ -79,7 +79,7 @@ Ba nguyên tắc dựng nên toàn bộ thiết kế:
 | `Core/Systems/Animation/` | `AnimationSystem`, `AnimatorComponent`, `AnimationClip`, `AnimationTrack`; `Property/` (thuộc tính animate được), `Interpolation/` (kiểu nội suy), `StateMachine/` (`AnimatorController`, state, transition, điều kiện). Chi tiết: [tài liệu 04](04-ANIMATION.md) | `CoreEngine` |
 | `Core/Systems/Renderer/` | `RendererSystem`, `IRendererPlatform`, `CameraManager`, `LightManager`, `LightData`, `ShaderUniforms` | `CoreEngine` |
 | `.../Renderer/Components/` | `MeshComponent`, `MeshData`, `MeshMaterialComponent`, `MeshConfigComponent`, `CameraComponent`, 3 loại đèn, `SkyboxComponent` | `CoreEngine` |
-| `.../Renderer/Material/` | `IMaterialData`, `PhongMaterialData`, `PbrMaterialData`, tên uniform | `CoreEngine` |
+| `.../Renderer/Material/` | `IMaterialData`, `BaseLitMaterialData` (phần chung), `PhongMaterialData`, `PbrMaterialData`, tên uniform | `CoreEngine` |
 | `.../Renderer/Resource/` | interface tài nguyên: `IShader`, `ITexture`, `IVertexBuffer`, `IIndexBuffer`, `IUniformBuffer`, `ICubeMap`, framebuffer (`IFrameBuffer` và `IFrameColorBuffer`, `IFrameDepthBuffer`, `IFrameDepthCubeBuffer`, `IFrameTextureAttachment`), `BaseResourceManager`, `BaseFrameBufferManager` | `CoreEngine` |
 | `.../Renderer/Resource/CubeMapLayout/` | nhận dạng bố cục cubemap từ một ảnh (chuỗi trách nhiệm): chữ thập ngang 4:3, chữ thập dọc 3:4, panorama 2:1 | `CoreEngine` |
 | `.../Renderer/Shadow/` | `ShadowRenderer`, `ShadowCaster`, `LightFrustum`, `ShadowSettings`, `ISoftShadowStrategy`; `Opengl/` (lọc Hard, PCF) | `CoreEngine` |
@@ -369,6 +369,11 @@ classDiagram
         +ApplyMaterial(shader)
         +ApplyShadowMaterial(shader)
     }
+    class BaseLitMaterialData {
+        <<abstract>>
+        +AlphaCutoff, DoubleSided, UseVertexColor
+        +NormalTexture, NormalScale
+    }
     class PhongMaterialData
     class PbrMaterialData
     RendererSystem --> IRendererPlatform : mượn
@@ -382,8 +387,9 @@ classDiagram
     RendererSystem ..> SkyboxComponent : vẽ skybox của Node gốc
     RendererSystem ..> MeshComponent : vẽ
     MeshMaterialComponent o-- IMaterialData
-    IMaterialData <|.. PhongMaterialData
-    IMaterialData <|.. PbrMaterialData
+    IMaterialData <|.. BaseLitMaterialData
+    BaseLitMaterialData <|-- PhongMaterialData
+    BaseLitMaterialData <|-- PbrMaterialData
     CameraManager ..> CameraComponent
 ```
 
@@ -451,6 +457,7 @@ flowchart TD
 | Cuối shader | màu đi thẳng ra, trừ khi có phơi sáng hoặc tone mapping | luôn mã hóa `^1/2,2` |
 | Ambient của cảnh | nhân thẳng | giải mã `^2,2`, coi như môi trường một màu |
 
+- Lớp cha `BaseLitMaterialData` giữ các trường cả hai cùng có (alpha cutoff, hai mặt, màu đỉnh, normal map), gửi chúng cho shader bằng cùng uniform (`LitShaderUniforms.hpp`) và khoét bóng theo alpha cho cả hai. Lớp con chỉ thêm phần của riêng nó (`ApplyOwnMaterial`) và cho biết alpha, texture của màu nền.
 - Phần GLSL về đèn, hình nón, bóng và normal map là chung (`OpenglDefaultShaders.hpp`); mỗi shader chỉ có phần vật liệu và `main` riêng. Công thức PBR ở [tài liệu 03](03-TOAN-HOC-VA-VAT-LY-NEN-TANG.md), mục 19.
 - Không gian màu (`TextureColorSpace`) là tham số khi tạo texture: `Srgb` thì GPU tự giải mã khi lấy mẫu (`GL_SRGB8_ALPHA8`), `Linear` thì giữ nguyên số (`GL_RGBA8`). Nó nằm trong khóa của mọi bộ nhớ đệm, vì một ảnh có thể vừa là màu vừa là số đo.
 - `PbrMaterialData::Unlit` (`KHR_materials_unlit`) hiện đúng màu nền: đèn, bóng, emissive, phơi sáng và tone mapping không đổi nó.
@@ -476,7 +483,7 @@ flowchart TD
 - `ShadowSettings` (bật/tắt, `SoftShadowSpec` Hard/PCF, bán kính PCF, kích thước atlas và cubemap, `DirectionalDistance`) là cấu hình **chung** nằm trong `LightManager` như ambient; Editor chỉnh ở panel Lighting. Riêng từng đèn chỉ có `CastShadows` và `ShadowBias`.
 - Lọc bóng là một `ISoftShadowStrategy` (tạo qua `IRendererPlatform::CreateSoftShadowStrategy`, hoặc `RendererSystem::SetSoftShadowStrategy`); hàm GLSL của nó thay các marker `// @SAMPLE_SHADOW`, `// @SAMPLE_POINT_SHADOW` trong shader Phong và PBR, mỗi chiến lược một bản biên dịch sẵn của mỗi shader (`RendererSystem::CreateLitShader`).
 - Texture unit: mảng cubemap bóng Point 14; atlas 15. Texture vật liệu xoay vòng trong unit 0..13 (`OpenglShader`), nên không đè bóng.
-- Vật `MASK` đổ bóng đúng phần đặc của nó: hai shader độ sâu cũng thử alpha như shader chiếu sáng (alpha = alpha của `Diffuse` hoặc `BaseColor` × alpha màu đỉnh × alpha texture, `discard` khi dưới `uAlphaCutoff`). `ShadowRenderer::DrawCasters` đặt `uAlphaCutoff = 0` trước mỗi mesh rồi gọi `IMaterialData::ApplyShadowMaterial` (`PhongMaterialData` và `PbrMaterialData` ghi các uniform `SHADER_UNIFORM_SHADOW_ALPHA_*` khi `AlphaCutoff > 0`); material kiểu khác không ghi gì thì đổ bóng đầy. Kiểm bằng `ShadowApplication` trong `test_wx_integration` (alpha phẳng và alpha texture, đèn point và directional).
+- Vật `MASK` đổ bóng đúng phần đặc của nó: hai shader độ sâu cũng thử alpha như shader chiếu sáng (alpha = alpha của `Diffuse` hoặc `BaseColor` × alpha màu đỉnh × alpha texture, `discard` khi dưới `uAlphaCutoff`). `ShadowRenderer::DrawCasters` đặt `uAlphaCutoff = 0` trước mỗi mesh rồi gọi `IMaterialData::ApplyShadowMaterial` (`BaseLitMaterialData` ghi các uniform `SHADER_UNIFORM_SHADOW_ALPHA_*` khi `AlphaCutoff > 0`); material kiểu khác không ghi gì thì đổ bóng đầy. Kiểm bằng `ShadowApplication` trong `test_wx_integration` (alpha phẳng và alpha texture, đèn point và directional).
 
 ### Skybox
 

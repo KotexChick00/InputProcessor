@@ -28,6 +28,8 @@ namespace Editor
     private:
         void PopulatePhong(PropertyBuilder& builder, const CoreEngine::PhongMaterialData& material) const;
         void PopulatePbr(PropertyBuilder& builder, const CoreEngine::PbrMaterialData& material) const;
+        // The fields both kinds have; false when the field isn't one of them.
+        static bool ApplyShared(CoreEngine::BaseLitMaterialData& material, const PropertyChange& change);
         bool ApplyPhong(CoreEngine::PhongMaterialData& material, const PropertyChange& change);
         bool ApplyPbr(CoreEngine::PbrMaterialData& material, const PropertyChange& change);
 
