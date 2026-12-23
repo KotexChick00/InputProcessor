@@ -492,6 +492,8 @@ Mesh lật gương (định thức của ma trận model âm) đảo chiều cá
 
 ### Skybox
 
+Tia nhìn của camera trực giao song song, nên cùng gặp một điểm của bầu trời ở vô cực. Vì vậy riêng bầu trời được vẽ bằng phép chiếu phối cảnh với `FovY` của camera: nó phủ kín khung hình và giống hệt khi camera là phối cảnh.
+
 - `SkyboxComponent` gắn vào Node nào cũng được, nhưng chỉ skybox của Node **gốc** (`SkyboxComponent::GetSceneSkybox()`) được vẽ, trước mọi mesh, tắt depth.
 - Cubemap được lọc liền qua cạnh giữa các mặt (`GL_TEXTURE_CUBE_MAP_SEAMLESS`, bật trong `OpenglRendererPlatform::ApplyConfiguration`): không có nó thì bầu trời lộ một đường dọc mỗi cạnh. Trạng thái này chung cho mọi cubemap, nhưng cubemap bóng lấy mẫu `GL_NEAREST` nên không đổi. Kiểm bằng `SkyboxApplication` (`test_wx_integration`).
 - Cubemap từ sáu ảnh (`CreateCubeMap`) hoặc từ **một ảnh** (`CreateCubeMapFromFile`): chuỗi trách nhiệm trong `Resource/CubeMapLayout/` (`ICubeMapLayoutHandler`, mỗi bố cục một handler, dựng trong `CubeMapLayoutChain::CreateDefault`) nhận chữ thập ngang 4:3, chữ thập dọc 3:4 hoặc panorama 2:1; ảnh khác bị từ chối kèm log.

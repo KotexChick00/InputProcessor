@@ -1,6 +1,6 @@
 # Rà soát logic nghiệp vụ
 
-Ngày 2026-12-23, ở commit `d7a66dc`. Phạm vi: đọc hết mã của `Core/`, `Domain/`, `Editor/` và `main.cpp`; không gồm `tests/`, `examples/` và thư viện ngoài. Đợt này chỉ ghi lại phát hiện. Sau đó mười một lỗi đã được sửa, mỗi lỗi kèm test: năm lỗi ở mục "Sửa trước", rồi N2, N3, N4, rồi L7 và L8, rồi L6, L14 và T6; phần mô tả bên dưới, số dòng và số liệu vẫn là của commit trên.
+Ngày 2026-12-23, ở commit `d7a66dc`. Phạm vi: đọc hết mã của `Core/`, `Domain/`, `Editor/` và `main.cpp`; không gồm `tests/`, `examples/` và thư viện ngoài. Đợt này chỉ ghi lại phát hiện. Sau đó mười một lỗi đã được sửa, mỗi lỗi kèm test: năm lỗi ở mục "Sửa trước", rồi N2, N3, N4, rồi L7 và L8, rồi L6, L14, T6 và T2; phần mô tả bên dưới, số dòng và số liệu vẫn là của commit trên.
 
 - **T**: trái lý thuyết đồ họa hoặc animation.
 - **N**: trái với cách đa số người dùng làm, hoặc với các phần mềm quen thuộc như Unity và Blender.
@@ -21,7 +21,7 @@ Mức **Cao** là làm mất dữ liệu, ghi sai dữ liệu, hoặc cho kết 
 4. **T1**: OBJ, FBX, DAE mất màu specular và độ bóng mà không báo.
 5. **L3**: mở model đơn vị milimét thì không thấy gì.
 
-Lúc rà soát Editor chưa có undo, nên L1, L2, N1 và N3 đều không lấy lại được dữ liệu. Đợt sau đã sửa N2, N3 và N4; trong các lỗi mức Cao chỉ còn T2. Giờ Editor đã có Undo và Redo ([tài liệu 02](docs/02-KIEN-TRUC-MA-NGUON.md#undo-và-redo)).
+Lúc rà soát Editor chưa có undo, nên L1, L2, N1 và N3 đều không lấy lại được dữ liệu. Đợt sau đã sửa N2, N3 và N4; T2, mục Cao còn lại, cũng đã sửa. Giờ Editor đã có Undo và Redo ([tài liệu 02](docs/02-KIEN-TRUC-MA-NGUON.md#undo-và-redo)).
 
 ## Bảng tổng hợp
 
@@ -47,7 +47,7 @@ Lúc rà soát Editor chưa có undo, nên L1, L2, N1 và N3 đều không lấy
 | L18 | Thấp | Tốc độ âm làm clip đứng yên | Chạy |
 | L19 | Thấp | Hai transition cùng cặp state vẽ chồng nhau, chỉ chọn được cái đầu | Đọc |
 | T1 | Cao | (đã sửa) Bỏ qua `Ks`, `Ns`, `Ke` của OBJ, FBX, DAE | Chạy |
-| T2 | Cao | Skybox co thành ô nhỏ với camera trực giao | Chạy |
+| T2 | Cao | (đã sửa) Skybox co thành ô nhỏ với camera trực giao | Chạy |
 | T3 | Vừa | Vệt sáng sai chỗ với camera trực giao | Chạy |
 | T4 | Vừa | Key góc Euler làm vật lộn nhào thay vì xoay một trục | Chạy |
 | T5 | Vừa | Bóng của đèn Directional biến mất khi camera lùi xa | Chạy |
@@ -74,7 +74,7 @@ Lúc rà soát Editor chưa có undo, nên L1, L2, N1 và N3 đều không lấy
 | N14 | Thấp | Các điểm nhỏ khác trong Editor | Đọc |
 | N15 | Thấp | Kéo chuột xoay camera của `DomainDemo` ngược chiều với Editor | Đọc |
 
-Tổng: 46 mục, gồm 9 Cao, 21 Vừa, 16 Thấp. Đã sửa 8 mục Cao, 4 mục Vừa và 1 mục Thấp; còn 33 mục: 1 Cao, 17 Vừa, 15 Thấp.
+Tổng: 46 mục, gồm 9 Cao, 21 Vừa, 16 Thấp. Đã sửa cả 9 mục Cao, 4 mục Vừa và 1 mục Thấp; còn 32 mục: 17 Vừa, 15 Thấp.
 
 ## L. Dễ gây lỗi
 
@@ -214,6 +214,8 @@ Tổng: 46 mục, gồm 9 Cao, 21 Vừa, 16 Thấp. Đã sửa 8 mục Cao, 4 m�
 - **Lý thuyết:** bầu trời ở vô cực nên phải phủ kín khung hình. Mã nhân khối lập phương cạnh 2 m với phép chiếu của camera; với phép chiếu trực giao, khối đó chỉ chiếm 2 m trên màn hình.
 - **Dẫn chứng:** `Core/Systems/Renderer/Opengl/OpenglDefaultShaders.hpp:713`.
 - **Hướng sửa:** vẽ tam giác phủ màn hình và suy hướng nhìn từ nghịch đảo phép chiếu; với camera trực giao, mọi điểm ảnh chung một hướng, hoặc dùng một góc nhìn phối cảnh riêng cho bầu trời.
+- **Kiểm lại ở `baeeddf`:** lỗi còn nguyên: camera trực giao cao 20 m cho điểm ảnh lệch 255 so với camera phối cảnh.
+- **Đã sửa:** chọn góc nhìn phối cảnh riêng. `RendererSystem::DrawSkybox` thay `uProjection` bằng phép chiếu phối cảnh với `FovY` và tỉ lệ khung hình của camera trực giao. Tia song song thì đúng quang học là một màu duy nhất, nhìn như mất skybox, nên không chọn. Test: `SkyboxApplication::CheckOrthographicCamera` (`test_wx_integration`).
 
 ### T3. Hướng nhìn với camera trực giao (Vừa)
 

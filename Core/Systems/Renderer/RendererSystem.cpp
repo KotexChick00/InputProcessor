@@ -12,6 +12,7 @@
 #include <ECS/ComponentManager.hpp>
 #include <Application/GlobalMemoryManager.hpp>
 #include <Logger/Logger.hpp>
+#include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/type_ptr.hpp>
 
 namespace CoreEngine
@@ -194,6 +195,15 @@ namespace CoreEngine
         }
 
         BindShader(mSkyboxShader, state); // View/Projection of the main camera
+        // An orthographic camera looks along parallel lines, which all meet a sky infinitely far away at one point:
+        // the sky alone is drawn as seen through the camera's field of view.
+        if (state.Camera != nullptr && state.Camera->GetProjection() == CameraProjection::Orthographic)
+        {
+            // The sky's cube is 1 to sqrt(3) from the camera
+            const glm::mat4 projection =
+                glm::perspective(state.Camera->GetFovY(), state.Camera->GetAspectRatio(), 0.1f, 10.f);
+            mSkyboxShader->SetUniformMatrix4fv(SHADER_UNIFORM_PROJECTION, glm::value_ptr(projection));
+        }
         skybox.CubeMap->SetCubeMap(SHADER_UNIFORM_SKYBOX, SKYBOX_TEXTURE_UNIT, mSkyboxShader);
 
         // Seen from inside: no culling; no depth, so the scene covers it

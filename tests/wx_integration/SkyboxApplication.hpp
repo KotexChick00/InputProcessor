@@ -63,7 +63,7 @@ public:
     {
         CoreEngine::ECS::Actor viewer = CoreEngine::ECS::CreateActor();
         viewer.AddComponent<CoreEngine::TransformComponent>()->LookAt(glm::vec3(1, 1, -1), glm::vec3(0, 1, 0));
-        viewer.AddComponent<CoreEngine::CameraComponent>();
+        mCamera = viewer.AddComponent<CoreEngine::CameraComponent>();
 
         sky = CoreEngine::Node::Create("Sky");
         CoreEngine::ICubeMap* cubeMap =
@@ -107,10 +107,42 @@ public:
                   << largestStep << ", expected at most 4\n";
         assert(brightest - darkest > 100); // The sky is drawn
         assert(largestStep <= 4);
+        CheckOrthographicCamera(pixels);
         checked = true;
         RequestClose();
     }
 
+    // The sky is infinitely far away, so how much of the world an orthographic camera shows doesn't change it: it fills
+    // the picture as with the perspective camera it was (same field of view).
+    void CheckOrthographicCamera(const std::vector<unsigned char>& perspective) const
+    {
+        mCamera->SetOrthographic(20.f, 0.1f, 100.f);
+        GetRenderer()->OnUpdate(0.f);
+        const auto viewport = GetRenderer()->GetConfig().ViewPortOptions;
+        std::vector<unsigned char> pixels(perspective.size());
+        glReadPixels(
+            0,
+            0,
+            static_cast<int>(viewport.Width),
+            static_cast<int>(viewport.Height),
+            GL_RGBA,
+            GL_UNSIGNED_BYTE,
+            pixels.data()
+        );
+        assert(glGetError() == GL_NO_ERROR);
+
+        int largestDifference = 0;
+        for (size_t index = 0; index < pixels.size(); ++index)
+        {
+            largestDifference = std::max(largestDifference, std::abs(pixels[index] - perspective[index]));
+        }
+        std::cout << "  skybox with an orthographic camera: largest difference from the perspective one "
+                  << largestDifference << ", expected at most 2\n"
+                  << std::flush;
+        assert(largestDifference <= 2);
+    }
+
 private:
+    CoreEngine::CameraComponent* mCamera = nullptr;
     Unique<CoreEngine::Node> sky;
 };
