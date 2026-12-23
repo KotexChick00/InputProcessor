@@ -1,6 +1,6 @@
 # Bàn giao: importer và exporter glTF
 
-Cập nhật: 2026-12-23. Code và số dòng được đối chiếu ở commit `7bda84d`, nhánh `claude/merge-importer-exporter-clang-389bab`; B1 làm sau đó đã dời số dòng trong importer, exporter và renderer, nên tìm theo tên hàm nếu số dòng lệch.
+Cập nhật: 2026-12-23. Số dòng được đối chiếu ở commit `40a6fe8`; tìm theo tên hàm nếu số dòng lệch.
 
 Đọc trước: `CLAUDE.md` (luật làm việc), [docs/02](docs/02-KIEN-TRUC-MA-NGUON.md) (mục "Importer glTF riêng" và "Exporter glTF"), [thiết kế importer và exporter](docs/superpowers/specs/2026-12-22-gltf-importer-exporter-design.md). Việc cần renderer dựa trên [BAN-GIAO-GLTF.md](BAN-GIAO-GLTF.md).
 
@@ -8,11 +8,10 @@ Cập nhật: 2026-12-23. Code và số dòng được đối chiếu ở commit
 
 - **Nhóm A (A1 đến A7) đã xong**, mỗi việc một commit, năm bộ test đạt.
 - **Đã bấm thử trong Editor**, mọi việc ở mục 3 đều đạt. Lỗi `aspectRatio` tìm ra khi đó đã sửa ở `7bda84d`.
-- **B1, vật liệu PBR, đã xong** (2026-12-22) trên nhánh `claude/pbr-gltf-importer-exporter-e8f175`, `11a5b96` đến `1d3e155`. Kết quả và giới hạn ở mục 5.
+- **B1, vật liệu PBR, đã xong** (2026-12-22), `11a5b96` đến `1d3e155`. Kết quả và giới hạn ở mục 5.
 - **Việc tiếp theo: B2**, bộ UV thứ hai và `KHR_texture_transform`. Bàn giao riêng: [BAN-GIAO-TEXTURE-TRANSFORM.md](BAN-GIAO-TEXTURE-TRANSFORM.md).
-- **Phiên mới phải làm trên code của nhánh PBR, không phải `master`:** hơn 80 commit ở đây chưa có trong `master`. Cách lấy ở mục 8.
-- **Nhánh PBR đã push** (2026-12-23, theo yêu cầu của chủ repo), **chưa có PR**. Nhánh `claude/merge-importer-exporter-clang-389bab` chưa push. Cả hai có đủ mọi commit của `master` (`5b94656`), nên gộp vào `master` là fast-forward, không có xung đột. Nhánh PBR nối tiếp nhánh `claude/merge-importer-exporter-clang-389bab`.
-- Cả hai đã gồm `claude/gltf-importer-exporter-16622f` và `claude/strange-torvalds-be9d51` (cấu hình clang-tidy, clang-format).
+- **Tất cả đã ở `master`** từ [PR 23](https://github.com/KotexChick00/InputProcessor/pull/23), cùng cấu hình clang-tidy và clang-format. Phiên mới cắt nhánh từ `master`; cách lấy ở mục 8.
+- [PR 24](https://github.com/KotexChick00/InputProcessor/pull/24) đổi cấu trúc sau đó: `ImportedMaterial::Shading` là variant của `ImportedPhong` và `ImportedPbr`, hai vật liệu của engine có lớp cha `BaseLitMaterialData`, và test của `test_engine_logic` nằm trong `tests/engine_logic/`.
 
 ## 2. Đã làm
 
@@ -124,7 +123,7 @@ Xem [BAN-GIAO-TEXTURE-TRANSFORM.md](BAN-GIAO-TEXTURE-TRANSFORM.md): công thức
 
 ### B3. Skin
 
-**Hiện nay.** Chỉ đếm và cảnh báo (`GltfReader.cpp:559`, `GltfSceneImporter.cpp:190`). Animation của khớp xương đã đọc được nhờ A2.
+**Hiện nay.** Chỉ đếm và cảnh báo (`GltfReader.cpp:563`, `GltfSceneImporter.cpp:182`). Animation của khớp xương đã đọc được nhờ A2.
 
 **Cần làm ở importer.** Đọc `skins`, `inverseBindMatrices`, `JOINTS_0`, `WEIGHTS_0`; xuất ngược lại. Phần skinning trong shader, kể cả shader bóng, cần thiết kế riêng.
 
@@ -137,7 +136,7 @@ Xem [BAN-GIAO-TEXTURE-TRANSFORM.md](BAN-GIAO-TEXTURE-TRANSFORM.md): công thức
 
 ### B4. Morph target
 
-**Hiện nay.** Chỉ ghi nhận là có (`GltfReader.cpp:281`) rồi cảnh báo (`GltfSceneImporter.cpp:387`).
+**Hiện nay.** Chỉ ghi nhận là có (`GltfReader.cpp:281`) rồi cảnh báo (`GltfSceneImporter.cpp:379`).
 
 **Cần làm.** Đọc các mảng chênh lệch, `weights` của mesh và node, và channel `weights` của animation. Engine cần một thuộc tính animate được cho trọng số. Bẫy nhân đôi đỉnh giống B3.
 
@@ -145,7 +144,7 @@ Xem [BAN-GIAO-TEXTURE-TRANSFORM.md](BAN-GIAO-TEXTURE-TRANSFORM.md): công thức
 
 ### B5. Điểm và đường
 
-Importer bỏ và cảnh báo (`GltfSceneImporter.cpp:388`), vì renderer chỉ vẽ tam giác. `SceneImportMixedPrimitives` và `SceneImportWithoutTriangles` đang khẳng định việc bỏ này. Xong khi `MeshPrimitiveModes` và `PrimitiveModeNormalsTest` đúng.
+Importer bỏ và cảnh báo (`GltfSceneImporter.cpp:381`), vì renderer chỉ vẽ tam giác. `SceneImportMixedPrimitives` và `SceneImportWithoutTriangles` đang khẳng định việc bỏ này. Xong khi `MeshPrimitiveModes` và `PrimitiveModeNormalsTest` đúng.
 
 ### B6. Giữ tên vật liệu
 
@@ -193,22 +192,26 @@ Bộ mẫu đang có trên máy không có file nào bắt buộc dùng bốn th
 **Lấy code cho phiên mới.** Phiên mới có worktree và nhánh riêng. Kiểm xem nhánh đó đã có code này chưa:
 
 ```powershell
-git merge-base --is-ancestor 1d3e155 HEAD; $LASTEXITCODE
+git merge-base --is-ancestor 281241e HEAD; $LASTEXITCODE
 ```
 
-Kết quả 0 là đã có. Kết quả 1 thường là nhánh cắt từ `master`; khi đó fast-forward nhánh của phiên mới (không có xung đột, không đụng `master`):
+Kết quả 0 là đã có. Kết quả 1 là nhánh cắt từ một bản `master` cũ; khi đó fetch rồi fast-forward:
 
 ```powershell
-git merge --ff-only claude/pbr-gltf-importer-exporter-e8f175
+git fetch origin
+```
+
+```powershell
+git merge --ff-only origin/master
 ```
 
 Worktree mới chưa có thư mục build. Configure với thư viện đã build sẵn trên máy, để khỏi build lại wxWidgets và Assimp:
 
 ```powershell
-cmake --preset vcpkg-debug -DVCPKG_INSTALLED_DIR=D:/InputProcessor/.claude/worktrees/merge-perf-2252013-cc23c6/build/vcpkg-debug/vcpkg_installed -DVCPKG_MANIFEST_INSTALL=OFF
+cmake --preset vcpkg-debug -DVCPKG_INSTALLED_DIR=D:/InputProcessor/.claude/worktrees/check-safe-branch-delete-288a72/build/vcpkg-debug/vcpkg_installed -DVCPKG_MANIFEST_INSTALL=OFF
 ```
 
-`VCPKG_ROOT` là `D:\Visual Studio\18\Community\VC\vcpkg`. Đừng xóa worktree `merge-perf-2252013-cc23c6`: các bản build đang dùng thư viện của nó.
+`VCPKG_ROOT` là `D:\Visual Studio\18\Community\VC\vcpkg`. Đừng xóa worktree `check-safe-branch-delete-288a72`: các bản build khác đang dùng thư viện của nó.
 
 **Luật riêng của việc này** (ngoài `CLAUDE.md`):
 

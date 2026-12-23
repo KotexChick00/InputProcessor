@@ -1,6 +1,6 @@
 # Bàn giao B2: bộ UV thứ hai và `KHR_texture_transform`
 
-Cập nhật: 2026-12-23. Code và số dòng được đối chiếu ở commit `d12a772`, nhánh `claude/pbr-gltf-importer-exporter-e8f175`.
+Cập nhật: 2026-12-23. Code và số dòng được đối chiếu ở commit `40a6fe8`.
 
 Đọc trước: `CLAUDE.md` (luật làm việc), rồi [BAN-GIAO-IMPORTER-EXPORTER.md](BAN-GIAO-IMPORTER-EXPORTER.md) mục 4 (điều cần biết) và mục 8 (luật, lệnh, công cụ trên máy).
 
@@ -14,26 +14,9 @@ Hiện nay importer đọc được các số đó nhưng bỏ qua khi vẽ: m�
 
 ## 2. Lấy code
 
-Hai nhánh đã được push lên `origin`:
+Mọi thứ B2 cần đã ở `master`: importer, exporter và PBR từ [PR 23](https://github.com/KotexChick00/InputProcessor/pull/23), cấu trúc vật liệu ở mục 5 từ [PR 24](https://github.com/KotexChick00/InputProcessor/pull/24). Cắt nhánh mới từ `origin/master` vừa fetch. Cách kiểm và lệnh configure ở mục 8 của [BAN-GIAO-IMPORTER-EXPORTER.md](BAN-GIAO-IMPORTER-EXPORTER.md).
 
-| Nhánh | Nội dung |
-|---|---|
-| `claude/pbr-gltf-importer-exporter-e8f175` | Importer, exporter, PBR. **B2 làm tiếp từ đây** |
-| `claude/default-discrete-gpu` | Mặc định chạy trên card rời, một commit `3f136a7` tách từ `master`. Không cần cho B2 |
-
-Kiểm nhánh của phiên mới đã có code chưa (0 là đã có):
-
-```powershell
-git merge-base --is-ancestor d12a772 HEAD; $LASTEXITCODE
-```
-
-Nếu ra 1, fast-forward. Lệnh báo lỗi thì dừng và hỏi chủ repo:
-
-```powershell
-git merge --ff-only claude/pbr-gltf-importer-exporter-e8f175
-```
-
-Nhánh PBR không có phần card rời, nên Editor build từ đây chạy trên card AMD tích hợp. Khi so ảnh trước và sau, chụp cả hai trên cùng một card.
+Khi so ảnh trước và sau, chụp cả hai trên cùng một card đồ họa.
 
 ## 3. Hỏi chủ repo trước khi viết code
 
@@ -96,12 +79,12 @@ Hai dòng này suy ra trên giấy, **chưa chạy trong engine**. Scale bằng 
 | Nhân đôi đỉnh | `MeshTangentGenerator.cpp`, `DuplicateVertex` | Chép từng mảng một, **quên mảng mới thì mesh hỏng** |
 | Bỏ đỉnh thừa, tách đỉnh | `GltfMeshReader.cpp`, `KeepVertices` | Như trên |
 | Đọc UV | `GltfMeshReader.cpp:182` | Chỉ `TEXCOORD_0` |
-| Vật liệu | `PbrMaterialData`, `PhongMaterialData` | Chỉ có con trỏ texture |
+| Vật liệu | `BaseLitMaterialData` (normal map, chung cho hai loại), `PbrMaterialData`, `PhongMaterialData` (các map còn lại) | Chỉ có con trỏ texture |
 | Shader có chiếu sáng | `OpenglDefaultShaders.hpp:270`, `:404`, `:423`, `:556`, `:562`, `:569`, `:574` | Bảy lần lấy mẫu, đều ở `vTextureCoordinate` (dòng 270 dùng chung cho normal map của hai shader) |
-| Shader bóng | `OpenglDefaultShaders.hpp:638`, `:691`, và `ApplyShadowMaterial` của hai vật liệu | Alpha cutoff cũng lấy mẫu ở UV gốc |
-| Importer | `GltfSceneImporter.cpp:39` (`IsIgnorable`), `:44` (`IsSupported`), `:482` đến `:485` (hai cảnh báo) | Đọc rồi bỏ qua |
-| Kiểu trung gian | `ImportedMaterial` trong `ImportedScene.hpp` | Chưa có chỗ chứa |
-| Nối hai chiều | `ModelNodeBuilder.cpp:36` đến `:69`, `NodeTreeReader.cpp:351` đến `:391` | Chỉ chuyển con trỏ texture |
+| Shader bóng | `OpenglDefaultShaders.hpp:638`, `:691`, và `BaseLitMaterialData::ApplyShadowMaterial` (`BaseLitMaterialData.cpp:25`), một hàm cho cả hai loại vật liệu, lấy texture qua `GetBaseTexture()` | Alpha cutoff cũng lấy mẫu ở UV gốc |
+| Importer | `GltfSceneImporter.cpp:36` (`IsIgnorable`), `:41` (`IsSupported`), `:466` đến `:470` (hai cảnh báo, trong `LoadTexture`) | Đọc rồi bỏ qua |
+| Kiểu trung gian | `ImportedMaterial` (màu nền, normal map), `ImportedPhong`, `ImportedPbr` (các map còn lại) trong `ImportedScene.hpp` | Chưa có chỗ chứa |
+| Nối hai chiều | `ModelNodeBuilder.cpp:34` đến `:72` (`CreatePhong`, `CreatePbr`, `CreateMaterial`), `NodeTreeReader.cpp:361` đến `:388` (`ReadPhong`, `ReadPbr`) | Chỉ chuyển con trỏ texture |
 | Exporter | `GltfSceneExporter.cpp:198` (UV), `:366` (`GetTexture`) | Chỉ ghi `TEXCOORD_0`, không ghi transform |
 
 `GltfReader.cpp:328` và `GltfWriter.cpp:184` đã đọc và ghi đủ `texCoord` cùng transform, không phải sửa.
@@ -130,7 +113,7 @@ Mỗi bước một commit, có test:
 1. `Core/`: bộ UV thứ hai, `TextureMapping`, hai shader có chiếu sáng, hai shader bóng, tangent.
 2. Importer: đọc `TEXCOORD_1` và transform, bỏ hai cảnh báo (giữ cho bộ UV từ 2 trở đi).
 3. `NodeTreeReader` và exporter.
-4. Tài liệu: `docs/02` (dòng 407, 630, 640), `docs/03`, `README.md`, các file `BAN-GIAO`.
+4. Tài liệu: `docs/02` (các đoạn "Quy ước thuộc tính đỉnh", "`extensionsRequired`" và "Không đọc"), `docs/03`, `README.md`, các file `BAN-GIAO`.
 5. Luật: `CLAUDE.md` và `claude-changelog.md`, commit riêng sau cùng.
 
 ## 7. Test
@@ -139,8 +122,8 @@ Mỗi bước một commit, có test:
 
 | Test (`test_engine_logic`) | Đang khẳng định |
 |---|---|
-| `GltfImportExtensions` (dòng 2189) | File bắt buộc `KHR_texture_transform` mở được nhưng có cảnh báo |
-| `GltfImportTextures` (dòng 2276) | `texCoord: 1` và transform đều sinh cảnh báo |
+| `GltfImportExtensions` (`tests/engine_logic/GltfImportTests.cpp:348`) | File bắt buộc `KHR_texture_transform` mở được nhưng có cảnh báo |
+| `GltfImportTextures` (`tests/engine_logic/GltfImportTests.cpp:376`) | `texCoord: 1` và transform đều sinh cảnh báo |
 
 **Phải giữ nguyên kết quả:** `MeshTangents*`, `NormalMapApplication`, `ShadowApplication`, `PbrMaterialApplication`, `GltfMaterialApplication`.
 
