@@ -17,6 +17,10 @@ namespace CoreEngine
 
         CORE_FORCE_INLINE const std::string& GetName() const { return mName; }
 
+        // The property to read when a value is kept to be given back: this one, unless it shows the value of another
+        // property in a form that loses digits (AnimatablePropertyRegistry::SetStored).
+        CORE_FORCE_INLINE const IAnimatableProperty& GetStored() const { return mStored != nullptr ? *mStored : *this; }
+
         // True when node has the component holding this property.
         virtual bool IsAvailableOn(const Node& node) const = 0;
         // Factory method: an empty track of the right value type (AnimationTrack<T>) for this property on the
@@ -30,6 +34,9 @@ namespace CoreEngine
         }
 
     private:
+        friend class AnimatablePropertyRegistry;
+
         std::string mName;
+        const IAnimatableProperty* mStored = nullptr; // Null: itself
     };
 }

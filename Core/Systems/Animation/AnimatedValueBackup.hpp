@@ -20,6 +20,9 @@ namespace CoreEngine
         void Keep(const Node& target, const IAnimationTrack& track);
         // Gives every value back and forgets them all. A node destroyed since is left out.
         void Restore();
+        // Exchanges the values the animation wrote with the kept ones, which then are the animated ones. Called twice,
+        // everything is as it was. For reading the scene as it is without the animation, in the middle of it.
+        void Swap();
         CORE_FORCE_INLINE bool IsEmpty() const { return mValues.empty(); }
 
     private:
@@ -33,6 +36,10 @@ namespace CoreEngine
         };
 
         static TargetID GetTargetID(ECS::EntityID entity);
+        // Null when the node is gone.
+        static Node* FindTarget(const TargetID& targetID);
+        // The value there is now, null when the node lacks the component.
+        static Unique<IAnimationTrack> Read(const Node& target, const IAnimatableProperty& property);
 
         std::vector<KeptValue> mValues; // In the order they were kept
         std::set<std::pair<TargetID, const IAnimatableProperty*>> mKept;

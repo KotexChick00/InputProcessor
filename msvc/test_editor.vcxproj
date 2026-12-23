@@ -67,6 +67,10 @@
     <ClCompile Include="$(IPRoot)Editor\Gizmo\TransformGizmo.cpp" />
     <ClCompile Include="$(IPRoot)Editor\History\ComponentRecorders.cpp" />
     <ClCompile Include="$(IPRoot)Editor\History\HistoryStack.cpp" />
+    <ClCompile Include="$(IPRoot)Editor\History\SceneHistory.cpp" />
+    <ClCompile Include="$(IPRoot)Editor\History\SceneNodeIds.cpp" />
+    <ClCompile Include="$(IPRoot)Editor\History\SceneRecord.cpp" />
+    <ClCompile Include="$(IPRoot)Editor\History\SceneStep.cpp" />
     <ClCompile Include="$(IPRoot)Editor\Scene\MeshPrimitives.cpp" />
     <ClCompile Include="$(IPRoot)Editor\Scene\ModelExport.cpp" />
     <ClCompile Include="$(IPRoot)Editor\Scene\ModelImport.cpp" />

@@ -94,6 +94,9 @@ namespace CoreEngine
         // Applies clip at time (in the clip) to the animated node at once, without touching the state machine
         // (the Editor's clip preview). Stop takes it back.
         void PreviewClip(const AnimationClip& clip, float time);
+        // Takes the pose off the animated nodes, so they hold the values Stop would give back, and puts it on again at
+        // the second call. Nothing may play, stop or be destroyed in between.
+        void SwapSceneValues() { mBackup.Swap(); }
         // Rebuilds the runtime state after the controller's structure changed: keeps the current state and the
         // parameter values whose name and type still exist. Done automatically when GetVersion() changes.
         void Rebind();

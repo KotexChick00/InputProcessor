@@ -61,6 +61,13 @@ static bool NearlyEqual(float a, float b, float epsilon = 1e-4f)
     return std::fabs(a - b) <= epsilon;
 }
 
+// The rotation came back: at most the last digit is another one (TransformComponent::SetRotation normalizes).
+static bool IsSameTurn(const glm::quat& a, const glm::quat& b)
+{
+    const glm::vec4 difference(a.x - b.x, a.y - b.y, a.z - b.z, a.w - b.w);
+    return glm::all(glm::lessThan(glm::abs(difference), glm::vec4(1e-6f)));
+}
+
 static bool Vec3Near(const glm::vec3& a, const glm::vec3& b, float epsilon = 1e-4f)
 {
     return glm::length(a - b) <= epsilon;
@@ -680,6 +687,113 @@ static void TestAnimatorStopSharedRotation()
     ECS::Shutdown();
 }
 
+// Euler angles lose digits near a yaw of 90 degrees: what Stop gives back must not come from them.
+static void TestAnimatorStopExactRotation()
+{
+    {
+        const Unique<Node> root = Node::Create("Hero");
+        TransformComponent* transform = root->AddComponent<TransformComponent>();
+        const Shared<AnimatorController> controller = std::make_shared<AnimatorController>("Turns");
+        const Shared<AnimationClip> clip = controller->CreateClip("Turn", AnimationWrapMode::Loop);
+        clip->AddTrack<glm::vec3>("", "Transform.RotationEuler")->AddKey(0.f, {0.f, 1.f, 0.f});
+        AnimatorComponent* animator = root->AddComponent<AnimatorComponent>(controller);
+        for (const glm::vec3& degrees : {glm::vec3(0.f, 90.f, 0.f), glm::vec3(-150.f, -90.f, -30.f)})
+        {
+            transform->SetRotationEuler(glm::radians(degrees));
+            const glm::quat before = transform->GetRotation();
+            animator->PreviewClip(*clip, 0.f);
+            CHECK(std::fabs(glm::dot(transform->GetRotation(), before)) < 0.99f);
+            animator->Stop();
+            CHECK(IsSameTurn(transform->GetRotation(), before));
+        }
+    }
+    ECS::Shutdown();
+}
+
+// The pose can be taken off and put on again, for reading the scene in the middle of a preview.
+static void TestAnimatorSwapSceneValues()
+{
+    {
+        const Unique<Node> root = Node::Create("Hero");
+        TransformComponent* transform = root->AddComponent<TransformComponent>();
+        transform->SetPosition({100.f, 0.f, 0.f});
+        AnimatorComponent* animator = root->AddComponent<AnimatorComponent>(MakePosesController());
+        animator->SwapSceneValues(); // No pose yet
+        CHECK(transform->GetPosition().x == 100.f && !animator->IsPosing());
+
+        animator->Pause();
+        animator->PreviewClip(*animator->GetController()->FindClip("Idle"), 0.f);
+        const float posed = transform->GetPosition().x;
+        CHECK(NearlyEqual(posed, 3.f));
+        animator->SwapSceneValues();
+        CHECK(transform->GetPosition().x == 100.f && animator->IsPosing());
+        animator->SwapSceneValues();
+        CHECK(transform->GetPosition().x == posed && animator->IsPosing());
+        animator->Stop();
+        CHECK(transform->GetPosition().x == 100.f && !animator->IsPosing());
+    }
+    // Two properties of the same rotation, whichever is written first
+    for (const bool eulerFirst : {true, false})
+    {
+        const Unique<Node> root = Node::Create("Hero");
+        TransformComponent* transform = root->AddComponent<TransformComponent>();
+        transform->SetRotationEuler({0.3f, 0.7f, -0.2f});
+        const glm::quat before = transform->GetRotation();
+        const Shared<AnimatorController> controller = std::make_shared<AnimatorController>("Turns");
+        const Shared<AnimationClip> clip = controller->CreateClip("Turn", AnimationWrapMode::Loop);
+        const auto addEuler = [&clip]() {
+            clip->AddTrack<glm::vec3>("", "Transform.RotationEuler")->AddKey(0.f, {0.f, 1.f, 0.f});
+        };
+        if (eulerFirst)
+        {
+            addEuler();
+        }
+        clip->AddTrack<glm::quat>("", "Transform.Rotation")->AddKey(0.f, glm::angleAxis(1.f, glm::vec3(1.f, 0.f, 0.f)));
+        if (!eulerFirst)
+        {
+            addEuler();
+        }
+        AnimatorComponent* animator = root->AddComponent<AnimatorComponent>(controller);
+        animator->PreviewClip(*clip, 0.f);
+        const glm::quat posed = transform->GetRotation();
+        for (int i = 0; i < 3; ++i)
+        {
+            animator->SwapSceneValues();
+            CHECK(IsSameTurn(transform->GetRotation(), before));
+            animator->SwapSceneValues();
+            CHECK(IsSameTurn(transform->GetRotation(), posed));
+        }
+        animator->Stop();
+        CHECK(IsSameTurn(transform->GetRotation(), before));
+    }
+    {
+        // A target that is gone, or lost the component, is left out
+        const Unique<Node> root = Node::Create("Hero");
+        root->AddComponent<TransformComponent>();
+        Node* arm = root->CreateChild("Arm");
+        arm->AddComponent<TransformComponent>();
+        Node* leg = root->CreateChild("Leg");
+        leg->AddComponent<TransformComponent>()->SetPosition({5.f, 0.f, 0.f});
+        const Shared<AnimatorController> controller = std::make_shared<AnimatorController>("Wave");
+        const Shared<AnimationClip> wave = controller->CreateClip("Wave", AnimationWrapMode::Loop);
+        wave->AddTrack<glm::vec3>("Arm", "Transform.Position")->AddKey(0.f, {3.f, 0.f, 0.f});
+        wave->AddTrack<glm::vec3>("Leg", "Transform.Position")->AddKey(0.f, {4.f, 0.f, 0.f});
+        AnimatorComponent* animator = root->AddComponent<AnimatorComponent>(controller);
+        animator->PreviewClip(*wave, 0.f);
+        root->DestroyChild(arm);
+        TransformComponent* other = root->CreateChild("Arm")->AddComponent<TransformComponent>();
+        other->SetPosition({7.f, 0.f, 0.f});
+        leg->RemoveComponent<TransformComponent>();
+        animator->SwapSceneValues();
+        CHECK(other->GetPosition().x == 7.f && !leg->HasComponent<TransformComponent>());
+        // It has one again: the value from before the animation still goes there
+        const TransformComponent* added = leg->AddComponent<TransformComponent>();
+        animator->Stop();
+        CHECK(other->GetPosition().x == 7.f && added->GetPosition().x == 5.f);
+    }
+    ECS::Shutdown();
+}
+
 // A node destroyed while it was animated is left out, and the new node of the same name keeps its own values.
 static void TestAnimatorStopWithoutTarget()
 {
@@ -1097,7 +1211,9 @@ int main(int argc, char** argv)
         {"AnimatorStoppedWritesNothing", TestAnimatorStoppedWritesNothing},
         {"AnimatorStopAfterPreview", TestAnimatorStopAfterPreview},
         {"AnimatorStopSharedRotation", TestAnimatorStopSharedRotation},
+        {"AnimatorStopExactRotation", TestAnimatorStopExactRotation},
         {"AnimatorStopWithoutTarget", TestAnimatorStopWithoutTarget},
+        {"AnimatorSwapSceneValues", TestAnimatorSwapSceneValues},
         {"AnimatorRemoveState", TestAnimatorRemoveState},
         {"AnimatorSetParameter", TestAnimatorSetParameter},
         {"AnimatorCrossFade", TestAnimatorCrossFade},

@@ -30,6 +30,11 @@ namespace CoreEngine
             return Add(std::move(property)) ? added : nullptr;
         }
 
+        // The property name is another form of the value the component stores as the property stored, like the angles of
+        // a quaternion. Reading one and writing it back changes the last digits, so whoever keeps a value keeps the
+        // stored one (IAnimatableProperty::GetStored). Both are registered already.
+        void SetStored(std::string_view name, std::string_view stored);
+
         // nullptr when no property has that name.
         const IAnimatableProperty* Find(std::string_view name) const;
 

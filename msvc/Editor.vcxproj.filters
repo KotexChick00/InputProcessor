@@ -78,6 +78,18 @@
     <ClCompile Include="$(IPRoot)Editor\History\HistoryStack.cpp">
       <Filter>Editor\History</Filter>
     </ClCompile>
+    <ClCompile Include="$(IPRoot)Editor\History\SceneHistory.cpp">
+      <Filter>Editor\History</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Editor\History\SceneNodeIds.cpp">
+      <Filter>Editor\History</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Editor\History\SceneRecord.cpp">
+      <Filter>Editor\History</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Editor\History\SceneStep.cpp">
+      <Filter>Editor\History</Filter>
+    </ClCompile>
     <ClCompile Include="$(IPRoot)Editor\Inspectors\AnimatorControllerInspector.cpp">
       <Filter>Editor\Inspectors</Filter>
     </ClCompile>
@@ -234,6 +246,18 @@
       <Filter>Editor\History</Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Editor\History\IHistoryStep.hpp">
+      <Filter>Editor\History</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Editor\History\SceneHistory.hpp">
+      <Filter>Editor\History</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Editor\History\SceneNodeIds.hpp">
+      <Filter>Editor\History</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Editor\History\SceneRecord.hpp">
+      <Filter>Editor\History</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Editor\History\SceneStep.hpp">
       <Filter>Editor\History</Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Editor\Inspectors\AnimatorControllerInspector.hpp">

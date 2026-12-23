@@ -49,6 +49,7 @@ namespace CoreEngine
         registry.Register<TransformComponent, glm::quat>("Transform.Rotation", [](const TransformComponent& transform) { return transform.GetRotation(); }, [](TransformComponent& transform, const glm::quat& value) { transform.SetRotation(value); });
         // Euler angles in radians: unlike Rotation, keys can turn more than half a turn (0 -> 2*pi spins once).
         registry.Register<TransformComponent, glm::vec3>("Transform.RotationEuler", [](const TransformComponent& transform) { return transform.GetRotationEuler(); }, [](TransformComponent& transform, const glm::vec3& value) { transform.SetRotationEuler(value); });
+        registry.SetStored("Transform.RotationEuler", "Transform.Rotation");
         registry.Register<TransformComponent, glm::vec3>("Transform.Scale", [](const TransformComponent& transform) { return transform.GetScale(); }, [](TransformComponent& transform, const glm::vec3& value) { transform.SetScale(value); });
 
         // --- Lights ---
