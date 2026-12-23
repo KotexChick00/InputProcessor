@@ -359,6 +359,7 @@ namespace Model {
 			LoadTexture(material, aiTextureType_SPECULAR, scene, directory);
 		result.NormalTexture = LoadTexture(material, aiTextureType_NORMALS, scene, directory);
 		material->Get(AI_MATKEY_GLTF_TEXTURE_SCALE(aiTextureType_NORMALS, 0), result.NormalScale); // không có thì giữ 1
+		if (mResourceManager) ReportSkippedMaps(material);
 		return result;
 	}
 
@@ -447,5 +448,19 @@ namespace Model {
 			record.EmbeddedBytes = std::make_shared<const std::vector<unsigned char>>(bytes, bytes + embedded->mWidth);
 		}
 		mResult->Textures.push_back(std::move(record));
+	}
+
+	void AssimpSceneImporter::ReportSkippedMaps(const aiMaterial* material) {
+		const auto report = [&](aiTextureType type, const char* map) {
+			if (material->GetTextureCount(type) == 0) return;
+			mResult->Warn(std::format("material '{}' has {}, which is not read", material->GetName().C_Str(), map));
+		};
+		report(aiTextureType_OPACITY, "an opacity map");
+		report(aiTextureType_EMISSIVE, "an emissive map");
+
+		aiString bump, normal; // rỗng khi không có
+		material->GetTexture(aiTextureType_HEIGHT, 0, &bump);
+		material->GetTexture(aiTextureType_NORMALS, 0, &normal);
+		if (bump != normal) report(aiTextureType_HEIGHT, "a bump map"); // cùng ảnh: đã đọc làm normal map
 	}
 }

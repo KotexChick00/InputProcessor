@@ -12,7 +12,7 @@
 
 namespace Model {
 	// Đọc file model bằng Assimp thành ImportedScene (cây node, mesh dạng MeshData, vật liệu Phong, đèn).
-	// Không đọc: animation, camera, skin, morph target, điểm và đường. Những gì bị bỏ mà người dùng cần biết nằm trong
+	// Không đọc: animation, camera, skin, morph target, điểm và đường, map độ trong suốt, gồ ghề và phát sáng. Những gì bị bỏ mà người dùng cần biết nằm trong
 	// ImportedScene::Warnings.
 	// Khác AssimpModelImporter (bake transform vào đỉnh, trả RenderModel), importer này giữ nguyên cây node.
 	class AssimpSceneImporter : public ISceneImporter {
@@ -35,6 +35,8 @@ namespace Model {
 		void Flatten(const aiScene* scene, const std::string& directory);
 		// Cảnh báo về những phần của cả file mà importer này không đọc.
 		void ReportSkippedParts(const aiScene* scene);
+		// Cảnh báo về những map làm hình vẽ khác hẳn mà vật liệu Phong không có chỗ chứa.
+		void ReportSkippedMaps(const aiMaterial* material);
 
 	private:
 		CoreEngine::BaseResourceManager* mResourceManager;

@@ -334,6 +334,38 @@ void TestSceneImportColladaDiffuseAlpha() {
     std::filesystem::remove_all(root);
     std::cout << "  -> COLLADA diffuse alpha PASS!\n";
 }
+
+// Vật liệu Phong không có chỗ cho map độ trong suốt, map gồ ghề và map phát sáng của file OBJ: phải báo, vì hình vẽ ra
+// khác hẳn (lá cây thành tấm đặc).
+void TestSceneImportSkippedMaps()
+{
+    std::cout << "[RUN] The maps of a material that the importer doesn't read are reported...\n";
+    const auto root = WriteModelFiles(
+        "ip_skipped_maps",
+        {{"maps.obj",
+          "mtllib maps.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nvt 0 0\n"
+          "usemtl leaf\nf 1/1 2/1 3/1\nusemtl brick\nf 1/1 2/1 3/1\nusemtl lamp\nf 1/1 2/1 3/1\n"
+          "usemtl plain\nf 1/1 2/1 3/1\nusemtl twice\nf 1/1 2/1 3/1\n"},
+         {"maps.mtl",
+          "newmtl leaf\nmap_Kd texture.png\nmap_d texture.png\n"
+          "newmtl brick\nmap_Kd texture.png\nmap_Bump texture.png\n"
+          "newmtl lamp\nmap_Ke texture.png\n"
+          // Map ambient thường chỉ lặp lại map màu; map gồ ghề trùng ảnh với normal map thì đã được đọc.
+          "newmtl plain\nmap_Kd texture.png\nmap_Ka texture.png\nmap_Ks texture.png\n"
+          "newmtl twice\nnorm texture.png\nmap_Bump texture.png\n"},
+         {"texture.png", "only its name matters"}}
+    );
+    TestResources resources;
+    Model::AssimpSceneImporter importer(&resources);
+    const auto scene = importer.ImportScene((root / "maps.obj").string().c_str(), 1000);
+    assert(scene && scene->CountMeshes() == 5);
+    assert(HasWarning(*scene, "material 'leaf' has an opacity map"));
+    assert(HasWarning(*scene, "material 'brick' has a bump map"));
+    assert(HasWarning(*scene, "material 'lamp' has an emissive map"));
+    assert(scene->Warnings.size() == 3);
+    std::filesystem::remove_all(root);
+    std::cout << "  -> Skipped maps PASS!\n";
+}
 }
 
 std::vector<TestCase> GetSceneImportMaterialTests()
@@ -347,5 +379,6 @@ std::vector<TestCase> GetSceneImportMaterialTests()
         {"SceneImportAlphaBlending", TestSceneImportAlphaBlending},
         {"SceneImportDoubleSided", TestSceneImportDoubleSided},
         {"SceneImportColladaDiffuseAlpha", TestSceneImportColladaDiffuseAlpha},
+        {"SceneImportSkippedMaps", TestSceneImportSkippedMaps},
     };
 }
