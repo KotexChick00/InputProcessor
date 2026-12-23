@@ -145,22 +145,33 @@ namespace CoreEngine
         }
         ApplyTransform(mesh, state);
 
-        // No config: the renderer's states. A blending mesh tests depth but doesn't write it, so the transparent
-        // meshes behind it (drawn before) aren't hidden by it.
-        if (config != nullptr)
+        // No config: the renderer's states, with or without one the front face of a mirrored mesh is turned around.
+        CullFaceOptions cullFaceOptions = config != nullptr ? config->CullFaceOptions : mConfiguration.CullFaceOptions;
+        const bool isMirrored = cullFaceOptions.Enabled && IsMirrored(mesh);
+        if (isMirrored)
         {
-            DepthOptions depthOptions = config->DepthOptions;
-            if (config->BlendOptions.Enabled)
+            // The model matrix turns the winding around: what was the front must stay the front
+            cullFaceOptions.CullFaceDirection = cullFaceOptions.CullFaceDirection == CullFaceDirection::ClockWise
+                ? CullFaceDirection::CounterClockWise
+                : CullFaceDirection::ClockWise;
+        }
+
+        const bool hasOwnStates = config != nullptr || isMirrored;
+        if (hasOwnStates)
+        {
+            DepthOptions depthOptions = config != nullptr ? config->DepthOptions : mConfiguration.DepthOptions;
+            // A blending mesh tests depth but doesn't write it, so the transparent meshes behind it (drawn before)
+            // aren't hidden by it.
+            if (config != nullptr && config->BlendOptions.Enabled)
             {
                 depthOptions.Operation = DepthOperation::ReadOnly;
             }
-            CullFaceOptions cullFaceOptions = config->CullFaceOptions;
-            if (cullFaceOptions.Enabled && IsMirrored(mesh))
-            {
-                // The model matrix turns the winding around: what was the front must stay the front
-                cullFaceOptions.CullFaceDirection = cullFaceOptions.CullFaceDirection == CullFaceDirection::ClockWise ? CullFaceDirection::CounterClockWise : CullFaceDirection::ClockWise;
-            }
-            mPlatform->ApplyRenderStates(depthOptions, config->StencilOptions, config->BlendOptions, cullFaceOptions);
+            mPlatform->ApplyRenderStates(
+                depthOptions,
+                config != nullptr ? config->StencilOptions : mConfiguration.StencilOptions,
+                config != nullptr ? config->BlendOptions : mConfiguration.BlendOptions,
+                cullFaceOptions
+            );
         }
 
         mesh.GetVertexBuffer()->Bind();
@@ -169,9 +180,9 @@ namespace CoreEngine
         mesh.GetIndexBuffer()->UnBind();
         mesh.GetVertexBuffer()->UnBind();
 
-        if (config != nullptr)
+        if (hasOwnStates)
         {
-            ApplyDefaultRenderStates(); // Only this draw uses the mesh's states
+            ApplyDefaultRenderStates(); // Only this draw uses these states
         }
     }
 

@@ -450,6 +450,8 @@ flowchart TD
 6. Nếu có `MeshConfigComponent`: áp trạng thái riêng (blending thì độ sâu **chỉ đọc**), vẽ, rồi **khôi phục** trạng thái của renderer.
 7. Bind buffer, `DrawIndex(Triangles, indexCount)`.
 
+Mesh lật gương (định thức của ma trận model âm) đảo chiều các tam giác. Khi đang cắt mặt, bằng `MeshConfigComponent` hay bằng trạng thái chung của renderer, `DrawMesh` đảo chiều mặt trước cho riêng lần vẽ đó.
+
 ### Hai loại vật liệu
 
 | | `PhongMaterialData` | `PbrMaterialData` |

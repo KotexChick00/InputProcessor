@@ -1,6 +1,6 @@
 # Rà soát logic nghiệp vụ
 
-Ngày 2026-12-23, ở commit `d7a66dc`. Phạm vi: đọc hết mã của `Core/`, `Domain/`, `Editor/` và `main.cpp`; không gồm `tests/`, `examples/` và thư viện ngoài. Đợt này chỉ ghi lại phát hiện. Sau đó mười một lỗi đã được sửa, mỗi lỗi kèm test: năm lỗi ở mục "Sửa trước", rồi N2, N3, N4, rồi L7 và L8, rồi L6; phần mô tả bên dưới, số dòng và số liệu vẫn là của commit trên.
+Ngày 2026-12-23, ở commit `d7a66dc`. Phạm vi: đọc hết mã của `Core/`, `Domain/`, `Editor/` và `main.cpp`; không gồm `tests/`, `examples/` và thư viện ngoài. Đợt này chỉ ghi lại phát hiện. Sau đó mười một lỗi đã được sửa, mỗi lỗi kèm test: năm lỗi ở mục "Sửa trước", rồi N2, N3, N4, rồi L7 và L8, rồi L6 và L14; phần mô tả bên dưới, số dòng và số liệu vẫn là của commit trên.
 
 - **T**: trái lý thuyết đồ họa hoặc animation.
 - **N**: trái với cách đa số người dùng làm, hoặc với các phần mềm quen thuộc như Unity và Blender.
@@ -40,7 +40,7 @@ Lúc rà soát Editor chưa có undo, nên L1, L2, N1 và N3 đều không lấy
 | L11 | Vừa | Sau khi mất focus, độ dời chuột nhảy vọt | Chạy |
 | L12 | Vừa | Sửa ảnh trên đĩa rồi nạp lại vẫn thấy ảnh cũ; texture không được giải phóng | Chạy một phần |
 | L13 | Thấp | Giới hạn component ghi là 4096, thực tế là 10 048 | Chạy |
-| L14 | Thấp | Mesh lật gương bị cắt nhầm mặt khi không có `MeshConfigComponent` | Chạy |
+| L14 | Thấp | (đã sửa) Mesh lật gương bị cắt nhầm mặt khi không có `MeshConfigComponent` | Chạy |
 | L15 | Thấp | `SetTimeScale` không có tác dụng | Chạy |
 | L16 | Thấp | API render lạ bị thay âm thầm bằng OpenGL | Đọc |
 | L17 | Thấp | `EventDispatcher` không gỡ được listener | Đọc |
@@ -74,7 +74,7 @@ Lúc rà soát Editor chưa có undo, nên L1, L2, N1 và N3 đều không lấy
 | N14 | Thấp | Các điểm nhỏ khác trong Editor | Đọc |
 | N15 | Thấp | Kéo chuột xoay camera của `DomainDemo` ngược chiều với Editor | Đọc |
 
-Tổng: 46 mục, gồm 9 Cao, 21 Vừa, 16 Thấp. Đã sửa 8 mục Cao và 3 mục Vừa; còn 35 mục: 1 Cao, 18 Vừa, 16 Thấp.
+Tổng: 46 mục, gồm 9 Cao, 21 Vừa, 16 Thấp. Đã sửa 8 mục Cao, 3 mục Vừa và 1 mục Thấp; còn 34 mục: 1 Cao, 18 Vừa, 15 Thấp.
 
 ## L. Dễ gây lỗi
 
@@ -187,6 +187,8 @@ Tổng: 46 mục, gồm 9 Cao, 21 Vừa, 16 Thấp. Đã sửa 8 mục Cao và 3
 
 - **Đã thử:** renderer bật cắt mặt sau, tỉ lệ x = -1. Không có `MeshConfigComponent` thì thấy mặt trong của khối, (51, 0, 0); có thì đúng, (231, 0, 0).
 - **Dẫn chứng:** việc đảo chiều chỉ nằm trong nhánh có config, `Core/Systems/Renderer/RendererSystem.cpp:150-163`. Editor và `DomainDemo` không bật cắt mặt ở cấu hình chung nên không bị.
+- **Kiểm lại ở `fdb8b30`:** lỗi còn nguyên. Một mặt phẳng lật gương, renderer bật cắt mặt sau: điểm ảnh đỏ 0 thay vì 255.
+- **Đã sửa:** `RendererSystem::DrawMesh` lấy trạng thái cắt mặt từ `MeshConfigComponent`, không có thì từ cấu hình renderer, rồi mới đảo chiều khi định thức âm (*Real-Time Rendering* ấn bản 4, trang 63). Shader không cần sửa: nó đã suy mặt nhìn thấy từ đạo hàm. Test: `LightApplication::CheckMirroredCulling` (`test_wx_integration`).
 
 ### L15 đến L19 (Thấp)
 

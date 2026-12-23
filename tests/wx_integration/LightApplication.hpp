@@ -36,8 +36,8 @@ public:
         camera = viewer.AddComponent<CoreEngine::CameraComponent>();
         camera->SetOrthographic(4.0f, 0.1f, 100.0f);
 
-        CoreEngine::ECS::Actor plane = ShadowApplication::CreateMeshActor(ShadowApplication::CreatePlane(10), glm::vec3(0));
-        auto& material = plane.GetComponent<CoreEngine::MeshMaterialComponent>()->EmplaceMaterialData<CoreEngine::PhongMaterialData>();
+        mPlane = ShadowApplication::CreateMeshActor(ShadowApplication::CreatePlane(10), glm::vec3(0));
+        auto& material = mPlane.GetComponent<CoreEngine::MeshMaterialComponent>()->EmplaceMaterialData<CoreEngine::PhongMaterialData>();
         material.Specular = CoreEngine::ColorRGBA(0, 0, 0);
 
         CoreEngine::LightManager::GetInstance().SetAmbient(CoreEngine::ColorRGBA(0, 0, 0));
@@ -333,8 +333,42 @@ public:
         light->SetEnabled(false);
     }
 
+    // With the renderer's back face culling on, a mirrored mesh without a MeshConfigComponent still shows its front:
+    // the model matrix turns its winding around.
+    void CheckMirroredCulling()
+    {
+        CoreEngine::ECS::Actor sun = CoreEngine::ECS::CreateActor();
+        sun.AddComponent<CoreEngine::TransformComponent>()->SetForward(glm::vec3(0, -1, 0), glm::vec3(0, 0, 1));
+        auto* light = sun.AddComponent<CoreEngine::DirectionalLightComponent>();
+        auto* transform = mPlane.GetComponent<CoreEngine::TransformComponent>();
+        const CoreEngine::RendererConfiguration before = GetRenderer()->GetConfig();
+        CoreEngine::RendererConfiguration culling = before;
+        culling.CullFaceOptions.Enabled = true;
+        GetRenderer()->Config(culling);
+
+        const auto check = [this](const char* name, int expected) {
+            Render();
+            const int red = Read(glm::vec3(0));
+            std::cout << "  culling, " << name << ": " << red << ", expected " << expected << "\n" << std::flush;
+            assert(std::abs(red - expected) <= 2);
+        };
+        check("front face", 255);
+        transform->SetScale(glm::vec3(-1, 1, 1));
+        check("mirrored front face", 255);
+        // Turned upside down, the camera sees the back: culled, mirrored or not
+        transform->SetRotationEuler(glm::vec3(glm::radians(180.0f), 0, 0));
+        check("mirrored back face", 0);
+        transform->SetScale(glm::vec3(1));
+        check("back face", 0);
+
+        transform->SetRotation(glm::quat(1, 0, 0, 0));
+        GetRenderer()->Config(before);
+        light->SetEnabled(false);
+    }
+
     void OnLoopClient() override {
         if (checked) return;
+        CheckMirroredCulling();
         CheckInverseSquareFalloff();
         CheckLightUnits();
         CheckSpotCone();
@@ -348,4 +382,5 @@ public:
 
 private:
     CoreEngine::CameraComponent* camera = nullptr;
+    CoreEngine::ECS::Actor mPlane;
 };
