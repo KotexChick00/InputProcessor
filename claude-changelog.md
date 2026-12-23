@@ -16,6 +16,8 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 
 | Luật (xếp theo lần thay đổi gần nhất, mới nhất trên cùng) | Thêm ở | Đổi ở |
 |---|---|---|
+| Vật liệu có alpha cutoff dùng alpha-to-coverage khi vẽ đa mẫu; giữ các kiểm tra cutout của `MsaaApplication` đạt (mục "Core architecture", Material alpha) | commit này (`bc62fea`) | chưa có |
+| MSAA: cảnh vẽ vào `IFrameMultisampleBuffer` rồi resolve ra cửa sổ; giữ `MsaaApplication` và `ShadowMapFailureApplication` đạt (mục "Core architecture", Renderer) | commit này (`41ad73c`) | chưa có |
 | Thuộc tính chỉ là dạng khác của giá trị component đang giữ thì nối bằng `SetStored`; phần component giữ mà giá trị đó không nói được thì nối bằng `SetCompanion` (mục "Core architecture", Animation, Properties) | commit này (`44ac7ff`) | commit này (`3562788`) (thêm: `SetCompanion`) |
 | Bóng đèn Directional là cascaded shadow maps: mỗi đèn một ô atlas cho mỗi cascade, ô nhỏ lại khi atlas vượt 16384 texel; giữ `ShadowCascade*` và `CascadedShadowApplication` đạt (mục "Core architecture", Renderer) | commit này (`7e8a5c3`) | chưa có |
 | Xem animation không sửa cảnh: animator nhớ giá trị cũ và `Stop()` trả lại; Editor dừng animator trước khi xuất hoặc đổi cha của node (mục "Core architecture", Animation; mục "Build & test", "Editor") | commit này (`889c2ec`) | commit này (`44ac7ff`) (thêm: Undo và Redo cũng dừng animator; lần chốt tạm gỡ tư thế bằng `SwapSceneValues`), commit này (`56fbba4`) (thêm: nhiều animator dùng chung một giá trị nhớ) |
@@ -67,6 +69,38 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 | Editor chỉ chạm hệ thống ở `TextureLibrary` (sau đó thêm `GridGizmo`) | `58d28d1` (AnTruong204) | `013afc2` (ghi rõ `ImportModel` đi qua `TextureLibrary`) |
 | Chỉ Editor (tool) được dùng `SystemManager::GetSystem<T>()` | `ba81bb0` | `013afc2` (giới hạn vào đúng hai chỗ) |
 | Phân tầng `Core/` ← `Domain/` ← `Editor/` | `ba81bb0` (khi đó chỉ có `Core/`, `Domain/`, Editor là tool trên `Core/`) | `013afc2`, commit này (`9471549`) (Editor được dùng `Domain/` ở thêm một chỗ: `ModelExport`; header chung cũng không được chứa RapidJSON) |
+
+---
+
+## commit này (`bc62fea`): alpha-to-coverage cho vật liệu MASK, resolve MSAA hai bước
+
+Loại: **thêm luật** (mục "Core architecture", Material alpha) và **mô tả** (Renderer).
+
+Commit gốc của luật alpha cutoff: `bcf8795`; của mô tả MSAA: `41ad73c`. Commit code đi kèm (làm trước): `0ccdabf`, `35a9793`.
+
+| | Trước | Sau (commit này (`bc62fea`)) |
+|---|---|---|
+| Mép cắt của vật liệu MASK khi vẽ đa mẫu | (`bcf8795`) `discard` theo pixel, mép răng cưa | alpha-to-coverage: shader lit xuất phần pixel nằm trên ngưỡng |
+| Resolve MSAA | (`41ad73c`) một lần blit từ buffer đa mẫu ra cửa sổ | qua một buffer `RGBA8` một mẫu rồi chép ra cửa sổ |
+| Test phải giữ đạt | không có cho mép cắt | các kiểm tra cutout của `MsaaApplication` |
+
+Đối chiếu: luật "`Core/` chỉ biết cutoff, không biết `AlphaMode`" và "shader bóng cắt đúng như shader lit" giữ nguyên (shader bóng vẫn `discard`). Không thấy luật nào khác mâu thuẫn.
+
+---
+
+## commit này (`41ad73c`): MSAA 4x cho renderer
+
+Loại: **đổi thiết kế** và **thêm luật** (mục "Core architecture", Renderer).
+
+Commit gốc của mô tả Renderer: `a2f09f9`. Commit code đi kèm (làm trước): `b2d55df`.
+
+| | Trước | Sau (commit này (`41ad73c`)) |
+|---|---|---|
+| Đích vẽ của cảnh | (`a2f09f9`) thẳng vào framebuffer cửa sổ, một mẫu mỗi pixel | `IFrameMultisampleBuffer` với `RendererConfiguration::SampleCount` mẫu (mặc định 4, 1 là tắt), bind sau lượt vẽ bóng, resolve ra cửa sổ ở cuối `OnUpdate`; không tạo được thì vẽ thẳng ra cửa sổ |
+| Loại framebuffer | (`01c8307`) màu, độ sâu, mảng cubemap độ sâu | thêm framebuffer đa mẫu |
+| Test phải giữ đạt | không có | `MsaaApplication` và `ShadowMapFailureApplication` |
+
+Đối chiếu: luật "The client never sees the systems" và "không dựng đường vẽ song song" giữ nguyên (vẫn là `RendererSystem`). Không thấy luật nào khác mâu thuẫn.
 
 ---
 

@@ -75,4 +75,16 @@ namespace CoreEngine
     {
         glViewport(static_cast<GLint>(x), static_cast<GLint>(y), static_cast<GLsizei>(width), static_cast<GLsizei>(height));
     }
+
+    void OpenglRendererCommand::SetAlphaToCoverage(bool enabled)
+    {
+        if (enabled)
+        {
+            glEnable(GL_SAMPLE_ALPHA_TO_COVERAGE);
+        }
+        else
+        {
+            glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);
+        }
+    }
 }

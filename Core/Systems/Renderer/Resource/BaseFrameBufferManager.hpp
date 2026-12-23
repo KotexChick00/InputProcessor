@@ -5,6 +5,7 @@
 #include <Systems/Renderer/Resource/IFrameColorBuffer.hpp>
 #include <Systems/Renderer/Resource/IFrameDepthBuffer.hpp>
 #include <Systems/Renderer/Resource/IFrameDepthCubeBuffer.hpp>
+#include <Systems/Renderer/Resource/IFrameMultisampleBuffer.hpp>
 
 namespace CoreEngine
 {
@@ -27,5 +28,10 @@ namespace CoreEngine
         // Array of cubeCount depth cubemaps: 6 square depth faces of size x size each, rendered one at a time (point light
         // shadows).
         virtual IFrameDepthCubeBuffer* CreateDepthCubeFrameBuffer(unsigned int size, unsigned int cubeCount) = 0;
+        // Multisampled: RGBA8 color + DEPTH24_STENCIL8 renderbuffers with up to sampleCount samples per pixel (the scene,
+        // resolved into the window's framebuffer).
+        virtual IFrameMultisampleBuffer* CreateMultisampleFrameBuffer(
+            unsigned int width, unsigned int height, unsigned int sampleCount
+        ) = 0;
     };
 }

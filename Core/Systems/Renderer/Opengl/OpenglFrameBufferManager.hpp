@@ -7,6 +7,7 @@
 #include <Systems/Renderer/Opengl/OpenglFrameColorBuffer.hpp>
 #include <Systems/Renderer/Opengl/OpenglFrameDepthBuffer.hpp>
 #include <Systems/Renderer/Opengl/OpenglFrameDepthCubeBuffer.hpp>
+#include <Systems/Renderer/Opengl/OpenglFrameMultisampleBuffer.hpp>
 #include <Systems/Renderer/Opengl/OpenglFrameTextureAttachment.hpp>
 #include <Memory/MemoryChunkManager.hpp>
 
@@ -29,6 +30,10 @@ namespace CoreEngine
         IFrameDepthBuffer* CreateDepthFrameBuffer(unsigned int width, unsigned int height, bool withStencil = false) override;
         IFrameDepthCubeBuffer* CreateDepthCubeFrameBuffer(unsigned int size, unsigned int cubeCount) override;
 
+        IFrameMultisampleBuffer* CreateMultisampleFrameBuffer(
+            unsigned int width, unsigned int height, unsigned int sampleCount
+        ) override;
+
         void InsertFrameBuffer(IFrameBuffer* frameBuffer);
         void DeleteFrameBuffer(FrameBufferID frameBufferId);
 
@@ -46,6 +51,9 @@ namespace CoreEngine
 
         static void* AllocateFrameDepthCubeBufferMemory(size_t size);
         static void FreeFrameDepthCubeBufferMemory(void* memory);
+
+        static void* AllocateFrameMultisampleBufferMemory(size_t size);
+        static void FreeFrameMultisampleBufferMemory(void* memory);
 
         static void* AllocateAttachmentMemory(size_t size);
         static void FreeAttachmentMemory(void* memory);
@@ -78,6 +86,7 @@ namespace CoreEngine
         MemoryChunkManager mFrameColorBufferMemory;
         MemoryChunkManager mFrameDepthBufferMemory;
         MemoryChunkManager mFrameDepthCubeBufferMemory;
+        MemoryChunkManager mFrameMultisampleBufferMemory;
         MemoryChunkManager mAttachmentMemory;
 
         std::unordered_map<FrameBufferID, IFrameBuffer*> mBuffers;

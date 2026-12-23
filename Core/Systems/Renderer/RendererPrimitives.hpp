@@ -232,5 +232,7 @@ namespace CoreEngine
         CoreEngine::CullFaceOptions CullFaceOptions;
         CoreEngine::StencilOptions StencilOptions;
         CoreEngine::BlendOptions BlendOptions;
+        // Samples per pixel of the scene (MSAA), 1 turns it off. At most what the GPU has.
+        unsigned int SampleCount = 4;
     };
 }

@@ -285,6 +285,29 @@ float ConeAttenuation(float cosAngle, float cosInner, float cosOuter)
 )";
 
     inline constexpr const char* LIT_FRAGMENT_LIGHTING = R"(
+// Set by the RendererSystem for a material with an alpha cutoff when the scene is multisampled.
+uniform bool uAlphaToCoverage = false;
+
+// The alpha test: discards below the cutoff (0 never discards) and returns the output alpha. With uAlphaToCoverage that
+// is the part of the pixel above the cutoff, which Opengl turns into covered samples, so the cut edge is smoothed.
+float AlphaTest(float alpha, float cutoff)
+{
+    if (!uAlphaToCoverage || cutoff <= 0.0)
+    {
+        if (alpha < cutoff)
+        {
+            discard;
+        }
+        return alpha;
+    }
+    float coverage = clamp((alpha - cutoff) / max(fwidth(alpha), 1e-4) + 0.5, 0.0, 1.0);
+    if (coverage == 0.0)
+    {
+        discard;
+    }
+    return coverage;
+}
+
 // Mesh: the normal of the mesh itself. Shading: what lights it, bent by the normal map (not without tangents).
 struct Normals
 {
@@ -441,16 +464,12 @@ void main()
         baseColor *= texture(uMaterial.DiffuseTexture, vTextureCoordinate);
     }
 
-    // Alpha test: 0 (the default) never discards
-    if (baseColor.a < uMaterial.AlphaCutoff)
-    {
-        discard;
-    }
+    float alpha = AlphaTest(baseColor.a, uMaterial.AlphaCutoff);
 
     // No normals: unlit
     if (dot(vNormal, vNormal) < 1e-8)
     {
-        FragColor = baseColor;
+        FragColor = vec4(baseColor.rgb, alpha);
         return;
     }
 
@@ -463,7 +482,7 @@ void main()
     Surface surface = Surface(normals.Shading, ViewDirection(vFragPosition), baseColor.rgb, specularColor);
     vec3 color = uAmbient.rgb * uMaterial.Ambient.rgb * baseColor.rgb;
     color += ShadeLights(surface, normals.Mesh);
-    FragColor = vec4(ToDisplay(color), baseColor.a);
+    FragColor = vec4(ToDisplay(color), alpha);
 }
 )";
 
@@ -611,16 +630,12 @@ void main()
         emissive *= texture(uMaterial.EmissiveTexture, vTextureCoordinate).rgb;
     }
 
-    // Alpha test: 0 (the default) never discards
-    if (baseColor.a < uMaterial.AlphaCutoff)
-    {
-        discard;
-    }
+    float alpha = AlphaTest(baseColor.a, uMaterial.AlphaCutoff);
 
     // A mesh without normals can't be lit either
     if (uMaterial.Unlit || dot(vNormal, vNormal) < 1e-8)
     {
-        FragColor = vec4(Encode(baseColor.rgb), baseColor.a);
+        FragColor = vec4(Encode(baseColor.rgb), alpha);
         return;
     }
 
@@ -629,7 +644,7 @@ void main()
     // The scene's ambient is a displayed color, unlike the lights
     vec3 light = occlusion * ShadeAmbient(Decode(uAmbient.rgb), surface);
     light += ShadeLights(surface, normals.Mesh) + emissive;
-    FragColor = vec4(ToDisplay(light), baseColor.a);
+    FragColor = vec4(ToDisplay(light), alpha);
 }
 )";
 

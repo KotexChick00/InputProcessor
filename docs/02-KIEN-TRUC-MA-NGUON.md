@@ -80,7 +80,7 @@ Ba nguyên tắc dựng nên toàn bộ thiết kế:
 | `Core/Systems/Renderer/` | `RendererSystem`, `IRendererPlatform`, `CameraManager`, `LightManager`, `LightData`, `ShaderUniforms` | `CoreEngine` |
 | `.../Renderer/Components/` | `MeshComponent`, `MeshData`, `MeshMaterialComponent`, `MeshConfigComponent`, `CameraComponent`, 3 loại đèn, `SkyboxComponent` | `CoreEngine` |
 | `.../Renderer/Material/` | `IMaterialData`, `BaseLitMaterialData` (phần chung), `PhongMaterialData`, `PbrMaterialData`, tên uniform | `CoreEngine` |
-| `.../Renderer/Resource/` | interface tài nguyên: `IShader`, `ITexture`, `IVertexBuffer`, `IIndexBuffer`, `IUniformBuffer`, `ICubeMap`, framebuffer (`IFrameBuffer` và `IFrameColorBuffer`, `IFrameDepthBuffer`, `IFrameDepthCubeBuffer`, `IFrameTextureAttachment`), `BaseResourceManager`, `BaseFrameBufferManager` | `CoreEngine` |
+| `.../Renderer/Resource/` | interface tài nguyên: `IShader`, `ITexture`, `IVertexBuffer`, `IIndexBuffer`, `IUniformBuffer`, `ICubeMap`, framebuffer (`IFrameBuffer` và `IFrameColorBuffer`, `IFrameDepthBuffer`, `IFrameDepthCubeBuffer`, `IFrameMultisampleBuffer`, `IFrameTextureAttachment`), `BaseResourceManager`, `BaseFrameBufferManager` | `CoreEngine` |
 | `.../Renderer/Resource/CubeMapLayout/` | nhận dạng bố cục cubemap từ một ảnh (chuỗi trách nhiệm): chữ thập ngang 4:3, chữ thập dọc 3:4, panorama 2:1 | `CoreEngine` |
 | `.../Renderer/Shadow/` | `ShadowRenderer`, `ShadowCaster`, `ShadowCascades`, `LightFrustum`, `ShadowSettings`, `ISoftShadowStrategy`; `Opengl/` (lọc Hard, PCF) | `CoreEngine` |
 | `.../Renderer/Opengl/` | cài đặt OpenGL: `OpenglRendererPlatform`, `OpenglResourceManager`, `OpenglShader`, `OpenglTexture`, ..., `OpenglDefaultShaders.hpp` | `CoreEngine` |
@@ -405,7 +405,7 @@ Vai trò:
 | `BaseResourceManager` | tạo và **sở hữu** buffer/shader/texture/cubemap; tra theo id; chia sẻ texture theo đường dẫn, **không gian màu và cách lấy mẫu** (`TextureConfiguration`) |
 | `CameraManager` | camera chính (đặt tường minh, hoặc camera bật đầu tiên) |
 | `LightManager` | gom đèn thành `LightBlockData`; đèn mặc định nếu cảnh không có đèn; cấp ô bóng; giữ ambient và `ShadowSettings` (cấu hình **chung cho cả cảnh**) |
-| `BaseFrameBufferManager` | tạo framebuffer: `IFrameColorBuffer` (texture màu), `IFrameDepthBuffer` (texture độ sâu, **mặc định không stencil**: atlas bóng; `CreateDepthFrameBuffer(w, h, true)` tạo một texture `DEPTH24_STENCIL8` gộp cả hai, `HasStencil()` báo có hay không), `IFrameDepthCubeBuffer` (mảng cubemap độ sâu, vẽ từng mặt: bóng đèn Point) |
+| `BaseFrameBufferManager` | tạo framebuffer: `IFrameColorBuffer` (texture màu), `IFrameDepthBuffer` (texture độ sâu, **mặc định không stencil**: atlas bóng; `CreateDepthFrameBuffer(w, h, true)` tạo một texture `DEPTH24_STENCIL8` gộp cả hai, `HasStencil()` báo có hay không), `IFrameDepthCubeBuffer` (mảng cubemap độ sâu, vẽ từng mặt: bóng đèn Point), `IFrameMultisampleBuffer` (renderbuffer màu và độ sâu/stencil đa mẫu, `Resolve()` ra framebuffer cửa sổ: MSAA) |
 | `ShadowRenderer` | vẽ bóng trước cảnh (không phải system; `RendererSystem` sở hữu) |
 | `ISoftShadowStrategy` | cách lọc bóng (Hard, PCF): hàm GLSL chèn vào shader Phong và PBR |
 | `SkyboxComponent` | cubemap của bầu trời; chỉ skybox của Node **gốc** được vẽ |
@@ -421,14 +421,15 @@ Các đối tượng OpenGL (`OpenglVertexBuffer`, `OpenglShader`, ...) được
 
 ```mermaid
 flowchart TD
-    Start["RendererSystem::OnUpdate"] --> Clear["Clear màu + độ sâu"]
-    Clear --> Any{"Có MeshComponent được bật<br/>hoặc skybox?"}
-    Any -- không --> End["xong frame"]
+    Start["RendererSystem::OnUpdate"] --> Any{"Có MeshComponent được bật<br/>hoặc skybox?"}
+    Any -- không --> Clear["Clear màu + độ sâu"]
+    Clear --> End["xong frame"]
     Any -- có --> Res["CreateDefaultResources<br/>(UBO đèn, shader VertexColor, Phong, PBR,<br/>skybox, ShadowRenderer)"]
     Res --> Cam["Lấy camera chính,<br/>đặt aspect theo viewport"]
     Cam --> SS["Chọn chiến lược lọc bóng<br/>(Phong và PBR biên dịch sẵn cho Hard / PCF)"]
     SS --> UL["UploadLights: LightManager dựng LightBlock,<br/>ShadowRenderer vẽ atlas + cubemap bóng,<br/>khôi phục framebuffer, viewport, trạng thái;<br/>LightBlock lên UBO"]
-    UL --> Sky["Skybox của Node gốc<br/>(không depth, không cull)"]
+    UL --> Ms["Bind framebuffer đa mẫu<br/>(SampleCount > 1), clear"]
+    Ms --> Sky["Skybox của Node gốc<br/>(không depth, không cull)"]
     Sky --> Loop["Duyệt từng MeshComponent"]
     Loop --> Cfg{"Có MeshConfig<br/>bật blending?"}
     Cfg -- không --> Draw["DrawMesh ngay"]
@@ -437,7 +438,8 @@ flowchart TD
     Hold --> Loop
     Loop -->|"hết mesh"| Sort["Sắp xếp phần để sang bên:<br/>RenderOrder tăng, rồi xa → gần"]
     Sort --> Draw2["DrawMesh từng cái"]
-    Draw2 --> End
+    Draw2 --> Res2["Resolve ra framebuffer cửa sổ"]
+    Res2 --> End
 ```
 
 `DrawMesh` làm theo thứ tự:
@@ -477,6 +479,17 @@ Mesh lật gương (định thức của ma trận model âm) đảo chiều cá
 - Không áp cho skybox, mesh vẽ bằng màu đỉnh (gizmo, lưới), mesh không có pháp tuyến và vật liệu `Unlit`.
 - Trong Editor: panel Lighting, mục Display. `Viewport Exposure` là của camera Editor; camera trong cảnh có ô `Exposure` riêng ở Inspector.
 - Kiểm bằng `CheckToneMapping` trong `LightApplication` (`test_wx_integration`).
+
+### MSAA
+
+Cảnh được vẽ với `RendererConfiguration::SampleCount` mẫu mỗi pixel (mặc định 4, đặt 1 là tắt, quá `GL_MAX_SAMPLES` thì lấy tối đa của GPU). Fragment shader vẫn chạy một lần mỗi pixel; độ phủ và độ sâu lưu theo từng mẫu (*Real-Time Rendering* ấn bản 4, mục 5.4.2).
+
+- `RendererSystem` vẽ vào một `IFrameMultisampleBuffer` (renderbuffer `RGBA8` và `DEPTH24_STENCIL8` đa mẫu) rồi `Resolve()` ra framebuffer cửa sổ ở cuối `OnUpdate`. Resolve đi hai bước `glBlitFramebuffer`: lấy trung bình vào một renderbuffer `RGBA8` một mẫu, rồi chép sang cửa sổ. OpenGL chỉ cho resolve giữa hai framebuffer cùng định dạng, còn cửa sổ có thể dùng định dạng khác (ví dụ 10 bit mỗi kênh). Cửa sổ vẫn một mẫu mỗi pixel, kể cả cửa sổ được inject.
+- Framebuffer này được bind sau lượt vẽ bóng, và được tạo lại khi viewport hoặc số mẫu đổi. Không tạo được thì vẽ thẳng ra cửa sổ, ghi cảnh báo, không thử lại cho tới lần đổi kế.
+- Tone mapping và mã hóa gamma nằm cuối shader lit nên chạy trước khi resolve. Resolve lấy trung bình màu đã mã hóa, nên pixel ở mép hơi tối hơn so với trung bình trong không gian tuyến tính.
+- Mép cắt bởi alpha cutoff (vật liệu MASK): `discard` bỏ cả pixel nên MSAA không tự làm mịn. Khi vẽ đa mẫu, `RendererSystem` bật alpha-to-coverage (`BaseRendererCommand::SetAlphaToCoverage`) và `uAlphaToCoverage` cho mesh có `IMaterialData::HasAlphaTest()`, không blend; hai shader lit đổi alpha ra thành phần pixel nằm trên ngưỡng (`AlphaTest` trong `OpenglDefaultShaders.hpp`: `(alpha - cutoff) / fwidth(alpha) + 0.5`), GPU đổi nó thành số mẫu được phủ. Tắt MSAA thì `discard` như cũ. Shader riêng muốn có phải khai `uAlphaToCoverage`.
+- Mới chạy trên Windows, và máy đó không có cửa sổ 10 bit để thử riêng bước resolve sang định dạng khác.
+- Kiểm bằng `MsaaApplication` và `ShadowMapFailureApplication` (`test_wx_integration`). Cài đặt tham khảo (MIT, không chép mã): three.js `WebGLTextures.js`, Godot `render_scene_buffers_gles3.cpp`.
 
 ### Bóng
 
@@ -884,7 +897,7 @@ Test **không dùng framework**: mỗi bộ có một `main()` gọi các hàm `
 | `test_animation` | không | `Core/Systems/Animation`: nội suy, track, clip, thuộc tính, điều kiện, máy trạng thái, chuyển mượt, thứ tự sau `ScriptSystem`, `Stop` trả lại giá trị cũ, đổi đường dẫn của track, chép và so track |
 | `test_engine_logic` | không | camera cũ (`OrbitCamera` và điều khiển), máy trạng thái input wx, nhập model: UV, texture fallback, `alphaMode`, blending, vật liệu PBR và `KHR_materials_unlit` của glTF, wrap mode, `doubleSided`, điểm/đường lẫn trong mesh, alpha màu diffuse của COLLADA, vệt sáng của vật liệu Phong, tangent và normal map, cây node, animation của node, camera, node ẩn, glTF thật; ghi glTF, xuất rồi mở lại (`GltfExport*`), đọc cây `Node` và clip của animator (`NodeTree*`) |
 | `test_editor` | không | `MeshPrimitives`, `NodePresets`, `NodeBounds`, `ModelImport` (kể cả texture và nguồn của chúng), `ViewportPicker`, các gizmo, `TextureLibrary` (kể cả `Register`), `FrameStatistics`, `AnimationEditing`, `AnimatorSelection`, `TrackTargets`, lịch sử (`HistoryStack*`, `ComponentRecorders*`, `SceneHistory*`, `ControllerRecord*`), công cụ trên model nhập |
-| `test_wx_integration` | **có** (màn hình + OpenGL 4.1) | wx + GL thật: shader Phong và PBR, texture nhúng, input wx, framebuffer màu và độ sâu, bóng Directional/Point (Hard, PCF, đổi kích thước map), cascade với camera lùi xa, camera trực giao, vật đổ bóng ở xa và bóng kéo qua nhiều cascade (`CascadedShadowApplication`), skybox không lộ cạnh giữa các mặt; Editor với cửa sổ và panel thật (`EditorWindowApplication`: ô Inspector đang gõ dở, xóa node, căn camera vào model lớn; `EditorSceneApplication`: node mới nằm ở gốc, câu hỏi trước khi bỏ cảnh, xem animation không sửa cảnh, Undo và Redo của từng loại thao tác qua cửa sổ thật; các bước cần menu bật lên chỉ chạy trên Windows) |
+| `test_wx_integration` | **có** (màn hình + OpenGL 4.1) | wx + GL thật: shader Phong và PBR, texture nhúng, input wx, framebuffer màu và độ sâu, bóng Directional/Point (Hard, PCF, đổi kích thước map), cascade với camera lùi xa, camera trực giao, vật đổ bóng ở xa và bóng kéo qua nhiều cascade (`CascadedShadowApplication`), skybox không lộ cạnh giữa các mặt, MSAA làm mịn cạnh và theo viewport (`MsaaApplication`); Editor với cửa sổ và panel thật (`EditorWindowApplication`: ô Inspector đang gõ dở, xóa node, căn camera vào model lớn; `EditorSceneApplication`: node mới nằm ở gốc, câu hỏi trước khi bỏ cảnh, xem animation không sửa cảnh, Undo và Redo của từng loại thao tác qua cửa sổ thật; các bước cần menu bật lên chỉ chạy trên Windows) |
 
 Test nhập model dùng fixture trong `tests/assets` (đường dẫn qua `TEST_ASSET_DIR`), chia hai nhóm: `models/<định dạng>/` (model mẫu để xem, mỗi định dạng một thư mục) và `features/` (tệp kiểm tính năng khác, không phải để xem model: `gltf/`, `glb/`, `textures/`, `skybox/`). Nhóm tính năng có `features/gltf/alpha_modes.gltf`/`.bin` (ba quad: hướng UV, nền đặc, đĩa alpha `BLEND`) và bản `MASK` `features/gltf/alpha_modes_mask.gltf` (`alphaCutoff` 0,3), và `features/gltf/animation.gltf` (hai animation: `LINEAR`, `STEP` và `CUBICSPLINE`, có node trùng tên và tên có `/`). `tests/assets/features/skybox/` là bộ ảnh có nhãn để kiểm skybox bằng mắt (chưa test nào đọc).
 

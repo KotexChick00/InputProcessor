@@ -610,6 +610,7 @@ public:
     void Draw(RenderMode, unsigned int, unsigned int) override { }
     void DrawIndex(RenderMode, unsigned int, unsigned int) override { }
     void SetViewport(unsigned int, unsigned int, unsigned int, unsigned int) override { }
+    void SetAlphaToCoverage(bool) override { }
 };
 
 class FakeRendererPlatform : public IRendererPlatform

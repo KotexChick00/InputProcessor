@@ -93,6 +93,7 @@
     <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglFrameColorBuffer.cpp" />
     <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglFrameDepthBuffer.cpp" />
     <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglFrameDepthCubeBuffer.cpp" />
+    <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglFrameMultisampleBuffer.cpp" />
     <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglFrameTextureAttachment.cpp" />
     <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglIndexBuffer.cpp" />
     <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglRendererCommand.cpp" />
@@ -241,6 +242,7 @@
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglFrameColorBuffer.hpp" />
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglFrameDepthBuffer.hpp" />
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglFrameDepthCubeBuffer.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglFrameMultisampleBuffer.hpp" />
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglFrameTextureAttachment.hpp" />
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglIndexBuffer.hpp" />
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglRendererCommand.hpp" />
@@ -266,6 +268,7 @@
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Resource\IFrameColorBuffer.hpp" />
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Resource\IFrameDepthBuffer.hpp" />
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Resource\IFrameDepthCubeBuffer.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Resource\IFrameMultisampleBuffer.hpp" />
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Resource\IFrameTextureAttachment.hpp" />
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Resource\IIndexBuffer.hpp" />
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Resource\IShader.hpp" />

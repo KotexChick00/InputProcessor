@@ -2,6 +2,7 @@
 #include <Systems/Renderer/Opengl/OpenglFrameColorBuffer.hpp>
 #include <Systems/Renderer/Opengl/OpenglFrameDepthBuffer.hpp>
 #include <Systems/Renderer/Opengl/OpenglFrameDepthCubeBuffer.hpp>
+#include <Systems/Renderer/Opengl/OpenglFrameMultisampleBuffer.hpp>
 #include <Systems/Renderer/Opengl/OpenglFrameTextureAttachment.hpp>
 #include <Logger/Logger.hpp>
 #include <new>
@@ -12,6 +13,7 @@ namespace CoreEngine
         : mFrameColorBufferMemory(CreateFrameBufferMemoryConfig<OpenglFrameColorBuffer>())
         , mFrameDepthBufferMemory(CreateFrameBufferMemoryConfig<OpenglFrameDepthBuffer>())
         , mFrameDepthCubeBufferMemory(CreateFrameBufferMemoryConfig<OpenglFrameDepthCubeBuffer>())
+        , mFrameMultisampleBufferMemory(CreateFrameBufferMemoryConfig<OpenglFrameMultisampleBuffer>())
         , mAttachmentMemory(CreateFrameBufferMemoryConfig<OpenglFrameTextureAttachment>())
     {
     }
@@ -74,6 +76,21 @@ namespace CoreEngine
         FreeTo(&OpenglFrameBufferManager::mFrameDepthCubeBufferMemory, memory, "OpenglFrameDepthCubeBuffer");
     }
 
+    void* OpenglFrameBufferManager::AllocateFrameMultisampleBufferMemory(size_t size)
+    {
+        return AllocateFrom(
+            GetInstance()->mFrameMultisampleBufferMemory,
+            size,
+            sizeof(OpenglFrameMultisampleBuffer),
+            "OpenglFrameMultisampleBuffer"
+        );
+    }
+
+    void OpenglFrameBufferManager::FreeFrameMultisampleBufferMemory(void* memory)
+    {
+        FreeTo(&OpenglFrameBufferManager::mFrameMultisampleBufferMemory, memory, "OpenglFrameMultisampleBuffer");
+    }
+
     void* OpenglFrameBufferManager::AllocateAttachmentMemory(size_t size)
     {
         return AllocateFrom(GetInstance()->mAttachmentMemory, size, sizeof(OpenglFrameTextureAttachment), "OpenglFrameTextureAttachment");
@@ -115,6 +132,13 @@ namespace CoreEngine
     IFrameDepthCubeBuffer* OpenglFrameBufferManager::CreateDepthCubeFrameBuffer(unsigned int size, unsigned int cubeCount)
     {
         return InsertIfComplete(new OpenglFrameDepthCubeBuffer(size, cubeCount));
+    }
+
+    IFrameMultisampleBuffer* OpenglFrameBufferManager::CreateMultisampleFrameBuffer(
+        unsigned int width, unsigned int height, unsigned int sampleCount
+    )
+    {
+        return InsertIfComplete(new OpenglFrameMultisampleBuffer(width, height, sampleCount));
     }
 
     OpenglFrameBufferManager::~OpenglFrameBufferManager()

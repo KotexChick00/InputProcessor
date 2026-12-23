@@ -22,6 +22,7 @@ namespace CoreEngine
         float NormalScale = 1.f; // Strength of the normal map: scales its X and Y
 
         void ApplyMaterial(IShader* shader) const final;
+        bool HasAlphaTest() const final { return AlphaCutoff > 0.f; }
         // The shadow depth shaders discard the pixels the lit shader discards (alpha below AlphaCutoff), so a MASK
         // object casts the shadow of its opaque part. A material without AlphaCutoff casts a full shadow.
         void ApplyShadowMaterial(IShader* shader) const final;

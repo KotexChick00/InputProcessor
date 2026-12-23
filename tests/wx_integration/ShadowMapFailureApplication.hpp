@@ -27,6 +27,7 @@ public:
     bool IsOversized = false;
     int DepthRequests = 0;     // CreateDepthFrameBuffer calls
     int DepthCubeRequests = 0; // CreateDepthCubeFrameBuffer calls
+    int MultisampleRequests = 0; // CreateMultisampleFrameBuffer calls
 
     static unsigned int GetTooLarge(GLenum limit)
     {
@@ -60,6 +61,16 @@ public:
         ++DepthCubeRequests;
         return mManager->CreateDepthCubeFrameBuffer(
             IsOversized ? GetTooLarge(GL_MAX_CUBE_MAP_TEXTURE_SIZE) : size, cubeCount
+        );
+    }
+
+    CoreEngine::IFrameMultisampleBuffer* CreateMultisampleFrameBuffer(
+        unsigned int width, unsigned int height, unsigned int sampleCount
+    ) override
+    {
+        ++MultisampleRequests;
+        return mManager->CreateMultisampleFrameBuffer(
+            IsOversized ? GetTooLarge(GL_MAX_RENDERBUFFER_SIZE) : width, height, sampleCount
         );
     }
 
@@ -165,6 +176,13 @@ public:
         assert(manager->CreateColorFrameBuffer(tooLarge, 16) == nullptr);
         while (glGetError() != GL_NO_ERROR) // The renderbuffer is too large as well
         { }
+        assert(
+            manager->CreateMultisampleFrameBuffer(
+                OversizedFrameBufferManager::GetTooLarge(GL_MAX_RENDERBUFFER_SIZE), 16, 4
+            ) == nullptr
+        );
+        while (glGetError() != GL_NO_ERROR) // Both renderbuffers are too large
+        { }
     }
 
     // With the light that is on: requests is the count of the OversizedFrameBufferManager for its kind of map, changeSize
@@ -206,6 +224,37 @@ public:
         assert(glGetError() == GL_NO_ERROR);
     }
 
+    // A multisample target that can't be created: the scene is drawn straight into the window's framebuffer, without
+    // trying again every frame. A new viewport size needs a new target.
+    void CheckSceneTarget()
+    {
+        CoreEngine::RendererSystem* renderer = ShadowApplication::GetRenderer();
+        const CoreEngine::RendererConfiguration before = renderer->GetConfig();
+        EnableShadows(false); // No shadow map yet: CheckLight counts the tries to make one
+        const int lit = RenderAndRead(LitPoint);
+
+        mPlatform->FrameBuffers.IsOversized = true;
+        CoreEngine::RendererConfiguration smaller = before;
+        smaller.ViewPortOptions.Width -= 2;
+        renderer->Config(smaller);
+        const int requests = mPlatform->FrameBuffers.MultisampleRequests;
+        const int withoutTarget = RenderAndRead(LitPoint);
+        RenderAndRead(LitPoint);
+        const int tries = mPlatform->FrameBuffers.MultisampleRequests - requests;
+        std::cout << "  without a multisample target: lit point " << withoutTarget << " (lit " << lit << "), " << tries
+                  << " tries in 2 frames\n";
+        assert(tries == 1);
+        assert(std::abs(withoutTarget - lit) <= 6);
+        TakeExpectedError();
+
+        mPlatform->FrameBuffers.IsOversized = false;
+        renderer->Config(before);
+        assert(RenderAndRead(LitPoint) == lit);
+        assert(mPlatform->FrameBuffers.MultisampleRequests - requests == 2);
+        assert(glGetError() == GL_NO_ERROR);
+        EnableShadows(true);
+    }
+
     void OnLoopClient() override
     {
         if (checked)
@@ -213,6 +262,7 @@ public:
             return;
         }
         CheckManagerReturnsNull();
+        CheckSceneTarget();
 
         auto& lights = CoreEngine::LightManager::GetInstance();
         CheckLight("directional", mPlatform->FrameBuffers.DepthRequests, [&lights]() {

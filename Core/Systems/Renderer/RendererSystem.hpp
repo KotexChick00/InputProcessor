@@ -2,6 +2,7 @@
 #include <pch.h>
 #include <Systems/Renderer/RendererPrimitives.hpp>
 #include <Systems/Renderer/IRendererPlatform.hpp>
+#include <Systems/Renderer/Resource/IFrameMultisampleBuffer.hpp>
 #include <Systems/Renderer/LightData.hpp>
 #include <Systems/Renderer/Shadow/ISoftShadowStrategy.hpp>
 #include <Systems/Renderer/Shadow/ShadowCaster.hpp>
@@ -81,6 +82,8 @@ namespace CoreEngine
             CameraComponent* Camera = nullptr; // CameraManager's main camera, null = identity View/Projection
             bool BoundHasModel = false;        // The bound shader declares uModel
             bool BoundHasNormalMatrix = false; // The bound shader declares uNormalMatrix
+            bool BoundHasAlphaToCoverage = false; // The bound shader declares uAlphaToCoverage
+            bool IsMultisampled = false;          // The scene is drawn with several samples per pixel
         };
 
         // A transparent mesh waiting for the second group (sorted by Config->RenderOrder, then distance), with its
@@ -134,6 +137,11 @@ namespace CoreEngine
 
         void ApplyDefaultRenderStates();
 
+        // The target the scene is drawn into with RendererConfiguration::SampleCount samples per pixel, made again when
+        // the viewport or the count changes. Null with 1 sample or when it can't be created (not retried until then):
+        // the scene is then drawn straight into the window's framebuffer.
+        IFrameMultisampleBuffer* GetSceneTarget();
+
         // Compiles the built-in shaders and creates the light buffer once, on the first draw (the context is
         // current by then). False when one of the shaders didn't compile.
         bool CreateDefaultResources();
@@ -158,6 +166,10 @@ namespace CoreEngine
         Unique<IIndexBuffer> mSkyboxIndexBuffer;
         IUniformBuffer* mLightBuffer = nullptr; // LightBlock, owned by the resource manager (null without one)
         LightBlockData mLightBlock = {};        // CPU copy, rebuilt every frame
+        Unique<IFrameMultisampleBuffer> mSceneTarget; // GetSceneTarget, released with the system
+        unsigned int mSceneTargetWidth = 0;           // What mSceneTarget was last made (or tried) for
+        unsigned int mSceneTargetHeight = 0;
+        unsigned int mSceneTargetSamples = 0;
         bool mDefaultResourcesCreated = false;
         std::vector<IShader*> mFrameUniformShaders;        // Shaders that got the camera/LightBlock this frame (reused, no allocation)
         std::vector<TransparentDraw> mTransparentFallback; // Without per-frame memory (no Application, or it ran out)
