@@ -65,6 +65,10 @@ namespace CoreEngine
             return config;
         }
 
+        // Registers the new framebuffer and returns it, or frees it and returns null when Opengl could not create it.
+        template <typename T>
+        T* InsertIfComplete(T* frameBuffer);
+
         // Shared by the Allocate*Memory / Free*Memory functions.
         static void* AllocateFrom(MemoryChunkManager& memoryChunkManager, size_t size, size_t blockSize, const char* typeName);
         static void FreeTo(MemoryChunkManager OpenglFrameBufferManager::* memoryChunkManager, void* memory, const char* typeName);

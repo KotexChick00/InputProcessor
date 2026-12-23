@@ -26,8 +26,9 @@ namespace CoreEngine
     // only in the maps it can reach (LightFrustum).
     // A material with an alpha cutoff (IMaterialData::ApplyShadowMaterial) casts the shadow of its opaque part only.
     // The framebuffers are created on the first need, and recreated when their size setting changes or when more lights
-    // need a map (not when there are fewer, so a light turned off and on doesn't recreate them); they are freed with the
-    // ShadowRenderer (the GL context is still current then).
+    // need a map (not when there are fewer, so a light turned off and on doesn't recreate them); one that can't be created
+    // is tried again only when the size setting changes or fewer lights need a map, not every frame. They are freed with
+    // the ShadowRenderer (the GL context is still current then).
     class ShadowRenderer
     {
     public:
@@ -84,10 +85,14 @@ namespace CoreEngine
         IShader* mDepthShader = nullptr;      // Owned by the resource manager
         IShader* mPointDepthShader = nullptr; // Owned by the resource manager
         Unique<IFrameDepthBuffer> mAtlas;
-        unsigned int mAtlasTileSize = 0; // Texels per side of a tile, 0 without an atlas
+        // Size of the atlas; without one, the size that could not be created (0: none was asked for)
+        unsigned int mAtlasTileSize = 0; // Texels per side of a tile
         int mAtlasColumns = 0;
         int mAtlasRows = 0;
         Unique<IFrameDepthCubeBuffer> mPointMaps;
+        // Size of the cubemaps; without them, the size that could not be created (0: none was asked for)
+        unsigned int mPointMapSize = 0; // Texels per side of a face
+        unsigned int mPointCubeCount = 0;
         std::vector<CasterMesh> mCasterMeshes; // Rebuilt every frame (reused, no allocation)
         bool mFailureLogged = false;
     };

@@ -17,6 +17,7 @@ namespace CoreEngine
         virtual IFrameBuffer* GetFrameBuffer(FrameBufferID frameBufferId) = 0;
 
         // The manager owns every framebuffer it creates and frees them on shutdown.
+        // Every Create function returns null when the framebuffer can't be created (e.g. the GPU has no memory left).
         // Color: RGBA8 color texture + depth/stencil renderbuffer (scene render target, post-process).
         virtual IFrameColorBuffer* CreateColorFrameBuffer(unsigned int width, unsigned int height) = 0;
         // Depth: depth texture, no color output (shadow map, depth pre-pass). No stencil by default: a separate stencil

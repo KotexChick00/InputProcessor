@@ -302,6 +302,11 @@ namespace CoreEngine
         }
 
         const AtlasGrid* grid = std::find_if(std::begin(ATLAS_GRIDS), std::end(ATLAS_GRIDS) - 1, [mapCount](const AtlasGrid& candidate) { return candidate.Columns * candidate.Rows >= mapCount; });
+        if (mAtlas == nullptr && mAtlasTileSize == tileSize && mAtlasColumns * mAtlasRows <= grid->Columns * grid->Rows)
+        {
+            return nullptr; // It failed at this size or a smaller one: not again every frame
+        }
+
         mAtlasTileSize = tileSize;
         mAtlasColumns = grid->Columns;
         mAtlasRows = grid->Rows;
@@ -324,7 +329,13 @@ namespace CoreEngine
         {
             return mPointMaps.get();
         }
+        if (mPointMaps == nullptr && mPointMapSize == size && mPointCubeCount <= cubeCount)
+        {
+            return nullptr; // It failed at this size or a smaller one: not again every frame
+        }
 
+        mPointMapSize = size;
+        mPointCubeCount = cubeCount;
         mPointMaps.reset(); // Its memory first: both may not fit together
         mPointMaps.reset(mPlatform->GetFrameBufferManager()->CreateDepthCubeFrameBuffer(size, cubeCount));
         if (mPointMaps == nullptr && !mFailureLogged)

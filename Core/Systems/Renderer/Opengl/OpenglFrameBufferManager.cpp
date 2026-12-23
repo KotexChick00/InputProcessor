@@ -90,25 +90,31 @@ namespace CoreEngine
         return it != mBuffers.end() ? it->second : nullptr;
     }
 
-    IFrameColorBuffer* OpenglFrameBufferManager::CreateColorFrameBuffer(unsigned int width, unsigned int height)
+    template <typename T>
+    T* OpenglFrameBufferManager::InsertIfComplete(T* frameBuffer)
     {
-        OpenglFrameColorBuffer* frameBuffer = new OpenglFrameColorBuffer(width, height);
+        if (!frameBuffer->IsComplete())
+        {
+            delete frameBuffer;
+            return nullptr;
+        }
         InsertFrameBuffer(frameBuffer);
         return frameBuffer;
+    }
+
+    IFrameColorBuffer* OpenglFrameBufferManager::CreateColorFrameBuffer(unsigned int width, unsigned int height)
+    {
+        return InsertIfComplete(new OpenglFrameColorBuffer(width, height));
     }
 
     IFrameDepthBuffer* OpenglFrameBufferManager::CreateDepthFrameBuffer(unsigned int width, unsigned int height, bool withStencil)
     {
-        OpenglFrameDepthBuffer* frameBuffer = new OpenglFrameDepthBuffer(width, height, withStencil);
-        InsertFrameBuffer(frameBuffer);
-        return frameBuffer;
+        return InsertIfComplete(new OpenglFrameDepthBuffer(width, height, withStencil));
     }
 
     IFrameDepthCubeBuffer* OpenglFrameBufferManager::CreateDepthCubeFrameBuffer(unsigned int size, unsigned int cubeCount)
     {
-        OpenglFrameDepthCubeBuffer* frameBuffer = new OpenglFrameDepthCubeBuffer(size, cubeCount);
-        InsertFrameBuffer(frameBuffer);
-        return frameBuffer;
+        return InsertIfComplete(new OpenglFrameDepthCubeBuffer(size, cubeCount));
     }
 
     OpenglFrameBufferManager::~OpenglFrameBufferManager()

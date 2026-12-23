@@ -27,7 +27,8 @@ namespace CoreEngine
         glDrawBuffer(GL_NONE);
         glReadBuffer(GL_NONE);
 
-        if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
+        mIsComplete = glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+        if (!mIsComplete)
         {
             IP_ENGINE_ERROR("Failed to create complete framebuffer (depth cubemap array)");
         }

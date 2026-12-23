@@ -2,6 +2,7 @@
 #include "ExitOnFailure.hpp"
 #include "wx_integration/InputApplication.hpp"
 #include "wx_integration/ShadowApplication.hpp"
+#include "wx_integration/ShadowMapFailureApplication.hpp"
 #include "wx_integration/LightApplication.hpp"
 #include "wx_integration/GltfMaterialApplication.hpp"
 #include "wx_integration/TextureColorSpaceApplication.hpp"
@@ -37,6 +38,18 @@ int main() {
         config.RendererConfig.DepthOptions.PassFunc = CoreEngine::DepthPassFunc::Less;
         config.RendererConfig.DepthOptions.Operation = CoreEngine::DepthOperation::ReadAndWrite;
         ShadowApplication app(config);
+        app.Run();
+        assert(app.checked);
+    }
+    {
+        CoreEngine::ApplicationConfiguration config{320, 240, "wx shadow map failure check"};
+        config.RendererConfig.DepthOptions.Enabled = true;
+        config.RendererConfig.DepthOptions.PassFunc = CoreEngine::DepthPassFunc::Less;
+        config.RendererConfig.DepthOptions.Operation = CoreEngine::DepthOperation::ReadAndWrite;
+        auto* platform = new OversizedRendererPlatform(); // The application takes ownership
+        config.RenderAPI = CoreEngine::RenderAPI::Injection;
+        config.InjectedRendererPlatform = platform;
+        ShadowMapFailureApplication app(config, platform);
         app.Run();
         assert(app.checked);
     }
