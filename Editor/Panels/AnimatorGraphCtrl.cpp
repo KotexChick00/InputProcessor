@@ -579,10 +579,6 @@ namespace Editor
         if (mSelection.Kind == AnimatorGraphSelectionKind::State)
         {
             deleted = mController->RemoveState(mSelection.State);
-            if (deleted)
-            {
-                mLayout.RemoveState(mController, mSelection.State);
-            }
         }
         else if (mSelection.Kind == AnimatorGraphSelectionKind::Transition)
         {

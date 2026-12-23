@@ -307,19 +307,12 @@ namespace Model {
 
 			GltfMaterial ToMaterial(const ImportedMaterial& source) {
 				CheckFinite(source.BaseColor, "a material color");
-				CheckFinite(source.Ambient, "a material color");
-				CheckFinite(source.Specular, "a material color");
-				CheckFinite(source.Shininess, "a shininess");
 				CheckFinite(source.NormalScale, "a normal map scale");
 				CheckFinite(source.AlphaCutoff, "an alpha cutoff");
-				CheckFinite(source.Metallic, "a metallic factor");
-				CheckFinite(source.Roughness, "a roughness factor");
-				CheckFinite(source.Emissive, "an emissive color");
-				CheckFinite(source.OcclusionStrength, "an occlusion strength");
 				GltfMaterial result;
 				result.HasMetallicRoughness = true;
 				result.BaseColorFactor = glm::clamp(source.BaseColor, 0.0f, 1.0f);
-				result.BaseColorTexture = GetTexture(source.DiffuseTexture);
+				result.BaseColorTexture = GetTexture(source.BaseColorTexture);
 				result.NormalTexture = GetTexture(source.NormalTexture);
 				if (source.NormalTexture) result.NormalTexture.Scale = source.NormalScale;
 				switch (source.Alpha) {
@@ -331,12 +324,16 @@ namespace Model {
 				case AlphaMode::Blend: result.Alpha = GltfAlphaMode::Blend; break;
 				}
 				result.DoubleSided = source.Sides != FaceSides::Single;
-				if (source.Shading == ShadingModel::Phong) AddPhong(source, result);
-				else AddMetallicRoughness(source, result);
+				if (const auto* phong = std::get_if<ImportedPhong>(&source.Shading)) AddPhong(*phong, result);
+				else AddMetallicRoughness(std::get<ImportedPbr>(source.Shading), result);
 				return result;
 			}
 
-			void AddMetallicRoughness(const ImportedMaterial& source, GltfMaterial& result) {
+			void AddMetallicRoughness(const ImportedPbr& source, GltfMaterial& result) {
+				CheckFinite(source.Metallic, "a metallic factor");
+				CheckFinite(source.Roughness, "a roughness factor");
+				CheckFinite(source.Emissive, "an emissive color");
+				CheckFinite(source.OcclusionStrength, "an occlusion strength");
 				result.MetallicFactor = std::clamp(source.Metallic, 0.0f, 1.0f);
 				result.RoughnessFactor = std::clamp(source.Roughness, 0.0f, 1.0f);
 				result.MetallicRoughnessTexture = GetTexture(source.MetallicRoughnessTexture);
@@ -353,7 +350,10 @@ namespace Model {
 				result.IsUnlit = source.IsUnlit;
 			}
 
-			void AddPhong(const ImportedMaterial& source, GltfMaterial& result) {
+			void AddPhong(const ImportedPhong& source, GltfMaterial& result) {
+				CheckFinite(source.Ambient, "a material color");
+				CheckFinite(source.Specular, "a material color");
+				CheckFinite(source.Shininess, "a shininess");
 				result.MetallicFactor = 0.0f;
 				// Blinn-Phong có số mũ n sáng gần giống GGX có alpha^2 = 2 / (n + 2), và alpha = roughness^2.
 				result.RoughnessFactor = std::pow(2.0f / (std::max(source.Shininess, 0.0f) + 2.0f), 0.25f);

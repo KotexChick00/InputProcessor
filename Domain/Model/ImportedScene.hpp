@@ -7,10 +7,12 @@
 #include <glm/glm.hpp>
 #include <glm/gtc/quaternion.hpp>
 
+#include <algorithm>
 #include <functional>
 #include <memory>
 #include <optional>
 #include <string>
+#include <variant>
 #include <vector>
 
 namespace Model {
@@ -28,54 +30,51 @@ namespace Model {
 		Double       // vẽ cả hai mặt, mặt sau được chiếu sáng với normal lật lại
 	};
 
-	// Cách vật liệu được chiếu sáng, quyết định trường nào của ImportedMaterial có nghĩa.
-	enum class ShadingModel {
-		Phong, // định dạng không có metallic-roughness (FBX, OBJ...), và file glTF do engine xuất từ vật liệu Phong
-		Pbr    // metallic-roughness của glTF
+	// Phần chỉ vật liệu Phong có: định dạng không có metallic-roughness (FBX, OBJ...), và file glTF do engine xuất từ vật
+	// liệu Phong.
+	struct ImportedPhong {
+		glm::vec3 Ambient{ 1.0f };
+		glm::vec3 Specular{ 0.3f };
+		float Shininess = 32.0f;
+		CoreEngine::ITexture* SpecularTexture = nullptr;
 	};
 
-	// Vật liệu của một mesh trong file model (tương ứng PhongMaterialData hoặc PbrMaterialData của ECS).
+	// Phần chỉ vật liệu PBR có (metallic-roughness của glTF), mặc định như đặc tả. Texture (nếu có) nhân với các số này.
+	struct ImportedPbr {
+		float Metallic = 1.0f;
+		float Roughness = 1.0f;
+		CoreEngine::ITexture* MetallicRoughnessTexture = nullptr; // roughness ở kênh G, metallic ở kênh B
+		glm::vec3 Emissive{ 0.0f }; // màu tuyến tính
+		float EmissiveStrength = 1.0f; // nhân với Emissive, được lớn hơn 1
+		CoreEngine::ITexture* EmissiveTexture = nullptr;
+		CoreEngine::ITexture* OcclusionTexture = nullptr; // độ che khuất ở kênh R
+		float OcclusionStrength = 1.0f; // 0: bỏ qua OcclusionTexture
+		bool IsUnlit = false; // hiện nguyên màu nền, không nhận sáng
+	};
+
+	// Vật liệu của một mesh trong file model (tương ứng PhongMaterialData hoặc PbrMaterialData của ECS). Texture thuộc
+	// resource manager của renderer (mượn, không sở hữu), nullptr nếu không có; nguồn của chúng ở ImportedScene::Textures.
 	struct ImportedMaterial {
-		ShadingModel Shading = ShadingModel::Phong;
-		glm::vec4 BaseColor{ 1.0f }; // Pbr: màu tuyến tính
+		glm::vec4 BaseColor{ 1.0f }; // Phong: màu khuếch tán đã mã hóa gamma. Pbr: tuyến tính
+		CoreEngine::ITexture* BaseColorTexture = nullptr; // nhân với BaseColor
 		// glTF: lấy từ alphaMode. Định dạng khác (FBX, OBJ...) không có khoá này: Blend nếu opacity < 1, ngược lại Opaque.
 		AlphaMode Alpha = AlphaMode::Opaque;
 		float AlphaCutoff = 0.5f; // chỉ dùng khi Alpha == Mask
 		FaceSides Sides = FaceSides::Unspecified;
-		// Chỉ của Phong.
-		glm::vec3 Ambient{ 1.0f };
-		glm::vec3 Specular{ 0.3f };
-		float Shininess = 32.0f;
-		// Chỉ của Pbr, mặc định như đặc tả glTF. Texture tương ứng (nếu có) nhân với các số này.
-		float Metallic = 1.0f;
-		float Roughness = 1.0f;
-		glm::vec3 Emissive{ 0.0f }; // màu tuyến tính
-		float EmissiveStrength = 1.0f; // nhân với Emissive, được lớn hơn 1
-		float OcclusionStrength = 1.0f; // 0: bỏ qua OcclusionTexture
-		bool IsUnlit = false; // hiện nguyên màu nền, không nhận sáng
-		// Texture thuộc resource manager của renderer (mượn, không sở hữu). nullptr nếu không có.
-		CoreEngine::ITexture* DiffuseTexture = nullptr; // Phong: màu khuếch tán. Pbr: màu nền
-		CoreEngine::ITexture* SpecularTexture = nullptr; // chỉ của Phong
-		// Chỉ của Pbr: roughness ở kênh G và metallic ở kênh B, độ che khuất ở kênh R, màu tự phát sáng.
-		CoreEngine::ITexture* MetallicRoughnessTexture = nullptr;
-		CoreEngine::ITexture* OcclusionTexture = nullptr;
-		CoreEngine::ITexture* EmissiveTexture = nullptr;
 		// Normal map (tangent space, trục Y theo chiều V tăng như glTF/OpenGL); NormalScale nhân vào X và Y của nó.
 		CoreEngine::ITexture* NormalTexture = nullptr;
 		float NormalScale = 1.0f;
-		// Nguồn của texture trên: đường dẫn file đã tìm được (TexturePathResolver) hoặc nhãn ảnh nhúng trong file model
-		// ("embedded image 0": không chứa ký tự cấm trong tên file, để ô chọn file của Editor hiện được).
-		// Rỗng khi không có texture. Để bên dùng (Editor) biết texture đến từ đâu mà không phải nạp lại.
-		std::string DiffuseTextureSource;
-		std::string SpecularTextureSource;
-		std::string NormalTextureSource;
+		// Cách vật liệu được chiếu sáng, kèm các trường chỉ cách đó dùng.
+		std::variant<ImportedPhong, ImportedPbr> Shading;
 	};
 
 	// Một texture mà các vật liệu của file dùng, đủ để ghi lại nó ra file khác: ITexture không cho đọc lại điểm ảnh hay cách
 	// lấy mẫu.
 	struct ImportedTexture {
 		CoreEngine::ITexture* Texture = nullptr; // thuộc resource manager
-		std::string Source;                      // như ImportedMaterial::DiffuseTextureSource
+		// Đường dẫn file đã tìm được (TexturePathResolver), hoặc nhãn của ảnh nhúng trong file model ("embedded image 0": không
+		// chứa ký tự cấm trong tên file, để ô chọn file của Editor hiện được).
+		std::string Source;
 		// Nội dung gốc (PNG, JPEG...) của ảnh nhúng trong file model; nullptr khi Source là đường dẫn file.
 		std::shared_ptr<const std::vector<unsigned char>> EmbeddedBytes;
 		CoreEngine::TextureConfiguration Sampler;
@@ -153,8 +152,13 @@ namespace Model {
 		std::vector<ImportedAnimation> Animations;
 		// Các texture mà vật liệu trong Nodes dùng, mỗi texture một lần.
 		std::vector<ImportedTexture> Textures;
-		// Những gì file có mà không được đọc hoặc không thể hiện được, để báo cho người dùng.
+		// Những gì file có mà không được đọc hoặc không thể hiện được, để báo cho người dùng (xem Warn).
 		std::vector<std::string> Warnings;
+
+		// Thêm một câu vào Warnings; mỗi câu chỉ có một lần dù nhiều mesh hay vật liệu cùng gặp.
+		void Warn(const std::string& message) {
+			if (std::find(Warnings.begin(), Warnings.end(), message) == Warnings.end()) Warnings.push_back(message);
+		}
 
 		size_t CountMeshes() const {
 			size_t count = 0;

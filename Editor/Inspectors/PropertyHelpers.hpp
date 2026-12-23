@@ -2,6 +2,7 @@
 #include <Systems/Animation/StateMachine/AnimatorParameter.hpp>
 #include <Systems/Renderer/RendererPrimitives.hpp>
 #include <glm/glm.hpp>
+#include <functional>
 #include <initializer_list>
 #include <string>
 #include <vector>
@@ -36,6 +37,8 @@ namespace Editor
     {
     public:
         PropertyBuilder(wxPropertyGrid& grid, wxPGProperty* category, std::string prefix);
+        // Adds the category too, at the end of the grid.
+        PropertyBuilder(wxPropertyGrid& grid, const wxString& title, const std::string& prefix);
 
         // A parent with X, Y, Z children. unit (PropertyUnit) is shown after the value.
         wxPGProperty* AddVec3(const char* label, const glm::vec3& value, double step = 0.1, const char* unit = "");
@@ -85,5 +88,19 @@ namespace Editor
         static std::string ReadString(const wxPGProperty& property);
         // Keeps alpha.
         static CoreEngine::ColorRGBA ReadColour(const wxPGProperty& property, float alpha = 1.0f);
+    };
+
+    // Binds a property to the edit that writes its new value back: a field is shown and written in one place, and nothing
+    // has to find it again by its name. The property owns its edit.
+    class PropertyEdit
+    {
+    public:
+        // property: the changed one, holding the new value. Returns true when the edit changed the structure of what the
+        // panel shows (for the Animator panel: the animator must rebind).
+        using Function = std::function<bool(const wxPGProperty& property)>;
+
+        static void Bind(wxPGProperty* property, Function edit);
+        // Empty when the property has none.
+        static Function Get(const wxPGProperty& property);
     };
 }

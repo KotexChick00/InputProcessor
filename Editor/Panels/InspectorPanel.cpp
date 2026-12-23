@@ -10,6 +10,7 @@
 #include <Editor/Inspectors/SkyboxInspector.hpp>
 #include <Editor/Inspectors/SpotLightInspector.hpp>
 #include <Editor/Inspectors/TransformInspector.hpp>
+#include <Editor/Panels/PropertyGridRebuilder.hpp>
 #include <wx/button.h>
 #include <wx/menu.h>
 #include <wx/sizer.h>
@@ -24,9 +25,6 @@ namespace Editor
     namespace
     {
         constexpr const char* EnabledField = "Enabled";
-        // Idle passes between closing the selected property's editor and recreating the grid: the grid deletes the
-        // closed control on idle, and the combo box popup finishes closing.
-        constexpr int IdlePassesBeforeRebuild = 2;
     }
 
     InspectorPanel::InspectorPanel(wxWindow* parent)
@@ -60,9 +58,11 @@ namespace Editor
         mAddButton->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { ShowComponentMenu(true); });
         mRemoveButton->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { ShowComponentMenu(false); });
         mGrid->Bind(wxEVT_PG_CHANGED, &InspectorPanel::OnPropertyChanged, this);
-        Bind(wxEVT_IDLE, &InspectorPanel::OnIdle, this);
 
-        RebuildNow();
+        mRebuilder = std::make_unique<PropertyGridRebuilder>(*this, std::vector<wxPropertyGrid*>{mGrid}, [this]() {
+            FillGrid();
+        });
+        mRebuilder->RebuildNow();
     }
 
     InspectorPanel::~InspectorPanel() = default;
@@ -85,51 +85,15 @@ namespace Editor
             mInspectors.push_back(std::make_unique<AnimatorInspector>());
         }
         // Now: the categories point to the inspectors just replaced (attach/detach, not from a grid event)
-        mRebuildPending = false;
-        mGrid->ClearSelection(false);
-        RebuildNow();
+        mRebuilder->RebuildNow();
     }
 
     void InspectorPanel::Rebuild()
     {
-        if (mRebuildPending)
-        {
-            return;
-        }
-        if (mGrid->GetSelection() == nullptr)
-        {
-            RebuildNow();
-            return;
-        }
-        mGrid->ClearSelection(false); // Hides the editor control; the grid destroys it on idle
-        mRebuildPending = true;
-        mIdlePassesToWait = IdlePassesBeforeRebuild;
+        mRebuilder->Request();
     }
 
-    void InspectorPanel::OnIdle(wxIdleEvent& event)
-    {
-        event.Skip();
-        if (!mRebuildPending)
-        {
-            return;
-        }
-        // A property selected again meanwhile opened a new editor control: close it and wait again
-        if (mGrid->GetSelection() != nullptr)
-        {
-            mGrid->ClearSelection(false);
-            mIdlePassesToWait = IdlePassesBeforeRebuild;
-        }
-        if (mIdlePassesToWait > 0)
-        {
-            --mIdlePassesToWait;
-            event.RequestMore();
-            return;
-        }
-        mRebuildPending = false;
-        RebuildNow();
-    }
-
-    void InspectorPanel::RebuildNow()
+    void InspectorPanel::FillGrid()
     {
         Node* node = mEditor != nullptr ? mEditor->GetSelected() : nullptr;
 

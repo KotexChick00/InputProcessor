@@ -1,4 +1,6 @@
 #include <Editor/Animation/AnimationEditing.hpp>
+#include <Systems/Animation/StateMachine/Condition/AnimatorConditionFactory.hpp>
+#include <algorithm>
 #include <format>
 
 namespace Editor
@@ -139,5 +141,63 @@ namespace Editor
         const std::string& spec = GetConditionSpecNames()[static_cast<size_t>(condition.GetSpec())];
         const bool numeric = condition.GetSpec() != AnimatorConditionSpec::If && condition.GetSpec() != AnimatorConditionSpec::IfNot;
         return condition.GetParameter() + " " + spec + (numeric ? std::format(" {:g}", condition.GetThreshold()) : std::string());
+    }
+
+    CoreEngine::AnimatorTransition* AnimationEditing::FindTransition(
+        CoreEngine::AnimatorController& controller, size_t fromState, size_t transition
+    )
+    {
+        std::vector<CoreEngine::AnimatorTransition>* transitions = controller.GetTransitions(fromState);
+        return transitions != nullptr && transition < transitions->size() ? &(*transitions)[transition] : nullptr;
+    }
+
+    bool AnimationEditing::RenameState(
+        CoreEngine::AnimatorController& controller, size_t state, const std::string& name
+    )
+    {
+        const size_t existing = controller.FindState(name);
+        CoreEngine::AnimatorState* renamed = controller.GetState(state);
+        if (renamed == nullptr || name.empty() ||
+            (existing != CoreEngine::AnimatorController::NoIndex && existing != state))
+        {
+            return false;
+        }
+        renamed->Name = name;
+        return true;
+    }
+
+    void AnimationEditing::CreateStateClip(CoreEngine::AnimatorController& controller, size_t state)
+    {
+        CoreEngine::AnimatorState* player = controller.GetState(state);
+        if (player == nullptr)
+        {
+            return;
+        }
+        std::vector<std::string> names;
+        for (const Shared<CoreEngine::AnimationClip>& clip : controller.GetClips())
+        {
+            names.push_back(clip->GetName());
+        }
+        player->Clip = controller.CreateClip(MakeUniqueName(player->Name, names));
+    }
+
+    void AnimationEditing::SetConditionParameter(
+        CoreEngine::AnimatorTransition& transition, size_t condition, const CoreEngine::AnimatorParameter& parameter
+    )
+    {
+        if (condition >= transition.GetConditions().size())
+        {
+            return;
+        }
+        const CoreEngine::IAnimatorCondition& old = *transition.GetConditions()[condition];
+        const std::vector<CoreEngine::AnimatorConditionSpec> allowed =
+            GetAllowedConditionSpecs(parameter.DefaultValue.Type);
+        const bool fits = std::ranges::find(allowed, old.GetSpec()) != allowed.end();
+        transition.SetCondition(
+            condition,
+            CoreEngine::AnimatorConditionFactory::Create(
+                fits ? old.GetSpec() : allowed.front(), parameter.Name, old.GetThreshold()
+            )
+        );
     }
 }

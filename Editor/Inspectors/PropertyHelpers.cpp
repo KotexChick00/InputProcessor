@@ -7,12 +7,29 @@
 
 namespace Editor
 {
+    namespace
+    {
+        class EditData : public wxClientData
+        {
+        public:
+            explicit EditData(PropertyEdit::Function edit)
+                : Edit(std::move(edit))
+            { }
+
+            PropertyEdit::Function Edit;
+        };
+    }
+
     PropertyBuilder::PropertyBuilder(wxPropertyGrid& grid, wxPGProperty* category, std::string prefix)
         : mGrid(grid)
         , mCategory(category)
         , mPrefix(std::move(prefix))
     {
     }
+
+    PropertyBuilder::PropertyBuilder(wxPropertyGrid& grid, const wxString& title, const std::string& prefix)
+        : PropertyBuilder(grid, grid.Append(new wxPropertyCategory(title, "Category." + prefix)), prefix)
+    { }
 
     wxPGProperty* PropertyBuilder::Append(wxPGProperty* property)
     {
@@ -183,5 +200,16 @@ namespace Editor
         wxColour colour;
         colour << property.GetValue();
         return CoreEngine::ColorRGBA(colour.Red() / 255.0f, colour.Green() / 255.0f, colour.Blue() / 255.0f, alpha);
+    }
+
+    void PropertyEdit::Bind(wxPGProperty* property, Function edit)
+    {
+        property->SetClientObject(new EditData(std::move(edit)));
+    }
+
+    PropertyEdit::Function PropertyEdit::Get(const wxPGProperty& property)
+    {
+        const auto* data = dynamic_cast<const EditData*>(property.GetClientObject());
+        return data != nullptr ? data->Edit : Function();
     }
 }

@@ -43,8 +43,7 @@ namespace CoreEngine
         CancelTransition();
         SyncController();
         ResetParameters();
-        mCurrent.State = mController != nullptr ? mController->GetDefaultState() : NoIndex;
-        mCurrent.Time = 0.f;
+        mCurrent = StartState(mController != nullptr ? mController->GetDefaultState() : NoIndex);
         mNeedsSample = true;
     }
 
@@ -57,8 +56,7 @@ namespace CoreEngine
             return false;
         }
         CancelTransition();
-        mCurrent.State = state;
-        mCurrent.Time = 0.f;
+        mCurrent = StartState(state);
         mStarted = true;
         mPlaying = true;
         mNeedsSample = true;
@@ -259,11 +257,17 @@ namespace CoreEngine
         return Node::FromEntity(GetOwner());
     }
 
+    AnimatorComponent::StatePlayback AnimatorComponent::StartState(size_t index) const
+    {
+        const AnimatorState* state = mController != nullptr ? mController->GetState(index) : nullptr;
+        return state != nullptr ? StatePlayback{index, state->Id, 0.f} : StatePlayback();
+    }
+
     bool AnimatorComponent::SyncController()
     {
         if (mController == nullptr)
         {
-            mCurrent.State = NoIndex;
+            mCurrent = StatePlayback();
             return false;
         }
         if (!mBound || mBoundVersion != mController->GetVersion())
@@ -280,8 +284,9 @@ namespace CoreEngine
             return;
         }
 
-        // Keep the current state (by name) and the parameter values whose name and type survived.
-        const std::string currentName = mBound ? GetCurrentStateName() : std::string();
+        // Keep the current state and the parameter values whose name and type survived. The controller has already
+        // changed: the index of the current state may be another state now, only its id still finds it.
+        const size_t current = mBound ? mController->FindStateById(mCurrent.StateId) : NoIndex;
         const std::vector<std::string> oldNames = std::move(mParameterNames);
         const std::vector<AnimatorParameterValue> oldValues = std::move(mParameterValues);
         ResetParameters();
@@ -295,15 +300,13 @@ namespace CoreEngine
         }
 
         CancelTransition();
-        const size_t current = currentName.empty() ? NoIndex : mController->FindState(currentName);
         if (current != NoIndex)
         {
             mCurrent.State = current;
         }
         else
         {
-            mCurrent.State = mController->GetDefaultState();
-            mCurrent.Time = 0.f;
+            mCurrent = StartState(mController->GetDefaultState());
         }
 
         mBound = true;
@@ -408,14 +411,12 @@ namespace CoreEngine
         }
         if (duration <= 0.f || mCurrent.State == NoIndex)
         {
-            mCurrent.State = targetState;
-            mCurrent.Time = 0.f;
+            mCurrent = StartState(targetState);
             mNeedsSample = true;
             return;
         }
 
-        mNext.State = targetState;
-        mNext.Time = 0.f;
+        mNext = StartState(targetState);
         mTransitionTime = 0.f;
         mTransitionDuration = duration;
         mTransitionSource = source;

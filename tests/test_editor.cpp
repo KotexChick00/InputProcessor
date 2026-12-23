@@ -1,6 +1,6 @@
 // Headless test program for the logic of the Editor (Editor/): the parts that don't need a window or OpenGL.
 //
-// Covers: AnimationEditing, AnimatorSelection, MeshPrimitives, NodePresets, NodeBounds, ModelImport (File > Open Model), FrameStatistics, ViewportPicker, TransformGizmo (hover and drag math), SelectionBoundsGizmo,
+// Covers: AnimationEditing, AnimatorGraphLayout, AnimatorSelection, MeshPrimitives, NodePresets, NodeBounds, ModelImport (File > Open Model), FrameStatistics, ViewportPicker, TransformGizmo (hover and drag math), SelectionBoundsGizmo,
 // LightGizmo, TextureLibrary, the textures a model import reports, ModelExport (File > Export Scene), and the editor tools working on a model imported as a Node tree.
 // The panels and the window (wx) are checked by running the Editor.
 //
@@ -14,6 +14,7 @@
 
 #include "ExitOnFailure.hpp"
 #include <Editor/Animation/AnimationEditing.hpp>
+#include <Editor/Animation/AnimatorGraphLayout.hpp>
 #include <Editor/Animation/AnimatorSelection.hpp>
 #include <Systems/Animation/StateMachine/AnimatorTransition.hpp>
 #include <Editor/Assets/TextureLibrary.hpp>
@@ -412,6 +413,92 @@ static void TestAnimationEditing()
     // Every enum value has a label
     CHECK(AnimationEditing::GetConditionSpecNames().size() == 6);
     CHECK(AnimationEditing::GetParameterSpecNames().size() == 4);
+}
+
+// The rules behind the fields of a state and of a condition in the Animator panel.
+static void TestAnimationEditingStates()
+{
+    AnimatorController controller("Hero");
+    controller.AddState("Idle", controller.CreateClip("Idle"));
+    controller.AddState("Run");
+
+    CHECK(AnimationEditing::RenameState(controller, 0, "Stand") && controller.GetStates()[0].Name == "Stand");
+    CHECK(AnimationEditing::RenameState(controller, 0, "Stand")); // Its own name isn't taken
+    CHECK(!AnimationEditing::RenameState(controller, 0, "Run") && !AnimationEditing::RenameState(controller, 0, ""));
+    CHECK(!AnimationEditing::RenameState(controller, 2, "Walk"));
+    CHECK(controller.GetStates()[0].Name == "Stand");
+
+    AnimationEditing::CreateStateClip(controller, 1);
+    CHECK(controller.GetClips().size() == 2 && controller.GetStates()[1].Clip == controller.GetClips()[1]);
+    CHECK(controller.GetClips()[1]->GetName() == "Run");
+    AnimationEditing::CreateStateClip(controller, 1); // The name is taken now
+    CHECK(controller.GetClips().size() == 3 && controller.GetStates()[1].Clip->GetName() == "Run 1");
+    AnimationEditing::CreateStateClip(controller, 2);
+    CHECK(controller.GetClips().size() == 3);
+}
+
+static void TestAnimationEditingConditions()
+{
+    AnimatorController controller("Hero");
+    controller.AddParameter("Speed", AnimatorParameterSpec::Float);
+    controller.AddParameter("Count", AnimatorParameterSpec::Int);
+    controller.AddParameter("Grounded", AnimatorParameterSpec::Bool);
+    controller.AddState("Idle");
+    controller.AddState("Run");
+    controller.AddTransition(0, 1);
+    controller.AddAnyStateTransition(0);
+
+    AnimatorTransition* transition = AnimationEditing::FindTransition(controller, 0, 0);
+    CHECK(transition != nullptr && transition->TargetState == 1);
+    if (transition == nullptr)
+    {
+        return;
+    }
+    const AnimatorTransition* any = AnimationEditing::FindTransition(controller, AnimatorController::NoIndex, 0);
+    CHECK(any != nullptr && any->TargetState == 0);
+    CHECK(AnimationEditing::FindTransition(controller, 0, 1) == nullptr);
+    CHECK(AnimationEditing::FindTransition(controller, 1, 0) == nullptr);
+    CHECK(AnimationEditing::FindTransition(controller, 2, 0) == nullptr);
+
+    transition->AddCondition(AnimatorConditionSpec::Less, "Speed", 0.5f);
+    const auto describe = [&] {
+        return AnimationEditing::DescribeCondition(*transition->GetConditions()[0]);
+    };
+    AnimationEditing::SetConditionParameter(*transition, 0, controller.GetParameters()[1]);
+    CHECK(describe() == "Count Less 0.5"); // The mode fits an Int too
+    AnimationEditing::SetConditionParameter(*transition, 0, controller.GetParameters()[2]);
+    CHECK(describe() == "Grounded If");                                                     // It doesn't fit a Bool
+    AnimationEditing::SetConditionParameter(*transition, 1, controller.GetParameters()[0]); // No such condition
+    CHECK(transition->GetConditions().size() == 1 && describe() == "Grounded If");
+}
+
+static void TestAnimatorGraphLayout()
+{
+    const auto controller = std::make_shared<AnimatorController>();
+    for (const char* name : {"Idle", "Run", "Jump"})
+    {
+        controller->AddState(name);
+    }
+    AnimatorGraphLayout layout;
+    const glm::vec2 defaultRun = layout.GetStatePosition(controller, 1);
+    CHECK(layout.GetStatePosition(controller, 0) != defaultRun);
+
+    layout.SetStatePosition(controller, 0, glm::vec2(1.0f, 2.0f));
+    layout.SetStatePosition(controller, 2, glm::vec2(5.0f, 6.0f));
+    layout.SetStatePosition(controller, 9, glm::vec2(7.0f, 8.0f)); // No such state: ignored
+    CHECK(layout.GetStatePosition(controller, 0) == glm::vec2(1.0f, 2.0f));
+    CHECK(layout.GetStatePosition(controller, 1) == defaultRun);
+
+    // Jump becomes state 1 and keeps its place; a state added later doesn't inherit one
+    CHECK(controller->RemoveState(0));
+    CHECK(layout.GetStatePosition(controller, 1) == glm::vec2(5.0f, 6.0f));
+    controller->AddState("Fall");
+    CHECK(layout.GetStatePosition(controller, 2) != glm::vec2(5.0f, 6.0f));
+
+    // Every controller has its own places
+    const auto other = std::make_shared<AnimatorController>();
+    other->AddState("Idle");
+    CHECK(layout.GetStatePosition(other, 0) != glm::vec2(1.0f, 2.0f));
 }
 
 static void TestAnimatorSelection()
@@ -961,12 +1048,14 @@ public:
     IIndexBuffer* CreateIndexBuffer() override { return nullptr; }
     IShader* CreateShaderFromSources(const std::string&, const std::string&) override { return nullptr; }
     IShader* CreateShaderFromFiles(const std::string&, const std::string&) override { return nullptr; }
-    ITexture* CreateTexture(const std::string& file, TextureColorSpace) override
+    ITexture* CreateTexture(const std::string& file, TextureColorSpace, const TextureConfiguration&) override
     {
         Files.push_back(file);
         return &Texture;
     }
-    ITexture* CreateTextureFromMemory(const unsigned char*, unsigned int, TextureColorSpace) override
+    ITexture* CreateTextureFromMemory(
+        const unsigned char*, unsigned int, TextureColorSpace, const TextureConfiguration&
+    ) override
     {
         ++FromMemoryCount;
         return &Texture;
@@ -985,15 +1074,15 @@ static void TestTextureLibraryRegister()
     FakeTexture second;
 
     CHECK(textures.GetPath(&first).empty());
-    textures.Register(&first, "D:/models/wood.png");
+    textures.Register(&first, {.Source = "D:/models/wood.png"});
     CHECK(textures.GetPath(&first) == "D:/models/wood.png");
     CHECK(textures.GetPath(&second).empty());
 
     // The source it already knows stays; a null texture or an empty source is ignored
-    textures.Register(&first, "other.png");
+    textures.Register(&first, {.Source = "other.png"});
     CHECK(textures.GetPath(&first) == "D:/models/wood.png");
-    textures.Register(nullptr, "none.png");
-    textures.Register(&second, "");
+    textures.Register(nullptr, {.Source = "none.png"});
+    textures.Register(&second, {});
     CHECK(textures.GetPath(&second).empty());
 
     textures.Clear();
@@ -1007,10 +1096,11 @@ static void TestTextureLibraryOrigin()
     FakeTexture known;
     FakeTexture unknown;
     TextureOrigin origin;
+    origin.Source = "embedded image 0";
     origin.EmbeddedBytes = std::make_shared<const std::vector<unsigned char>>(std::vector<unsigned char>{1, 2, 3});
     origin.Sampler.WrapSMethod = WrapMethod::ClampToEdge;
 
-    textures.Register(&known, "embedded image 0", origin);
+    textures.Register(&known, origin);
     CHECK(textures.GetPath(&known) == "embedded image 0");
     CHECK(textures.GetOrigin(&known).EmbeddedBytes == origin.EmbeddedBytes);
     CHECK(textures.GetOrigin(&known).Sampler.WrapSMethod == WrapMethod::ClampToEdge);
@@ -1021,7 +1111,7 @@ static void TestTextureLibraryOrigin()
     }
 
     // What it already knows stays, as with the source
-    textures.Register(&known, "other.png");
+    textures.Register(&known, {.Source = "other.png"});
     CHECK(textures.GetPath(&known) == "embedded image 0" && textures.GetOrigin(&known).EmbeddedBytes == origin.EmbeddedBytes);
 
     textures.Clear();
@@ -1038,8 +1128,8 @@ static void TestModelImportNormalTexture()
         CHECK(result.Root != nullptr && result.Textures.size() == 1);
         if (result.Textures.size() == 1)
         {
-            CHECK(result.Textures[0].first == &resources.Texture);
-            CHECK(std::filesystem::path(result.Textures[0].second).filename() == "normal_tilt.png");
+            CHECK(result.Textures[0].Texture == &resources.Texture);
+            CHECK(std::filesystem::path(result.Textures[0].Origin.Source).filename() == "normal_tilt.png");
         }
     }
     ECS::Shutdown();
@@ -1086,10 +1176,10 @@ static void TestModelImportTextures()
         CHECK(textured.Root != nullptr && textured.Textures.size() == 1);
         if (textured.Textures.size() == 1)
         {
-            CHECK(textured.Textures[0].first == &resources.Texture);
-            CHECK(std::filesystem::path(textured.Textures[0].second).filename() == "texture.png");
-            CHECK(std::filesystem::exists(std::filesystem::path(textured.Textures[0].second)));
-            CHECK(resources.Files.size() == 1 && resources.Files[0] == textured.Textures[0].second);
+            CHECK(textured.Textures[0].Texture == &resources.Texture);
+            CHECK(std::filesystem::path(textured.Textures[0].Origin.Source).filename() == "texture.png");
+            CHECK(std::filesystem::exists(std::filesystem::path(textured.Textures[0].Origin.Source)));
+            CHECK(resources.Files.size() == 1 && resources.Files[0] == textured.Textures[0].Origin.Source);
         }
 
         // An image embedded in the model: a label ("embedded image 0"), not a file
@@ -1097,8 +1187,8 @@ static void TestModelImportTextures()
         CHECK(embedded.Root != nullptr && embedded.Textures.size() == 1 && resources.FromMemoryCount == 1);
         if (embedded.Textures.size() == 1)
         {
-            CHECK(embedded.Textures[0].first == &resources.Texture);
-            const std::string& label = embedded.Textures[0].second;
+            CHECK(embedded.Textures[0].Texture == &resources.Texture);
+            const std::string& label = embedded.Textures[0].Origin.Source;
             CHECK(label == "embedded image 0");
             // No character a file name can't have: the file field of the property grid refuses them
             CHECK(label.find_first_of("\\/:*?\"<>|") == std::string::npos);
@@ -1115,9 +1205,9 @@ static void TestModelImportTextures()
 
         // The registered sources are what the material inspector shows
         TextureLibrary library;
-        for (const auto& [texture, source] : textured.Textures)
+        for (const auto& [texture, origin] : textured.Textures)
         {
-            library.Register(texture, source);
+            library.Register(texture, origin);
         }
         Node* meshNode = nullptr;
         textured.Root->Traverse([&](Node& node)
@@ -1161,11 +1251,13 @@ class SeparateTextures : public FakeResources
 public:
     std::vector<std::unique_ptr<FakeTexture>> Textures;
 
-    ITexture* CreateTexture(const std::string&, TextureColorSpace) override
+    ITexture* CreateTexture(const std::string&, TextureColorSpace, const TextureConfiguration&) override
     {
         return Textures.emplace_back(std::make_unique<FakeTexture>()).get();
     }
-    ITexture* CreateTextureFromMemory(const unsigned char*, unsigned int, TextureColorSpace) override
+    ITexture* CreateTextureFromMemory(
+        const unsigned char*, unsigned int, TextureColorSpace, const TextureConfiguration&
+    ) override
     {
         return Textures.emplace_back(std::make_unique<FakeTexture>()).get();
     }
@@ -1182,14 +1274,14 @@ static void TestModelExportScene()
     const auto readImages = [](const ModelImportResult& model)
     {
         std::vector<Bytes> images;
-        for (size_t i = 0; i < model.Textures.size(); ++i)
+        for (const auto& [texture, origin] : model.Textures)
         {
-            if (model.TextureOrigins[i].EmbeddedBytes != nullptr)
+            if (origin.EmbeddedBytes != nullptr)
             {
-                images.push_back(*model.TextureOrigins[i].EmbeddedBytes);
+                images.push_back(*origin.EmbeddedBytes);
                 continue;
             }
-            std::ifstream stream(model.Textures[i].second, std::ios::binary);
+            std::ifstream stream(origin.Source, std::ios::binary);
             images.emplace_back(std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>());
         }
         return images;
@@ -1205,12 +1297,12 @@ static void TestModelExportScene()
         for (const char* file : {"features/glb/embedded.glb", "features/gltf/textured.gltf"})
         {
             const ModelImportResult model = ModelImport::Load((assets / file).string(), *root, "", &resources, 1000);
-            CHECK(model.Root != nullptr && model.Textures.size() == 1 && model.TextureOrigins.size() == 1);
-            if (model.TextureOrigins.size() != 1)
+            CHECK(model.Root != nullptr && model.Textures.size() == 1);
+            if (model.Textures.size() != 1)
             {
                 return;
             }
-            library.Register(model.Textures[0].first, model.Textures[0].second, model.TextureOrigins[0]);
+            library.Register(model.Textures[0].Texture, model.Textures[0].Origin);
             images.push_back(readImages(model)[0]);
             CHECK(!images.back().empty());
             nodeCount += model.NodeCount;
@@ -1464,6 +1556,9 @@ int main(int argc, char** argv)
         {"MeshPrimitivesTangents", TestMeshPrimitivesTangents},
         {"NodePresets", TestNodePresets},
         {"AnimationEditing", TestAnimationEditing},
+        {"AnimationEditingStates", TestAnimationEditingStates},
+        {"AnimationEditingConditions", TestAnimationEditingConditions},
+        {"AnimatorGraphLayout", TestAnimatorGraphLayout},
         {"AnimatorSelection", TestAnimatorSelection},
         {"NodeBounds", TestNodeBounds},
         {"ModelImport", TestModelImport},

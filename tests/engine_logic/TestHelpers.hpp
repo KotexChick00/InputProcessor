@@ -1,0 +1,107 @@
+#pragma once
+#include "../ActiveAssert.hpp"
+#include <Model/Importers/SceneImporterFactory.hpp>
+#include <Scene/Node.hpp>
+#include <Systems/Animation/AnimatorComponent.hpp>
+#include <glm/glm.hpp>
+#include <algorithm>
+#include <cmath>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <memory>
+#include <string>
+#include <utility>
+#include <vector>
+
+#ifndef TEST_ASSET_DIR
+    #define TEST_ASSET_DIR "tests/assets"
+#endif
+
+// Helper: check float equality with epsilon
+inline bool FloatEqual(float a, float b, float eps = 1e-4f) {
+    return std::fabs(a - b) < eps;
+}
+
+// Helper: check vec3 equality
+inline bool Vec3Equal(const glm::vec3& a, const glm::vec3& b, float eps = 1e-3f) {
+    return glm::length(a - b) < eps;
+}
+
+// Ghi các file { tên, nội dung } vào một thư mục tạm riêng rồi trả về thư mục đó.
+inline std::filesystem::path WriteModelFiles(const std::string& folder, const std::vector<std::pair<std::string, std::string>>& files) {
+    const std::filesystem::path root = std::filesystem::temp_directory_path() / folder;
+    std::filesystem::remove_all(root);
+    std::filesystem::create_directories(root);
+    for (const auto& [name, text] : files) std::ofstream(root / name) << text;
+    return root;
+}
+
+inline std::string ReadFileBytes(const std::filesystem::path& file) {
+    std::ifstream stream(file, std::ios::binary);
+    assert(stream);
+    return { std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>() };
+}
+
+inline std::string ToUtf8(const std::filesystem::path& path) {
+    const std::u8string text = path.u8string();
+    return { text.begin(), text.end() };
+}
+
+// Importer mà Editor chọn cho file: importer glTF riêng cho .gltf và .glb, Assimp cho định dạng khác.
+class FileSceneImporter : public Model::ISceneImporter {
+public:
+    explicit FileSceneImporter(CoreEngine::BaseResourceManager* resources) : mResources(resources) {}
+    std::unique_ptr<Model::ImportedScene> ImportScene(const char* file, size_t maxEntities) override {
+        return Model::SceneImporterFactory::Create(Model::SceneImporterFactory::GetSpec(file ? file : ""), mResources)->ImportScene(file, maxEntities);
+    }
+
+private:
+    CoreEngine::BaseResourceManager* mResources;
+};
+
+// Nguồn của texture mà vật liệu đang dùng, rỗng khi không có texture.
+inline std::string SourceOf(const Model::ImportedScene& scene, const CoreEngine::ITexture* texture)
+{
+    const auto found = std::ranges::find(scene.Textures, texture, &Model::ImportedTexture::Texture);
+    return found != scene.Textures.end() ? found->Source : std::string();
+}
+
+inline bool HasWarning(const Model::ImportedScene& scene, const std::string& text) {
+    return std::any_of(scene.Warnings.begin(), scene.Warnings.end(), [&](const std::string& warning) { return warning.find(text) != std::string::npos; });
+}
+
+// Byte của ảnh mà texture này được tạo từ đó.
+inline std::string ImageBytesOf(const Model::ImportedScene& scene, const CoreEngine::ITexture* texture) {
+    for (const Model::ImportedTexture& known : scene.Textures) {
+        if (known.Texture != texture) continue;
+        if (known.EmbeddedBytes) return { known.EmbeddedBytes->begin(), known.EmbeddedBytes->end() };
+        return ReadFileBytes(std::filesystem::path(std::u8string(known.Source.begin(), known.Source.end())));
+    }
+    assert(false && "texture not recorded");
+    return {};
+}
+
+// Cảnh có một node mang một tam giác.
+inline Model::ImportedScene MakeTriangleScene() {
+    Model::ImportedScene scene;
+    Model::ImportedNode& node = scene.Nodes.emplace_back();
+    node.Name = "triangle";
+    Model::ImportedMesh& mesh = node.Meshes.emplace_back();
+    mesh.Name = "shape";
+    mesh.Data.Positions = { { -1, 0, 0.1f }, { 1, 0, 0 }, { 0, 2, 0 } };
+    mesh.Data.Normals.assign(3, { 0, 0, 2 }); // không dài 1
+    mesh.Data.TextureCoordinates = { { 0, 0 }, { 1, 0 }, { 0, 1 } };
+    mesh.Data.Indices = { 0, 1, 2 };
+    return scene;
+}
+
+// Đặt các node của model vào tư thế của một clip tại một thời điểm (giây).
+inline void PoseModel(const CoreEngine::Node& model, const std::string& clipName, float time)
+{
+    auto* animator = model.GetComponent<CoreEngine::AnimatorComponent>();
+    assert(animator && animator->GetController());
+    const auto clip = animator->GetController()->FindClip(clipName);
+    assert(clip);
+    animator->PreviewClip(*clip, time);
+}

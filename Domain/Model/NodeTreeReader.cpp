@@ -344,13 +344,13 @@ namespace Model {
 				const auto* pbr = component->GetMaterialDataAs<CoreEngine::PbrMaterialData>();
 				if (component->GetShader() || (!phong && !pbr))
 					Warn(node, "its material has a shader of its own, which is not exported");
-				if (phong) ReadPhong(node, *phong, mesh);
-				else if (pbr) ReadPbr(node, *pbr, mesh);
+				if (const auto* lit = component->GetMaterialDataAs<CoreEngine::BaseLitMaterialData>())
+					ReadCommonFields(node, *lit, mesh);
+				if (phong) ReadPhong(node, *phong, mesh.Material);
+				else if (pbr) ReadPbr(node, *pbr, mesh.Material);
 			}
 
-			// Các trường mà PhongMaterialData và PbrMaterialData cùng có.
-			template <typename TMaterialData>
-			void ReadCommonFields(const Node& node, const TMaterialData& source, ImportedMesh& mesh) {
+			void ReadCommonFields(const Node& node, const CoreEngine::BaseLitMaterialData& source, ImportedMesh& mesh) {
 				ImportedMaterial& material = mesh.Material;
 				mesh.HasVertexColors = mesh.HasVertexColors && source.UseVertexColor;
 				if (source.AlphaCutoff > 0.0f) {
@@ -358,55 +358,46 @@ namespace Model {
 					material.AlphaCutoff = source.AlphaCutoff;
 				}
 				if (source.DoubleSided) material.Sides = FaceSides::Double;
-				material.NormalTexture = ReadTexture(node, source.NormalTexture, &material.NormalTextureSource);
+				material.NormalTexture = ReadTexture(node, source.NormalTexture);
 				material.NormalScale = source.NormalScale;
 			}
 
-			void ReadPhong(const Node& node, const CoreEngine::PhongMaterialData& source, ImportedMesh& mesh) {
-				ReadCommonFields(node, source, mesh);
-				ImportedMaterial& material = mesh.Material;
-				material.Shading = ShadingModel::Phong;
+			void ReadPhong(const Node& node, const CoreEngine::PhongMaterialData& source, ImportedMaterial& material) {
+				ImportedPhong& phong = material.Shading.emplace<ImportedPhong>();
 				material.BaseColor = glm::vec4(ToVector(source.Diffuse), source.Diffuse.Alpha);
-				material.Ambient = ToVector(source.Ambient);
-				material.Specular = ToVector(source.Specular);
-				material.Shininess = source.Shininess;
-				material.DiffuseTexture = ReadTexture(node, source.DiffuseTexture, &material.DiffuseTextureSource);
-				material.SpecularTexture = ReadTexture(node, source.SpecularTexture, &material.SpecularTextureSource);
+				phong.Ambient = ToVector(source.Ambient);
+				phong.Specular = ToVector(source.Specular);
+				phong.Shininess = source.Shininess;
+				material.BaseColorTexture = ReadTexture(node, source.DiffuseTexture);
+				phong.SpecularTexture = ReadTexture(node, source.SpecularTexture);
 			}
 
-			void ReadPbr(const Node& node, const CoreEngine::PbrMaterialData& source, ImportedMesh& mesh) {
-				ReadCommonFields(node, source, mesh);
-				ImportedMaterial& material = mesh.Material;
-				material.Shading = ShadingModel::Pbr;
+			void ReadPbr(const Node& node, const CoreEngine::PbrMaterialData& source, ImportedMaterial& material) {
+				ImportedPbr& pbr = material.Shading.emplace<ImportedPbr>();
 				material.BaseColor = glm::vec4(ToVector(source.BaseColor), source.BaseColor.Alpha);
-				material.Metallic = source.Metallic;
-				material.Roughness = source.Roughness;
-				material.Emissive = ToVector(source.Emissive);
-				material.EmissiveStrength = source.EmissiveStrength;
-				material.OcclusionStrength = source.OcclusionStrength;
-				material.IsUnlit = source.Unlit;
-				material.DiffuseTexture = ReadTexture(node, source.BaseColorTexture, &material.DiffuseTextureSource);
-				material.MetallicRoughnessTexture = ReadTexture(node, source.MetallicRoughnessTexture);
-				material.OcclusionTexture = ReadTexture(node, source.OcclusionTexture);
-				material.EmissiveTexture = ReadTexture(node, source.EmissiveTexture);
+				pbr.Metallic = source.Metallic;
+				pbr.Roughness = source.Roughness;
+				pbr.Emissive = ToVector(source.Emissive);
+				pbr.EmissiveStrength = source.EmissiveStrength;
+				pbr.OcclusionStrength = source.OcclusionStrength;
+				pbr.IsUnlit = source.Unlit;
+				material.BaseColorTexture = ReadTexture(node, source.BaseColorTexture);
+				pbr.MetallicRoughnessTexture = ReadTexture(node, source.MetallicRoughnessTexture);
+				pbr.OcclusionTexture = ReadTexture(node, source.OcclusionTexture);
+				pbr.EmissiveTexture = ReadTexture(node, source.EmissiveTexture);
 			}
 
-			// source: nhận nguồn của texture (ImportedMaterial::DiffuseTextureSource).
-			CoreEngine::ITexture* ReadTexture(
-				const Node& node, CoreEngine::ITexture* texture, std::string* source = nullptr
-			) {
+			CoreEngine::ITexture* ReadTexture(const Node& node, CoreEngine::ITexture* texture) {
 				if (!texture) return nullptr;
-				auto known = std::find_if(mResult.Textures.begin(), mResult.Textures.end(), [&](const ImportedTexture& other) { return other.Texture == texture; });
-				if (known == mResult.Textures.end()) {
-					ImportedTexture found = mFindTexture(texture);
-					if (found.Source.empty()) {
-						Warn(node, "one of its textures came from no known image and is not exported");
-						return nullptr;
-					}
-					found.Texture = texture;
-					known = mResult.Textures.insert(known, std::move(found));
+				std::vector<ImportedTexture>& textures = mResult.Textures;
+				if (std::ranges::find(textures, texture, &ImportedTexture::Texture) != textures.end()) return texture;
+				ImportedTexture found = mFindTexture(texture);
+				if (found.Source.empty()) {
+					Warn(node, "one of its textures came from no known image and is not exported");
+					return nullptr;
 				}
-				if (source) *source = known->Source;
+				found.Texture = texture;
+				textures.push_back(std::move(found));
 				return texture;
 			}
 

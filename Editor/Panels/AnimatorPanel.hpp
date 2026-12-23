@@ -6,7 +6,6 @@
 #include <functional>
 
 class wxButton;
-class wxIdleEvent;
 class wxPropertyGrid;
 class wxPropertyGridEvent;
 class wxStaticText;
@@ -20,6 +19,8 @@ namespace Editor
 {
     class AnimatorGraphCtrl;
     class EditorApplication;
+    class NoAnimatorPage;
+    class PropertyGridRebuilder;
 
     // Edits the state machine (AnimatorController) of the animator of the selected node (the node or its nearest
     // ancestor with an AnimatorComponent), Unity Animator style:
@@ -51,14 +52,12 @@ namespace Editor
         // The transition selected on the graph, null when none.
         CoreEngine::AnimatorTransition* GetSelectedTransition() const;
 
-        // Recreates both grids once no property editor control uses them (see InspectorPanel::Rebuild).
-        void RequestGridRebuild();
-        void RebuildGridsNow();
-        void BuildParameterGrid();
-        void BuildSelectionGrid();
+        // Called by mGrids.
+        void FillGrids();
+        void FillParameterGrid();
+        void FillSelectionGrid();
         void UpdateParameterValues();
         void UpdateStatus();
-        void OnIdle(wxIdleEvent& event);
 
         void OnParameterChanged(wxPropertyGridEvent& event);
         void OnSelectionPropertyChanged(wxPropertyGridEvent& event);
@@ -76,13 +75,10 @@ namespace Editor
     private:
         EditorApplication* mEditor = nullptr;      // Borrowed
         AnimatorSelection mSelection; // The animator being edited
-        bool mRebuildPending = false;
-        int mIdlePassesToWait = 0;
+        Unique<PropertyGridRebuilder> mGrids; // Refills both grids
         std::function<void(const Shared<CoreEngine::AnimationClip>&)> mOpenClip;
 
-        wxPanel* mEmpty = nullptr;
-        wxStaticText* mEmptyText = nullptr;
-        wxButton* mAddAnimatorButton = nullptr;
+        NoAnimatorPage* mEmpty = nullptr;
         wxPanel* mContent = nullptr;
         wxButton* mPlayButton = nullptr;
         wxStaticText* mStatus = nullptr;

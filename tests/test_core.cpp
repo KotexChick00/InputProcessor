@@ -1272,8 +1272,13 @@ public:
     IIndexBuffer* CreateIndexBuffer() override { return nullptr; }
     IShader* CreateShaderFromSources(const std::string&, const std::string&) override { return nullptr; }
     IShader* CreateShaderFromFiles(const std::string&, const std::string&) override { return nullptr; }
-    ITexture* CreateTexture(const std::string&, TextureColorSpace) override { return nullptr; }
-    ITexture* CreateTextureFromMemory(const unsigned char*, unsigned int, TextureColorSpace) override
+    ITexture* CreateTexture(const std::string&, TextureColorSpace, const TextureConfiguration&) override
+    {
+        return nullptr;
+    }
+    ITexture* CreateTextureFromMemory(
+        const unsigned char*, unsigned int, TextureColorSpace, const TextureConfiguration&
+    ) override
     {
         return nullptr;
     }

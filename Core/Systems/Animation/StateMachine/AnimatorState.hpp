@@ -15,6 +15,9 @@ namespace CoreEngine
         AnimatorState(AnimatorState&&) = default;
         AnimatorState& operator=(AnimatorState&&) = default;
 
+        // Identifies the state in its controller for as long as it exists (its index shifts when a state before it is
+        // removed). Given by AnimatorController::AddState and never used again after the state is removed.
+        size_t Id = 0;
         std::string Name;
         Shared<AnimationClip> Clip;
         float Speed = 1.f;

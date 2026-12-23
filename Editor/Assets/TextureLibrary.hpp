@@ -26,10 +26,10 @@ namespace Editor
         CoreEngine::ITexture* LoadFromMemory(const std::string& label, const unsigned char* data, unsigned int size);
         // Remembers where a texture created elsewhere (the model importer asks the resource manager itself) came from,
         // so GetPath and GetOrigin find it. Keeps what it already knows; ignores a null texture or an empty source.
-        void Register(const CoreEngine::ITexture* texture, const std::string& source, const TextureOrigin& origin = {});
+        void Register(const CoreEngine::ITexture* texture, const TextureOrigin& origin);
         // The file a texture was loaded from, empty when unknown (or null).
         std::string GetPath(const CoreEngine::ITexture* texture) const;
-        // The rest of what Register was told, for File > Export Scene; the default when unknown (or null).
+        // All that is known of a texture, for File > Export Scene; the default when unknown (or null).
         TextureOrigin GetOrigin(const CoreEngine::ITexture* texture) const;
 
         // A cubemap from one image holding the six faces (cross or 2:1 panorama, recognized by its layout), null
@@ -50,12 +50,6 @@ namespace Editor
         }
 
     private:
-        struct TextureSource
-        {
-            std::string Path; // File, or the label of an image held in memory
-            TextureOrigin Origin;
-        };
-
         struct CubeMapSource
         {
             std::string Image;                     // Single image, or empty
@@ -67,7 +61,7 @@ namespace Editor
         CoreEngine::ICubeMap* FindCubeMap(const CubeMapSource& source) const;
 
     private:
-        std::unordered_map<const CoreEngine::ITexture*, TextureSource> mTextures;
+        std::unordered_map<const CoreEngine::ITexture*, TextureOrigin> mTextures;
         std::unordered_map<const CoreEngine::ICubeMap*, CubeMapSource> mCubeMaps;
     };
 }

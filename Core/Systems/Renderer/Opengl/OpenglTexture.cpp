@@ -4,6 +4,9 @@
 #include <Logger/Logger.hpp>
 #include <glad/glad.h>
 
+// On Windows stbi_load would open the path with the ANSI code page of the machine. Every path here is UTF-8, the cubemaps'
+// too (this file holds the implementation of stb_image for the whole engine).
+#define STBI_WINDOWS_UTF8
 #define STB_IMAGE_IMPLEMENTATION
 #include <stb_image.h>
 
@@ -14,11 +17,10 @@ namespace CoreEngine
 
     // --- Constructor & Destructor ---
 
-    OpenglTexture::OpenglTexture(GLuint textId)
+    OpenglTexture::OpenglTexture(GLuint textId, const TextureConfiguration& sampler)
         : mTextureIdx(textId)
     {
-        // Apply default configuration
-        Config(TextureConfiguration{});
+        Config(sampler);
     }
 
     OpenglTexture::~OpenglTexture()
@@ -61,7 +63,9 @@ namespace CoreEngine
         return mTextureIdx;
     }
 
-    OpenglTexture* OpenglTexture::FromFile(const std::string& file, TextureColorSpace colorSpace)
+    OpenglTexture* OpenglTexture::FromFile(
+        const std::string& file, TextureColorSpace colorSpace, const TextureConfiguration& sampler
+    )
     {
         stbi_set_flip_vertically_on_load(true);
         int width = 0, height = 0, channels = 0;
@@ -71,10 +75,12 @@ namespace CoreEngine
             IP_ENGINE_ERROR("Failed to load texture '{}'", file);
             return nullptr;
         }
-        return Upload(pixels, width, height, colorSpace);
+        return Upload(pixels, width, height, colorSpace, sampler);
     }
 
-    OpenglTexture* OpenglTexture::FromMemory(const unsigned char* data, unsigned int size, TextureColorSpace colorSpace)
+    OpenglTexture* OpenglTexture::FromMemory(
+        const unsigned char* data, unsigned int size, TextureColorSpace colorSpace, const TextureConfiguration& sampler
+    )
     {
         if (!data || !size || size > static_cast<unsigned int>(std::numeric_limits<int>::max())) return nullptr;
         stbi_set_flip_vertically_on_load(true);
@@ -85,10 +91,12 @@ namespace CoreEngine
             IP_ENGINE_ERROR("Failed to decode embedded texture");
             return nullptr;
         }
-        return Upload(pixels, width, height, colorSpace);
+        return Upload(pixels, width, height, colorSpace, sampler);
     }
 
-    OpenglTexture* OpenglTexture::Upload(unsigned char* pixels, int width, int height, TextureColorSpace colorSpace)
+    OpenglTexture* OpenglTexture::Upload(
+        unsigned char* pixels, int width, int height, TextureColorSpace colorSpace, const TextureConfiguration& sampler
+    )
     {
         GLuint id = 0;
         glGenTextures(1, &id);
@@ -98,7 +106,7 @@ namespace CoreEngine
         glGenerateMipmap(GL_TEXTURE_2D);
         glBindTexture(GL_TEXTURE_2D, 0);
         stbi_image_free(pixels);
-        auto* texture = new OpenglTexture(id);
+        auto* texture = new OpenglTexture(id, sampler);
         OpenglResourceManager::GetInstance()->InsertTexture(texture);
         return texture;
     }

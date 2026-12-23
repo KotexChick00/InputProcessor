@@ -287,9 +287,9 @@ namespace Editor
         }
 
         // The importer made the textures itself: tell the library where they came from, so the Inspector shows them
-        for (size_t i = 0; i < result.Textures.size(); ++i)
+        for (const ModelTexture& texture : result.Textures)
         {
-            mTextures.Register(result.Textures[i].first, result.Textures[i].second, result.TextureOrigins[i]);
+            mTextures.Register(texture.Texture, texture.Origin);
         }
 
         mSelected = result.Root;

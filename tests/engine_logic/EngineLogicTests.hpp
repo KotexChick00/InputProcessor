@@ -1,0 +1,21 @@
+#pragma once
+#include <vector>
+
+struct TestCase
+{
+    const char* Name;
+    void (*Run)();
+};
+
+// The tests of test_engine_logic, one function per file of this folder. A new test goes into the list at the end of its
+// file, and so does a temporary one (_temp_, see CLAUDE.md) until its change is confirmed.
+std::vector<TestCase> GetCameraAndInputTests();
+std::vector<TestCase> GetMaterialTests();
+std::vector<TestCase> GetSceneImportTests();
+std::vector<TestCase> GetSceneImportMaterialTests();
+std::vector<TestCase> GetNormalMapTests();
+std::vector<TestCase> GetGltfFileTests();
+std::vector<TestCase> GetGltfImportTests();
+std::vector<TestCase> GetGltfMaterialTests();
+std::vector<TestCase> GetGltfExportTests();
+std::vector<TestCase> GetNodeTreeTests();

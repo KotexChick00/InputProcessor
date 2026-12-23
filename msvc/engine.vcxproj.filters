@@ -261,6 +261,9 @@
     <ClCompile Include="$(IPRoot)Core\Systems\Renderer\LightManager.cpp">
       <Filter>Core\Systems\Renderer</Filter>
     </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Material\BaseLitMaterialData.cpp">
+      <Filter>Core\Systems\Renderer\Material</Filter>
+    </ClCompile>
     <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Material\PbrMaterialData.cpp">
       <Filter>Core\Systems\Renderer\Material</Filter>
     </ClCompile>
@@ -677,7 +680,13 @@
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\LightManager.hpp">
       <Filter>Core\Systems\Renderer</Filter>
     </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Material\BaseLitMaterialData.hpp">
+      <Filter>Core\Systems\Renderer\Material</Filter>
+    </ClInclude>
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Material\IMaterialData.hpp">
+      <Filter>Core\Systems\Renderer\Material</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Material\LitShaderUniforms.hpp">
       <Filter>Core\Systems\Renderer\Material</Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Material\PbrMaterialData.hpp">

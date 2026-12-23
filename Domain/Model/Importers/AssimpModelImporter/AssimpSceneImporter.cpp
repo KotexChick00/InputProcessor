@@ -8,13 +8,13 @@
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
-#include <fstream>
-#include <iterator>
+#include <format>
+#include <optional>
 #include <vector>
 
 namespace Model {
 	namespace {
-		// Nhãn của ảnh nhúng trong file model (ImportedMaterial::DiffuseTextureSource): "embedded image 0" cho "*0" của
+		// Nhãn của ảnh nhúng trong file model (ImportedTexture::Source): "embedded image 0" cho "*0" của
 		// glTF/GLB. Không chứa ký tự cấm trong tên file (\ / : * ? " < > |): ô chọn file của Editor từ chối chúng.
 		std::string EmbeddedTextureSource(const std::string& name) {
 			std::string label = !name.empty() && name[0] == '*' ? name.substr(1) : name;
@@ -32,10 +32,9 @@ namespace Model {
 			}
 		}
 
-		// Rỗng nếu không đọc được.
-		std::vector<unsigned char> ReadFileBytes(const std::string& path) {
-			std::ifstream file(PathFromUtf8(path), std::ios::binary);
-			return std::vector<unsigned char>(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
+		bool IsIdentity(const aiUVTransform& transform) {
+			return transform.mTranslation == aiVector2D(0.0f, 0.0f) && transform.mScaling == aiVector2D(1.0f, 1.0f)
+				&& transform.mRotation == 0.0f;
 		}
 
 		size_t CountNodes(const aiNode* node) {
@@ -52,18 +51,23 @@ namespace Model {
 			return isFbx ? 0.5f : 1.0f;
 		}
 
-		// Đổi aiLight sang ImportedLight, áp `transform` lên vị trí/hướng. false nếu loại đèn không hỗ trợ.
+		// nullopt: loại đèn không hỗ trợ (ambient, area).
+		std::optional<LightType> ToLightType(aiLightSourceType type) {
+			switch (type) {
+			case aiLightSource_DIRECTIONAL: return LightType::Directional;
+			case aiLightSource_POINT:       return LightType::Point;
+			case aiLightSource_SPOT:        return LightType::Spot;
+			default:                        return std::nullopt;
+			}
+		}
+
+		// Đổi aiLight sang ImportedLight, áp `transform` lên vị trí/hướng. false nếu loại đèn không hỗ trợ (ReportSkippedParts đã báo).
 		// node: node chứa đèn, trong scene.
 		bool ConvertLight(const aiScene* scene, const aiLight* light, const aiNode* node, const aiMatrix4x4& transform, ImportedLight& result) {
 			result.Name = light->mName.C_Str();
-			switch (light->mType) {
-			case aiLightSource_DIRECTIONAL: result.Type = LightType::Directional; break;
-			case aiLightSource_POINT:       result.Type = LightType::Point; break;
-			case aiLightSource_SPOT:        result.Type = LightType::Spot; break;
-			default:
-				IP_ENGINE_WARN("AssimpSceneImporter: Unsupported light type {} for '{}', skip", static_cast<int>(light->mType), result.Name);
-				return false;
-			}
+			const std::optional<LightType> type = ToLightType(light->mType);
+			if (!type) return false;
+			result.Type = *type;
 
 			const aiVector3D position = transform * light->mPosition;
 			aiVector3D direction = aiMatrix3x3(transform) * light->mDirection;
@@ -94,8 +98,7 @@ namespace Model {
 		: mResourceManager(resourceManager) {}
 
 	std::unique_ptr<ImportedScene> AssimpSceneImporter::ImportScene(const char* file, size_t maxEntities) {
-		mSampledTextures.clear(); // Con trỏ texture của Assimp thuộc scene của lần đọc này.
-		mTextures.clear();
+		mEmbeddedTextures.clear(); // Con trỏ texture của Assimp thuộc scene của lần đọc này.
 		if (!file || !*file) return nullptr;
 
 		Assimp::Importer importer;
@@ -118,24 +121,36 @@ namespace Model {
 		}
 
 		const std::string directory = PathToUtf8(PathFromUtf8(file).parent_path());
-		auto result = std::make_unique<ImportedScene>();
+		mResult = std::make_unique<ImportedScene>();
+		ReportSkippedParts(scene);
 
 		// Mỗi node 1 entity, mỗi mesh/đèn có thể cần thêm 1 node con (xem ModelNodeBuilder).
 		const size_t entityCount = CountNodes(scene->mRootNode) + scene->mNumMeshes + scene->mNumLights;
 		if (entityCount > maxEntities) {
-			IP_ENGINE_WARN("AssimpSceneImporter::ImportScene: '{}' needs up to {} entities (limit {}), flattening into one node", file, entityCount, maxEntities);
-			Flatten(scene, directory, *result);
-			result->Textures = std::move(mTextures);
-			return result;
+			mResult->Warn(
+				std::format(
+					"it needs up to {} entities (limit {}), so it is merged into one node", entityCount, maxEntities
+				)
+			);
+			Flatten(scene, directory);
+		} else {
+			ProcessNode(scene->mRootNode, -1, scene, directory);
 		}
 
-		ProcessNode(scene->mRootNode, -1, scene, directory, *result);
-		result->Textures = std::move(mTextures);
-		IP_ENGINE_DEBUG("AssimpSceneImporter::ImportScene: Read {} nodes, {} meshes from '{}'", result->Nodes.size(), result->CountMeshes(), file);
-		return result;
+		for (const std::string& warning : mResult->Warnings)
+			IP_ENGINE_WARN("AssimpSceneImporter::ImportScene: '{}': {}", file, warning);
+		IP_ENGINE_DEBUG(
+			"AssimpSceneImporter::ImportScene: Read {} nodes, {} meshes from '{}'",
+			mResult->Nodes.size(),
+			mResult->CountMeshes(),
+			file
+		);
+		return std::move(mResult);
 	}
 
-	void AssimpSceneImporter::ProcessNode(const aiNode* node, int parent, const aiScene* scene, const std::string& directory, ImportedScene& result) {
+	void AssimpSceneImporter::ProcessNode(
+		const aiNode* node, int parent, const aiScene* scene, const std::string& directory
+	) {
 		ImportedNode imported;
 		imported.Name = node->mName.C_Str();
 		imported.Parent = parent;
@@ -157,9 +172,7 @@ namespace Model {
 				}
 			}
 		}
-		if (imported.HasShear) {
-			IP_ENGINE_WARN("AssimpSceneImporter: Node '{}' has a shear that a TRS transform can't hold, shear dropped", imported.Name);
-		}
+		if (imported.HasShear) mResult->Warn("node '" + imported.Name + "' has a shear, which is dropped");
 
 		for (unsigned int i = 0; i < node->mNumMeshes; i++) {
 			ImportedMesh mesh;
@@ -174,14 +187,14 @@ namespace Model {
 			if (ConvertLight(scene, light, node, aiMatrix4x4(), converted)) imported.Lights.push_back(std::move(converted));
 		}
 
-		const int index = static_cast<int>(result.Nodes.size());
-		result.Nodes.push_back(std::move(imported));
+		const int index = static_cast<int>(mResult->Nodes.size());
+		mResult->Nodes.push_back(std::move(imported));
 		for (unsigned int i = 0; i < node->mNumChildren; i++) {
-			ProcessNode(node->mChildren[i], index, scene, directory, result);
+			ProcessNode(node->mChildren[i], index, scene, directory);
 		}
 	}
 
-	void AssimpSceneImporter::Flatten(const aiScene* scene, const std::string& directory, ImportedScene& result) {
+	void AssimpSceneImporter::Flatten(const aiScene* scene, const std::string& directory) {
 		ImportedNode flat;
 		flat.Name = scene->mRootNode->mName.C_Str();
 
@@ -205,8 +218,35 @@ namespace Model {
 			if (ConvertLight(scene, light, node, WorldMatrix(node), converted)) flat.Lights.push_back(std::move(converted));
 		}
 
-		result.Nodes.push_back(std::move(flat));
-		result.Flattened = true;
+		mResult->Nodes.push_back(std::move(flat));
+		mResult->Flattened = true;
+	}
+
+	void AssimpSceneImporter::ReportSkippedParts(const aiScene* scene) {
+		if (scene->HasAnimations()) mResult->Warn(std::format("{} animation(s) are not read", scene->mNumAnimations));
+		if (scene->HasCameras()) mResult->Warn(std::format("{} camera(s) are not read", scene->mNumCameras));
+		unsigned int skinnedMeshCount = 0;
+		for (unsigned int i = 0; i < scene->mNumMeshes; i++) {
+			const aiMesh* mesh = scene->mMeshes[i];
+			if (mesh->HasBones()) skinnedMeshCount++;
+			if (mesh->mNumAnimMeshes > 0)
+				mResult->Warn(std::format("mesh '{}' has morph targets, which are not read", mesh->mName.C_Str()));
+		}
+		if (skinnedMeshCount > 0) {
+			mResult->Warn(
+				std::format("the skin of {} mesh(es) is not read, they stay in their bind pose", skinnedMeshCount)
+			);
+		}
+		for (unsigned int i = 0; i < scene->mNumLights; i++) {
+			const aiLight* light = scene->mLights[i];
+			if (!ToLightType(light->mType)) {
+				mResult->Warn(
+					std::format(
+						"light '{}' is neither directional, point nor spot and is not read", light->mName.C_Str()
+					)
+				);
+			}
+		}
 	}
 
 	bool AssimpSceneImporter::ProcessMesh(const aiMesh* mesh, const aiMatrix4x4& transform, const aiScene* scene, const std::string& directory, ImportedMesh& result) {
@@ -223,12 +263,13 @@ namespace Model {
 			for (unsigned int j = 0; j < 3; j++) used[face.mIndices[j]] = true;
 		}
 		if (triangleCount == 0) {
-			IP_ENGINE_WARN("AssimpSceneImporter: Mesh '{}' has no triangles (points and lines are not supported), skip", result.Name);
+			mResult->Warn(
+				"mesh '" + result.Name + "' has no triangles (points and lines are not drawn) and is skipped"
+			);
 			return false;
 		}
-		if (triangleCount < mesh->mNumFaces) {
-			IP_ENGINE_WARN("AssimpSceneImporter: Mesh '{}' has {} points or lines (not supported), skip them", result.Name, mesh->mNumFaces - triangleCount);
-		}
+		if (triangleCount < mesh->mNumFaces)
+			mResult->Warn("mesh '" + result.Name + "' has points or lines, which are not drawn");
 
 		aiMatrix3x3 normalMatrix = aiMatrix3x3(transform);
 		normalMatrix.Inverse().Transpose();
@@ -311,77 +352,93 @@ namespace Model {
 			result.Alpha = AlphaMode::Blend;
 		}
 
-		result.DiffuseTexture = LoadTexture(material, aiTextureType_BASE_COLOR, scene, directory, result.DiffuseTextureSource);
-		if (!result.DiffuseTexture) result.DiffuseTexture = LoadTexture(material, aiTextureType_DIFFUSE, scene, directory, result.DiffuseTextureSource);
-		result.SpecularTexture = LoadTexture(material, aiTextureType_SPECULAR, scene, directory, result.SpecularTextureSource);
-		result.NormalTexture = LoadTexture(material, aiTextureType_NORMALS, scene, directory, result.NormalTextureSource);
+		result.BaseColorTexture = LoadTexture(material, aiTextureType_BASE_COLOR, scene, directory);
+		if (!result.BaseColorTexture)
+			result.BaseColorTexture = LoadTexture(material, aiTextureType_DIFFUSE, scene, directory);
+		result.Shading.emplace<ImportedPhong>().SpecularTexture =
+			LoadTexture(material, aiTextureType_SPECULAR, scene, directory);
+		result.NormalTexture = LoadTexture(material, aiTextureType_NORMALS, scene, directory);
 		material->Get(AI_MATKEY_GLTF_TEXTURE_SCALE(aiTextureType_NORMALS, 0), result.NormalScale); // không có thì giữ 1
 		return result;
 	}
 
-	CoreEngine::ITexture* AssimpSceneImporter::LoadTexture(const aiMaterial* material, aiTextureType type, const aiScene* scene, const std::string& directory, std::string& source) {
-		source.clear();
+	CoreEngine::ITexture* AssimpSceneImporter::LoadTexture(
+		const aiMaterial* material, aiTextureType type, const aiScene* scene, const std::string& directory
+	) {
 		if (material->GetTextureCount(type) == 0) return nullptr;
 
 		aiString name;
 		aiTextureMapMode wrap[3] = { aiTextureMapMode_Wrap, aiTextureMapMode_Wrap, aiTextureMapMode_Wrap }; // file không nêu thì lặp
-		if (material->GetTexture(type, 0, &name, nullptr, nullptr, nullptr, nullptr, wrap) != AI_SUCCESS) return nullptr;
+		unsigned int coordinateSet = 0;
+		if (material->GetTexture(type, 0, &name, nullptr, &coordinateSet, nullptr, nullptr, wrap) != AI_SUCCESS)
+			return nullptr;
 		if (!mResourceManager) {
 			IP_ENGINE_WARN("AssimpSceneImporter::LoadTexture: No resource manager, texture '{}' skipped", name.C_Str());
 			return nullptr;
+		}
+		const std::string materialName = material->GetName().C_Str();
+		if (coordinateSet != 0) {
+			mResult->Warn(
+				std::format(
+					"material '{}' has a texture on the coordinate set {}, drawn with the first one",
+					materialName,
+					coordinateSet
+				)
+			);
+		}
+		aiUVTransform placement;
+		if (material->Get(AI_MATKEY_UVTRANSFORM(type, 0), placement) == AI_SUCCESS && !IsIdentity(placement)) {
+			mResult->Warn(
+				"material '" + materialName + "' has a texture that is moved, turned or scaled, which is ignored"
+			);
 		}
 
 		CoreEngine::TextureConfiguration configuration;
 		configuration.WrapSMethod = ToWrapMethod(wrap[0]);
 		configuration.WrapTMethod = ToWrapMethod(wrap[1]);
-		// create chỉ được gọi khi cặp (ảnh, wrap) này chưa có texture.
-		const auto getSampled = [&](const aiTexture* embedded, const std::string& path, const auto& create) {
-			auto [entry, inserted] = mSampledTextures.try_emplace({ embedded, path, configuration.WrapSMethod, configuration.WrapTMethod }, nullptr);
-			if (inserted) {
-				entry->second = create();
-				if (entry->second) entry->second->Config(configuration);
-			}
-			return entry->second;
-		};
-
 		CoreEngine::ITexture* texture = nullptr;
 		std::string texturePath;
 		std::string embeddedSource; // chỉ với ảnh nhúng
 		const aiTexture* embedded = scene->GetEmbeddedTexture(name.C_Str());
 		if (embedded) {
 			if (embedded->mHeight != 0) {
-				IP_ENGINE_WARN("AssimpSceneImporter::LoadTexture: Uncompressed embedded texture '{}' is not supported", name.C_Str());
+				mResult->Warn(
+					std::format(
+						"material '{}': the embedded image '{}' is not compressed, which is not supported",
+						materialName,
+						name.C_Str()
+					)
+				);
 				return nullptr;
 			}
 			texturePath = name.C_Str();
-			texture = getSampled(embedded, std::string(), [&] {
-				return mResourceManager->CreateTextureFromMemory(reinterpret_cast<const unsigned char*>(embedded->pcData), embedded->mWidth);
-			});
+			auto [entry, isNew] = mEmbeddedTextures.try_emplace({ embedded, configuration }, nullptr);
+			if (isNew) {
+				entry->second = mResourceManager->CreateTextureFromMemory(
+					reinterpret_cast<const unsigned char*>(embedded->pcData),
+					embedded->mWidth,
+					CoreEngine::TextureColorSpace::Linear,
+					configuration
+				);
+			}
+			texture = entry->second;
 			embeddedSource = EmbeddedTextureSource(name.C_Str());
 		} else {
 			texturePath = TexturePathResolver::Resolve(PathFromUtf8(directory), name.C_Str());
-			if (configuration.WrapSMethod == CoreEngine::WrapMethod::Repeat && configuration.WrapTMethod == CoreEngine::WrapMethod::Repeat) {
-				texture = mResourceManager->CreateTexture(texturePath);
-			} else {
-				// CreateTexture dùng chung một texture cho mỗi đường dẫn (cả với Editor): đổi wrap của nó sẽ đổi mọi nơi khác.
-				texture = getSampled(nullptr, texturePath, [&] {
-					const std::vector<unsigned char> bytes = ReadFileBytes(texturePath);
-					return mResourceManager->CreateTextureFromMemory(bytes.data(), static_cast<unsigned int>(bytes.size()));
-				});
-			}
+			texture =
+				mResourceManager->CreateTexture(texturePath, CoreEngine::TextureColorSpace::Linear, configuration);
 		}
 		if (!texture) {
-			IP_ENGINE_WARN("AssimpSceneImporter::LoadTexture: Failed to load texture '{}'", texturePath);
+			mResult->Warn(std::format("material '{}': the image '{}' can't be read", materialName, texturePath));
 			return nullptr;
 		}
-		source = embeddedSource.empty() ? texturePath : embeddedSource;
-		RecordTexture(texture, source, embedded, configuration);
+		RecordTexture(texture, embeddedSource.empty() ? texturePath : embeddedSource, embedded, configuration);
 		return texture;
 	}
 
 	void AssimpSceneImporter::RecordTexture(CoreEngine::ITexture* texture, const std::string& source, const aiTexture* embedded, const CoreEngine::TextureConfiguration& sampler) {
 		ImportedTexture record{ texture, source, nullptr, sampler };
-		for (const ImportedTexture& known : mTextures) {
+		for (const ImportedTexture& known : mResult->Textures) {
 			if (known.Texture == texture) return;
 			if (embedded && known.Source == source) record.EmbeddedBytes = known.EmbeddedBytes; // cùng ảnh, khác cách wrap
 		}
@@ -389,6 +446,6 @@ namespace Model {
 			const auto* bytes = reinterpret_cast<const unsigned char*>(embedded->pcData);
 			record.EmbeddedBytes = std::make_shared<const std::vector<unsigned char>>(bytes, bytes + embedded->mWidth);
 		}
-		mTextures.push_back(std::move(record));
+		mResult->Textures.push_back(std::move(record));
 	}
 }
