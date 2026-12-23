@@ -281,6 +281,26 @@ hướng = normalize(P_xa − P_gần)
 
 Phải **chia cho `w` sau khi nhân ma trận nghịch đảo**, vì phép chiếu phối cảnh làm `w ≠ 1`.
 
+### Chia khung nhìn cho bóng (cascaded shadow maps)
+
+Một shadow map trải đều trên cả vùng nhìn thì phần gần camera, nơi một texel phủ nhiều pixel, bị răng cưa. **Cascaded shadow maps** (*Real-Time Rendering*, ấn bản 4, mục 7.4) cắt khung nhìn theo độ sâu thành `m` lát, mỗi lát một map.
+
+**Chỗ cắt.** Chia theo logarit giữ tỉ số xa/gần như nhau ở mọi lát (công thức 7.5 của sách), chia đều giữ độ dày như nhau. Engine pha hai cách bằng `λ` (mặc định 0,75), với `n`, `f` là hai đầu khoảng cần che:
+
+```
+dᵢ = λ · n (f/n)^(i/m) + (1 − λ) · (n + (f − n) i/m),   i = 1 … m
+```
+
+Camera trực giao có cỡ pixel không đổi theo độ sâu nên dùng `λ = 0`.
+
+**Mặt cầu bao một lát** `[n, f]`. Gọi `a`, `b` là nửa đường chéo của thiết diện khung nhìn ở `n` và `f` (tỉ lệ với độ sâu khi chiếu phối cảnh, không đổi khi chiếu trực giao). Tâm nằm trên trục nhìn, cách đều góc gần và góc xa:
+
+```
+(c − n)² + a² = (f − c)² + b²   ⇒   c = (n + f)/2 + (b² − a²) / (2 (f − n)),   kẹp vào [n, f]
+```
+
+Bán kính chỉ phụ thuộc `n`, `f` và phép chiếu, nên không đổi khi camera xoay hay dịch. Map vuông bao mặt cầu, và tâm của nó trong hệ tọa độ đèn được làm tròn xuống bội của một texel, nên mỗi điểm của thế giới giữ nguyên chỗ trong texel: mép bóng không rung.
+
 ## 6. Hình học giao cắt
 
 ### Tia–mặt phẳng

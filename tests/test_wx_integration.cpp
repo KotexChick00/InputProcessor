@@ -2,6 +2,7 @@
 #include "ExitOnFailure.hpp"
 #include "wx_integration/InputApplication.hpp"
 #include "wx_integration/ShadowApplication.hpp"
+#include "wx_integration/CascadedShadowApplication.hpp"
 #include "wx_integration/ShadowMapFailureApplication.hpp"
 #include "wx_integration/LightApplication.hpp"
 #include "wx_integration/GltfMaterialApplication.hpp"
@@ -42,6 +43,15 @@ int main() {
         config.RendererConfig.DepthOptions.PassFunc = CoreEngine::DepthPassFunc::Less;
         config.RendererConfig.DepthOptions.Operation = CoreEngine::DepthOperation::ReadAndWrite;
         ShadowApplication app(config);
+        app.Run();
+        assert(app.checked);
+    }
+    {
+        CoreEngine::ApplicationConfiguration config{320, 240, "wx cascaded shadow check"};
+        config.RendererConfig.DepthOptions.Enabled = true;
+        config.RendererConfig.DepthOptions.PassFunc = CoreEngine::DepthPassFunc::Less;
+        config.RendererConfig.DepthOptions.Operation = CoreEngine::DepthOperation::ReadAndWrite;
+        CascadedShadowApplication app(config);
         app.Run();
         assert(app.checked);
     }

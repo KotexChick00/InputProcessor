@@ -1,6 +1,6 @@
 # Rà soát logic nghiệp vụ
 
-Ngày 2026-12-23, ở commit `d7a66dc`. Phạm vi: đọc hết mã của `Core/`, `Domain/`, `Editor/` và `main.cpp`; không gồm `tests/`, `examples/` và thư viện ngoài. Đợt này chỉ ghi lại phát hiện. Sau đó mười bảy lỗi đã được sửa, mỗi lỗi kèm test: năm lỗi ở mục "Sửa trước", rồi N2, N3, N4, rồi L7 và L8, rồi L6, L14, T6, T2, T3, T4 và N8; phần mô tả bên dưới, số dòng và số liệu vẫn là của commit trên.
+Ngày 2026-12-23, ở commit `d7a66dc`. Phạm vi: đọc hết mã của `Core/`, `Domain/`, `Editor/` và `main.cpp`; không gồm `tests/`, `examples/` và thư viện ngoài. Đợt này chỉ ghi lại phát hiện. Sau đó mười bảy lỗi đã được sửa, mỗi lỗi kèm test: năm lỗi ở mục "Sửa trước", rồi N2, N3, N4, rồi L7 và L8, rồi L6, L14, T6, T2, T3, T4 và N8, rồi T5; phần mô tả bên dưới, số dòng và số liệu vẫn là của commit trên.
 
 - **T**: trái lý thuyết đồ họa hoặc animation.
 - **N**: trái với cách đa số người dùng làm, hoặc với các phần mềm quen thuộc như Unity và Blender.
@@ -50,7 +50,7 @@ Lúc rà soát Editor chưa có undo, nên L1, L2, N1 và N3 đều không lấy
 | T2 | Cao | (đã sửa) Skybox co thành ô nhỏ với camera trực giao | Chạy |
 | T3 | Vừa | (đã sửa) Vệt sáng sai chỗ với camera trực giao | Chạy |
 | T4 | Vừa | (đã sửa) Key góc Euler làm vật lộn nhào thay vì xoay một trục | Chạy |
-| T5 | Vừa | Bóng của đèn Directional biến mất khi camera lùi xa | Chạy |
+| T5 | Vừa | (đã sửa) Bóng của đèn Directional biến mất khi camera lùi xa | Chạy |
 | T6 | Vừa | (đã sửa) Hướng của đèn và camera sai khi node cha có tỉ lệ âm hoặc không đều | Chạy |
 | T7 | Vừa | `CrossFade` giữa lúc đang chuyển làm tư thế nhảy | Chạy |
 | T8 | Vừa | Đổi cha của node không có transform làm node con dịch chỗ | Chạy |
@@ -240,6 +240,7 @@ Tổng: 46 mục, gồm 9 Cao, 21 Vừa, 16 Thấp. Đã sửa cả 9 mục Cao,
 - **Lý thuyết:** vùng bóng nên bao phần nhìn thấy của khung nhìn. Ở đây nó là ô vuông 30 m đặt quanh **vị trí camera**, nên một nửa nằm sau lưng camera.
 - **Dẫn chứng:** `Core/Systems/Renderer/Shadow/ShadowRenderer.cpp:270-285`, `Core/Systems/Renderer/Shadow/ShadowSettings.hpp:23`. Người dùng chỉnh được số này ở panel Lighting, nhưng không biết vì sao bóng mất.
 - **Hướng sửa:** đặt tâm vùng về phía trước camera, hoặc khớp theo khung nhìn (cascaded shadow maps).
+- **Đã sửa (cascaded shadow maps):** khung nhìn được cắt thành tối đa 4 lát theo độ sâu, mỗi lát một map (`Core/Systems/Renderer/Shadow/ShadowCascades.cpp`), tới độ sâu `DirectionalDistance` (mặc định 1000 m). Trước khi sửa, test mới cho contrast 540 ở 12 m và 0 ở 25 m. Test: `CascadedShadowApplication` (`test_wx_integration`), `ShadowCascade*`, `ShadowSliceSphere`, `ShadowDepthRange` (`test_core`).
 
 ### T6. Hướng khi node cha có tỉ lệ âm hoặc không đều (Vừa)
 

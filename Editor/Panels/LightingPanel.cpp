@@ -1,6 +1,7 @@
 #include <Editor/EditorApplication.hpp>
 #include <Editor/Inspectors/PropertyHelpers.hpp>
 #include <Editor/Panels/LightingPanel.hpp>
+#include <Systems/Renderer/LightData.hpp>
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -77,7 +78,11 @@ namespace Editor
             wxPGProperty* disk = shadowBuilder.AddFloat("Point PCF Disk Radius", settings.PointPcfDiskRadius, 0.002, 0.0, 1.0, PropertyUnit::Radian);
             shadowBuilder.AddEnum("Atlas Size", {"1024", "2048", "4096", "8192"}, FindSizeIndex(AtlasSizes, settings.AtlasSize));
             shadowBuilder.AddEnum("Point Map Size", {"256", "512", "1024", "2048"}, FindSizeIndex(PointMapSizes, settings.PointMapSize));
-            shadowBuilder.AddFloat("Directional Distance", settings.DirectionalDistance, 1.0, 1.0, 1000.0, PropertyUnit::Meter);
+            shadowBuilder.AddFloat(
+                "Directional Distance", settings.DirectionalDistance, 10.0, 1.0, 100000.0, PropertyUnit::Meter
+            );
+            shadowBuilder.AddFloat("Cascades", settings.CascadeCount, 1.0, 1.0, CoreEngine::MAX_SHADOW_CASCADES);
+            shadowBuilder.AddFloat("Cascade Split Lambda", settings.CascadeSplitLambda, 0.05, 0.0, 1.0);
 
             // The radii only matter to PCF
             const bool pcf = settings.SoftShadow == SoftShadowSpec::PCF;
@@ -150,6 +155,14 @@ namespace Editor
         {
             settings.DirectionalDistance = PropertyReader::ReadFloat(*field);
         }
+        else if (label == "Cascades")
+        {
+            settings.CascadeCount = static_cast<int>(std::lround(PropertyReader::ReadFloat(*field)));
+        }
+        else if (label == "Cascade Split Lambda")
+        {
+            settings.CascadeSplitLambda = PropertyReader::ReadFloat(*field);
+        }
         else
         {
             return;
@@ -176,6 +189,8 @@ namespace Editor
         mGrid->SetPropertyValue("Shadows.Atlas Size", FindSizeIndex(AtlasSizes, settings.AtlasSize));
         mGrid->SetPropertyValue("Shadows.Point Map Size", FindSizeIndex(PointMapSizes, settings.PointMapSize));
         mGrid->SetPropertyValue("Shadows.Directional Distance", static_cast<double>(settings.DirectionalDistance));
+        mGrid->SetPropertyValue("Shadows.Cascades", static_cast<double>(settings.CascadeCount));
+        mGrid->SetPropertyValue("Shadows.Cascade Split Lambda", static_cast<double>(settings.CascadeSplitLambda));
 
         // The radii only matter to PCF
         const bool pcf = settings.SoftShadow == SoftShadowSpec::PCF;

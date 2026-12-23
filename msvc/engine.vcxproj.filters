@@ -345,6 +345,9 @@
     <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Shadow\Opengl\OpenglPcfShadowStrategy.cpp">
       <Filter>Core\Systems\Renderer\Shadow\Opengl</Filter>
     </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Shadow\ShadowCascades.cpp">
+      <Filter>Core\Systems\Renderer\Shadow</Filter>
+    </ClCompile>
     <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Shadow\ShadowRenderer.cpp">
       <Filter>Core\Systems\Renderer\Shadow</Filter>
     </ClCompile>
@@ -835,6 +838,9 @@
     </ClInclude>
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Shadow\Opengl\OpenglPcfShadowStrategy.hpp">
       <Filter>Core\Systems\Renderer\Shadow\Opengl</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Shadow\ShadowCascades.hpp">
+      <Filter>Core\Systems\Renderer\Shadow</Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Shadow\ShadowCaster.hpp">
       <Filter>Core\Systems\Renderer\Shadow</Filter>

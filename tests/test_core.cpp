@@ -39,6 +39,7 @@
 #include <Systems/Renderer/Components/CameraComponent.hpp>
 #include <Systems/Renderer/Components/PointLightComponent.hpp>
 #include <Systems/Renderer/Shadow/LightFrustum.hpp>
+#include <Systems/Renderer/Shadow/ShadowCascades.hpp>
 #include <Systems/Renderer/Components/MeshMaterialComponent.hpp>
 #include <algorithm>
 #include <functional>
@@ -1748,8 +1749,8 @@ static TLight* AddLightAt(const glm::vec3& position, Args&&... args)
     return light;
 }
 
-// Shadow slots of LightManager::BuildLightBlock, in component order: the directional lights then the spot lights get an
-// atlas tile, the point lights a cubemap. Every light of the block that casts shadows gets one.
+// Shadow slots of LightManager::BuildLightBlock, in component order: the directional lights get an atlas tile per cascade,
+// then the spot lights one each, the point lights a cubemap. Every light of the block that casts shadows gets its maps.
 static void TestLightBlockShadowSlots()
 {
     LightManager& lightManager = LightManager::GetInstance();
@@ -1775,13 +1776,16 @@ static void TestLightBlockShadowSlots()
 
     CHECK(lightBlock.Counts.x == 1 && lightBlock.Counts.y == 4 && lightBlock.Counts.z == 4);
     CHECK(casters.MapCount == 5 && casters.PointMapCount == 3);
-    CHECK(lightBlock.Directional[0].Shadow.x == 0.f);
-    CHECK(casters.Maps[0].Type == ShadowCasterType::Directional);
+    CHECK(lightBlock.Directional[0].Shadow.x == 0.f && lightBlock.Directional[0].Shadow.z == 4.f);
+    CHECK(casters.Maps[0].Type == ShadowCasterType::Directional && casters.Maps[0].TileCount == 4);
     for (int index = 0; index < 4; ++index)
     {
         const ShadowCaster& caster = casters.Maps[1 + index];
-        CHECK(lightBlock.Spot[index].Shadow.x == static_cast<float>(1 + index));
-        CHECK(caster.Type == ShadowCasterType::Spot && caster.Slot == 1 + index && NearlyEqual(caster.Position.x, spotDistances[index]));
+        CHECK(lightBlock.Spot[index].Shadow.x == static_cast<float>(4 + index));
+        CHECK(
+            caster.Type == ShadowCasterType::Spot && caster.Slot == 4 + index &&
+            NearlyEqual(caster.Position.x, spotDistances[index])
+        );
     }
     for (int index = 0; index < 3; ++index)
     {
@@ -1807,7 +1811,7 @@ static void TestLightBlockShadowSlots()
     }
     lightManager.BuildLightBlock(lightBlock, casters);
     CHECK(casters.MapCount == MAX_DIRECTIONAL_LIGHTS + MAX_SPOT_LIGHTS && casters.PointMapCount == MAX_POINT_LIGHTS - 1);
-    CHECK(lightBlock.Directional[MAX_DIRECTIONAL_LIGHTS - 1].Shadow.x == static_cast<float>(MAX_DIRECTIONAL_LIGHTS - 1));
+    CHECK(lightBlock.Directional[MAX_DIRECTIONAL_LIGHTS - 1].Shadow.x == 12.f);
     CHECK(lightBlock.Spot[MAX_SPOT_LIGHTS - 1].Shadow.x == static_cast<float>(MAX_SHADOW_MAPS - 1));
     CHECK(lightBlock.Point[MAX_POINT_LIGHTS - 1].Shadow.x == static_cast<float>(MAX_POINT_LIGHTS - 2));
 
@@ -1830,12 +1834,152 @@ static void TestLightBlockShadowSlots()
     CHECK(lightManager.GetShadowSettings().PcfKernelRadius == 3);
     CHECK(lightManager.GetShadowSettings().DirectionalDistance >= 1.f);
 
+    // The cascade settings are clamped, and one cascade takes one tile
+    settings.Enabled = true;
+    settings.CascadeCount = 9;
+    settings.CascadeSplitLambda = 2.f;
+    lightManager.SetShadowSettings(settings);
+    CHECK(lightManager.GetShadowSettings().CascadeCount == MAX_SHADOW_CASCADES);
+    CHECK(lightManager.GetShadowSettings().CascadeSplitLambda == 1.f);
+    settings.CascadeCount = 0;
+    lightManager.SetShadowSettings(settings);
+    CHECK(lightManager.GetShadowSettings().CascadeCount == 1);
+    lightManager.BuildLightBlock(lightBlock, casters);
+    CHECK(lightBlock.Directional[1].Shadow.x == 1.f && lightBlock.Directional[1].Shadow.z == 1.f);
+    CHECK(lightBlock.Spot[0].Shadow.x == static_cast<float>(MAX_DIRECTIONAL_LIGHTS));
+
     lightManager.Clear();
     ECS::Shutdown();
 }
 
 // A mesh is skipped in a shadow map only when no point of it can be drawn there: checked on random boxes, moved by random
 // matrices, against the clip space position of points all over each box.
+static void TestShadowCascadeSplits()
+{
+    const DepthRange range{1.f, 100.f};
+
+    const auto uniform = ComputeCascadeSplits(range, 4, 0.f);
+    CHECK(NearlyEqual(uniform[0], 25.75f) && NearlyEqual(uniform[1], 50.5f) && NearlyEqual(uniform[2], 75.25f));
+    CHECK(uniform[3] == 100.f);
+
+    const auto logarithmic = ComputeCascadeSplits(range, 4, 1.f);
+    CHECK(
+        NearlyEqual(logarithmic[0], 3.1623f, 1e-3f) && NearlyEqual(logarithmic[1], 10.f, 1e-3f) &&
+        NearlyEqual(logarithmic[2], 31.623f, 1e-2f)
+    );
+    CHECK(logarithmic[3] == 100.f);
+
+    const auto single = ComputeCascadeSplits(range, 1, .5f);
+    CHECK(single[0] == 100.f && single[3] == 100.f);
+
+    // No logarithm without a positive near depth (an orthographic camera can start behind itself)
+    const auto fromZero = ComputeCascadeSplits({0.f, 100.f}, 4, 1.f);
+    CHECK(NearlyEqual(fromZero[0], 25.f) && NearlyEqual(fromZero[1], 50.f));
+}
+
+static void TestShadowSliceSphere()
+{
+    const DepthRange slice{5.f, 20.f};
+    const glm::mat4 projections[] = {
+        glm::perspective(glm::radians(60.f), 2.f, .1f, 100.f), glm::ortho(-8.f, 8.f, -4.f, 4.f, .1f, 100.f)};
+    const glm::mat4 view = glm::lookAt(glm::vec3(3.f, 4.f, 5.f), glm::vec3(-2.f, 0.f, -7.f), glm::vec3(0.f, 1.f, 0.f));
+    const glm::mat4 turned =
+        glm::lookAt(glm::vec3(-9.f, 1.f, 2.f), glm::vec3(4.f, -3.f, 6.f), glm::vec3(0.f, 1.f, 0.f));
+    for (const glm::mat4& projection : projections)
+    {
+        const BoundingSphere sphere = GetSliceSphere(view, projection, slice);
+        const glm::mat4 toWorld = glm::inverse(projection * view);
+        float farthest = 0.f;
+        for (const float depth : {slice.Near, slice.Far})
+        {
+            const glm::vec4 clip = projection * glm::vec4(0.f, 0.f, -depth, 1.f);
+            for (const glm::vec2 corner :
+                 {glm::vec2(-1.f, -1.f), glm::vec2(1.f, -1.f), glm::vec2(1.f, 1.f), glm::vec2(-1.f, 1.f)})
+            {
+                const glm::vec4 world = toWorld * glm::vec4(corner, clip.z / clip.w, 1.f);
+                farthest = std::max(farthest, glm::length(glm::vec3(world) / world.w - sphere.Center));
+            }
+        }
+        // Holds the whole slice, and no larger than it has to be to do so
+        CHECK(farthest <= sphere.Radius * 1.001f);
+        CHECK(farthest >= sphere.Radius * .999f);
+        CHECK(GetSliceSphere(turned, projection, slice).Radius == sphere.Radius);
+    }
+}
+
+static void TestShadowCascadeFit()
+{
+    const glm::vec3 direction = glm::normalize(glm::vec3(1.f, -1.f, 0.f));
+    const BoundingSphere sphere{glm::vec3(10.f, 0.f, -5.f), 8.f};
+    constexpr unsigned int TileSize = 1024;
+
+    const auto project = [](const glm::mat4& matrix, const glm::vec3& point) {
+        return glm::vec3(matrix * glm::vec4(point, 1.f));
+    };
+    const auto isInside = [](const glm::vec3& clip) {
+        return glm::all(glm::lessThanEqual(glm::abs(clip), glm::vec3(1.0001f)));
+    };
+
+    const glm::mat4 matrix = FitDirectionalCascade(sphere, direction, TileSize, {});
+    for (int axis = 0; axis < 3; ++axis)
+    {
+        glm::vec3 offset(0.f);
+        offset[axis] = sphere.Radius;
+        CHECK(isInside(project(matrix, sphere.Center + offset)));
+        CHECK(isInside(project(matrix, sphere.Center - offset)));
+    }
+    // Not much wider than the sphere
+    CHECK(!isInside(project(matrix, sphere.Center + glm::vec3(0.f, 0.f, sphere.Radius * 1.1f))));
+
+    // A caster far toward the light is kept, one beside the map doesn't stretch its depth
+    const glm::vec3 farCaster = sphere.Center - direction * 200.f;
+    const glm::mat4 reaching =
+        FitDirectionalCascade(sphere, direction, TileSize, {WorldBox{farCaster, glm::vec3(1.f)}});
+    CHECK(isInside(project(reaching, farCaster)));
+    const glm::mat4 beside = FitDirectionalCascade(
+        sphere, direction, TileSize, {WorldBox{farCaster + glm::vec3(0.f, 0.f, 50.f), glm::vec3(1.f)}}
+    );
+    CHECK(beside == matrix);
+
+    // Moving the sphere moves the map by whole texels: a point of the world keeps its place inside its texel
+    const auto texelPosition = [&](const glm::mat4& lightSpace) {
+        return glm::vec2(project(lightSpace, glm::vec3(0.f))) * (TileSize * .5f);
+    };
+    for (const float step : {.0137f, .41f, 3.3f})
+    {
+        const BoundingSphere moved{sphere.Center + glm::vec3(step, step * .5f, -step), sphere.Radius};
+        const glm::vec2 shift =
+            texelPosition(FitDirectionalCascade(moved, direction, TileSize, {})) - texelPosition(matrix);
+        CHECK(glm::all(glm::lessThan(glm::abs(shift - glm::round(shift)), glm::vec2(1e-2f))));
+    }
+}
+
+static void TestShadowDepthRange()
+{
+    const glm::mat4 view(1.f); // At the origin, looking down -Z
+    const auto boxAt = [](float depth) {
+        return WorldBox{glm::vec3(0.f, 0.f, -depth), glm::vec3(1.f)};
+    };
+
+    const DepthRange range = FitShadowDepthRange(view, {boxAt(20.f), boxAt(50.f)}, .1f, 1000.f);
+    CHECK(range.Near <= 19.f && range.Near > 19.f / 1.3f);
+    CHECK(range.Far >= 51.f && range.Far < 51.f * 1.3f);
+
+    // The same after a small move
+    const DepthRange moved = FitShadowDepthRange(view, {boxAt(20.2f), boxAt(50.2f)}, .1f, 1000.f);
+    CHECK(moved.Near == range.Near && moved.Far == range.Far);
+
+    // Within the camera's clip depths
+    const DepthRange clipped = FitShadowDepthRange(view, {boxAt(0.f), boxAt(500.f)}, .1f, 100.f);
+    CHECK(clipped.Near == .1f && clipped.Far == 100.f);
+
+    // Nothing to fit to: the whole range
+    const DepthRange empty = FitShadowDepthRange(view, {}, .1f, 100.f);
+    CHECK(empty.Near == .1f && empty.Far == 100.f);
+    const DepthRange behind = FitShadowDepthRange(view, {boxAt(-30.f)}, .1f, 100.f);
+    CHECK(behind.Near == .1f && behind.Far == 100.f);
+}
+
 static void TestLightFrustum()
 {
     std::seed_seq seed{7}; // The same boxes on every run
@@ -1936,6 +2080,10 @@ int main(int argc, char** argv)
         {"CubeMapLayoutsAgree", TestCubeMapLayoutsAgree},
         {"SceneSkybox", TestSceneSkybox},
         {"LightBlockShadowSlots", TestLightBlockShadowSlots},
+        {"ShadowCascadeSplits", TestShadowCascadeSplits},
+        {"ShadowSliceSphere", TestShadowSliceSphere},
+        {"ShadowCascadeFit", TestShadowCascadeFit},
+        {"ShadowDepthRange", TestShadowDepthRange},
         {"LightFrustum", TestLightFrustum},
         {"ToneMappingSettings", TestToneMappingSettings},
     };

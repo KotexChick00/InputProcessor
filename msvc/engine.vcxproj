@@ -111,6 +111,7 @@
     <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Resource\CubeMapLayout\VerticalCrossLayoutHandler.cpp" />
     <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Shadow\Opengl\OpenglHardShadowStrategy.cpp" />
     <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Shadow\Opengl\OpenglPcfShadowStrategy.cpp" />
+    <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Shadow\ShadowCascades.cpp" />
     <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Shadow\ShadowRenderer.cpp" />
     <ClCompile Include="$(IPRoot)Core\Systems\Script\ScriptComponent.cpp" />
     <ClCompile Include="$(IPRoot)Core\Systems\Script\ScriptSystem.cpp" />
@@ -276,6 +277,7 @@
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Shadow\LightFrustum.hpp" />
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Shadow\Opengl\OpenglHardShadowStrategy.hpp" />
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Shadow\Opengl\OpenglPcfShadowStrategy.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Shadow\ShadowCascades.hpp" />
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Shadow\ShadowCaster.hpp" />
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Shadow\ShadowRenderer.hpp" />
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Shadow\ShadowSettings.hpp" />

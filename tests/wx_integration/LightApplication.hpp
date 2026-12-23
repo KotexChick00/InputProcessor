@@ -9,10 +9,12 @@
 #include <Systems/Renderer/Components/MeshComponent.hpp>
 #include <Systems/Renderer/Components/MeshConfigComponent.hpp>
 #include <Systems/Renderer/Components/MeshMaterialComponent.hpp>
+#include <Systems/Renderer/LightData.hpp>
 #include <Systems/Renderer/LightManager.hpp>
 #include <Systems/Renderer/Material/PbrMaterialData.hpp>
 #include <Systems/Renderer/Material/PhongMaterialData.hpp>
 #include <Systems/Renderer/RendererSystem.hpp>
+#include <Systems/Renderer/ShaderUniforms.hpp>
 #include <Systems/Transform/TransformComponent.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 #include <algorithm>
@@ -192,11 +194,31 @@ public:
         return std::max(last - first, 0.0f) / texel;
     }
 
+    // How wide (meters) a texel of the first shadow map of the last image drawn is, read back from its LightBlock.
+    static float ReadShadowTexelSize()
+    {
+        GLint buffer = 0;
+        glGetIntegeri_v(GL_UNIFORM_BUFFER_BINDING, CoreEngine::LIGHT_BLOCK_BINDING_POINT, &buffer);
+        CoreEngine::LightBlockData block = {};
+        glBindBuffer(GL_UNIFORM_BUFFER, static_cast<GLuint>(buffer));
+        glGetBufferSubData(GL_UNIFORM_BUFFER, 0, sizeof(block), &block);
+        glBindBuffer(GL_UNIFORM_BUFFER, 0);
+        assert(glGetError() == GL_NO_ERROR);
+        const glm::mat4& lightSpace = block.ShadowMatrices[0];
+        const float uvPerMeter = 0.5f * glm::length(glm::vec3(lightSpace[0][0], lightSpace[1][0], lightSpace[2][0]));
+        const float tileTexels =
+            static_cast<float>(CoreEngine::LightManager::GetInstance().GetShadowSettings().AtlasSize) * 0.5f;
+        return 1.0f / (uvPerMeter * tileTexels);
+    }
+
     // PCF averages (2r + 1)^2 samples one shadow map texel apart, so the edge of a shadow fades over 2r texels. The light
     // travels along (1, -1, 0): the cube at height 2 shadows the plane at x = 2, and the edge of its shadow at z = 0.5 is
     // as long in the shadow map as on the plane. More lights with a shadow don't make the texels larger.
     void CheckPcfWidth() {
         CoreEngine::ECS::Actor cube = ShadowApplication::CreateMeshActor(ShadowApplication::CreateCube(0.5f), glm::vec3(0, 2, 0));
+        // Hidden under the plane, far from the camera: the cascade reaches down to it, so its texels are several pixels wide
+        const CoreEngine::ECS::Actor deep =
+            ShadowApplication::CreateMeshActor(ShadowApplication::CreateCube(0.5f), glm::vec3(0, -30, 0));
         CoreEngine::ECS::Actor sun = CoreEngine::ECS::CreateActor();
         sun.AddComponent<CoreEngine::TransformComponent>()->SetForward(glm::normalize(glm::vec3(1, -1, 0)), glm::vec3(0, 0, 1));
         auto* light = sun.AddComponent<CoreEngine::DirectionalLightComponent>();
@@ -209,11 +231,14 @@ public:
             settings.SoftShadow = CoreEngine::SoftShadowSpec::PCF;
             settings.PcfKernelRadius = radius;
             settings.AtlasSize = 1024; // Large texels: a light's map is half as wide as the atlas
+            settings.CascadeCount = 1;
             lights.SetShadowSettings(settings);
-            const float texel = 2.0f * settings.DirectionalDistance / static_cast<float>(settings.AtlasSize);
+            Render();
+            const float texel = ReadShadowTexelSize();
 
             const float width = MeasureShadowEdge(texel);
-            std::cout << "  PCF radius " << radius << ": the edge fades over " << width << " texels, expected " << 2 * radius << "\n";
+            std::cout << "  PCF radius " << radius << ": the edge fades over " << width << " texels of " << texel
+                      << " m, expected " << 2 * radius << "\n";
             assert(std::abs(width - 2.0f * radius) < 0.5f);
 
             // Spot lights without light, each with a shadow map: 1 + 4 maps, then 1 + 8
@@ -235,6 +260,7 @@ public:
         lights.SetShadowSettings(before);
         light->SetEnabled(false);
         cube.GetComponent<CoreEngine::MeshComponent>()->SetEnabled(false);
+        deep.GetComponent<CoreEngine::MeshComponent>()->SetEnabled(false);
     }
 
     // Every light with CastShadows has its shadow, whatever their number: lights around a cube that all shine on it, up to

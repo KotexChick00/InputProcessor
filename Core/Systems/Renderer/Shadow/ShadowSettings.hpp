@@ -20,6 +20,8 @@ namespace CoreEngine
         float PointPcfDiskRadius = 0.01f; // PCF of the point shadows: radius (about radians) of the 20 samples around the direction
         unsigned int AtlasSize = 4096;    // Directional/spot shadow atlas of up to 4 maps (2x2): 1024, 2048, 4096 or 8192. It grows for more lights, each map stays AtlasSize / 2
         unsigned int PointMapSize = 1024; // Each face of a point shadow cubemap: 256, 512, 1024 or 2048
-        float DirectionalDistance = 30.f; // Side (meters) of the area around the camera covered by a directional shadow
+        float DirectionalDistance = 1000.f; // Farthest view depth (meters) with directional shadows
+        int CascadeCount = 4;               // Shadow maps of each directional light, 1..MAX_SHADOW_CASCADES
+        float CascadeSplitLambda = .75f;    // Partition of the view among them, 0 (uniform) .. 1 (logarithmic)
     };
 }
