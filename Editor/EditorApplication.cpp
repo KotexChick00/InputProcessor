@@ -551,16 +551,18 @@ namespace Editor
             return false;
         }
         mWindow->FinishEditing(); // That value is the last edit, the one Undo takes back
-        StopAnimations();
 
         const float now = GetTime()->GetTimeNow();
-        const bool done = redo ? mHistory.Redo(now) : mHistory.Undo(now);
-        ShowHistory();
-        if (!done)
+        mHistory.CommitUncommitted(now); // The pose is off while it compares, so the animators go on
+        if ((redo ? mHistory.GetRedoName() : mHistory.GetUndoName()).empty())
         {
+            ShowHistory();
             mWindow->SetStatusText(std::format("Nothing to {}", command));
-            return false;
+            return false; // Nothing changes, so what is being watched goes on
         }
+        StopAnimations();
+        redo ? mHistory.Redo(now) : mHistory.Undo(now);
+        ShowHistory();
         if (Node* restored = mHistory.GetRestoredNode())
         {
             mSelected = restored;

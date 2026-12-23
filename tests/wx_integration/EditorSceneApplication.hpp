@@ -227,6 +227,10 @@ public:
             &EditorSceneApplication::CheckUndoChoiceChangedBack,
             &EditorSceneApplication::CheckSelectionFollowsTransition,
             &EditorSceneApplication::CheckSelectionFollowsTrack,
+            &EditorSceneApplication::MakeAnimatedNode,
+            &EditorSceneApplication::ForgetAnimatorSteps,
+            &EditorSceneApplication::StartPreview,
+            &EditorSceneApplication::CheckUndoWithNothingKeepsPreview,
         };
         const size_t step = static_cast<size_t>(mFrame / FramesPerStep) - 1;
         (this->*Steps[step])();
@@ -696,6 +700,32 @@ private:
     {
         wxCommandEvent event(wxEVT_MENU, id);
         GetFrame()->ProcessWindowEvent(event);
+    }
+
+    // The history holds 100 steps: after 100 more, undone again, there is nothing to undo and the animator stays.
+    void ForgetAnimatorSteps()
+    {
+        for (size_t i = 0; i < Editor::HistoryStack::MaxSteps; ++i)
+        {
+            assert(RenameNode(mOther, i % 2 == 0 ? "Odd" : "Even"));
+        }
+        for (size_t i = 0; i < Editor::HistoryStack::MaxSteps; ++i)
+        {
+            PressUndo();
+        }
+        assert(GetUndoName().empty() && mAnimated->GetComponent<CoreEngine::AnimatorComponent>() != nullptr);
+    }
+
+    // Undo and Redo with nothing to do change nothing, so what is being watched goes on.
+    void CheckUndoWithNothingKeepsPreview()
+    {
+        assert(!IsAt(*mAnimated, 100));
+        PressUndo();
+        assert(GetStatusText() == "Nothing to undo" && !IsAt(*mAnimated, 100));
+        assert(RenameNode(mOther, "Other")); // Clears what there was to redo
+        PressRedo();
+        assert(GetStatusText() == "Nothing to redo" && !IsAt(*mAnimated, 100));
+        PressButton<Editor::AnimationPanel>("Stop");
     }
 
     void CheckUndoNodes()

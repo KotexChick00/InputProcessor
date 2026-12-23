@@ -23,8 +23,9 @@ namespace Editor
 
         // What changed since the last call becomes a step. False when nothing did.
         bool Commit(const HistoryLabel& label);
-        // False when there is nothing to undo (or redo). The animators are stopped before. An edit that nobody committed
-        // becomes a step of its own first. time as in HistoryLabel.
+        // An edit that nobody committed becomes a step of its own. time as in HistoryLabel.
+        void CommitUncommitted(float time);
+        // False when there is nothing to undo (or redo). The animators are stopped before. CommitUncommitted runs first.
         bool Undo(float time);
         bool Redo(float time);
         std::string GetUndoName() const { return mStack.GetUndoName(); }

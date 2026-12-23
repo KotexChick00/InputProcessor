@@ -770,7 +770,7 @@ sequenceDiagram
     R-->>H: SceneChange (rỗng thì thôi)
     H->>S: Push(SceneStep)
     Note over C,S: Ctrl+Z
-    E->>E: chốt ô đang gõ dở, dừng animation
+    E->>E: chốt ô đang gõ dở; còn bước thì dừng animation
     E->>H: Undo()
     H->>S: Undo()
     S->>R: Apply(change, undo): dựng lại node, ghi lại giá trị

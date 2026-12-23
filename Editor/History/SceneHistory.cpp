@@ -30,15 +30,20 @@ namespace Editor
         return true;
     }
 
-    bool SceneHistory::Undo(float time)
+    void SceneHistory::CommitUncommitted(float time)
     {
         Commit({UncommittedName, "", time});
+    }
+
+    bool SceneHistory::Undo(float time)
+    {
+        CommitUncommitted(time);
         return mStack.Undo();
     }
 
     bool SceneHistory::Redo(float time)
     {
-        Commit({UncommittedName, "", time});
+        CommitUncommitted(time);
         return mStack.Redo();
     }
 }
