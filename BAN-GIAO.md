@@ -20,7 +20,6 @@ Ngày 2026-12-23 lệnh đó liệt kê:
 
 | Nhánh | Ở đâu | Là gì |
 |---|---|---|
-| `claude/fix-review-pr24` | chỉ ở máy | Sửa bốn lỗi của lần review sau PR 24 và bốn việc dọn dẹp, cắt từ `281241e`. Chưa push, chưa có PR |
 | `claude/no-comments` | chỉ ở máy | Bản sao của `master` không có comment, sinh bằng công cụ. Không push, không gộp vào `master` |
 | `claude/editor-perf-metrics` | GitHub | Bản gộp cũ của đo hiệu năng và Animation, PR 21 đã đóng. Không còn cần |
 | `2211170-branch`, `2211170-feat/core`, `2211170-feat/domain`, `feat/domain` | GitHub | Nhánh cũ từ trước thiết kế ECS hiện nay |
