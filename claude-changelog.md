@@ -16,7 +16,7 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 
 | Luật (xếp theo lần thay đổi gần nhất, mới nhất trên cùng) | Thêm ở | Đổi ở |
 |---|---|---|
-| MSAA: cảnh vẽ vào `IFrameMultisampleBuffer` rồi resolve ra cửa sổ; giữ `MsaaApplication` và `ShadowMapFailureApplication` đạt (mục "Core architecture", Renderer) | commit này (hash chờ điền) | chưa có |
+| MSAA: cảnh vẽ vào `IFrameMultisampleBuffer` rồi resolve ra cửa sổ; giữ `MsaaApplication` và `ShadowMapFailureApplication` đạt (mục "Core architecture", Renderer) | commit này (`41ad73c`) | chưa có |
 | Thuộc tính chỉ là dạng khác của giá trị component đang giữ thì nối bằng `SetStored`; phần component giữ mà giá trị đó không nói được thì nối bằng `SetCompanion` (mục "Core architecture", Animation, Properties) | commit này (`44ac7ff`) | commit này (`3562788`) (thêm: `SetCompanion`) |
 | Bóng đèn Directional là cascaded shadow maps: mỗi đèn một ô atlas cho mỗi cascade, ô nhỏ lại khi atlas vượt 16384 texel; giữ `ShadowCascade*` và `CascadedShadowApplication` đạt (mục "Core architecture", Renderer) | commit này (`7e8a5c3`) | chưa có |
 | Xem animation không sửa cảnh: animator nhớ giá trị cũ và `Stop()` trả lại; Editor dừng animator trước khi xuất hoặc đổi cha của node (mục "Core architecture", Animation; mục "Build & test", "Editor") | commit này (`889c2ec`) | commit này (`44ac7ff`) (thêm: Undo và Redo cũng dừng animator; lần chốt tạm gỡ tư thế bằng `SwapSceneValues`), commit này (`56fbba4`) (thêm: nhiều animator dùng chung một giá trị nhớ) |
@@ -71,13 +71,13 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 
 ---
 
-## commit này (hash chờ điền): MSAA 4x cho renderer
+## commit này (`41ad73c`): MSAA 4x cho renderer
 
 Loại: **đổi thiết kế** và **thêm luật** (mục "Core architecture", Renderer).
 
 Commit gốc của mô tả Renderer: `a2f09f9`. Commit code đi kèm (làm trước): `b2d55df`.
 
-| | Trước | Sau (commit này (hash chờ điền)) |
+| | Trước | Sau (commit này (`41ad73c`)) |
 |---|---|---|
 | Đích vẽ của cảnh | (`a2f09f9`) thẳng vào framebuffer cửa sổ, một mẫu mỗi pixel | `IFrameMultisampleBuffer` với `RendererConfiguration::SampleCount` mẫu (mặc định 4, 1 là tắt), bind sau lượt vẽ bóng, resolve ra cửa sổ ở cuối `OnUpdate`; không tạo được thì vẽ thẳng ra cửa sổ |
 | Loại framebuffer | (`01c8307`) màu, độ sâu, mảng cubemap độ sâu | thêm framebuffer đa mẫu |
