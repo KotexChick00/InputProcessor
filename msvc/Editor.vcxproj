@@ -60,6 +60,7 @@
     <ClCompile Include="$(IPRoot)Editor\Gizmo\LightGizmo.cpp" />
     <ClCompile Include="$(IPRoot)Editor\Gizmo\SelectionBoundsGizmo.cpp" />
     <ClCompile Include="$(IPRoot)Editor\Gizmo\TransformGizmo.cpp" />
+    <ClCompile Include="$(IPRoot)Editor\History\ComponentRecorders.cpp" />
     <ClCompile Include="$(IPRoot)Editor\History\HistoryStack.cpp" />
     <ClCompile Include="$(IPRoot)Editor\Inspectors\AnimatorControllerInspector.cpp" />
     <ClCompile Include="$(IPRoot)Editor\Inspectors\AnimatorInspector.cpp" />
@@ -112,6 +113,7 @@
     <ClInclude Include="$(IPRoot)Editor\Gizmo\LightGizmo.hpp" />
     <ClInclude Include="$(IPRoot)Editor\Gizmo\SelectionBoundsGizmo.hpp" />
     <ClInclude Include="$(IPRoot)Editor\Gizmo\TransformGizmo.hpp" />
+    <ClInclude Include="$(IPRoot)Editor\History\ComponentRecorders.hpp" />
     <ClInclude Include="$(IPRoot)Editor\History\HistoryStack.hpp" />
     <ClInclude Include="$(IPRoot)Editor\History\IHistoryStep.hpp" />
     <ClInclude Include="$(IPRoot)Editor\Inspectors\AnimatorControllerInspector.hpp" />

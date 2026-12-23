@@ -38,4 +38,15 @@ namespace CoreEngine
             shader, PBR_UNIFORM_MATERIAL_HAS_EMISSIVE_TEXTURE, PBR_UNIFORM_MATERIAL_EMISSIVE_TEXTURE, EmissiveTexture
         );
     }
+
+    Unique<IMaterialData> PbrMaterialData::Clone() const
+    {
+        return std::make_unique<PbrMaterialData>(*this);
+    }
+
+    bool PbrMaterialData::IsSameAs(const IMaterialData& other) const
+    {
+        const auto* same = dynamic_cast<const PbrMaterialData*>(&other);
+        return same != nullptr && *same == *this;
+    }
 }

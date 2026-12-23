@@ -24,4 +24,15 @@ namespace CoreEngine
             SpecularTexture
         );
     }
+
+    Unique<IMaterialData> PhongMaterialData::Clone() const
+    {
+        return std::make_unique<PhongMaterialData>(*this);
+    }
+
+    bool PhongMaterialData::IsSameAs(const IMaterialData& other) const
+    {
+        const auto* same = dynamic_cast<const PhongMaterialData*>(&other);
+        return same != nullptr && *same == *this;
+    }
 }

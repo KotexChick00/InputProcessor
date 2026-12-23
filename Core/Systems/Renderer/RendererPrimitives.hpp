@@ -64,6 +64,8 @@ namespace CoreEngine
             , Alpha(alpha)
         {
         }
+
+        bool operator==(const ColorRGBA&) const = default;
     };
 
 #pragma endregion
@@ -86,6 +88,8 @@ namespace CoreEngine
         bool Enabled = false;
         CoreEngine::CullFaceMode CullFaceMode = CullFaceMode::Back;
         CoreEngine::CullFaceDirection CullFaceDirection = CullFaceDirection::CounterClockWise;
+
+        bool operator==(const CullFaceOptions&) const = default;
     };
 #pragma endregion
 #pragma region Depth
@@ -112,6 +116,8 @@ namespace CoreEngine
         bool Enabled = false;
         DepthPassFunc PassFunc = DepthPassFunc::Less;
         DepthOperation Operation = DepthOperation::ReadOnly;
+
+        bool operator==(const DepthOptions&) const = default;
     };
 #pragma endregion
 #pragma region Stencil
@@ -149,6 +155,8 @@ namespace CoreEngine
         StencilAction OnStencilPassFail = StencilAction::Keep;
         StencilAction OnStencilPassDepthFail = StencilAction::Keep;
         StencilAction OnStencilPassDepthPass = StencilAction::Keep;
+
+        bool operator==(const StencilOptions&) const = default;
     };
 #pragma endregion
 #pragma region Blend
@@ -202,6 +210,8 @@ namespace CoreEngine
         BlendRGBFactorFunc DestinationFactorRGBFunc = BlendRGBFactorFunc::One;
         BlendAlphaFactorFunc SourceAlphaFactorFunc = BlendAlphaFactorFunc::Zero;
         BlendAlphaFactorFunc DestinationAlphaFactorFunc = BlendAlphaFactorFunc::Zero;
+
+        bool operator==(const BlendOptions&) const = default;
     };
 
 #pragma endregion

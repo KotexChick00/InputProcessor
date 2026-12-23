@@ -34,6 +34,9 @@ namespace CoreEngine
         bool Unlit = false;
 
         DefaultShaderType GetDefaultShaderType() const override { return DefaultShaderType::Pbr; }
+        Unique<IMaterialData> Clone() const override;
+        bool IsSameAs(const IMaterialData& other) const override;
+        bool operator==(const PbrMaterialData&) const = default;
 
     protected:
         void ApplyOwnMaterial(IShader& shader) const override;

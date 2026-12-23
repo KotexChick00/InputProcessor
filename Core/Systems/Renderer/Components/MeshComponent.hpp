@@ -27,24 +27,34 @@ namespace CoreEngine
         MeshComponent(const MeshComponent&) = delete;
         MeshComponent& operator=(const MeshComponent&) = delete;
 
-        CORE_FORCE_INLINE const MeshData& GetMeshData() const { return mMeshData; }
-        CORE_FORCE_INLINE size_t GetVertexCount() const { return mMeshData.GetVertexCount(); }
-        CORE_FORCE_INLINE size_t GetIndexCount() const { return mMeshData.GetIndexCount(); }
+        CORE_FORCE_INLINE const MeshData& GetMeshData() const { return *mMeshData; }
+        CORE_FORCE_INLINE size_t GetVertexCount() const { return mMeshData->GetVertexCount(); }
+        CORE_FORCE_INLINE size_t GetIndexCount() const { return mMeshData->GetIndexCount(); }
         CORE_FORCE_INLINE bool HasDefaultIndices() const { return mHasDefaultIndices; }
 
         void SetMeshData(MeshData meshData);
 
-        // Edits the data in place: edit(MeshData&). Marks the mesh dirty, and regenerates the
+        // The data itself, not a copy: whoever holds it keeps it as it is now, because the next edit of this component
+        // copies it first. For keeping a mesh (the Editor's Undo) without its vertices taking memory twice.
+        CORE_FORCE_INLINE Shared<const MeshData> ShareMeshData() const { return mMeshData; }
+        // Uses data that came from ShareMeshData, with the HasDefaultIndices() the mesh had then.
+        void SetSharedMeshData(Shared<const MeshData> meshData, bool hasDefaultIndices);
+
+        // Edits the data in place (in a copy when it is shared): edit(MeshData&). Marks the mesh dirty, and regenerates the
         // default indices if the edit left them empty or they were default before the edit.
         template <typename TEdit>
         void EditMeshData(TEdit&& edit)
         {
+            if (mMeshData.use_count() > 1)
+            {
+                mMeshData = std::make_shared<MeshData>(*mMeshData);
+            }
             if (mHasDefaultIndices)
             {
-                mMeshData.Indices.clear();
+                mMeshData->Indices.clear();
             }
 
-            std::forward<TEdit>(edit)(mMeshData);
+            std::forward<TEdit>(edit)(*mMeshData);
             OnMeshDataChanged();
         }
 
@@ -71,9 +81,10 @@ namespace CoreEngine
 
     private:
         void OnMeshDataChanged();
+        void UpdateBounds();
 
     private:
-        MeshData mMeshData;
+        Shared<MeshData> mMeshData = std::make_shared<MeshData>(); // Only changed while nobody else has it
         Unique<IVertexBuffer> mVertexBuffer = nullptr;
         Unique<IIndexBuffer> mIndexBuffer = nullptr;
         bool mHasDefaultIndices = true;

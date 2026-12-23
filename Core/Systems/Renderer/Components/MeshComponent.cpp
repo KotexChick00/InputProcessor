@@ -31,23 +31,37 @@ namespace CoreEngine
 
     void MeshComponent::SetMeshData(MeshData meshData)
     {
-        mMeshData = std::move(meshData);
+        mMeshData = std::make_shared<MeshData>(std::move(meshData));
         OnMeshDataChanged();
+    }
+
+    void MeshComponent::SetSharedMeshData(Shared<const MeshData> meshData, bool hasDefaultIndices)
+    {
+        CORE_ASSERT(meshData != nullptr);
+        // Another component made it as a MeshData, and EditMeshData copies it for as long as it is shared
+        mMeshData = std::const_pointer_cast<MeshData>(std::move(meshData));
+        mHasDefaultIndices = hasDefaultIndices;
+        mDirty = true;
+        UpdateBounds();
     }
 
     void MeshComponent::OnMeshDataChanged()
     {
-        mHasDefaultIndices = mMeshData.Indices.empty();
-        mMeshData.FillDefaultIndices();
+        mHasDefaultIndices = mMeshData->Indices.empty();
+        mMeshData->FillDefaultIndices();
         mDirty = true;
+        UpdateBounds();
+    }
 
+    void MeshComponent::UpdateBounds()
+    {
         mBoundsCenter = glm::vec3(0.f);
         mBoundsHalfSize = glm::vec3(0.f);
-        if (!mMeshData.Positions.empty())
+        if (!mMeshData->Positions.empty())
         {
-            glm::vec3 minimum = mMeshData.Positions.front();
+            glm::vec3 minimum = mMeshData->Positions.front();
             glm::vec3 maximum = minimum;
-            for (const glm::vec3& position : mMeshData.Positions)
+            for (const glm::vec3& position : mMeshData->Positions)
             {
                 minimum = glm::min(minimum, position);
                 maximum = glm::max(maximum, position);
@@ -65,7 +79,7 @@ namespace CoreEngine
             return false;
         }
 
-        if (!mMeshData.IsValid())
+        if (!mMeshData->IsValid())
         {
             IP_ENGINE_WARN("MeshComponent of entity {}: invalid MeshData (no position, attribute count mismatch or index out of range), it won't be drawn", GetOwner());
             ReleaseGPUBuffers();
@@ -88,13 +102,15 @@ namespace CoreEngine
             return false;
         }
 
-        UploadMeshAttribute(mVertexBuffer.get(), MESH_POSITION_LOCATION, mMeshData.Positions, 3);
-        UploadMeshAttribute(mVertexBuffer.get(), MESH_NORMAL_LOCATION, mMeshData.Normals, 3);
-        UploadMeshAttribute(mVertexBuffer.get(), MESH_TEXTURE_COORDINATE_LOCATION, mMeshData.TextureCoordinates, 2);
-        UploadMeshAttribute(mVertexBuffer.get(), MESH_COLOR_LOCATION, mMeshData.Colors, 4);
-        UploadMeshAttribute(mVertexBuffer.get(), MESH_TANGENT_LOCATION, mMeshData.Tangents, 4);
+        UploadMeshAttribute(mVertexBuffer.get(), MESH_POSITION_LOCATION, mMeshData->Positions, 3);
+        UploadMeshAttribute(mVertexBuffer.get(), MESH_NORMAL_LOCATION, mMeshData->Normals, 3);
+        UploadMeshAttribute(mVertexBuffer.get(), MESH_TEXTURE_COORDINATE_LOCATION, mMeshData->TextureCoordinates, 2);
+        UploadMeshAttribute(mVertexBuffer.get(), MESH_COLOR_LOCATION, mMeshData->Colors, 4);
+        UploadMeshAttribute(mVertexBuffer.get(), MESH_TANGENT_LOCATION, mMeshData->Tangents, 4);
 
-        mIndexBuffer->SetData(mMeshData.Indices.data(), static_cast<unsigned int>(mMeshData.Indices.size() * sizeof(unsigned int)));
+        mIndexBuffer->SetData(
+            mMeshData->Indices.data(), static_cast<unsigned int>(mMeshData->Indices.size() * sizeof(unsigned int))
+        );
 
         mDirty = false;
         return true;

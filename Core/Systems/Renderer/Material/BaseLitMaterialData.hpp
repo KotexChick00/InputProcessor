@@ -26,6 +26,9 @@ namespace CoreEngine
         // object casts the shadow of its opaque part. A material without AlphaCutoff casts a full shadow.
         void ApplyShadowMaterial(IShader* shader) const final;
 
+        // Only the fields above: IsSameAs compares two materials whose kind isn't known.
+        bool operator==(const BaseLitMaterialData& other) const;
+
     protected:
         // Sets the uniforms only this kind of material has.
         virtual void ApplyOwnMaterial(IShader& shader) const = 0;

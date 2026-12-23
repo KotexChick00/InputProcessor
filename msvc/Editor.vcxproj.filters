@@ -72,6 +72,9 @@
     <ClCompile Include="$(IPRoot)Editor\Gizmo\TransformGizmo.cpp">
       <Filter>Editor\Gizmo</Filter>
     </ClCompile>
+    <ClCompile Include="$(IPRoot)Editor\History\ComponentRecorders.cpp">
+      <Filter>Editor\History</Filter>
+    </ClCompile>
     <ClCompile Include="$(IPRoot)Editor\History\HistoryStack.cpp">
       <Filter>Editor\History</Filter>
     </ClCompile>
@@ -223,6 +226,9 @@
     </ClInclude>
     <ClInclude Include="$(IPRoot)Editor\Gizmo\TransformGizmo.hpp">
       <Filter>Editor\Gizmo</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Editor\History\ComponentRecorders.hpp">
+      <Filter>Editor\History</Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Editor\History\HistoryStack.hpp">
       <Filter>Editor\History</Filter>

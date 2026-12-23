@@ -47,4 +47,14 @@ namespace CoreEngine
             shader.SetUniformTexture(textureName, texture);
         }
     }
+
+    bool BaseLitMaterialData::operator==(const BaseLitMaterialData& other) const
+    {
+        // Not "= default": that would need a == of IMaterialData, which would call any two materials equal. The binding
+        // names every field, so one that is added doesn't compile until it is compared here.
+        const auto& [alphaCutoff, doubleSided, useVertexColor, normalTexture, normalScale] = *this;
+        return alphaCutoff == other.AlphaCutoff && doubleSided == other.DoubleSided &&
+            useVertexColor == other.UseVertexColor && normalTexture == other.NormalTexture &&
+            normalScale == other.NormalScale;
+    }
 }
