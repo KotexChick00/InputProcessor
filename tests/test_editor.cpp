@@ -1,6 +1,6 @@
 // Headless test program for the logic of the Editor (Editor/): the parts that don't need a window or OpenGL.
 //
-// Covers: AnimationEditing, TrackTargets, AnimatorGraphLayout, AnimatorSelection, MeshPrimitives, NodePresets, NodeBounds, ModelImport (File > Open Model), FrameStatistics, ViewportPicker, TransformGizmo (hover and drag math), SelectionBoundsGizmo,
+// Covers: HistoryStack, AnimationEditing, TrackTargets, AnimatorGraphLayout, AnimatorSelection, MeshPrimitives, NodePresets, NodeBounds, ModelImport (File > Open Model), FrameStatistics, ViewportPicker, TransformGizmo (hover and drag math), SelectionBoundsGizmo,
 // LightGizmo, TextureLibrary, the textures a model import reports, ModelExport (File > Export Scene), and the editor tools working on a model imported as a Node tree.
 // The panels and the window (wx) are checked by running the Editor.
 //
@@ -22,6 +22,7 @@
 #include <Editor/Gizmo/LightGizmo.hpp>
 #include <Editor/Gizmo/SelectionBoundsGizmo.hpp>
 #include <Editor/Gizmo/TransformGizmo.hpp>
+#include <Editor/History/HistoryStack.hpp>
 #include <Editor/Inspectors/DisplayColor.hpp>
 #include <Editor/Scene/MeshPrimitives.hpp>
 #include <Editor/Scene/ModelExport.hpp>
@@ -59,6 +60,7 @@
 #include <set>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <string_view>
 #include <thread>
 #include <vector>
@@ -234,6 +236,185 @@ static void CheckPrimitive(PrimitiveShape shape, const glm::vec3& expectedMin, c
     }
     CHECK(wrongWinding == 0);
     CHECK(wrongNormals == 0);
+}
+
+// Writes down what it is asked.
+class LoggedStep : public Editor::IHistoryStep
+{
+public:
+    LoggedStep(std::string name, std::vector<std::string>& log)
+        : mName(std::move(name))
+        , mLog(&log)
+    { }
+
+    void Undo() override { mLog->push_back("undo " + mName); }
+    void Redo() override { mLog->push_back("redo " + mName); }
+
+private:
+    std::string mName;
+    std::vector<std::string>* mLog;
+};
+
+// A stack whose steps write into Log.
+struct LoggedHistory
+{
+    HistoryStack Stack;
+    std::vector<std::string> Log;
+
+    void Push(const std::string& name, const std::string& mergeKey = "", float time = 0.0f)
+    {
+        Stack.Push(std::make_unique<LoggedStep>(name, Log), {name, mergeKey, time});
+    }
+
+    // What the steps were asked since the last call.
+    std::vector<std::string> TakeLog() { return std::exchange(Log, {}); }
+};
+
+static void TestHistoryStackOrder()
+{
+    using Log = std::vector<std::string>;
+    LoggedHistory history;
+    CHECK(!history.Stack.Undo() && !history.Stack.Redo());
+    CHECK(history.Stack.GetUndoName().empty() && history.Stack.GetRedoName().empty());
+
+    history.Push("A");
+    history.Push("B");
+    CHECK(history.TakeLog().empty()); // Both are done already
+    CHECK(history.Stack.GetUndoName() == "B" && history.Stack.GetRedoName().empty());
+    CHECK(history.Stack.Undo() && history.Stack.GetUndoName() == "A" && history.Stack.GetRedoName() == "B");
+    CHECK(history.Stack.Undo() && history.Stack.GetUndoName().empty() && history.Stack.GetRedoName() == "A");
+    CHECK(!history.Stack.Undo());
+    CHECK(history.TakeLog() == Log({"undo B", "undo A"}));
+    CHECK(history.Stack.Redo() && history.Stack.Redo() && !history.Stack.Redo());
+    CHECK(history.TakeLog() == Log({"redo A", "redo B"}));
+
+    history.Stack.Clear();
+    CHECK(!history.Stack.Undo() && !history.Stack.Redo() && history.TakeLog().empty());
+}
+
+static void TestHistoryStackNewEditDropsRedo()
+{
+    LoggedHistory history;
+    history.Push("A");
+    history.Push("B");
+    CHECK(history.Stack.Undo() && history.Stack.Undo());
+    history.Push("C");
+    CHECK(history.Stack.GetRedoName().empty() && !history.Stack.Redo());
+    history.TakeLog();
+    CHECK(history.Stack.Undo() && !history.Stack.Undo());
+    CHECK(history.TakeLog() == std::vector<std::string>({"undo C"}));
+}
+
+// Holding the arrow of a number field is one step, not fifty.
+static void TestHistoryStackMerge()
+{
+    using Log = std::vector<std::string>;
+    {
+        // The window counts from the last push, not from the first one
+        LoggedHistory history;
+        history.Push("1", "length", 0.0f);
+        history.Push("2", "length", 0.9f);
+        history.Push("3", "length", 1.8f);
+        CHECK(history.Stack.GetUndoName() == "1");
+        CHECK(history.Stack.Undo() && !history.Stack.Undo());
+        CHECK(history.TakeLog() == Log({"undo 3", "undo 2", "undo 1"}));
+        CHECK(history.Stack.Redo() && !history.Stack.Redo());
+        CHECK(history.TakeLog() == Log({"redo 1", "redo 2", "redo 3"}));
+
+        // Undone and made again it is over: what follows is another edit
+        history.Push("4", "length", 1.9f);
+        CHECK(history.Stack.Undo() && history.TakeLog() == Log({"undo 4"}));
+    }
+    // Too late, another field, no key
+    const auto countSteps = [](const std::string& firstKey, const std::string& secondKey, float secondTime) {
+        LoggedHistory history;
+        history.Push("1", firstKey, 5.0f);
+        history.Push("2", secondKey, secondTime);
+        size_t steps = 0;
+        while (history.Stack.Undo())
+        {
+            ++steps;
+        }
+        return steps;
+    };
+    CHECK(countSteps("length", "length", 5.5f) == 1);
+    CHECK(countSteps("length", "length", 6.1f) == 2);
+    CHECK(countSteps("length", "speed", 5.5f) == 2);
+    CHECK(countSteps("", "", 5.0f) == 2);
+}
+
+// Merged into the exported state, the later edit could not be undone without leaving it.
+static void TestHistoryStackMergeKeepsSavedState()
+{
+    LoggedHistory history;
+    history.Push("1", "length", 0.0f);
+    history.Stack.MarkSaved();
+    history.Push("2", "length", 0.1f);
+    CHECK(!history.Stack.IsClean());
+    CHECK(history.Stack.Undo() && history.Stack.IsClean());
+    CHECK(history.TakeLog() == std::vector<std::string>({"undo 2"}));
+}
+
+static void TestHistoryStackClean()
+{
+    {
+        LoggedHistory history;
+        CHECK(history.Stack.IsClean());
+        history.Push("A");
+        CHECK(!history.Stack.IsClean());
+        CHECK(history.Stack.Undo() && history.Stack.IsClean());
+        CHECK(history.Stack.Redo() && !history.Stack.IsClean());
+    }
+    {
+        // Exported after A: the state before it is in no file any more
+        LoggedHistory history;
+        history.Push("A");
+        history.Stack.MarkSaved();
+        CHECK(history.Stack.IsClean());
+        history.Push("B");
+        CHECK(!history.Stack.IsClean());
+        CHECK(history.Stack.Undo() && history.Stack.IsClean());
+        CHECK(history.Stack.Undo() && !history.Stack.IsClean());
+        CHECK(history.Stack.Redo() && history.Stack.IsClean());
+
+        // Another edit instead of A: the exported state can't be reached again
+        CHECK(history.Stack.Undo());
+        history.Push("C");
+        CHECK(!history.Stack.IsClean());
+        CHECK(history.Stack.Undo() && !history.Stack.IsClean() && !history.Stack.Undo());
+        CHECK(history.Stack.Redo() && !history.Stack.IsClean() && !history.Stack.Redo());
+    }
+    {
+        // A model opened in a new scene: both are clean
+        LoggedHistory history;
+        history.Push("Open");
+        history.Stack.MarkClean();
+        CHECK(history.Stack.IsClean());
+        CHECK(history.Stack.Undo() && history.Stack.IsClean());
+    }
+    {
+        LoggedHistory history;
+        history.Push("A");
+        history.Stack.Clear(); // A new scene
+        CHECK(history.Stack.IsClean());
+    }
+}
+
+static void TestHistoryStackLimit()
+{
+    LoggedHistory history;
+    for (size_t i = 0; i <= HistoryStack::MaxSteps; ++i)
+    {
+        history.Push(std::to_string(i));
+    }
+    size_t undone = 0;
+    while (history.Stack.Undo())
+    {
+        ++undone;
+    }
+    CHECK(undone == HistoryStack::MaxSteps && history.Log.back() == "undo 1"); // The oldest one, 0, is gone
+    CHECK(!history.Stack.IsClean());                                           // With it the way back to the new scene
+    CHECK(history.Stack.GetRedoName() == "1");
 }
 
 static void TestMeshPrimitives()
@@ -1814,6 +1995,12 @@ int main(int argc, char** argv)
 {
     ExitOnFailure();
     const TestCase tests[] = {
+        {"HistoryStackOrder", TestHistoryStackOrder},
+        {"HistoryStackNewEditDropsRedo", TestHistoryStackNewEditDropsRedo},
+        {"HistoryStackMerge", TestHistoryStackMerge},
+        {"HistoryStackMergeKeepsSavedState", TestHistoryStackMergeKeepsSavedState},
+        {"HistoryStackClean", TestHistoryStackClean},
+        {"HistoryStackLimit", TestHistoryStackLimit},
         {"MeshPrimitives", TestMeshPrimitives},
         {"MeshPrimitivesTangents", TestMeshPrimitivesTangents},
         {"NodePresets", TestNodePresets},
