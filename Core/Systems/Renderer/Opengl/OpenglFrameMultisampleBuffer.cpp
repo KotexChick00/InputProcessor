@@ -35,14 +35,23 @@ namespace CoreEngine
         mSampleCount = static_cast<unsigned int>(actualSamples);
 
         mIsComplete = glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
-        if (!mIsComplete)
-        {
-            IP_ENGINE_ERROR("Failed to create complete framebuffer (multisample)");
-        }
-        else
+        if (mIsComplete)
         {
             // The renderer never clears the stencil: it starts at 0, as in the window's framebuffer
             glClear(GL_STENCIL_BUFFER_BIT);
+        }
+
+        glGenFramebuffers(1, &mResolveFbo);
+        glBindFramebuffer(GL_FRAMEBUFFER, mResolveFbo);
+        glGenRenderbuffers(1, &mResolveColorRbo);
+        glBindRenderbuffer(GL_RENDERBUFFER, mResolveColorRbo);
+        glRenderbufferStorage(GL_RENDERBUFFER, GL_RGBA8, static_cast<GLsizei>(width), static_cast<GLsizei>(height));
+        glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, mResolveColorRbo);
+        mIsComplete = mIsComplete && glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+
+        if (!mIsComplete)
+        {
+            IP_ENGINE_ERROR("Failed to create complete framebuffer (multisample)");
         }
 
         glBindRenderbuffer(GL_RENDERBUFFER, 0);
@@ -55,6 +64,8 @@ namespace CoreEngine
         glDeleteRenderbuffers(1, &mColorRbo);
         glDeleteRenderbuffers(1, &mDepthStencilRbo);
         glDeleteFramebuffers(1, &mFbo);
+        glDeleteRenderbuffers(1, &mResolveColorRbo);
+        glDeleteFramebuffers(1, &mResolveFbo);
     }
 
     void OpenglFrameMultisampleBuffer::Bind()
@@ -79,11 +90,15 @@ namespace CoreEngine
 
     void OpenglFrameMultisampleBuffer::Resolve()
     {
-        glBindFramebuffer(GL_READ_FRAMEBUFFER, mFbo);
-        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
         const GLint width = static_cast<GLint>(mWidth);
         const GLint height = static_cast<GLint>(mHeight);
-        glBlitFramebuffer(0, 0, width, height, 0, 0, width, height, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+        const auto blit = [width, height](GLuint from, GLuint to) {
+            glBindFramebuffer(GL_READ_FRAMEBUFFER, from);
+            glBindFramebuffer(GL_DRAW_FRAMEBUFFER, to);
+            glBlitFramebuffer(0, 0, width, height, 0, 0, width, height, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+        };
+        blit(mFbo, mResolveFbo); // The average of the samples
+        blit(mResolveFbo, 0);    // A plain copy converts the format
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
     }
 

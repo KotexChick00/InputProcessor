@@ -5,6 +5,8 @@
 namespace CoreEngine
 {
     // Opengl framebuffer with a multisampled RGBA8 renderbuffer and a multisampled DEPTH24_STENCIL8 one.
+    // Resolve() goes through a single-sample RGBA8 renderbuffer: Opengl averages the samples only into a framebuffer
+    // of the same format, and the window's may have another one (e.g. 10 bits per channel).
     class OpenglFrameMultisampleBuffer : public IFrameMultisampleBuffer
     {
     public:
@@ -32,6 +34,8 @@ namespace CoreEngine
         GLuint mFbo{0};
         GLuint mColorRbo{0};
         GLuint mDepthStencilRbo{0};
+        GLuint mResolveFbo{0};
+        GLuint mResolveColorRbo{0};
         unsigned int mWidth{0};
         unsigned int mHeight{0};
         unsigned int mSampleCount{0};
