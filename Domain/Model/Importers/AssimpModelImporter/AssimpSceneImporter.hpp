@@ -26,9 +26,10 @@ namespace Model {
 		void ProcessNode(const aiNode* node, int parent, const aiScene* scene, const std::string& directory);
 		// false nếu mesh không có tam giác nào (chỉ có điểm/đường, đám mây điểm, mesh rỗng): không có gì để vẽ.
 		bool ProcessMesh(const aiMesh* mesh, const aiMatrix4x4& transform, const aiScene* scene, const std::string& directory, ImportedMesh& result);
-		ImportedMaterial ProcessMaterial(const aiMaterial* material, const aiScene* scene, const std::string& directory);
+		// Vật liệu của mesh.
+		ImportedMaterial ProcessMaterial(const aiMesh* mesh, const aiScene* scene, const std::string& directory);
 		CoreEngine::ITexture* LoadTexture(
-			const aiMaterial* material, aiTextureType type, const aiScene* scene, const std::string& directory
+			const aiMesh* mesh, aiTextureType type, const aiScene* scene, const std::string& directory
 		);
 		// Ghi nguồn của một texture đang dùng vào ImportedScene::Textures (mỗi texture một lần). embedded: nullptr khi là file ngoài.
 		void RecordTexture(CoreEngine::ITexture* texture, const std::string& source, const aiTexture* embedded, const CoreEngine::TextureConfiguration& sampler);
