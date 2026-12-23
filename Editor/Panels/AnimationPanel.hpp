@@ -8,7 +8,6 @@ class wxButton;
 class wxChoice;
 class wxListBox;
 class wxSpinCtrlDouble;
-class wxStaticText;
 
 namespace CoreEngine
 {
@@ -18,6 +17,7 @@ namespace CoreEngine
 namespace Editor
 {
     class EditorApplication;
+    class NoAnimatorPage;
     class TimelineCtrl;
 
     // Edits the clips of the animator of the selected node (the node or its nearest ancestor with an
@@ -79,9 +79,7 @@ namespace Editor
         float mPreviewClock = 0.f;   // Unwrapped preview time
         bool mPreviewing = false;
 
-        wxPanel* mEmpty = nullptr;
-        wxStaticText* mEmptyText = nullptr;
-        wxButton* mAddAnimatorButton = nullptr;
+        NoAnimatorPage* mEmpty = nullptr;
         wxPanel* mContent = nullptr;
         wxChoice* mClipChoice = nullptr;
         wxChoice* mWrapChoice = nullptr;

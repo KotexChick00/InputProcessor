@@ -1,4 +1,5 @@
 #include <Editor/Panels/AnimationPanel.hpp>
+#include <Editor/Panels/NoAnimatorPage.hpp>
 #include <Editor/Panels/TimelineCtrl.hpp>
 #include <Editor/Animation/AnimationEditing.hpp>
 #include <Editor/EditorApplication.hpp>
@@ -47,16 +48,7 @@ namespace Editor
     AnimationPanel::AnimationPanel(wxWindow* parent)
         : wxPanel(parent, wxID_ANY)
     {
-        // --- Shown when the selection has no animator ---
-        mEmpty = new wxPanel(this);
-        mEmptyText = new wxStaticText(mEmpty, wxID_ANY, "Select a node to animate it.");
-        mAddAnimatorButton = new wxButton(mEmpty, wxID_ANY, "Add Animator");
-        auto* emptySizer = new wxBoxSizer(wxVERTICAL);
-        emptySizer->AddStretchSpacer();
-        emptySizer->Add(mEmptyText, 0, wxALIGN_CENTER | wxALL, 6);
-        emptySizer->Add(mAddAnimatorButton, 0, wxALIGN_CENTER | wxALL, 6);
-        emptySizer->AddStretchSpacer();
-        mEmpty->SetSizer(emptySizer);
+        mEmpty = new NoAnimatorPage(this);
 
         // --- Clip editing ---
         mContent = new wxPanel(this);
@@ -129,16 +121,6 @@ namespace Editor
         SetSizer(sizer);
 
         // --- Events ---
-        mAddAnimatorButton->Bind(wxEVT_BUTTON, [this](wxCommandEvent&)
-        {
-            Node* selected = mEditor != nullptr ? mEditor->GetSelected() : nullptr;
-            if (selected == nullptr)
-            {
-                return;
-            }
-            AnimationEditing::EnsureAnimator(*selected);
-            mEditor->NotifyComponentsChanged();
-        });
         mClipChoice->Bind(wxEVT_CHOICE, [this](wxCommandEvent& event)
         {
             const int index = event.GetSelection();
@@ -259,6 +241,7 @@ namespace Editor
     void AnimationPanel::SetEditor(EditorApplication* editor)
     {
         mEditor = editor;
+        mEmpty->SetEditor(editor);
         mSelection.Clear();
         mClip = nullptr;
         mPreviewing = false;
@@ -345,20 +328,19 @@ namespace Editor
         }
 
         const bool hasController = mSelection.GetController() != nullptr;
-        if (!hasController)
-        {
-            mEmptyText->SetLabel(selected != nullptr ? wxString::FromUTF8(selected->GetName() + " and its parents have no Animator.") : wxString("Select a node to animate it."));
-            mAddAnimatorButton->Enable(selected != nullptr);
-        }
-        mEmpty->Show(!hasController);
         mContent->Show(hasController);
         if (hasController)
         {
+            mEmpty->Hide();
             RebuildClipChoice();
             RebuildTrackList();
             UpdateClipControls();
             UpdateKeyControls();
             UpdateTimeline();
+        }
+        else
+        {
+            mEmpty->ShowFor(selected);
         }
         Layout();
     }

@@ -415,6 +415,63 @@ static void TestAnimationEditing()
     CHECK(AnimationEditing::GetParameterSpecNames().size() == 4);
 }
 
+// The rules behind the fields of a state and of a condition in the Animator panel.
+static void TestAnimationEditingStates()
+{
+    AnimatorController controller("Hero");
+    controller.AddState("Idle", controller.CreateClip("Idle"));
+    controller.AddState("Run");
+
+    CHECK(AnimationEditing::RenameState(controller, 0, "Stand") && controller.GetStates()[0].Name == "Stand");
+    CHECK(AnimationEditing::RenameState(controller, 0, "Stand")); // Its own name isn't taken
+    CHECK(!AnimationEditing::RenameState(controller, 0, "Run") && !AnimationEditing::RenameState(controller, 0, ""));
+    CHECK(!AnimationEditing::RenameState(controller, 2, "Walk"));
+    CHECK(controller.GetStates()[0].Name == "Stand");
+
+    AnimationEditing::CreateStateClip(controller, 1);
+    CHECK(controller.GetClips().size() == 2 && controller.GetStates()[1].Clip == controller.GetClips()[1]);
+    CHECK(controller.GetClips()[1]->GetName() == "Run");
+    AnimationEditing::CreateStateClip(controller, 1); // The name is taken now
+    CHECK(controller.GetClips().size() == 3 && controller.GetStates()[1].Clip->GetName() == "Run 1");
+    AnimationEditing::CreateStateClip(controller, 2);
+    CHECK(controller.GetClips().size() == 3);
+}
+
+static void TestAnimationEditingConditions()
+{
+    AnimatorController controller("Hero");
+    controller.AddParameter("Speed", AnimatorParameterSpec::Float);
+    controller.AddParameter("Count", AnimatorParameterSpec::Int);
+    controller.AddParameter("Grounded", AnimatorParameterSpec::Bool);
+    controller.AddState("Idle");
+    controller.AddState("Run");
+    controller.AddTransition(0, 1);
+    controller.AddAnyStateTransition(0);
+
+    AnimatorTransition* transition = AnimationEditing::FindTransition(controller, 0, 0);
+    CHECK(transition != nullptr && transition->TargetState == 1);
+    if (transition == nullptr)
+    {
+        return;
+    }
+    const AnimatorTransition* any = AnimationEditing::FindTransition(controller, AnimatorController::NoIndex, 0);
+    CHECK(any != nullptr && any->TargetState == 0);
+    CHECK(AnimationEditing::FindTransition(controller, 0, 1) == nullptr);
+    CHECK(AnimationEditing::FindTransition(controller, 1, 0) == nullptr);
+    CHECK(AnimationEditing::FindTransition(controller, 2, 0) == nullptr);
+
+    transition->AddCondition(AnimatorConditionSpec::Less, "Speed", 0.5f);
+    const auto describe = [&] {
+        return AnimationEditing::DescribeCondition(*transition->GetConditions()[0]);
+    };
+    AnimationEditing::SetConditionParameter(*transition, 0, controller.GetParameters()[1]);
+    CHECK(describe() == "Count Less 0.5"); // The mode fits an Int too
+    AnimationEditing::SetConditionParameter(*transition, 0, controller.GetParameters()[2]);
+    CHECK(describe() == "Grounded If");                                                     // It doesn't fit a Bool
+    AnimationEditing::SetConditionParameter(*transition, 1, controller.GetParameters()[0]); // No such condition
+    CHECK(transition->GetConditions().size() == 1 && describe() == "Grounded If");
+}
+
 static void TestAnimatorGraphLayout()
 {
     const auto controller = std::make_shared<AnimatorController>();
@@ -1499,6 +1556,8 @@ int main(int argc, char** argv)
         {"MeshPrimitivesTangents", TestMeshPrimitivesTangents},
         {"NodePresets", TestNodePresets},
         {"AnimationEditing", TestAnimationEditing},
+        {"AnimationEditingStates", TestAnimationEditingStates},
+        {"AnimationEditingConditions", TestAnimationEditingConditions},
         {"AnimatorGraphLayout", TestAnimatorGraphLayout},
         {"AnimatorSelection", TestAnimatorSelection},
         {"NodeBounds", TestNodeBounds},

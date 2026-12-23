@@ -37,5 +37,19 @@ namespace Editor
         static bool IsNumericParameter(CoreEngine::AnimatorParameterSpec type);
         // "Speed Greater 0.5" for a numeric condition, "Grounded If" for the others.
         static std::string DescribeCondition(const CoreEngine::IAnimatorCondition& condition);
+
+        // The transition leaving fromState (AnimatorController::NoIndex: Any State); null when there is none.
+        static CoreEngine::AnimatorTransition* FindTransition(
+            CoreEngine::AnimatorController& controller, size_t fromState, size_t transition
+        );
+        // The names identify the states (Play(name), CrossFade): false when name is empty or another state has it.
+        static bool RenameState(CoreEngine::AnimatorController& controller, size_t state, const std::string& name);
+        // The state plays a new empty clip of the library, named after it.
+        static void CreateStateClip(CoreEngine::AnimatorController& controller, size_t state);
+        // Makes a condition of the transition test another parameter. It keeps its mode when the mode fits the type of
+        // that parameter, else it takes the first one that does.
+        static void SetConditionParameter(
+            CoreEngine::AnimatorTransition& transition, size_t condition, const CoreEngine::AnimatorParameter& parameter
+        );
     };
 }
