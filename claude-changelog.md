@@ -16,16 +16,16 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 
 | Luật (xếp theo lần thay đổi gần nhất, mới nhất trên cùng) | Thêm ở | Đổi ở |
 |---|---|---|
-| Undo và Redo là `Editor/History`: so cảnh với bản ghi, không giữ con trỏ node hay `EntityID` trần, không include wx, `Panels`, `Window`, `EditorApplication` (mục "Build & test", "Editor") | commit này (hash chờ điền) | chưa có |
-| Loại component mới, hoặc trường mới của component, vật liệu, controller hay clip, phải có trong bản ghi của lịch sử (mục "Build & test", "Editor") | commit này (hash chờ điền) | chưa có |
-| Đổi tên hoặc đổi cha của node đi qua `TrackTargets` (mục "Build & test", "Editor") | commit này (hash chờ điền) | chưa có |
-| Giữ một entity để dùng sau thì giữ `ECS::Actor`, không giữ `EntityID` trần (mục "Core architecture", ECS) | commit này (hash chờ điền) | chưa có |
-| Thuộc tính chỉ là dạng khác của giá trị component đang giữ thì nối bằng `SetStored` (mục "Core architecture", Animation, Properties) | commit này (hash chờ điền) | chưa có |
-| Chỗ sửa cảnh kết thúc bằng một lần chốt có tên (`CommitEdit`); chỉ hỏi trước khi bỏ một cảnh đã đổi (mục "Build & test", "Editor") | commit này (`889c2ec`) | commit này (hash chờ điền) (`MarkSceneChanged()` không còn; ghi giá trị trước rồi mới chốt, mỗi lần chốt là một bước Undo) |
-| Xem animation không sửa cảnh: animator nhớ giá trị cũ và `Stop()` trả lại; Editor dừng animator trước khi xuất hoặc đổi cha của node (mục "Core architecture", Animation; mục "Build & test", "Editor") | commit này (`889c2ec`) | commit này (hash chờ điền) (thêm: Undo và Redo cũng dừng animator; lần chốt tạm gỡ tư thế bằng `SwapSceneValues`) |
-| Panel Animator/Animation; node phải báo `NodeRemoving` trước khi bị hủy, panel giữ animator bằng `AnimatorSelection` (mục "Editor") | commit này (b038bbf) | commit này (`5ba8329`) (thêm: mỗi loại đối tượng được chọn một lớp inspector, dùng chung `NoAnimatorPage`), commit này (hash chờ điền) (thêm: Undo và Redo cũng báo `NodeRemoving`, qua `SceneHistory`) |
-| Test Animation có executable riêng `test_animation`; `AnimationEditing`, `AnimatorSelection` là nguồn Editor của `test_editor` (mục "Build & test") | commit này (b038bbf) | commit này (`5ba8329`) (mô tả: thêm `AnimatorGraphLayout`), commit này (hash chờ điền) (mô tả: thêm `TrackTargets`) |
-| `test_editor` là nơi đặt logic Editor | `b17b4b4` | `013afc2` (mô tả: thêm `ModelImport`, `NodeBounds`), commit này (`9471549`) (mô tả: thêm `ModelExport`), commit này (hash chờ điền) (mô tả: thêm `Editor/History`) |
+| Undo và Redo là `Editor/History`: so cảnh với bản ghi, không giữ con trỏ node hay `EntityID` trần, không include wx, `Panels`, `Window`, `EditorApplication` (mục "Build & test", "Editor") | commit này (`44ac7ff`) | chưa có |
+| Loại component mới, hoặc trường mới của component, vật liệu, controller hay clip, phải có trong bản ghi của lịch sử (mục "Build & test", "Editor") | commit này (`44ac7ff`) | chưa có |
+| Đổi tên hoặc đổi cha của node đi qua `TrackTargets` (mục "Build & test", "Editor") | commit này (`44ac7ff`) | chưa có |
+| Giữ một entity để dùng sau thì giữ `ECS::Actor`, không giữ `EntityID` trần (mục "Core architecture", ECS) | commit này (`44ac7ff`) | chưa có |
+| Thuộc tính chỉ là dạng khác của giá trị component đang giữ thì nối bằng `SetStored` (mục "Core architecture", Animation, Properties) | commit này (`44ac7ff`) | chưa có |
+| Chỗ sửa cảnh kết thúc bằng một lần chốt có tên (`CommitEdit`); chỉ hỏi trước khi bỏ một cảnh đã đổi (mục "Build & test", "Editor") | commit này (`889c2ec`) | commit này (`44ac7ff`) (`MarkSceneChanged()` không còn; ghi giá trị trước rồi mới chốt, mỗi lần chốt là một bước Undo) |
+| Xem animation không sửa cảnh: animator nhớ giá trị cũ và `Stop()` trả lại; Editor dừng animator trước khi xuất hoặc đổi cha của node (mục "Core architecture", Animation; mục "Build & test", "Editor") | commit này (`889c2ec`) | commit này (`44ac7ff`) (thêm: Undo và Redo cũng dừng animator; lần chốt tạm gỡ tư thế bằng `SwapSceneValues`) |
+| Panel Animator/Animation; node phải báo `NodeRemoving` trước khi bị hủy, panel giữ animator bằng `AnimatorSelection` (mục "Editor") | commit này (b038bbf) | commit này (`5ba8329`) (thêm: mỗi loại đối tượng được chọn một lớp inspector, dùng chung `NoAnimatorPage`), commit này (`44ac7ff`) (thêm: Undo và Redo cũng báo `NodeRemoving`, qua `SceneHistory`) |
+| Test Animation có executable riêng `test_animation`; `AnimationEditing`, `AnimatorSelection` là nguồn Editor của `test_editor` (mục "Build & test") | commit này (b038bbf) | commit này (`5ba8329`) (mô tả: thêm `AnimatorGraphLayout`), commit này (`44ac7ff`) (mô tả: thêm `TrackTargets`) |
+| `test_editor` là nơi đặt logic Editor | `b17b4b4` | `013afc2` (mô tả: thêm `ModelImport`, `NodeBounds`), commit này (`9471549`) (mô tả: thêm `ModelExport`), commit này (`44ac7ff`) (mô tả: thêm `Editor/History`) |
 | Node mới nằm ở gốc cảnh, preset có tỉ lệ 1 (mục "Build & test", "Editor") | commit này (`889c2ec`) | chưa có |
 | Ô của Inspector ghi vào node đã điền vào lưới, không ghi vào node đang chọn (mục "Build & test", "Editor") | commit này (`074f84a`) | chưa có |
 | Vệt sáng của vật liệu Phong lấy từ file, chỉ giữ mặc định khi file không có (mục "Design principle", "Phong and PBR materials") | commit này (`074f84a`) | chưa có |
@@ -69,13 +69,13 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 
 ---
 
-## commit này (hash chờ điền): Undo và Redo của Editor, sửa L7 và L8
+## commit này (`44ac7ff`): Undo và Redo của Editor, sửa L7 và L8
 
 Loại: **thêm luật** (mục "Build & test", phần Editor; mục "Core architecture", ECS và Animation), **đổi luật** (mục "Build & test", phần Editor) và **mô tả**.
 
 Commit gốc của luật "chỗ sửa cảnh phải đánh dấu cảnh đã đổi" và "xem animation không sửa cảnh": `889c2ec`; của luật `NodeRemoving`: `b038bbf`; của mô tả Editor: `8456413`. Commit code đi kèm (làm trước): `8fb5e00` (L7), `65c19b6` (L8), `74c7671`, `bfc3d99`, `8b36e7e`, `84734a8` (lịch sử), `e4fa10e`, `04a7445` (nối vào Editor).
 
-| | Trước | Sau (commit này (hash chờ điền)) |
+| | Trước | Sau (commit này (`44ac7ff`)) |
 |---|---|---|
 | Chỗ sửa node hoặc clip kết thúc thế nào | (`889c2ec`) bằng một lệnh của `EditorApplication`, `NotifyComponentsChanged()` hoặc `MarkSceneChanged()`, để đánh dấu cảnh đã đổi | ghi giá trị trước, rồi kết thúc bằng một lệnh của `EditorApplication`, `NotifyComponentsChanged(name)` hoặc `CommitEdit(name)`; mỗi lần là một bước Undo có tên. Kéo thì chốt một lần lúc thả, sửa từng nấc thì đưa khóa gộp. `MarkSceneChanged()` không còn |
 | Undo và Redo | chưa có | `Editor/History`: so cảnh với bản ghi của lần chốt trước, chỉ giữ `SceneNodeId` và bản ghi, không include wx, `Panels`, `Window` hay `EditorApplication` |
