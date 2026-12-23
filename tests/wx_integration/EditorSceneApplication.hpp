@@ -3,12 +3,14 @@
 #include <Application/Application.hpp>
 #include <Editor/Animation/AnimationEditing.hpp>
 #include <Editor/EditorApplication.hpp>
+#include <Editor/History/ControllerRecord.hpp>
 #include <Editor/Inspectors/AnimatorInspector.hpp>
 #include <Editor/Panels/AnimationPanel.hpp>
 #include <Editor/Panels/AnimatorGraphCtrl.hpp>
 #include <Editor/Panels/AnimatorPanel.hpp>
 #include <Editor/Panels/HierarchyPanel.hpp>
 #include <Editor/Panels/InspectorPanel.hpp>
+#include <Editor/Panels/TimelineCtrl.hpp>
 #include <Editor/Viewport/ViewportPicker.hpp>
 #include <Editor/Window/WxEditorViewportCanvas.hpp>
 #include <Editor/Window/WxEditorWindow.hpp>
@@ -23,12 +25,22 @@
 #include <glm/glm.hpp>
 #include <wx/accel.h>
 #include <wx/button.h>
+#include <wx/choice.h>
+#include <wx/eventfilter.h>
 #include <wx/frame.h>
 #include <wx/menu.h>
+#include <wx/modalhook.h>
+#include <wx/msgdlg.h>
+#include <wx/notebook.h>
 #include <wx/propgrid/propgrid.h>
+#include <wx/spinctrl.h>
 #include <wx/textctrl.h>
+#include <wx/textdlg.h>
 #include <wx/toplevel.h>
 #include <wx/treectrl.h>
+#ifdef __WXMSW__
+    #include <wx/msw/wrapwin.h>
+#endif
 #include <array>
 #include <cmath>
 #include <filesystem>
@@ -58,6 +70,50 @@ protected:
     {
         ++Questions;
         return Answer;
+    }
+};
+
+// Answers the dialogs and the popup menus of the panels, which would wait for the user: OK with Text, Yes, and the menu
+// item called Item.
+class PanelAnswers : public wxModalDialogHook, public wxEventFilter
+{
+public:
+    PanelAnswers()
+    {
+        Register();
+        wxEvtHandler::AddFilter(this);
+    }
+    ~PanelAnswers() override { wxEvtHandler::RemoveFilter(this); }
+
+    wxString Text;
+    wxString Item;
+
+    int FilterEvent(wxEvent& event) override
+    {
+#ifdef __WXMSW__
+        if (event.GetEventType() == wxEVT_MENU_OPEN && !Item.empty())
+        {
+            const wxMenu* menu = static_cast<wxMenuEvent&>(event).GetMenu();
+            const int id = menu->FindItem(Item);
+            assert(id != wxNOT_FOUND);
+            Item.clear();
+            wxCommandEvent chosen(wxEVT_MENU, id);
+            menu->GetInvokingWindow()->ProcessWindowEvent(chosen);
+            ::EndMenu();
+        }
+#endif
+        return Event_Skip;
+    }
+
+protected:
+    int Enter(wxDialog* dialog) override
+    {
+        if (auto* question = dynamic_cast<wxTextEntryDialog*>(dialog))
+        {
+            question->SetValue(Text);
+            return wxID_OK;
+        }
+        return dynamic_cast<wxMessageDialog*>(dialog) != nullptr ? wxID_YES : wxID_NONE;
     }
 };
 
@@ -141,6 +197,20 @@ public:
             &EditorSceneApplication::MakeAnimatedNode,
             &EditorSceneApplication::StartPreview,
             &EditorSceneApplication::CheckLookingIsNoStep,
+            &EditorSceneApplication::CheckUndoKeyDrag,
+            &EditorSceneApplication::CheckUndoKeyPastAnother,
+            &EditorSceneApplication::CheckKeyDraggedNowhere,
+            &EditorSceneApplication::CheckInterruptedKeyDrag,
+            &EditorSceneApplication::CheckUndoAddKey,
+            &EditorSceneApplication::CheckUndoClipLength,
+            &EditorSceneApplication::CheckUndoShownClip,
+            &EditorSceneApplication::CheckUndoClipSteps,
+            &EditorSceneApplication::CheckUndoSelectedState,
+            &EditorSceneApplication::CheckSelectionFollowsState,
+            &EditorSceneApplication::CheckUndoWhileDraggingState,
+            &EditorSceneApplication::CheckUndoWhileLinking,
+            &EditorSceneApplication::CheckUndoStateSteps,
+            &EditorSceneApplication::CheckUndoSameFieldOfTwoAnimators,
         };
         const size_t step = static_cast<size_t>(mFrame / FramesPerStep) - 1;
         (this->*Steps[step])();
@@ -1071,6 +1141,556 @@ private:
         assert(graph->GetSelection().Kind == Editor::AnimatorGraphSelectionKind::State);
         NotifyComponentsChanged("Look");
         assert(GetUndoName() == before);
+    }
+
+    // ----- Undo and Redo of animation edits -----
+
+    CoreEngine::AnimatorController& GetController() const
+    {
+        return *mAnimated->GetComponent<CoreEngine::AnimatorComponent>()->GetController();
+    }
+
+    CoreEngine::IAnimationTrack& GetTrack() const { return *GetController().GetClips().front()->GetTracks().front(); }
+
+    float GetKeyX(size_t key) const
+    {
+        return dynamic_cast<const CoreEngine::AnimationTrack<glm::vec3>&>(GetTrack()).GetKeys()[key].Value.x;
+    }
+
+    // What happens between two frames: the panels are filled again.
+    void SettlePanels()
+    {
+        for (int i = 0; i < 4; ++i)
+        {
+            mAnswers->PollEvents();
+            LoopWithMouse();
+        }
+    }
+
+    void ShowTab(int tab)
+    {
+        FindWindow<wxNotebook>(GetFrame())->SetSelection(tab);
+        SettlePanels();
+    }
+
+    // The clip of MakeAnimatedNode in the Animation panel, its first key between two notches of the timeline.
+    void ShowClipToEdit()
+    {
+        MakeAnimatedNode();
+        Editor::AnimationEditing::MoveKey(GetTrack(), 0, 0.004f);
+        NotifyComponentsChanged("Make Clip");
+        ShowTab(1);
+    }
+
+    template <typename T, typename TPanel>
+    static T& GetControl(const std::function<bool(const T&)>& fits = [](const T&) { return true; })
+    {
+        T* control = FindWindow<T>(FindWindow<TPanel>(GetFrame()), fits);
+        assert(control);
+        return *control;
+    }
+
+    static wxButton& GetClipButton(const wxString& label)
+    {
+        return GetControl<wxButton, Editor::AnimationPanel>([&](const wxButton& b) { return b.GetLabel() == label; });
+    }
+
+    static void SendMouse(wxWindow& window, wxEventType type, const wxPoint& point)
+    {
+        wxMouseEvent mouse(type);
+        mouse.SetPosition(point);
+        mouse.SetLeftDown(type == wxEVT_LEFT_DOWN || type == wxEVT_MOTION);
+        window.ProcessWindowEvent(mouse);
+    }
+
+    static void SendMouseToKeys(wxEventType type, int x)
+    {
+        auto& timeline = GetControl<Editor::TimelineCtrl, Editor::AnimationPanel>();
+        SendMouse(timeline, type, wxPoint(x, timeline.GetClientSize().y * 3 / 4));
+    }
+
+    // Clicks the first key of the track, which selects it. Returns where it is.
+    static int ClickFirstKey()
+    {
+        for (int x = 0;; ++x)
+        {
+            assert(x < 40);
+            SendMouseToKeys(wxEVT_LEFT_DOWN, x);
+            SendMouseToKeys(wxEVT_LEFT_UP, x);
+            if (GetClipButton("Delete Key").IsEnabled())
+            {
+                return x;
+            }
+        }
+    }
+
+    static int PressKeyAndDrag(int pixels)
+    {
+        const int x = ClickFirstKey();
+        SendMouseToKeys(wxEVT_LEFT_DOWN, x);
+        for (int i = 1; i <= 5; ++i)
+        {
+            SendMouseToKeys(wxEVT_MOTION, x + pixels * i / 5);
+        }
+        return x + pixels;
+    }
+
+    void CheckUndoKeyDrag()
+    {
+        ShowClipToEdit();
+        const int x = PressKeyAndDrag(100);
+        const float moved = GetTrack().GetKeyTime(0);
+        assert(moved > 0.05f && GetUndoName() == "Make Clip");
+        assert(!Undo() && GetStatusText() == "Can't undo while dragging" && GetTrack().GetKeyTime(0) == moved);
+        SendMouseToKeys(wxEVT_LEFT_UP, x);
+        assert(GetUndoName() == "Move Key");
+        SettlePanels();
+        PressUndo();
+        assert(GetTrack().GetKeyTime(0) == 0.004f && GetUndoName() == "Make Clip" && GetRedoName() == "Move Key");
+        SettlePanels();
+        PressRedo();
+        assert(GetTrack().GetKeyTime(0) == moved);
+    }
+
+    // The key that is second again after Undo isn't the one the user moved: Delete Key must not take it.
+    void CheckUndoKeyPastAnother()
+    {
+        ShowClipToEdit();
+        auto& timeline = GetControl<Editor::TimelineCtrl, Editor::AnimationPanel>();
+        const int x = PressKeyAndDrag(timeline.GetClientSize().x - 30);
+        SendMouseToKeys(wxEVT_LEFT_UP, x);
+        assert(GetKeyX(0) == 5 && GetKeyX(1) == 3 && GetClipButton("Delete Key").IsEnabled());
+        SettlePanels();
+        assert(GetClipButton("Delete Key").IsEnabled());
+        PressUndo();
+        assert(GetKeyX(0) == 3 && GetKeyX(1) == 5);
+        SettlePanels();
+        assert(!GetClipButton("Delete Key").IsEnabled());
+    }
+
+    // Windows sends a move without one after a press, and the time of the pixel isn't quite the one of the key.
+    void CheckKeyDraggedNowhere()
+    {
+        ShowClipToEdit();
+        const int x = ClickFirstKey();
+        for (const int turn : {0, 50})
+        {
+            SendMouseToKeys(wxEVT_LEFT_DOWN, x);
+            SendMouseToKeys(wxEVT_MOTION, x + turn);
+            SendMouseToKeys(wxEVT_MOTION, x);
+            SendMouseToKeys(wxEVT_LEFT_UP, x);
+            assert(GetTrack().GetKeyTime(0) == 0.004f && GetUndoName() == "Make Clip");
+        }
+    }
+
+    // What ends the drag of a key other than the button.
+    void CheckInterruptedKeyDrag()
+    {
+        ShowClipToEdit();
+        PressKeyAndDrag(50);
+        auto& timeline = GetControl<Editor::TimelineCtrl, Editor::AnimationPanel>();
+        wxMouseCaptureLostEvent lost(timeline.GetId());
+        timeline.ProcessWindowEvent(lost);
+        assert(GetUndoName() == "Move Key");
+        SettlePanels();
+
+        // Ctrl+N with the button still down, and the close button
+        ShowClipToEdit();
+        assert(ExportScene(GetFile()) && !IsSceneChanged());
+        PressKeyAndDrag(50);
+        assert(AsksBeforeNewScene() && GetUndoName() == "Move Key");
+        ShowClipToEdit();
+        assert(ExportScene(GetFile()) && !IsSceneChanged());
+        std::filesystem::remove(GetFile());
+        PressKeyAndDrag(50);
+        mAnswers->Answer = false;
+        GetFrame()->Close();
+        assert(!mAnswers->CheckShouldClose() && GetUndoName() == "Move Key");
+    }
+
+    // The node holds the pose while the key is changed: Undo gives the key its value back, and the node its own.
+    void CheckUndoAddKey()
+    {
+        ShowClipToEdit();
+        ClickFirstKey();
+        SettlePanels();
+        assert(IsAt(*mAnimated, 3));
+        GetTransform(*mAnimated).SetPosition({42, 0, 0});
+        NotifyComponentsChanged("Move Pose");
+        assert(GetUndoName() == "Make Clip");
+        PressButton<Editor::AnimationPanel>("Add Key");
+        assert(GetUndoName() == "Add Key" && GetKeyX(0) == 42 && GetTrack().GetKeyCount() == 2);
+        PressUndo();
+        assert(GetKeyX(0) == 3 && IsAt(*mAnimated, 100) && GetUndoName() == "Make Clip");
+        SettlePanels();
+        PressRedo();
+        assert(GetKeyX(0) == 42 && IsAt(*mAnimated, 100));
+    }
+
+    static wxSpinCtrlDouble& GetLengthField()
+    {
+        return GetControl<wxSpinCtrlDouble, Editor::AnimationPanel>([](const wxSpinCtrlDouble& field) {
+            return field.GetToolTipText().StartsWith("Length");
+        });
+    }
+
+    void CheckUndoClipLength()
+    {
+        ShowClipToEdit();
+        const CoreEngine::AnimationClip& clip = *GetController().GetClips().front();
+        wxSpinCtrlDouble& field = GetLengthField();
+        auto* text = FindWindow<wxTextCtrl>(&field);
+        text->SetFocus();
+        for (int notch = 1; notch <= 5; ++notch)
+        {
+            wxKeyEvent up(wxEVT_CHAR);
+            up.m_keyCode = WXK_UP;
+            text->ProcessWindowEvent(up);
+        }
+        assert(clip.GetLength() == 0.5f && GetUndoName() == "Set Clip Length");
+        PressUndo(); // With the focus still in the field
+        assert(clip.GetLength() == 0 && GetUndoName() == "Make Clip");
+        SettlePanels();
+        assert(field.GetValue() == 0);
+    }
+
+    static wxString GetShownClip() { return GetControl<wxChoice, Editor::AnimationPanel>().GetStringSelection(); }
+
+    void CheckUndoShownClip()
+    {
+        ShowClipToEdit();
+        PanelAnswers answers;
+        answers.Text = "Walk";
+        PressButton<Editor::AnimationPanel>("New");
+        SettlePanels();
+        assert(GetShownClip() == "Walk" && GetUndoName() == "New Clip" && !GetClipButton("Add Key").IsEnabled());
+        PressButton<Editor::AnimationPanel>("Preview");
+        PressUndo();
+        SettlePanels();
+        assert(GetShownClip() == "Idle" && GetController().GetClips().size() == 1);
+        PressButton<Editor::AnimationPanel>("Preview");
+        SettlePanels();
+        assert(!IsAt(*mAnimated, 100));
+        PressButton<Editor::AnimationPanel>("Stop");
+        assert(IsAt(*mAnimated, 100));
+        PressButton<Editor::AnimationPanel>("Add Key");
+        assert(GetUndoName() == "Add Key" && GetTrack().GetKeyCount() == 3);
+    }
+
+    // One edit made through the panels: a step with this name, which Undo and Redo take back and make again.
+    void CheckStep(const std::string& name, const std::function<void()>& edit)
+    {
+        SettlePanels();
+        const auto before = Editor::ControllerRecord::Capture(GetController(), nullptr);
+        edit();
+        const auto after = Editor::ControllerRecord::Capture(GetController(), nullptr);
+        assert(GetUndoName() == name && !before->Matches(GetController()));
+        SettlePanels();
+        PressUndo();
+        assert(GetRedoName() == name && before->Matches(GetController()));
+        SettlePanels();
+        PressRedo();
+        assert(GetUndoName() == name && after->Matches(GetController()));
+        SettlePanels();
+    }
+
+    static void Choose(wxChoice& choice, int item)
+    {
+        choice.SetSelection(item);
+        wxCommandEvent chosen(wxEVT_CHOICE, choice.GetId());
+        chosen.SetInt(item);
+        chosen.SetEventObject(&choice);
+        choice.ProcessWindowEvent(chosen);
+    }
+
+    static wxChoice& GetChoiceWith(const wxString& item)
+    {
+        return GetControl<wxChoice, Editor::AnimationPanel>([&](const wxChoice& choice) {
+            return choice.FindString(item) != wxNOT_FOUND;
+        });
+    }
+
+    void CheckUndoClipSteps()
+    {
+        ShowClipToEdit();
+        PanelAnswers answers;
+        const auto press = [&answers](const wxString& label, const wxString& text = "", const wxString& item = "") {
+            return [&answers, label, text, item]() {
+                answers.Text = text;
+                answers.Item = item;
+                PressButton<Editor::AnimationPanel>(label);
+            };
+        };
+        CheckStep("Set Clip Wrap Mode", []() { Choose(GetChoiceWith("Ping Pong"), 2); });
+        CheckStep("Set Key Interpolation", []() {
+            ClickFirstKey();
+            Choose(GetChoiceWith("Step"), 0);
+        });
+        CheckStep("Delete Key", [&]() {
+            ClickFirstKey();
+            press("Delete Key")();
+        });
+        CheckStep("Add Key", press("Add Key"));
+#ifdef __WXMSW__ // PanelAnswers can't answer a popup menu elsewhere
+        CheckStep("Add Track", press("Add Track", "", "Transform.Scale"));
+        CheckStep("Remove Track", press("Remove Track"));
+#endif
+        CheckStep("Rename Clip", press("Rename", "Run"));
+        CheckStep("New Clip", press("New", "Walk"));
+        CheckStep("Delete Clip", press("Delete"));
+    }
+
+    static Editor::AnimatorGraphCtrl& GetGraph()
+    {
+        return GetControl<Editor::AnimatorGraphCtrl, Editor::AnimatorPanel>();
+    }
+
+    static void ClickGraph(const wxPoint& point)
+    {
+        SendMouse(GetGraph(), wxEVT_LEFT_DOWN, point);
+        SendMouse(GetGraph(), wxEVT_LEFT_UP, point);
+    }
+
+    static void ChooseOnGraph(const wxPoint& point, const wxString& item)
+    {
+        PanelAnswers answers;
+        answers.Item = item;
+        SendMouse(GetGraph(), wxEVT_RIGHT_DOWN, point);
+        assert(answers.Item.empty());
+    }
+
+    static void PressDeleteOnGraph()
+    {
+        wxKeyEvent key(wxEVT_KEY_DOWN);
+        key.m_keyCode = WXK_DELETE;
+        GetGraph().ProcessWindowEvent(key);
+    }
+
+    // The name of the state selected on the graph, empty when none is.
+    std::string GetSelectedState() const
+    {
+        const Editor::AnimatorGraphSelection& selection = GetGraph().GetSelection();
+        const CoreEngine::AnimatorState* state = GetController().GetState(selection.State);
+        return selection.Kind == Editor::AnimatorGraphSelectionKind::State && state != nullptr ? state->Name : "";
+    }
+
+    // Empty places of the graph, for the states the test makes
+    static wxPoint GetPlace(int place) { return wxPoint(480, 25 + 40 * place); }
+    // The first state, where the graph puts it by itself
+    static wxPoint GetIdlePlace() { return wxPoint(270, 78); }
+
+    // The state machine of MakeAnimatedNode in the Animator panel.
+    void ShowStatesToEdit()
+    {
+        MakeAnimatedNode();
+        ShowTab(0);
+    }
+
+    void CheckUndoSelectedState()
+    {
+#ifdef __WXMSW__
+        ShowStatesToEdit();
+        ChooseOnGraph(GetPlace(1), "Create State");
+        assert(GetUndoName() == "Create State" && GetSelectedState() == "State");
+        PressUndo();
+        SettlePanels();
+        assert(GetGraph().GetSelection().Kind == Editor::AnimatorGraphSelectionKind::None);
+        assert(GetController().GetStates().size() == 1 && GetController().GetClips().size() == 1);
+        ClickGraph(GetPlace(1));
+        assert(GetGraph().GetSelection().Kind == Editor::AnimatorGraphSelectionKind::None);
+        PressRedo();
+        SettlePanels();
+        ClickGraph(GetPlace(1));
+        assert(GetSelectedState() == "State");
+#endif
+    }
+
+    // A state that comes back before the selected one doesn't take the selection.
+    void CheckSelectionFollowsState()
+    {
+#ifdef __WXMSW__
+        ShowStatesToEdit();
+        ChooseOnGraph(GetPlace(0), "Create State");
+        ChooseOnGraph(GetPlace(2), "Create State");
+        SettlePanels();
+        const std::string last = GetSelectedState();
+        ClickGraph(GetPlace(0));
+        assert(GetSelectedState() == "State");
+        PressDeleteOnGraph();
+        assert(GetUndoName() == "Delete State");
+        ClickGraph(GetPlace(2));
+        SettlePanels();
+        assert(GetSelectedState() == last);
+        PressUndo();
+        SettlePanels();
+        assert(GetController().GetStates().size() == 3 && GetSelectedState() == last);
+        PressRedo();
+        SettlePanels();
+        assert(GetController().GetStates().size() == 2 && GetSelectedState() == last);
+#endif
+    }
+
+    // The box that follows the mouse stays the one that was pressed.
+    void CheckUndoWhileDraggingState()
+    {
+#ifdef __WXMSW__
+        ShowStatesToEdit();
+        ChooseOnGraph(GetPlace(0), "Create State");
+        ChooseOnGraph(GetPlace(2), "Create State");
+        ClickGraph(GetPlace(0));
+        PressDeleteOnGraph();
+        SettlePanels();
+        SendMouse(GetGraph(), wxEVT_LEFT_DOWN, GetPlace(2));
+        const std::string dragged = GetSelectedState();
+        PressUndo();
+        SettlePanels();
+        SendMouse(GetGraph(), wxEVT_MOTION, GetPlace(1));
+        SendMouse(GetGraph(), wxEVT_LEFT_UP, GetPlace(1));
+        ClickGraph(GetPlace(0));
+        assert(GetSelectedState() == "State" && dragged != "State");
+        ClickGraph(GetPlace(1) + wxPoint(0, 12));
+        assert(GetSelectedState() == dragged);
+#endif
+    }
+
+    // "Make Transition" waits for the target while Undo changes the states.
+    void CheckUndoWhileLinking()
+    {
+#ifdef __WXMSW__
+        ShowStatesToEdit();
+        ChooseOnGraph(GetPlace(0), "Create State");
+        ChooseOnGraph(GetPlace(2), "Create State");
+        ClickGraph(GetPlace(0));
+        PressDeleteOnGraph();
+        SettlePanels();
+        ChooseOnGraph(GetPlace(2), "Make Transition");
+        PressUndo(); // The state comes back before the one the arrow starts at
+        SettlePanels();
+        ClickGraph(GetIdlePlace());
+        assert(GetUndoName() == "Create Transition" && GetController().GetStates()[2].Transitions.size() == 1);
+        assert(GetGraph().GetSelection().Kind == Editor::AnimatorGraphSelectionKind::Transition);
+        SettlePanels();
+        PressUndo();
+        SettlePanels();
+        assert(GetGraph().GetSelection().Kind == Editor::AnimatorGraphSelectionKind::None);
+        PressRedo();
+        SettlePanels();
+
+        ChooseOnGraph(GetPlace(2), "Make Transition");
+        PressUndo(); // Of the transition,
+        PressUndo(); // and of the state it starts at
+        SettlePanels();
+        assert(GetController().GetStates().size() == 2);
+        ClickGraph(GetIdlePlace()); // Only selects
+        assert(GetSelectedState() == "Idle" && GetRedoName() == "Create State");
+#endif
+    }
+
+    static void ChangeSelectionField(const wxString& label, const wxVariant& value)
+    {
+        const wxPropertyGrid* grid = nullptr;
+        for (wxWindow* child : FindWindow<Editor::AnimatorGraphCtrl>(GetFrame())->GetParent()->GetChildren())
+        {
+            grid = dynamic_cast<wxPropertyGrid*>(child) != nullptr ? dynamic_cast<wxPropertyGrid*>(child) : grid;
+        }
+        assert(grid); // The last one, which shows the selection
+        wxPropertyGridConstIterator field = grid->GetIterator();
+        while (!field.AtEnd() && (*field)->GetLabel() != label)
+        {
+            ++field;
+        }
+        assert(!field.AtEnd());
+        const_cast<wxPropertyGrid*>(grid)->ChangePropertyValue(*field, value);
+    }
+
+    void CheckUndoStateSteps()
+    {
+#ifdef __WXMSW__
+        ShowStatesToEdit();
+        PanelAnswers answers;
+        const auto press = [&answers](const wxString& label, const wxString& text = "", const wxString& item = "") {
+            return [&answers, label, text, item]() {
+                answers.Text = text;
+                answers.Item = item;
+                PressButton<Editor::AnimatorPanel>(label);
+            };
+        };
+        CheckStep("Add Parameter", press("Add", "Pace", "Float"));
+        CheckStep("Rename Parameter", press("Rename", "Speed", "Pace"));
+        CheckStep("Create State", []() { ChooseOnGraph(GetPlace(1), "Create State"); });
+        CheckStep("Set Default State", []() { ChooseOnGraph(GetPlace(1), "Set as Default State"); });
+        CheckStep("Change Speed", [this]() {
+            ClickGraph(GetPlace(1));
+            SettlePanels();
+            ChangeSelectionField("Speed", wxVariant(2.0));
+            SettlePanels();
+            ChangeSelectionField("Speed", wxVariant(3.0)); // The next notch
+        });
+        // The same field of two states: two steps
+        for (const wxPoint& state : {GetPlace(1), GetIdlePlace()})
+        {
+            ClickGraph(state);
+            SettlePanels();
+            ChangeSelectionField("Speed", wxVariant(4.0));
+            SettlePanels();
+        }
+        PressUndo();
+        assert(GetController().GetStates()[0].Speed == 1 && GetController().GetStates()[1].Speed == 4);
+        SettlePanels();
+        const auto link = []() {
+            ChooseOnGraph(GetPlace(1), "Make Transition");
+            ClickGraph(GetIdlePlace());
+        };
+        CheckStep("Create Transition", link);
+        const auto selectArrow = [this]() {
+            ClickGraph((GetPlace(1) + GetIdlePlace()) / 2 - wxPoint(0, 6)); // Arrows run beside the line of the centers
+            SettlePanels();
+            assert(GetGraph().GetSelection().Kind == Editor::AnimatorGraphSelectionKind::Transition);
+        };
+        CheckStep("Change Has Exit Time", [&]() {
+            selectArrow();
+            ChangeSelectionField("Has Exit Time", wxVariant(false));
+        });
+        CheckStep("Add Condition", [&]() {
+            selectArrow();
+            press("Add Condition")();
+        });
+        CheckStep("Remove Condition", [&]() {
+            selectArrow();
+            press("Remove Condition")();
+        });
+        CheckStep("Delete Transition", [&]() {
+            selectArrow();
+            PressDeleteOnGraph();
+        });
+        CheckStep("Delete State", []() {
+            ClickGraph(GetPlace(1));
+            PressDeleteOnGraph();
+        });
+        CheckStep("Remove Parameter", press("Remove", "", "Speed"));
+#endif
+    }
+
+    // Changed one right after the other: a step each.
+    void CheckUndoSameFieldOfTwoAnimators()
+    {
+        ShowStatesToEdit();
+        Editor::AnimationEditing::AddDefaultAnimator(*mOther);
+        NotifyComponentsChanged("Add Animator");
+        for (CoreEngine::Node* node : {mAnimated, mOther})
+        {
+            Select(node);
+            SettlePanels();
+            ClickGraph(GetIdlePlace());
+            SettlePanels();
+            ChangeSelectionField("Speed", wxVariant(4.0));
+            SettlePanels();
+        }
+        const auto& edited = mOther->GetComponent<CoreEngine::AnimatorComponent>()->GetController();
+        assert(GetController().GetStates()[0].Speed == 4 && edited->GetStates()[0].Speed == 4);
+        PressUndo();
+        assert(GetController().GetStates()[0].Speed == 4 && edited->GetStates()[0].Speed == 1);
+        SettlePanels();
     }
 
     static std::string GetFile()

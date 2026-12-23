@@ -70,9 +70,10 @@ namespace Editor
         void OnRemoveCondition();
 
         // The controller's structure changed: the animator rebinds now, the other panels refresh.
-        void NotifyStructureChanged();
+        // name: of the step of Undo.
+        void NotifyStructureChanged(const std::string& name);
         // Inspector and Animation panel refresh.
-        void NotifyChanged();
+        void NotifyChanged(const std::string& name, const std::string& mergeKey = std::string());
 
     private:
         EditorApplication* mEditor = nullptr;      // Borrowed

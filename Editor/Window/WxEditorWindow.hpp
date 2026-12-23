@@ -119,6 +119,8 @@ namespace Editor
         void OnMenu(wxCommandEvent& event);
         // Edit > Undo and Redo: of the text being typed, or else of the scene.
         void StepHistory(bool redo);
+        // Lets go of the handle or the key being dragged, which makes the step of that drag.
+        void FinishDrag();
         // Asks for a file, then writes the whole scene or only the selected node to it.
         void ShowExportDialog(bool onlySelected);
 

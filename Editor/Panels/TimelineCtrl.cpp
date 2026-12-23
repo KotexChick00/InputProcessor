@@ -173,6 +173,8 @@ namespace Editor
         {
             mSelectedKey = key;
             mDrag = DragMode::Key;
+            mPressX = event.GetX();
+            mPressTime = mKeys[key];
             if (mSelectKeyCallback)
             {
                 mSelectKeyCallback(key);
@@ -201,8 +203,9 @@ namespace Editor
         }
         else if (mDrag == DragMode::Key && mMoveKeyCallback && mSelectedKey != NoKey)
         {
-            const float time = std::round(XToTime(event.GetX()) / SnapStep) * SnapStep;
-            mSelectedKey = mMoveKeyCallback(mSelectedKey, time);
+            // Where it was pressed the key has its old time, which may lie between two notches: a click moves nothing
+            const float notch = std::round(XToTime(event.GetX()) / SnapStep) * SnapStep;
+            mSelectedKey = mMoveKeyCallback(mSelectedKey, event.GetX() == mPressX ? mPressTime : notch);
         }
     }
 
@@ -218,15 +221,19 @@ namespace Editor
 
     void TimelineCtrl::EndDrag()
     {
-        const bool wasScrubbing = mDrag == DragMode::Scrub;
+        const DragMode ended = mDrag;
         mDrag = DragMode::None;
         if (HasCapture())
         {
             ReleaseMouse();
         }
-        if (wasScrubbing && mScrubEndCallback)
+        if (ended == DragMode::Scrub && mScrubEndCallback)
         {
             mScrubEndCallback();
+        }
+        else if (ended == DragMode::Key && mMoveKeyEndCallback)
+        {
+            mMoveKeyEndCallback();
         }
     }
 }

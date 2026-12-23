@@ -342,7 +342,7 @@ namespace Editor
             StepHistory(id == wxID_REDO);
             return;
         }
-        mEditor->FinishDrag(); // The keys of a command work while the mouse drags a handle
+        FinishDrag(); // The keys of a command work while the mouse drags something
 
         if (id == wxID_NEW)
         {
@@ -432,7 +432,7 @@ namespace Editor
         {
             return true;
         }
-        mEditor->FinishDrag(); // It may be the only edit
+        FinishDrag(); // It may be the only edit
         return !mEditor->IsSceneChanged() || AskDiscardScene();
     }
 
@@ -680,7 +680,13 @@ namespace Editor
 
     bool WxEditorWindow::IsDraggingKey() const
     {
-        return false;
+        return mAnimation->IsDraggingKey();
+    }
+
+    void WxEditorWindow::FinishDrag()
+    {
+        mEditor->FinishDrag();
+        mAnimation->FinishDrag();
     }
 
     void WxEditorWindow::TickAnimationPanels(float frameTime)

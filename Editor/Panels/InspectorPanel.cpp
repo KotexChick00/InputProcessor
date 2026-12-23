@@ -178,12 +178,11 @@ namespace Editor
             mustRebuild = inspector->Apply(*node, change);
         }
 
-        // A value changed notch by notch is one step. Not a switch: off and on again would be a step that does nothing.
-        const std::string name = std::format("Change {} {}", inspector->GetName(), change.Field);
-        const bool isSwitch = property->GetValueType() == "bool";
-        const std::string mergeKey =
-            isSwitch ? "" : std::format("{}.{}@{}", inspector->GetName(), change.Field, node->GetEntityID());
-        mEditor->CommitEdit(name, mergeKey);
+        const std::string fieldName = std::format("{} {}", inspector->GetName(), change.Field);
+        mEditor->CommitEdit(
+            "Change " + fieldName,
+            PropertyEdit::GetMergeKey(*property, std::format("{}@{}", fieldName, node->GetEntityID()))
+        );
         if (mustRebuild)
         {
             mEditor->RefreshInspector(); // Rebuilt after this event

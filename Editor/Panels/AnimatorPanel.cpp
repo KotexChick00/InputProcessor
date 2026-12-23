@@ -138,7 +138,7 @@ namespace Editor
         );
 
         mGraph->SetSelectionChangedCallback([this]() { mGrids->Request(); });
-        mGraph->SetStructureChangedCallback([this]() { NotifyStructureChanged(); });
+        mGraph->SetStructureChangedCallback([this](const std::string& name) { NotifyStructureChanged(name); });
         mGraph->SetOpenStateCallback([this](size_t index)
         {
             const AnimatorState* state = mSelection.GetController() != nullptr ? mSelection.GetController()->GetState(index) : nullptr;
@@ -205,13 +205,7 @@ namespace Editor
             mGraph->SetController(mSelection.GetController(), [this]() -> const AnimatorComponent* { return GetAnimator(); });
         }
 
-        // The selected state or transition may have been removed meanwhile (e.g. by the Animation panel).
-        const AnimatorGraphSelection& selection = mGraph->GetSelection();
-        const bool stateGone = selection.Kind == AnimatorGraphSelectionKind::State && (mSelection.GetController() == nullptr || mSelection.GetController()->GetState(selection.State) == nullptr);
-        if (stateGone || (selection.Kind == AnimatorGraphSelectionKind::Transition && GetSelectedTransition() == nullptr))
-        {
-            mGraph->SetSelection(AnimatorGraphSelection());
-        }
+        mGraph->FollowStates();
 
         const bool hasController = mSelection.GetController() != nullptr;
         if (hasController)
@@ -223,7 +217,6 @@ namespace Editor
             mEmpty->ShowFor(selected);
         }
         mContent->Show(hasController);
-        mGraph->Refresh();
         UpdateStatus();
         mGrids->Request();
         Layout();
@@ -404,19 +397,31 @@ namespace Editor
 
     void AnimatorPanel::OnSelectionPropertyChanged(wxPropertyGridEvent& event)
     {
-        const PropertyEdit::Function edit = PropertyEdit::Get(*event.GetProperty());
+        const wxPGProperty& property = *event.GetProperty();
+        const PropertyEdit::Function edit = PropertyEdit::Get(property);
         if (!edit)
         {
             return;
         }
-        if (edit(*event.GetProperty()))
+        // Read first: the edit may fill the grid again, which renames the properties it removes
+        const std::string name = "Change " + property.GetLabel().utf8_string();
+        const AnimatorGraphSelection& selection = mGraph->GetSelection();
+        const std::string field = std::format(
+            "{}@{}/{}/{}",
+            property.GetName().utf8_string(),
+            static_cast<const void*>(mSelection.GetController().get()),
+            selection.State,
+            selection.Transition
+        );
+        const std::string mergeKey = PropertyEdit::GetMergeKey(property, field);
+        if (edit(property))
         {
-            NotifyStructureChanged();
+            NotifyStructureChanged(name);
             return;
         }
         mGraph->Refresh();
         mGrids->Request(); // After this event: names, validity and the allowed modes may have changed
-        NotifyChanged();
+        NotifyChanged(name, mergeKey);
     }
 
     void AnimatorPanel::OnAddParameter()
@@ -452,7 +457,7 @@ namespace Editor
         {
             return;
         }
-        NotifyStructureChanged();
+        NotifyStructureChanged("Add Parameter");
     }
 
     void AnimatorPanel::OnRemoveParameter()
@@ -476,7 +481,7 @@ namespace Editor
         const wxString message = wxString::FromUTF8("Remove the parameter '" + name + "'? The conditions using it will never pass.");
         if (wxMessageBox(message, "Remove Parameter", wxYES_NO | wxICON_QUESTION, this) == wxYES && mSelection.GetController()->RemoveParameter(name))
         {
-            NotifyStructureChanged();
+            NotifyStructureChanged("Remove Parameter");
         }
     }
 
@@ -508,7 +513,7 @@ namespace Editor
             wxMessageBox("Another parameter already has this name.", "Rename Parameter", wxOK | wxICON_WARNING, this);
             return;
         }
-        NotifyStructureChanged();
+        NotifyStructureChanged("Rename Parameter");
     }
 
     void AnimatorPanel::OnAddCondition()
@@ -527,7 +532,7 @@ namespace Editor
         const AnimatorParameter& parameter = parameters.front();
         transition->AddCondition(AnimationEditing::GetAllowedConditionSpecs(parameter.DefaultValue.Type).front(), parameter.Name);
         mSelection.GetController()->MarkChanged();
-        NotifyStructureChanged();
+        NotifyStructureChanged("Add Condition");
     }
 
     void AnimatorPanel::OnRemoveCondition()
@@ -555,10 +560,10 @@ namespace Editor
         }
         transition->RemoveCondition(index);
         mSelection.GetController()->MarkChanged();
-        NotifyStructureChanged();
+        NotifyStructureChanged("Remove Condition");
     }
 
-    void AnimatorPanel::NotifyStructureChanged()
+    void AnimatorPanel::NotifyStructureChanged(const std::string& name)
     {
         if (AnimatorComponent* animator = GetAnimator())
         {
@@ -567,14 +572,14 @@ namespace Editor
         mGraph->Refresh();
         UpdateStatus();
         mGrids->Request();
-        NotifyChanged();
+        NotifyChanged(name);
     }
 
-    void AnimatorPanel::NotifyChanged()
+    void AnimatorPanel::NotifyChanged(const std::string& name, const std::string& mergeKey)
     {
         if (mEditor != nullptr)
         {
-            mEditor->NotifyComponentsChanged();
+            mEditor->NotifyComponentsChanged(name, mergeKey);
         }
     }
 }

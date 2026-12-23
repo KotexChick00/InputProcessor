@@ -138,7 +138,7 @@ namespace Editor
             if (mClip != nullptr)
             {
                 mClip->SetWrapMode(static_cast<AnimationWrapMode>(event.GetSelection()));
-                NotifyChanged();
+                NotifyChanged("Set Clip Wrap Mode");
             }
         });
         mLengthSpin->Bind(wxEVT_SPINCTRLDOUBLE, [this](wxSpinDoubleEvent& event)
@@ -185,7 +185,7 @@ namespace Editor
             if (track != nullptr && mKeyIndex < track->GetKeyCount())
             {
                 track->SetKeyInterpolation(mKeyIndex, GetChosenInterpolation());
-                NotifyChanged();
+                NotifyChanged("Set Key Interpolation");
             }
         });
         mAddKeyButton->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { OnAddKey(); });
@@ -228,12 +228,12 @@ namespace Editor
                 return key;
             }
             mKeyIndex = AnimationEditing::MoveKey(*track, key, time);
-            mEditor->CommitEdit("Move Key", std::format("Move Key@{}", static_cast<void*>(track)));
             UpdateTimeline();
             UpdateKeyControls();
             SetPreviewTime(track->GetKeyTime(mKeyIndex)); // The playhead follows the moved key
             return mKeyIndex;
         });
+        mTimeline->SetMoveKeyEndCallback([this]() { NotifyChanged("Move Key"); });
 
         Rebuild();
     }
@@ -318,6 +318,7 @@ namespace Editor
             const auto& clips = mSelection.GetController()->GetClips();
             if (std::find(clips.begin(), clips.end(), mClip) == clips.end())
             {
+                ResetPreview(); // It played that clip, not the one shown now
                 mClip = clips.empty() ? nullptr : clips.front();
                 mTrackIndex = -1;
             }
@@ -328,7 +329,7 @@ namespace Editor
             mKeyIndex = IAnimationTrack::NoKey;
         }
         IAnimationTrack* track = GetTrack();
-        if (track == nullptr || mKeyIndex >= track->GetKeyCount())
+        if (track == nullptr || mKeyIndex >= track->GetKeyCount() || track->GetKeyTime(mKeyIndex) != mKeyTime)
         {
             mKeyIndex = IAnimationTrack::NoKey;
         }
@@ -420,6 +421,7 @@ namespace Editor
         mDeleteKeyButton->Enable(hasKey);
         if (hasKey)
         {
+            mKeyTime = track->GetKeyTime(mKeyIndex);
             mInterpolationChoice->SetSelection(static_cast<int>(track->GetKeyInterpolation(mKeyIndex)));
         }
     }
@@ -484,11 +486,24 @@ namespace Editor
         mTimeline->SetTime(mTime);
     }
 
-    void AnimationPanel::NotifyChanged()
+    bool AnimationPanel::IsDraggingKey() const
+    {
+        return mTimeline->IsDraggingKey();
+    }
+
+    void AnimationPanel::FinishDrag()
+    {
+        if (IsDraggingKey())
+        {
+            mTimeline->EndDrag();
+        }
+    }
+
+    void AnimationPanel::NotifyChanged(const std::string& name)
     {
         if (mEditor != nullptr)
         {
-            mEditor->NotifyComponentsChanged();
+            mEditor->NotifyComponentsChanged(name);
         }
     }
 
@@ -571,7 +586,7 @@ namespace Editor
             return;
         }
         ShowClip(mSelection.GetController()->CreateClip(AnimationEditing::MakeUniqueName(name.utf8_string(), names)));
-        NotifyChanged();
+        NotifyChanged("New Clip");
     }
 
     void AnimationPanel::OnRenameClip()
@@ -585,7 +600,7 @@ namespace Editor
         {
             mClip->SetName(name.utf8_string());
             RebuildClipChoice();
-            NotifyChanged();
+            NotifyChanged("Rename Clip");
         }
     }
 
@@ -604,7 +619,7 @@ namespace Editor
         mSelection.GetController()->RemoveClip(mClip.get());
         mClip = nullptr;
         Rebuild();
-        NotifyChanged();
+        NotifyChanged("Delete Clip");
     }
 
     void AnimationPanel::OnAddTrack()
@@ -657,7 +672,7 @@ namespace Editor
         RebuildTrackList();
         UpdateKeyControls();
         UpdateTimeline();
-        NotifyChanged();
+        NotifyChanged("Add Track");
     }
 
     void AnimationPanel::OnRemoveTrack()
@@ -673,7 +688,7 @@ namespace Editor
         RebuildTrackList();
         UpdateKeyControls();
         UpdateTimeline();
-        NotifyChanged();
+        NotifyChanged("Remove Track");
     }
 
     void AnimationPanel::OnAddKey()
@@ -697,7 +712,7 @@ namespace Editor
         RebuildTrackList();
         UpdateKeyControls();
         UpdateTimeline();
-        NotifyChanged();
+        NotifyChanged("Add Key");
     }
 
     void AnimationPanel::OnDeleteKey()
@@ -712,6 +727,6 @@ namespace Editor
         RebuildTrackList();
         UpdateKeyControls();
         UpdateTimeline();
-        NotifyChanged();
+        NotifyChanged("Delete Key");
     }
 }
