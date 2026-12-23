@@ -184,11 +184,22 @@ public:
             &EditorSceneApplication::CheckUndoAfterTextField,
             &EditorSceneApplication::ShowCube,
             &EditorSceneApplication::CheckUndoAfterGridField,
+            &EditorSceneApplication::ShowCube,
+            &EditorSceneApplication::CheckUndoTwiceInTextField,
+            &EditorSceneApplication::ShowCube,
+            &EditorSceneApplication::CheckUndoTwiceInGridField,
+            &EditorSceneApplication::ShowSavedCube,
+            &EditorSceneApplication::CheckHalfTypedValueIsAsked,
+            &EditorSceneApplication::ShowSavedCube,
+            &EditorSceneApplication::CheckHalfTypedNameIsAsked,
+            &EditorSceneApplication::ShowSavedCube,
+            &EditorSceneApplication::CheckHalfTypedValueIsExported,
             &EditorSceneApplication::CheckUndoImport,
             &EditorSceneApplication::CheckModelIsDrawn,
             &EditorSceneApplication::CheckUndoneModelIsNotDrawn,
             &EditorSceneApplication::CheckRedoneModelIsDrawn,
             &EditorSceneApplication::CheckUndoToExport,
+            &EditorSceneApplication::CheckExportOverSavedFile,
             &EditorSceneApplication::MakeAnimatedNode,
             &EditorSceneApplication::StartPreview,
             &EditorSceneApplication::CheckUndoWhilePreviewing,
@@ -1029,6 +1040,62 @@ private:
         assert(GetTransform(cube).GetPosition().x == mBefore && GetRedoName() == "Change Transform Position");
     }
 
+    // Once its text is back, the field has no more to give: the next Undo is the scene's, not the typed text again.
+    void CheckUndoTwiceInTextField()
+    {
+        auto* name = FindWindow<wxTextCtrl>(FindWindow<Editor::InspectorPanel>(GetFrame()));
+        Type(*name, "Box");
+        PressUndo();
+        assert(name->GetValue() == "Cube");
+        PressRedo();
+        assert(name->GetValue() == "Box");
+        PressUndo();
+        assert(name->GetValue() == "Cube" && GetUndoName() == "Create Empty");
+        PressUndo();
+        assert(GetUndoName().empty() && GetRedoName() == "Create Empty" && GetSelected()->GetName() == "Cube");
+    }
+
+    void CheckUndoTwiceInGridField()
+    {
+        const CoreEngine::Node& cube = *GetSelected();
+        Type(EditPositionX(), "7");
+        PressUndo();
+        PressUndo();
+        assert(GetUndoName().empty() && GetRedoName() == "Create Empty");
+        assert(GetTransform(cube).GetPosition().x == mBefore);
+    }
+
+    // A cube that is in a file, shown in the Inspector.
+    void ShowSavedCube()
+    {
+        ShowNewCube();
+        assert(ExportScene(GetFile()) && !IsSceneChanged());
+    }
+
+    // What the user hasn't confirmed yet is an edit too: it isn't thrown away without the question...
+    void CheckHalfTypedValueIsAsked()
+    {
+        EditPositionX().SetValue("7");
+        assert(AsksBeforeNewScene() && IsAt(*GetSelected(), 7));
+    }
+
+    void CheckHalfTypedNameIsAsked()
+    {
+        Type(*FindWindow<wxTextCtrl>(FindWindow<Editor::InspectorPanel>(GetFrame())), "Box");
+        assert(AsksBeforeNewScene() && GetSelected()->GetName() == "Box");
+    }
+
+    // ...and is in the file.
+    void CheckHalfTypedValueIsExported()
+    {
+        EditPositionX().SetValue("7");
+        assert(ExportScene(GetFile()) && !IsSceneChanged());
+        NewScene();
+        assert(ImportModel(GetFile()));
+        std::filesystem::remove(GetFile());
+        assert(IsAt(*GetSelected(), 7)); // Alone in the file, the cube is the root of the model
+    }
+
     // A model is one step, and the scene with only the model in it is the file.
     void CheckUndoImport()
     {
@@ -1080,6 +1147,46 @@ private:
         PressRedo();
         assert(!AsksBeforeNewScene() && GetSceneRoot()->GetChildCount() == 0);
         std::filesystem::remove(GetFile());
+    }
+
+    // Something else is in the file now: Undo comes back to a scene that is in no file.
+    void CheckExportOverSavedFile()
+    {
+        // The scene, with something that a file can't hold
+        NewScene();
+        CreateNode(Editor::NodePreset::Cube, nullptr);
+        CreateNode(Editor::NodePreset::Sphere, nullptr);
+        assert(ExportScene(GetFile()) && !IsSceneChanged());
+        DeleteNode(GetSelected());
+        GetSceneRoot()->AddComponent<CoreEngine::SkyboxComponent>();
+        NotifyComponentsChanged();
+        assert(ExportScene(GetFile()) && IsSceneChanged());
+        PressUndo();
+        PressUndo();
+        assert(GetSceneRoot()->GetChildCount() == 2 && AsksBeforeNewScene());
+
+        // One node, to another file and then to that of the scene, which has more than one way to be written
+        const std::filesystem::path folder = std::filesystem::temp_directory_path();
+        const std::string other = (folder / "input_processor_node.glb").string();
+        Select(GetSceneRoot()->FindChild("Cube"));
+        assert(ExportScene(GetFile()) && ExportSelected(other) && !IsSceneChanged());
+        assert(ExportSelected((folder / "." / "input_processor_scene.glb").string()) && AsksBeforeNewScene());
+
+        // The same over the file of an opened model
+        NewScene();
+        assert(ImportModel(GetFile()) && !IsSceneChanged());
+        Select(GetSceneRoot()->GetChildren().front().get());
+        assert(ExportSelected(other) && !IsSceneChanged());
+        assert(ExportSelected(GetFile()) && IsSceneChanged());
+
+        // A new scene never was in that file
+        NewScene();
+        CreateNode(Editor::NodePreset::Cube, nullptr);
+        assert(ExportSelected(GetFile()));
+        PressUndo();
+        assert(!IsSceneChanged());
+        std::filesystem::remove(GetFile());
+        std::filesystem::remove(other);
     }
 
     void CheckUndoWhilePreviewing()

@@ -77,8 +77,8 @@ namespace Editor
         void RefreshInspector();
         // Whether the scene holds edits that are in no file: New Scene and closing the window ask before they lose
         // them. A new scene has none, nor has a model opened into an empty one or a scene just exported whole (without
-        // a warning), also when Undo or Redo comes back to it. The settings of the Lighting panel aren't part of the
-        // scene.
+        // a warning), also when Undo or Redo comes back to it, until something else is written over that file. The
+        // settings of the Lighting panel aren't part of the scene.
         CORE_FORCE_INLINE bool IsSceneChanged() const { return mHistory.IsChanged(); }
 
         // --- History (Edit > Undo, Redo) ---
@@ -135,6 +135,7 @@ namespace Editor
         Unique<CoreEngine::Node> mSceneRoot;
         CoreEngine::Node* mSelected = nullptr; // In mSceneRoot's tree, or null
         SceneHistory mHistory;                 // Of mSceneRoot
+        std::string mSceneFile;                // UTF-8: that holds a state of the scene mHistory calls clean, or empty
         CoreEngine::ECS::Actor mCameraActor;
         EditorCameraScript* mCameraScript = nullptr; // Owned by mCameraActor's ScriptComponent
         TransformGizmo mGizmo;

@@ -430,6 +430,7 @@ namespace Editor
                 }
                 animator.SetSpeed(values.Speed);
                 animator.SetPlayOnStart(values.PlayOnStart);
+                animator.Stop(); // A component made anew would obey Play On Start in the next frame
             }
         };
     }

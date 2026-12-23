@@ -36,6 +36,7 @@ namespace Editor
         bool IsChanged() const { return !mStack.IsClean(); }
         void MarkClean() { mStack.MarkClean(); }
         void MarkSaved() { mStack.MarkSaved(); }
+        void MarkUnsaved() { mStack.MarkUnsaved(); }
 
     private:
         static constexpr const char* UncommittedName = "Edit Scene";

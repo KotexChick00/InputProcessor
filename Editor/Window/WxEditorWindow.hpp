@@ -8,6 +8,7 @@
 #include <glm/glm.hpp>
 #include <chrono>
 #include <optional>
+#include <string>
 
 class wxFrame;
 class wxGLContext;
@@ -16,6 +17,7 @@ class wxEventLoopBase;
 class wxEventLoopActivator;
 class wxCommandEvent;
 class wxNotebook;
+class wxTextCtrl;
 class wxToggleButton;
 class wxWindow;
 
@@ -82,7 +84,7 @@ namespace Editor
         void TickAnimationPanels(float frameTime);
         // Called before node (and its descendants) is destroyed: the panels that keep nodes stop using them.
         void NodeRemoving(const CoreEngine::Node& node);
-        // The property grids hand over the value that is still being typed.
+        // The name field and the property grids hand over the value that is still being typed.
         void FinishEditing();
         // Whether a key of the timeline is being dragged.
         bool IsDraggingKey() const;
@@ -151,6 +153,8 @@ namespace Editor
         std::function<void(const CoreEngine::WindowSizeEventContext&)> mResizeCallback;
 
         EditorApplication* mEditor = nullptr; // Borrowed, between AttachEditor and DetachEditor
+        const wxTextCtrl* mUndoneField = nullptr; // That took its text back last; only compared, it may be gone
+        std::string mUndoneText;                  // What it held after that
         bool mShouldClose = false;
         bool mSceneRefreshQueued = false;
         bool mInspectorRefreshQueued = false;

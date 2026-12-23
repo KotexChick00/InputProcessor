@@ -742,7 +742,7 @@ flowchart TB
 - **Hai nhóm entity**: *cảnh* (cây `Node` dưới `mSceneRoot`, thứ người dùng chỉnh sửa) và *actor của editor* (camera, gizmo, lưới) nằm ngoài cây, không bao giờ được chọn, lưu hay liệt kê.
 - **Lệnh giữa hai frame**: panel và menu chạy trong `PollEvents`, gọi các lệnh của `EditorApplication` (`CreateNode`, `DeleteNode`, `RenameNode`, `ReparentNode`, `ImportModel`, `ExportScene`, `ExportSelected`, `Select`, `FocusSelected`, ...). Sau mỗi lệnh, editor chốt một bước Undo (`CommitEdit`) nếu cảnh có đổi, rồi báo cửa sổ làm tươi những gì nó hiển thị.
 - **Node mới nằm ở gốc cảnh**, dù đang chọn node nào (menu Create, nút "+ Add"). Chỉ "Add Child" trong menu chuột phải của Hierarchy tạo node con.
-- **Hỏi trước khi bỏ cảnh**: `EditorApplication::IsSceneChanged()` cho biết cảnh có chỗ sửa nào chưa nằm trong file không. File > New Scene, File > Exit và nút đóng cửa sổ chỉ hỏi khi có. Câu trả lời lấy từ lịch sử ([Undo và Redo](#undo-và-redo)): cảnh mới, model mở vào cảnh trống và cảnh vừa xuất trọn mà không có cảnh báo là trạng thái sạch, và Undo hay Redo trở lại đúng trạng thái đó thì cảnh lại là chưa đổi. Panel Lighting và việc xem animation không tính. Lưu ý: file xuất là glTF, nên thứ nó không chứa được sẽ thành cảnh báo và cảnh vẫn bị coi là chưa lưu.
+- **Hỏi trước khi bỏ cảnh**: `EditorApplication::IsSceneChanged()` cho biết cảnh có chỗ sửa nào chưa nằm trong file không. File > New Scene, File > Exit và nút đóng cửa sổ chỉ hỏi khi có. Câu trả lời lấy từ lịch sử ([Undo và Redo](#undo-và-redo)): cảnh mới, model mở vào cảnh trống và cảnh vừa xuất trọn mà không có cảnh báo là trạng thái sạch, và Undo hay Redo trở lại đúng trạng thái đó thì cảnh lại là chưa đổi. Nếu file giữ trạng thái sạch bị ghi đè bằng thứ khác (xuất một node, hoặc xuất cả cảnh mà có cảnh báo) thì không còn trạng thái nào là sạch. Ô đang gõ dở được chốt trước khi hỏi, và trước khi xuất. Panel Lighting và việc xem animation không tính. Lưu ý: file xuất là glTF, nên thứ nó không chứa được sẽ thành cảnh báo và cảnh vẫn bị coi là chưa lưu.
 - **Editor là công cụ**, nên là nơi duy nhất (cùng `GridGizmo`) được tới `SystemManager::GetSystem<RendererSystem>()`: `Assets/TextureLibrary` lấy `GetResourceManager()` từ đó; phần còn lại của Editor (kể cả nhập model) hỏi `TextureLibrary`.
 - **Panel Lighting** chỉnh cấu hình chung của cả cảnh (ambient, `ShadowSettings`) qua `EditorApplication`, rồi tới `LightManager` (singleton của `Core/`, không phải system). Cấu hình này không gắn với Node gốc (khác Skybox) và `NewScene` không đặt lại nó.
 - **Không dựng lại grid sau khi một ô combo đổi** (sửa ở `635d042`): xóa wxPropertyGrid (`Clear`) khi control combo của ô vừa đổi còn sống làm nó vẽ danh sách lựa chọn đã bị giải phóng (crash). Vì vậy `IComponentInspector::Apply` không bao giờ trả `true` cho một ô `AddEnum` (Camera hiện cả Field Of View lẫn Size), và panel Lighting cập nhật giá trị tại chỗ (`RefreshShadowValues`) thay vì dựng lại.
@@ -752,7 +752,7 @@ flowchart TB
 
 ### Undo và Redo
 
-Edit > Undo (`Ctrl+Z`) và Edit > Redo (`Ctrl+Y`) có tác dụng ở mọi chỗ trong cửa sổ. Menu nêu tên bước sắp hoàn tác hoặc làm lại. Riêng một ô chữ đang gõ dở thì `Ctrl+Z` hoàn tác chữ trong ô đó.
+Edit > Undo (`Ctrl+Z`) và Edit > Redo (`Ctrl+Y`) có tác dụng ở mọi chỗ trong cửa sổ. Menu nêu tên bước sắp hoàn tác hoặc làm lại. Riêng một ô chữ đang gõ dở thì `Ctrl+Z` hoàn tác chữ trong ô đó, và `Ctrl+Y` ngay sau đó trả lại chữ vừa gõ. Ô chữ chỉ nhớ một bước, nên bấm `Ctrl+Z` lần nữa là hoàn tác cảnh.
 
 Không lệnh nào phải tự khai nó đã sửa gì. Editor giữ một bản ghi của cả cảnh ở lần chốt gần nhất (`SceneRecord`). Sửa xong thì gọi `CommitEdit(tên)`: cảnh được so với bản ghi, phần khác nhau thành một bước.
 
@@ -794,6 +794,7 @@ sequenceDiagram
 - **Lịch sử không giữ con trỏ node hay `EntityID` trần**: node có thể đã bị hủy và id có thể đã thuộc về node khác. Bước chỉ giữ `SceneNodeId` và bản ghi.
 - **Bản ghi dùng chung, không chép thừa.** Phần không đổi giữ bản ghi cũ. Đỉnh của mesh được chia sẻ (`MeshComponent::ShareMeshData`) và chỉ được chép khi có người sửa. Texture vẫn thuộc resource manager.
 - **Tư thế của animation không phải là cảnh.** Lúc so, animator tạm trả giá trị của cảnh (`AnimatorComponent::SwapSceneValues`), nên Add Key giữa lúc xem thành một bước mà tư thế đang xem thì không.
+- **Animator do Undo dựng lại thì đứng yên**, kể cả khi bật Play On Start, vì animator vừa thêm trong Editor cũng chờ Play.
 - **Phép quay so có sai số** 10⁻⁶ cho mỗi thành phần của quaternion (hai quaternion ngược dấu là một), vì chuẩn hóa lại làm lệch chữ số cuối. Mọi giá trị khác so bằng tuyệt đối.
 - **Đổi tên và đổi cha giữ track** ([tài liệu 04](04-ANIMATION.md#track-tìm-node-bằng-đường-dẫn)).
 

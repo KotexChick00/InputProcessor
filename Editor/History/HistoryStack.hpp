@@ -41,6 +41,8 @@ namespace Editor
         void MarkClean();
         // Only this state is: the file that held an earlier one may just have been written over.
         void MarkSaved();
+        // None is any more: that file holds something else now.
+        void MarkUnsaved();
 
     private:
         // One line of the Edit menu: the steps that were merged into it, in the order they were made.

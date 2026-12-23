@@ -92,6 +92,11 @@ namespace Editor
         mCleanStates = {GetState()};
     }
 
+    void HistoryStack::MarkUnsaved()
+    {
+        mCleanStates.clear();
+    }
+
     uint64_t HistoryStack::GetState() const
     {
         return mDoneCount > 0 ? mEntries[mDoneCount - 1].State : mFirstState;

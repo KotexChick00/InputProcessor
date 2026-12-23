@@ -19,6 +19,7 @@
 #include <Systems/Transform/TransformComponent.hpp>
 #include <algorithm>
 #include <exception>
+#include <filesystem>
 #include <format>
 
 namespace Editor
@@ -54,6 +55,15 @@ namespace Editor
         std::string GetFileName(const std::string& path)
         {
             return path.substr(path.find_last_of("/\\") + 1);
+        }
+
+        // However the two paths (UTF-8) are written. False when one of the files doesn't exist.
+        bool IsSameFile(const std::string& a, const std::string& b)
+        {
+            std::error_code error;
+            const std::filesystem::path first(std::u8string(a.begin(), a.end()));
+            const std::filesystem::path second(std::u8string(b.begin(), b.end()));
+            return std::filesystem::equivalent(first, second, error);
         }
 
         // Compares addresses only: node may be gone.
@@ -281,6 +291,7 @@ namespace Editor
             NodePresets::CreateDefaultScene(*mSceneRoot);
         }
         mHistory.Reset(*mSceneRoot);
+        mSceneFile.clear();
         ShowHistory();
         ResetCamera();
         mWindow->RefreshScene();
@@ -341,6 +352,7 @@ namespace Editor
         if (isNew)
         {
             mHistory.MarkClean(); // Alone in the scene, the model is what its file holds
+            mSceneFile = path;
         }
         mSelected = result.Root;
         mWindow->RefreshScene();
@@ -370,6 +382,7 @@ namespace Editor
 
     bool EditorApplication::Export(const std::string& path, const Node& node)
     {
+        mWindow->FinishEditing(); // The file holds that value too
         StopAnimations();
         ModelExportResult result;
         try
@@ -389,6 +402,12 @@ namespace Editor
         if (&node == mSceneRoot.get() && result.Warnings.empty())
         {
             mHistory.MarkSaved();
+            mSceneFile = path;
+        }
+        else if (IsSameFile(path, mSceneFile))
+        {
+            mHistory.MarkUnsaved(); // A part of the scene took the place of the whole
+            mSceneFile.clear();
         }
         mWindow->SetStatusText(
             std::format(

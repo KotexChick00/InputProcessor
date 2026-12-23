@@ -271,6 +271,7 @@ namespace Editor
 
     void InspectorPanel::FinishEditing()
     {
+        ApplyName();
         mGrid->CommitChangesFromEditor();
     }
 }

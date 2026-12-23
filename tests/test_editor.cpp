@@ -17,6 +17,7 @@
 #include <Editor/Animation/AnimatorGraphLayout.hpp>
 #include <Editor/Animation/AnimatorSelection.hpp>
 #include <Editor/Animation/TrackTargets.hpp>
+#include <Systems/Animation/AnimationSystem.hpp>
 #include <Systems/Animation/StateMachine/AnimatorTransition.hpp>
 #include <Editor/Assets/TextureLibrary.hpp>
 #include <Editor/Gizmo/LightGizmo.hpp>
@@ -405,6 +406,18 @@ static void TestHistoryStackClean()
         LoggedHistory history;
         history.Push("A");
         history.Stack.Clear(); // A new scene
+        CHECK(history.Stack.IsClean());
+    }
+    {
+        // Something else was written over the file
+        LoggedHistory history;
+        history.Push("Open");
+        history.Stack.MarkClean();
+        history.Push("A");
+        history.Stack.MarkUnsaved();
+        CHECK(history.Stack.Undo() && !history.Stack.IsClean());
+        CHECK(history.Stack.Undo() && !history.Stack.IsClean());
+        history.Stack.MarkSaved();
         CHECK(history.Stack.IsClean());
     }
 }
@@ -1378,6 +1391,32 @@ static void TestSceneHistoryPose()
     animator->Stop();
     CHECK(scene.GetX("Arm") == 100 && !scene.Commit("Stop"));
     CHECK(scene.Undo() && scene.GetX("Other") == 1 && scene.GetX("Arm") == 100 && !scene.Commit());
+}
+
+// An added animator waits for Play. Undo gives that one back, not one that starts by itself.
+static void TestSceneHistoryRestoredAnimatorWaits()
+{
+    RecordedScene scene;
+    Node* hero = scene.Add("Hero", {100, 0, 0});
+    const auto waits = [&scene]() {
+        auto* animator = scene.Root->FindChild("Hero")->GetComponent<AnimatorComponent>();
+        if (animator == nullptr)
+        {
+            return false;
+        }
+        AnimationSystem().OnFixedUpdate(0.02f);
+        return animator->IsPlayOnStart() && !animator->IsPlaying();
+    };
+    CHECK(scene.Commit("Create"));
+    AnimationEditing::AddDefaultAnimator(*hero);
+    CHECK(scene.Commit("Add Animator") && waits());
+    CHECK(scene.Undo() && scene.Redo() && waits());
+
+    hero->RemoveComponent<AnimatorComponent>();
+    CHECK(scene.Commit("Remove Animator") && scene.Undo() && waits());
+
+    scene.Root->DestroyChild(hero);
+    CHECK(scene.Commit("Delete") && scene.GetTree().empty() && scene.Undo() && waits());
 }
 
 static void TestSceneHistoryUncommitted()
@@ -3226,6 +3265,7 @@ int main(int argc, char** argv)
         {"SceneHistoryKeepsLiveNodes", TestSceneHistoryKeepsLiveNodes},
         {"SceneHistoryNothingChanged", TestSceneHistoryNothingChanged},
         {"SceneHistoryPose", TestSceneHistoryPose},
+        {"SceneHistoryRestoredAnimatorWaits", TestSceneHistoryRestoredAnimatorWaits},
         {"SceneHistoryUncommitted", TestSceneHistoryUncommitted},
         {"SceneHistorySharesRecords", TestSceneHistorySharesRecords},
         {"SceneHistoryRemoving", TestSceneHistoryRemoving},

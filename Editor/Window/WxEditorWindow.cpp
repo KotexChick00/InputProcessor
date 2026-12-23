@@ -408,8 +408,15 @@ namespace Editor
         auto* text = dynamic_cast<wxTextCtrl*>(wxWindow::FindFocus());
         if (text != nullptr && text->IsModified() && (redo ? text->CanRedo() : text->CanUndo()))
         {
-            redo ? text->Redo() : text->Undo();
-            return;
+            // It knows a single step: a second Undo would bring the typed text back, which is what Redo is for
+            const bool isUndone = text == mUndoneField && text->GetValue().utf8_string() == mUndoneText;
+            if (isUndone == redo)
+            {
+                redo ? text->Redo() : text->Undo();
+                mUndoneField = redo ? nullptr : text;
+                mUndoneText = text->GetValue().utf8_string();
+                return;
+            }
         }
         redo ? mEditor->Redo() : mEditor->Undo();
     }
@@ -433,6 +440,7 @@ namespace Editor
             return true;
         }
         FinishDrag(); // It may be the only edit
+        FinishEditing();
         return !mEditor->IsSceneChanged() || AskDiscardScene();
     }
 
