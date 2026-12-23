@@ -291,6 +291,9 @@
     <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglFrameDepthCubeBuffer.cpp">
       <Filter>Core\Systems\Renderer\Opengl</Filter>
     </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglFrameMultisampleBuffer.cpp">
+      <Filter>Core\Systems\Renderer\Opengl</Filter>
+    </ClCompile>
     <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglFrameTextureAttachment.cpp">
       <Filter>Core\Systems\Renderer\Opengl</Filter>
     </ClCompile>
@@ -731,6 +734,9 @@
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglFrameDepthCubeBuffer.hpp">
       <Filter>Core\Systems\Renderer\Opengl</Filter>
     </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglFrameMultisampleBuffer.hpp">
+      <Filter>Core\Systems\Renderer\Opengl</Filter>
+    </ClInclude>
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Opengl\OpenglFrameTextureAttachment.hpp">
       <Filter>Core\Systems\Renderer\Opengl</Filter>
     </ClInclude>
@@ -804,6 +810,9 @@
       <Filter>Core\Systems\Renderer\Resource</Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Resource\IFrameDepthCubeBuffer.hpp">
+      <Filter>Core\Systems\Renderer\Resource</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Resource\IFrameMultisampleBuffer.hpp">
       <Filter>Core\Systems\Renderer\Resource</Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Resource\IFrameTextureAttachment.hpp">

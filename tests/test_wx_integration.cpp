@@ -11,6 +11,7 @@
 #include "wx_integration/NormalMapApplication.hpp"
 #include "wx_integration/PbrMaterialApplication.hpp"
 #include "wx_integration/SkyboxApplication.hpp"
+#include "wx_integration/MsaaApplication.hpp"
 #ifdef INPUTPROCESSOR_BUILD_EDITOR
     #include "wx_integration/EditorSceneApplication.hpp"
     #include "wx_integration/EditorWindowApplication.hpp"
@@ -125,6 +126,13 @@ int main() {
         app.Run();
         assert(app.checked);
     }
+    {
+        CoreEngine::ApplicationConfiguration config{320, 240, "wx MSAA check"};
+        config.RendererConfig.ClearBufferColor = {0, 0, 0, 1};
+        MsaaApplication app(config);
+        app.Run();
+        assert(app.checked);
+    }
 #ifdef INPUTPROCESSOR_BUILD_EDITOR
     {
         CoreEngine::ApplicationConfiguration config{1100, 700, "wx editor window check"};
@@ -149,5 +157,5 @@ int main() {
     }
 #endif
     std::cout << "wx application/input/resize/embedded texture/close/shadow/light/glTF material/texture color space/"
-                 "texture sampler/normal map/PBR material/skybox/editor window/editor scene integration PASS\n";
+                 "texture sampler/normal map/PBR material/skybox/MSAA/editor window/editor scene integration PASS\n";
 }

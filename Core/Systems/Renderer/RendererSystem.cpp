@@ -48,14 +48,13 @@ namespace CoreEngine
 
     void RendererSystem::OnUpdate(float deltaTime)
     {
-        // Every frame starts cleared with the configured ClearBufferColor, even when there is nothing to draw.
-        GetRendererCommand()->ClearBuffers(ClearBufferMasks::Color | ClearBufferMasks::Depth);
-
         ECS::ComponentManager& components = ECS::ComponentManager::GetInstance();
         ECS::ComponentView<MeshComponent> meshes = components.GetEnabledComponents<MeshComponent>();
         const SkyboxComponent* skybox = SkyboxComponent::GetSceneSkybox();
+        // Every frame starts cleared with the configured ClearBufferColor, even when there is nothing to draw.
         if ((meshes.Empty() && skybox == nullptr) || !CreateDefaultResources())
         {
+            GetRendererCommand()->ClearBuffers(ClearBufferMasks::Color | ClearBufferMasks::Depth);
             return;
         }
 
@@ -74,6 +73,14 @@ namespace CoreEngine
         UpdateSoftShadowStrategy(LightManager::GetInstance().GetShadowSettings());
         UploadLights(meshes, state.Camera);
         mFrameUniformShaders.clear();
+
+        // Bound after the shadow maps were drawn, which leaves the window's framebuffer bound
+        IFrameMultisampleBuffer* sceneTarget = GetSceneTarget();
+        if (sceneTarget != nullptr)
+        {
+            sceneTarget->Bind();
+        }
+        GetRendererCommand()->ClearBuffers(ClearBufferMasks::Color | ClearBufferMasks::Depth);
 
         // The sky first, behind everything drawn after it
         if (skybox != nullptr)
@@ -114,6 +121,38 @@ namespace CoreEngine
         {
             state.BoundShader->Unuse();
         }
+        if (sceneTarget != nullptr)
+        {
+            sceneTarget->Resolve();
+        }
+    }
+
+    IFrameMultisampleBuffer* RendererSystem::GetSceneTarget()
+    {
+        const ViewPortOptions& viewport = mConfiguration.ViewPortOptions;
+        const unsigned int width = viewport.X + viewport.Width;
+        const unsigned int height = viewport.Y + viewport.Height;
+        const unsigned int samples = mConfiguration.SampleCount;
+        if (width == mSceneTargetWidth && height == mSceneTargetHeight && samples == mSceneTargetSamples)
+        {
+            return mSceneTarget.get();
+        }
+        mSceneTargetWidth = width;
+        mSceneTargetHeight = height;
+        mSceneTargetSamples = samples;
+
+        mSceneTarget.reset(); // Its memory first: both may not fit together
+        BaseFrameBufferManager* manager = mPlatform->GetFrameBufferManager();
+        if (samples <= 1 || width == 0 || height == 0 || manager == nullptr)
+        {
+            return nullptr;
+        }
+        mSceneTarget.reset(manager->CreateMultisampleFrameBuffer(width, height, samples));
+        if (mSceneTarget == nullptr)
+        {
+            IP_ENGINE_WARN("RendererSystem: no multisample framebuffer, the scene is drawn without MSAA");
+        }
+        return mSceneTarget.get();
     }
 
     void RendererSystem::DrawMesh(MeshComponent& mesh, const MeshConfigComponent* config, DrawState& state)
