@@ -34,10 +34,11 @@ Cập nhật: 2026-12-23. Code và số dòng được đối chiếu ở commit
 | `20947d1` | Undo, Redo rỗng không dừng animation |
 | `6f4482e` | Enter chốt giá trị ở ô Length và Time |
 | `33a5a83` | Kết quả thử lỗi tên state bị từ chối |
+| `ddeb814`, `56fbba4`, `82114cb` | Hai animator dùng chung giá trị nhớ; luật và changelog |
 
 ## 3. Việc tiếp theo
 
-1. **Chủ repo quyết định cách đưa nhánh vào `master`.**
+1. **Đưa nhánh vào `master`**: đã mở [KotexChick00/InputProcessor#27](https://github.com/KotexChick00/InputProcessor/pull/27). Việc còn lại xem [BAN-GIAO-PHIEN-MOI.md](BAN-GIAO-PHIEN-MOI.md).
 2. **S1 đến S4** của [RA-SOAT-SO-SANH.md](RA-SOAT-SO-SANH.md) đã sửa.
 3. **Bấm thử bằng tay** các mục "Chưa kiểm tra" ở mục 6.
 4. **Các lỗi nhỏ** ở mục 4, khi chủ repo muốn.
