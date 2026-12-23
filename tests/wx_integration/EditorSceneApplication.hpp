@@ -14,6 +14,7 @@
 #include <Systems/Animation/AnimatorComponent.hpp>
 #include <Systems/Renderer/CameraManager.hpp>
 #include <Systems/Renderer/Components/CameraComponent.hpp>
+#include <Systems/Renderer/Components/SkyboxComponent.hpp>
 #include <Systems/Transform/TransformComponent.hpp>
 #include <glm/glm.hpp>
 #include <wx/button.h>
@@ -68,6 +69,10 @@ public:
             &EditorSceneApplication::CheckQuestionBeforeLosingTheScene,
             &EditorSceneApplication::CheckWhatChangesTheScene,
             &EditorSceneApplication::ChangeFieldInInspector,
+            &EditorSceneApplication::MakeNodeWithSkybox,
+            &EditorSceneApplication::ChooseOneSkyboxFace,
+            &EditorSceneApplication::ReuseIdOfNodeWithSkybox,
+            &EditorSceneApplication::CheckSkyboxFacesOfDeletedNode,
             &EditorSceneApplication::MakeAnimatedNode,
             &EditorSceneApplication::StartPreview,
             &EditorSceneApplication::StopPreview,
@@ -279,6 +284,52 @@ private:
         grid->ChangePropertyValue(enabled, false); // As if the user had clicked it
         assert(AsksBeforeNewScene());
     }
+
+    // ----- Reused ids -----
+
+    // The field of the Inspector with this label.
+    static wxPGProperty& GetInspectorField(const wxString& label)
+    {
+        auto* grid = FindWindow<wxPropertyGrid>(FindWindow<Editor::InspectorPanel>(GetFrame()));
+        assert(grid);
+        wxPropertyGridIterator it = grid->GetIterator(wxPG_ITERATE_ALL);
+        while (!it.AtEnd() && (*it)->GetLabel() != label)
+        {
+            it++;
+        }
+        assert(!it.AtEnd());
+        return **it;
+    }
+
+    void MakeNodeWithSkybox()
+    {
+        NewScene();
+        CreateNode(Editor::NodePreset::Empty, nullptr);
+        GetSelected()->AddComponent<CoreEngine::SkyboxComponent>();
+        RefreshInspector();
+    }
+
+    // The five other faces are missing: the Inspector keeps this one until they are chosen.
+    void ChooseOneSkyboxFace()
+    {
+        const wxPGProperty& face = GetInspectorField("Right");
+        assert(face.GetValueAsString().empty());
+        face.GetGrid()->ChangePropertyValue(&face, "right.png");
+    }
+
+    void ReuseIdOfNodeWithSkybox()
+    {
+        assert(GetInspectorField("Right").GetValueAsString().Contains("right.png"));
+        const CoreEngine::ECS::EntityID id = GetSelected()->GetEntityID();
+        DeleteNode(GetSelected());
+        while (CreateNode(Editor::NodePreset::Empty, nullptr)->GetEntityID() != id) // The oldest free id comes first
+        { }
+        GetSelected()->AddComponent<CoreEngine::SkyboxComponent>();
+        RefreshInspector();
+    }
+
+    // The new node has the id of the deleted one, not its faces.
+    void CheckSkyboxFacesOfDeletedNode() { assert(GetInspectorField("Right").GetValueAsString().empty()); }
 
     // ----- Animations -----
 

@@ -26,13 +26,13 @@ namespace Editor
 
     void SkyboxInspector::Add(CoreEngine::Node& node)
     {
-        mPendingFaces.erase(node.GetEntityID());
+        mPendingFaces.erase(GetKey(node));
         node.AddComponent<SkyboxComponent>();
     }
 
     void SkyboxInspector::Remove(CoreEngine::Node& node)
     {
-        mPendingFaces.erase(node.GetEntityID());
+        mPendingFaces.erase(GetKey(node));
         ComponentInspector<SkyboxComponent>::Remove(node);
     }
 
@@ -55,7 +55,7 @@ namespace Editor
         {
             status = "Drawn (root node)";
         }
-        if (mPendingFaces.contains(node.GetEntityID()))
+        if (mPendingFaces.contains(GetKey(node)))
         {
             status += wxString::Format(" - faces %d/6 chosen", chosen);
         }
@@ -76,7 +76,7 @@ namespace Editor
         if (change.Field == SingleImageField)
         {
             // A file that can't be loaded leaves no cubemap; the rebuild shows what is actually used.
-            mPendingFaces.erase(node.GetEntityID());
+            mPendingFaces.erase(GetKey(node));
             skybox->CubeMap = mTextures.LoadCubeMap(path);
             return true;
         }
@@ -94,17 +94,22 @@ namespace Editor
             if (CoreEngine::ICubeMap* cubeMap = mTextures.LoadCubeMap(faces))
             {
                 skybox->CubeMap = cubeMap;
-                mPendingFaces.erase(node.GetEntityID());
+                mPendingFaces.erase(GetKey(node));
                 return true;
             }
         }
-        mPendingFaces[node.GetEntityID()] = faces; // Waits for the other faces (or for a fix)
+        mPendingFaces[GetKey(node)] = faces; // Waits for the other faces (or for a fix)
         return true;
+    }
+
+    SkyboxInspector::NodeKey SkyboxInspector::GetKey(const CoreEngine::Node& node)
+    {
+        return {node.GetEntityID(), node.GetActor().GetGeneration()};
     }
 
     CubemapTextureFiles SkyboxInspector::GetFaces(const CoreEngine::Node& node) const
     {
-        const auto it = mPendingFaces.find(node.GetEntityID());
+        const auto it = mPendingFaces.find(GetKey(node));
         if (it != mPendingFaces.end())
         {
             return it->second;

@@ -942,6 +942,38 @@ static bool Vec3Near(const glm::vec3& a, const glm::vec3& b, float epsilon = 1e-
     return glm::length(a - b) <= epsilon;
 }
 
+// The id of a destroyed entity comes back for another one: the actors kept from before must not reach it.
+static void TestActorOfDestroyedEntity()
+{
+    ECS::Shutdown(); // No other id waits to be used again
+    ECS::Actor destroyed = ECS::CreateActor();
+    destroyed.AddComponent<TransformComponent>();
+    ECS::Actor copy = destroyed;
+    ECS::DestroyActor(destroyed);
+    CHECK(!copy.IsValid());
+
+    ECS::Actor newer = ECS::CreateActor();
+    newer.AddComponent<TransformComponent>()->SetPosition({7, 7, 7});
+    CHECK(newer.GetID() == copy.GetID()); // The id is used again
+    CHECK(newer.IsValid() && !copy.IsValid());
+    CHECK(copy != newer && ECS::GetActor(newer.GetID()) == newer);
+
+    CHECK(copy.GetComponent<TransformComponent>() == nullptr);
+    CHECK(!copy.HasComponent<TransformComponent>() && !copy.IsComponentEnabled<TransformComponent>());
+    copy.DisableComponent<TransformComponent>();
+    CHECK(newer.IsComponentEnabled<TransformComponent>());
+    copy.RemoveComponent<TransformComponent>();
+    CHECK(newer.HasComponent<TransformComponent>());
+    copy.Destroy();
+    CHECK(newer.IsValid());
+
+    // Nor after everything was cleared and the ids start from 0 again.
+    ECS::Shutdown();
+    const ECS::Actor first = ECS::CreateActor();
+    CHECK(first.GetID() == newer.GetID() && first.IsValid() && !newer.IsValid());
+    ECS::Shutdown();
+}
+
 static void TestNodeHierarchy()
 {
     ECS::EntityManager& entities = ECS::EntityManager::GetInstance();
@@ -1720,6 +1752,7 @@ int main(int argc, char** argv)
         {"WxInputTapWithinOneFrame", TestWxInputTapWithinOneFrame},
         {"ApplicationLoop", TestApplicationLoop},
         {"ApplicationRejectsInvalidConfiguration", TestApplicationRejectsInvalidConfiguration},
+        {"ActorOfDestroyedEntity", TestActorOfDestroyedEntity},
         {"NodeHierarchy", TestNodeHierarchy},
         {"NodeTransform", TestNodeTransform},
         {"Scripts", TestScripts},
