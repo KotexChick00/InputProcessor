@@ -16,13 +16,13 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 
 | Luật (xếp theo lần thay đổi gần nhất, mới nhất trên cùng) | Thêm ở | Đổi ở |
 |---|---|---|
+| Xem animation không sửa cảnh: animator nhớ giá trị cũ và `Stop()` trả lại; Editor dừng animator trước khi xuất hoặc đổi cha của node (mục "Core architecture", Animation; mục "Build & test", "Editor") | commit này (`889c2ec`) | commit này (`44ac7ff`) (thêm: Undo và Redo cũng dừng animator; lần chốt tạm gỡ tư thế bằng `SwapSceneValues`), commit này (hash chờ điền) (thêm: nhiều animator dùng chung một giá trị nhớ) |
 | Undo và Redo là `Editor/History`: so cảnh với bản ghi, không giữ con trỏ node hay `EntityID` trần, không include wx, `Panels`, `Window`, `EditorApplication` (mục "Build & test", "Editor") | commit này (`44ac7ff`) | chưa có |
 | Loại component mới, hoặc trường mới của component, vật liệu, controller hay clip, phải có trong bản ghi của lịch sử (mục "Build & test", "Editor") | commit này (`44ac7ff`) | chưa có |
 | Đổi tên hoặc đổi cha của node đi qua `TrackTargets` (mục "Build & test", "Editor") | commit này (`44ac7ff`) | chưa có |
 | Giữ một entity để dùng sau thì giữ `ECS::Actor`, không giữ `EntityID` trần (mục "Core architecture", ECS) | commit này (`44ac7ff`) | chưa có |
 | Thuộc tính chỉ là dạng khác của giá trị component đang giữ thì nối bằng `SetStored` (mục "Core architecture", Animation, Properties) | commit này (`44ac7ff`) | chưa có |
 | Chỗ sửa cảnh kết thúc bằng một lần chốt có tên (`CommitEdit`); chỉ hỏi trước khi bỏ một cảnh đã đổi (mục "Build & test", "Editor") | commit này (`889c2ec`) | commit này (`44ac7ff`) (`MarkSceneChanged()` không còn; ghi giá trị trước rồi mới chốt, mỗi lần chốt là một bước Undo) |
-| Xem animation không sửa cảnh: animator nhớ giá trị cũ và `Stop()` trả lại; Editor dừng animator trước khi xuất hoặc đổi cha của node (mục "Core architecture", Animation; mục "Build & test", "Editor") | commit này (`889c2ec`) | commit này (`44ac7ff`) (thêm: Undo và Redo cũng dừng animator; lần chốt tạm gỡ tư thế bằng `SwapSceneValues`) |
 | Panel Animator/Animation; node phải báo `NodeRemoving` trước khi bị hủy, panel giữ animator bằng `AnimatorSelection` (mục "Editor") | commit này (b038bbf) | commit này (`5ba8329`) (thêm: mỗi loại đối tượng được chọn một lớp inspector, dùng chung `NoAnimatorPage`), commit này (`44ac7ff`) (thêm: Undo và Redo cũng báo `NodeRemoving`, qua `SceneHistory`) |
 | Test Animation có executable riêng `test_animation`; `AnimationEditing`, `AnimatorSelection` là nguồn Editor của `test_editor` (mục "Build & test") | commit này (b038bbf) | commit này (`5ba8329`) (mô tả: thêm `AnimatorGraphLayout`), commit này (`44ac7ff`) (mô tả: thêm `TrackTargets`) |
 | `test_editor` là nơi đặt logic Editor | `b17b4b4` | `013afc2` (mô tả: thêm `ModelImport`, `NodeBounds`), commit này (`9471549`) (mô tả: thêm `ModelExport`), commit này (`44ac7ff`) (mô tả: thêm `Editor/History`) |
@@ -68,6 +68,19 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 | Phân tầng `Core/` ← `Domain/` ← `Editor/` | `ba81bb0` (khi đó chỉ có `Core/`, `Domain/`, Editor là tool trên `Core/`) | `013afc2`, commit này (`9471549`) (Editor được dùng `Domain/` ở thêm một chỗ: `ModelExport`; header chung cũng không được chứa RapidJSON) |
 
 ---
+
+## commit này (hash chờ điền): hai animator trên một thuộc tính dùng chung giá trị nhớ
+
+Loại: **đổi thiết kế** (mục "Core architecture", Animation).
+
+Commit gốc của luật "`Stop()` trả lại giá trị cũ": `889c2ec`; của `SwapSceneValues`: `44ac7ff`. Commit code đi kèm (làm trước): `ddeb814`.
+
+| | Trước | Sau (commit này (hash chờ điền)) |
+|---|---|---|
+| Nhiều animator ghi cùng một thuộc tính của một node | (`889c2ec`) mỗi animator nhớ riêng; animator ghi sau nhớ tư thế của animator ghi trước, nên `Stop()` để tư thế đó lại trong cảnh | dùng chung một giá trị nhớ, là giá trị trước khi bất kỳ animator nào ghi; chỉ được trả lại khi animator cuối cùng còn giữ nó dừng |
+| `SwapSceneValues` | (`44ac7ff`) mỗi animator tráo bản nhớ của mình, nên lần chốt ghi tư thế của một animator vào cảnh | giá trị dùng chung chỉ được tráo một lần, dù bao nhiêu animator giữ nó |
+
+Đối chiếu: luật "new code that writes an animated property goes through that backup" giữ nguyên. Test `AnimatorStopTwoAnimators` thuộc nhóm `AnimatorStop*` và `SceneHistoryPoseOfTwoAnimators` thuộc nhóm `SceneHistory*`, đã có trong danh sách test phải giữ đạt. Không thấy luật nào khác mâu thuẫn.
 
 ## commit này (`44ac7ff`): Undo và Redo của Editor, sửa L7 và L8
 
