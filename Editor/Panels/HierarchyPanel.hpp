@@ -32,7 +32,9 @@ namespace Editor
         wxTreeItemId FindItem(const wxTreeItemId& from, const CoreEngine::Node* node) const;
         // The live node of the item, or null.
         CoreEngine::Node* GetNode(const wxTreeItemId& item) const;
-        void ShowAddMenu(CoreEngine::Node* parent);
+        // The "+ Add" button: a new node at the root, like the Create menu. "Add Child" of a node's own menu makes a
+        // child.
+        void ShowAddMenu();
 
         void OnSelectionChanged(wxTreeEvent& event);
         void OnBeginLabelEdit(wxTreeEvent& event);

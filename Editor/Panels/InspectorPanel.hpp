@@ -8,6 +8,11 @@ class wxTextCtrl;
 class wxPropertyGrid;
 class wxPropertyGridEvent;
 
+namespace CoreEngine
+{
+    class Node;
+}
+
 namespace Editor
 {
     class EditorApplication;
@@ -26,6 +31,8 @@ namespace Editor
         void SetEditor(EditorApplication* editor);
         // Shows the editor's selected node again (also from an event of the grid, see PropertyGridRebuilder).
         void Rebuild();
+        // Called before node (and its descendants) is destroyed.
+        void NodeRemoving(const CoreEngine::Node& node);
 
     private:
         void FillGrid();
@@ -35,6 +42,9 @@ namespace Editor
 
     private:
         EditorApplication* mEditor = nullptr; // Borrowed
+        // The node the fields were filled for, which every edit goes to. It isn't always the selected one: the grid
+        // gives the value still being typed in it when it is rebuilt, and by then another node is selected.
+        CoreEngine::Node* mShownNode = nullptr;
         std::vector<Unique<IComponentInspector>> mInspectors;
         wxTextCtrl* mName = nullptr;
         wxButton* mAddButton = nullptr;

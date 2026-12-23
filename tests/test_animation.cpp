@@ -515,6 +515,157 @@ static void TestAnimatorStateMachine()
     ECS::Shutdown();
 }
 
+// Steps the way the Application does: fixed steps, then one sample.
+static void StepAnimators(int count)
+{
+    AnimationSystem system;
+    for (int i = 0; i < count; ++i)
+    {
+        system.OnFixedUpdate(0.02f);
+    }
+    system.OnUpdate(0.f);
+}
+
+// Grow (scale 2) and Idle (x = 3): each state animates a property the other one doesn't.
+static Shared<AnimatorController> MakePosesController()
+{
+    Shared<AnimatorController> controller = std::make_shared<AnimatorController>("Poses");
+    const Shared<AnimationClip> grow = controller->CreateClip("Grow", AnimationWrapMode::Loop);
+    grow->AddTrack<glm::vec3>("", "Transform.Scale")->AddKey(0.f, glm::vec3(2.f));
+    const Shared<AnimationClip> idle = controller->CreateClip("Idle", AnimationWrapMode::Loop);
+    idle->AddTrack<glm::vec3>("", "Transform.Position")->AddKey(0.f, {3.f, 0.f, 0.f});
+    controller->AddState("Grow", grow);
+    controller->AddState("Idle", idle);
+    return controller;
+}
+
+// Stop gives every property the animator wrote to the value it had before, also the ones of a state left long ago.
+static void TestAnimatorStopGivesValuesBack()
+{
+    {
+        const Unique<Node> root = Node::Create("Hero");
+        TransformComponent* transform = root->AddComponent<TransformComponent>();
+        transform->SetPosition({100.f, 0.f, 0.f});
+        AnimatorComponent* animator = root->AddComponent<AnimatorComponent>(MakePosesController());
+
+        animator->Play();
+        StepAnimators(1);
+        CHECK(Vec3Near(transform->GetScale(), glm::vec3(2.f)));
+        CHECK(animator->Play("Idle"));
+        StepAnimators(1);
+        CHECK(NearlyEqual(transform->GetPosition().x, 3.f));
+        animator->Stop();
+        StepAnimators(1);
+        CHECK(!animator->IsPlaying() && animator->GetCurrentStateName() == "Grow");
+        CHECK(NearlyEqual(transform->GetPosition().x, 100.f));
+        CHECK(Vec3Near(transform->GetScale(), glm::vec3(1.f)));
+
+        // The next Stop gives back what was set in between, not the values of the first time.
+        transform->SetPosition({50.f, 0.f, 0.f});
+        CHECK(animator->Play("Idle"));
+        StepAnimators(1);
+        animator->Stop();
+        StepAnimators(1);
+        CHECK(NearlyEqual(transform->GetPosition().x, 50.f));
+    }
+    ECS::Shutdown();
+}
+
+// An animator that doesn't play leaves the node alone: one that never started, and a stopped one whose controller is
+// edited.
+static void TestAnimatorStoppedWritesNothing()
+{
+    {
+        const Unique<Node> root = Node::Create("Hero");
+        const TransformComponent* transform = root->AddComponent<TransformComponent>();
+        AnimatorComponent* animator = root->AddComponent<AnimatorComponent>(MakePosesController());
+        animator->SetPlayOnStart(false);
+        StepAnimators(2);
+        CHECK(Vec3Near(transform->GetScale(), glm::vec3(1.f)));
+
+        animator->Stop();
+        StepAnimators(1);
+        animator->GetController()->AddParameter("Speed", AnimatorParameterSpec::Float);
+        StepAnimators(1);
+        CHECK(Vec3Near(transform->GetScale(), glm::vec3(1.f)));
+
+        // A paused one still shows its pose after such an edit.
+        animator->Play();
+        StepAnimators(1);
+        animator->Pause();
+        CHECK(animator->Play("Idle"));
+        animator->Pause();
+        animator->GetController()->AddParameter("Grounded", AnimatorParameterSpec::Bool);
+        StepAnimators(1);
+        CHECK(NearlyEqual(transform->GetPosition().x, 3.f));
+    }
+    ECS::Shutdown();
+}
+
+// The Editor's clip preview: Stop gives back what the clips wrote, at once.
+static void TestAnimatorStopAfterPreview()
+{
+    {
+        const Unique<Node> root = Node::Create("Hero");
+        TransformComponent* transform = root->AddComponent<TransformComponent>();
+        transform->SetPosition({100.f, 0.f, 0.f});
+        AnimatorComponent* animator = root->AddComponent<AnimatorComponent>(MakePosesController());
+        animator->Pause();
+        animator->PreviewClip(*animator->GetController()->FindClip("Idle"), 0.f);
+        animator->PreviewClip(*animator->GetController()->FindClip("Grow"), 0.f);
+        CHECK(NearlyEqual(transform->GetPosition().x, 3.f) && NearlyEqual(transform->GetScale().x, 2.f));
+        animator->Stop();
+        CHECK(NearlyEqual(transform->GetPosition().x, 100.f) && NearlyEqual(transform->GetScale().x, 1.f));
+    }
+    ECS::Shutdown();
+}
+
+// Two properties of the same rotation: the second one is first written when the first has already turned the node.
+static void TestAnimatorStopSharedRotation()
+{
+    {
+        const Unique<Node> root = Node::Create("Hero");
+        TransformComponent* transform = root->AddComponent<TransformComponent>();
+        const glm::quat before = glm::angleAxis(0.7f, glm::vec3(0.f, 0.f, 1.f));
+        transform->SetRotation(before);
+        const Shared<AnimatorController> controller = std::make_shared<AnimatorController>("Turns");
+        const Shared<AnimationClip> euler = controller->CreateClip("Euler", AnimationWrapMode::Loop);
+        euler->AddTrack<glm::vec3>("", "Transform.RotationEuler")->AddKey(0.f, {0.f, 1.f, 0.f});
+        const Shared<AnimationClip> quaternion = controller->CreateClip("Quaternion", AnimationWrapMode::Loop);
+        quaternion->AddTrack<glm::quat>("", "Transform.Rotation")
+            ->AddKey(0.f, glm::angleAxis(1.f, glm::vec3(1.f, 0.f, 0.f)));
+        AnimatorComponent* animator = root->AddComponent<AnimatorComponent>(controller);
+        animator->PreviewClip(*euler, 0.f);
+        animator->PreviewClip(*quaternion, 0.f);
+        CHECK(std::fabs(glm::dot(transform->GetRotation(), before)) < 0.99f);
+        animator->Stop();
+        CHECK(std::fabs(glm::dot(transform->GetRotation(), before)) > 0.9999f);
+    }
+    ECS::Shutdown();
+}
+
+// A node destroyed while it was animated is left out, and the new node of the same name keeps its own values.
+static void TestAnimatorStopWithoutTarget()
+{
+    {
+        const Unique<Node> root = Node::Create("Hero");
+        root->AddComponent<TransformComponent>();
+        Node* arm = root->CreateChild("Arm");
+        arm->AddComponent<TransformComponent>();
+        const Shared<AnimatorController> controller = std::make_shared<AnimatorController>("Wave");
+        const Shared<AnimationClip> wave = controller->CreateClip("Wave", AnimationWrapMode::Loop);
+        wave->AddTrack<glm::vec3>("Arm", "Transform.Position")->AddKey(0.f, {3.f, 0.f, 0.f});
+        AnimatorComponent* animator = root->AddComponent<AnimatorComponent>(controller);
+        animator->PreviewClip(*wave, 0.f);
+        root->DestroyChild(arm);
+        TransformComponent* other = root->CreateChild("Arm")->AddComponent<TransformComponent>();
+        other->SetPosition({7.f, 0.f, 0.f});
+        animator->Stop();
+        CHECK(NearlyEqual(other->GetPosition().x, 7.f));
+    }
+    ECS::Shutdown();
+}
+
 // The states left keep their identity when another one is removed, although their indices shift.
 static void TestAnimatorRemoveState()
 {
@@ -905,6 +1056,11 @@ int main(int argc, char** argv)
         {"AnimationClip", TestAnimationClip},
         {"AnimatorConditions", TestAnimatorConditions},
         {"AnimatorStateMachine", TestAnimatorStateMachine},
+        {"AnimatorStopGivesValuesBack", TestAnimatorStopGivesValuesBack},
+        {"AnimatorStoppedWritesNothing", TestAnimatorStoppedWritesNothing},
+        {"AnimatorStopAfterPreview", TestAnimatorStopAfterPreview},
+        {"AnimatorStopSharedRotation", TestAnimatorStopSharedRotation},
+        {"AnimatorStopWithoutTarget", TestAnimatorStopWithoutTarget},
         {"AnimatorRemoveState", TestAnimatorRemoveState},
         {"AnimatorSetParameter", TestAnimatorSetParameter},
         {"AnimatorCrossFade", TestAnimatorCrossFade},

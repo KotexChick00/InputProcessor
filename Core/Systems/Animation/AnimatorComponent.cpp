@@ -44,7 +44,8 @@ namespace CoreEngine
         SyncController();
         ResetParameters();
         mCurrent = StartState(mController != nullptr ? mController->GetDefaultState() : NoIndex);
-        mNeedsSample = true;
+        mBackup.Restore();
+        mNeedsSample = false;
     }
 
     bool AnimatorComponent::Play(std::string_view stateName)
@@ -328,14 +329,26 @@ namespace CoreEngine
 
         mBound = true;
         mBoundVersion = mController->GetVersion();
-        mNeedsSample = true;
+        mNeedsSample = mNeedsSample || IsPosing(); // Not a stopped one, which shows nothing of its clips
     }
 
     void AnimatorComponent::PreviewClip(const AnimationClip& clip, float time)
     {
         if (Node* root = GetNode())
         {
-            clip.Sample(*root, time);
+            SampleClip(*root, clip, time);
+        }
+    }
+
+    void AnimatorComponent::SampleClip(Node& root, const AnimationClip& clip, float time)
+    {
+        for (const Unique<IAnimationTrack>& track : clip.GetTracks())
+        {
+            if (Node* target = AnimationClip::ResolveTarget(root, track->GetTargetPath()))
+            {
+                mBackup.Keep(*target, *track);
+                track->Apply(*target, time);
+            }
         }
     }
 
@@ -353,7 +366,6 @@ namespace CoreEngine
         {
             mStarted = true;
             mPlaying = mPlayOnStart;
-            mNeedsSample = true;
         }
         if (!mPlaying || mCurrent.State == NoIndex)
         {
@@ -566,7 +578,7 @@ namespace CoreEngine
         {
             if (currentClip != nullptr)
             {
-                currentClip->Sample(*root, currentTime);
+                SampleClip(*root, *currentClip, currentTime);
             }
             return;
         }
@@ -589,6 +601,7 @@ namespace CoreEngine
                 continue;
             }
 
+            mBackup.Keep(*target, *track);
             if (pair.To != nullptr && pair.From != nullptr)
             {
                 pair.To->ApplyBlended(*target, *pair.From, pair.Snapshot != nullptr ? 0.f : currentTime, nextTime, weight);

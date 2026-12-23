@@ -101,7 +101,13 @@ namespace Editor
         void DispatchMouseScroll(const CoreEngine::WindowMouseScrollEventContext& context);
         void DispatchResize(const CoreEngine::WindowSizeEventContext& context);
 
+    protected:
+        // Asks whether the edits of the scene may be lost; true: yes. A test answers here instead of in a dialog.
+        virtual bool AskDiscardScene();
+
     private:
+        // True when the scene may go: it has no edits to lose, or the user agrees to lose them.
+        bool ConfirmDiscardScene();
         void CreateMenuBar();
         wxWindow* CreateToolBar();
         void OnMenu(wxCommandEvent& event);

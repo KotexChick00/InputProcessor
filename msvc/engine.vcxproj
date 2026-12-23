@@ -57,6 +57,7 @@
     <ClCompile Include="$(IPRoot)Core\Memory\PoolAllocator.cpp" />
     <ClCompile Include="$(IPRoot)Core\Memory\StackAllocator.cpp" />
     <ClCompile Include="$(IPRoot)Core\Scene\Node.cpp" />
+    <ClCompile Include="$(IPRoot)Core\Systems\Animation\AnimatedValueBackup.cpp" />
     <ClCompile Include="$(IPRoot)Core\Systems\Animation\AnimationClip.cpp" />
     <ClCompile Include="$(IPRoot)Core\Systems\Animation\AnimationSystem.cpp" />
     <ClCompile Include="$(IPRoot)Core\Systems\Animation\AnimatorComponent.cpp" />
@@ -174,6 +175,7 @@
     <ClInclude Include="$(IPRoot)Core\Memory\StackAllocator.hpp" />
     <ClInclude Include="$(IPRoot)Core\Scene\Node.hpp" />
     <ClInclude Include="$(IPRoot)Core\Scene\NodeComponent.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Systems\Animation\AnimatedValueBackup.hpp" />
     <ClInclude Include="$(IPRoot)Core\Systems\Animation\AnimationClip.hpp" />
     <ClInclude Include="$(IPRoot)Core\Systems\Animation\AnimationSystem.hpp" />
     <ClInclude Include="$(IPRoot)Core\Systems\Animation\AnimationTrack.hpp" />

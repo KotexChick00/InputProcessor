@@ -2,6 +2,7 @@
 #include "ExitOnFailure.hpp"
 #include "wx_integration/InputApplication.hpp"
 #include "wx_integration/ShadowApplication.hpp"
+#include "wx_integration/ShadowMapFailureApplication.hpp"
 #include "wx_integration/LightApplication.hpp"
 #include "wx_integration/GltfMaterialApplication.hpp"
 #include "wx_integration/TextureColorSpaceApplication.hpp"
@@ -9,6 +10,10 @@
 #include "wx_integration/NormalMapApplication.hpp"
 #include "wx_integration/PbrMaterialApplication.hpp"
 #include "wx_integration/SkyboxApplication.hpp"
+#ifdef INPUTPROCESSOR_BUILD_EDITOR
+    #include "wx_integration/EditorSceneApplication.hpp"
+    #include "wx_integration/EditorWindowApplication.hpp"
+#endif
 #include <cstdlib>
 #include <iostream>
 
@@ -37,6 +42,18 @@ int main() {
         config.RendererConfig.DepthOptions.PassFunc = CoreEngine::DepthPassFunc::Less;
         config.RendererConfig.DepthOptions.Operation = CoreEngine::DepthOperation::ReadAndWrite;
         ShadowApplication app(config);
+        app.Run();
+        assert(app.checked);
+    }
+    {
+        CoreEngine::ApplicationConfiguration config{320, 240, "wx shadow map failure check"};
+        config.RendererConfig.DepthOptions.Enabled = true;
+        config.RendererConfig.DepthOptions.PassFunc = CoreEngine::DepthPassFunc::Less;
+        config.RendererConfig.DepthOptions.Operation = CoreEngine::DepthOperation::ReadAndWrite;
+        auto* platform = new OversizedRendererPlatform(); // The application takes ownership
+        config.RenderAPI = CoreEngine::RenderAPI::Injection;
+        config.InjectedRendererPlatform = platform;
+        ShadowMapFailureApplication app(config, platform);
         app.Run();
         assert(app.checked);
     }
@@ -98,6 +115,29 @@ int main() {
         app.Run();
         assert(app.checked);
     }
+#ifdef INPUTPROCESSOR_BUILD_EDITOR
+    {
+        CoreEngine::ApplicationConfiguration config{1100, 700, "wx editor window check"};
+        config.RendererConfig.DepthOptions.Enabled = true;
+        config.RendererConfig.DepthOptions.PassFunc = CoreEngine::DepthPassFunc::Less;
+        config.RendererConfig.DepthOptions.Operation = CoreEngine::DepthOperation::ReadAndWrite;
+        auto* window = new Editor::WxEditorWindow(); // The application takes ownership
+        config.WindowPlatformSpec = CoreEngine::WindowPlatformSpec::Injection;
+        config.InjectedWindow = window;
+        EditorWindowApplication app(config, *window);
+        app.Run();
+        assert(app.checked);
+    }
+    {
+        CoreEngine::ApplicationConfiguration config{1100, 700, "wx editor scene check"};
+        auto* window = new AnsweringEditorWindow(); // The application takes ownership
+        config.WindowPlatformSpec = CoreEngine::WindowPlatformSpec::Injection;
+        config.InjectedWindow = window;
+        EditorSceneApplication app(config, *window);
+        app.Run();
+        assert(app.checked);
+    }
+#endif
     std::cout << "wx application/input/resize/embedded texture/close/shadow/light/glTF material/texture color space/"
-                 "texture sampler/normal map/PBR material/skybox integration PASS\n";
+                 "texture sampler/normal map/PBR material/skybox/editor window/editor scene integration PASS\n";
 }

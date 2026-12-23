@@ -1,4 +1,5 @@
 #include <Editor/EditorApplication.hpp>
+#include <Editor/Animation/AnimationEditing.hpp>
 #include <Editor/Camera/EditorCameraScript.hpp>
 #include <Editor/Scene/ModelExport.hpp>
 #include <Editor/Scene/ModelImport.hpp>
@@ -84,7 +85,9 @@ namespace Editor
     {
         mCameraActor = CoreEngine::ECS::CreateActor();
         mCameraActor.AddComponent<CoreEngine::TransformComponent>();
-        mCameraActor.AddComponent<CoreEngine::CameraComponent>()->SetPerspective(glm::radians(60.0f), 0.05f, 1000.0f);
+        mCameraActor.AddComponent<CoreEngine::CameraComponent>()->SetPerspective(
+            glm::radians(60.0f), EditorCameraScript::MinNearClip, EditorCameraScript::MinFarClip
+        ); // The script moves the clip planes
         mCameraScript = CoreEngine::ScriptComponent::AddTo<EditorCameraScript>(mCameraActor, GetInput(), *mWindow);
         CoreEngine::CameraManager::GetInstance().SetMainCamera(mCameraActor.GetID());
     }
@@ -144,6 +147,10 @@ namespace Editor
             {
                 const bool snap = keyboard.CheckIsHeld(KeyboardKey::LeftControl) || keyboard.CheckIsHeld(KeyboardKey::RightControl);
                 mGizmo.Drag(position, snap);
+                if (position != mClickStart)
+                {
+                    MarkSceneChanged(); // A click on a handle moves nothing
+                }
             }
             else
             {
@@ -238,6 +245,7 @@ namespace Editor
         {
             NodePresets::CreateDefaultScene(*mSceneRoot);
         }
+        mSceneChanged = false;
         ResetCamera();
         mWindow->RefreshScene();
     }
@@ -259,6 +267,7 @@ namespace Editor
         // The importer creates the model's textures through the resource manager the texture library already reaches.
         CoreEngine::BaseResourceManager* resources = mTextures.GetResourceManager();
 
+        const bool isEmpty = mSceneRoot->GetChildCount() == 0;
         ModelImportResult result;
         try
         {
@@ -292,6 +301,10 @@ namespace Editor
             mTextures.Register(texture.Texture, texture.Origin);
         }
 
+        if (!isEmpty)
+        {
+            MarkSceneChanged(); // Alone in the scene, the model is what its file holds
+        }
         mSelected = result.Root;
         mWindow->RefreshScene();
         FocusSelected();
@@ -310,8 +323,17 @@ namespace Editor
         return mSelected != nullptr && Export(path, *mSelected);
     }
 
+    void EditorApplication::StopAnimations()
+    {
+        if (AnimationEditing::StopAnimators(*mSceneRoot))
+        {
+            RefreshInspector();
+        }
+    }
+
     bool EditorApplication::Export(const std::string& path, const Node& node)
     {
+        StopAnimations();
         ModelExportResult result;
         try
         {
@@ -327,6 +349,10 @@ namespace Editor
             mWindow->SetStatusText(std::format("Couldn't export '{}'", path));
             return false;
         }
+        if (&node == mSceneRoot.get() && result.Warnings.empty())
+        {
+            mSceneChanged = false;
+        }
         const std::string name = path.substr(path.find_last_of("/\\") + 1);
         mWindow->SetStatusText(std::format("Exported '{}': {} nodes, {} meshes{}", name, result.NodeCount, result.MeshCount, DescribeWarnings(result.Warnings.size())));
         return true;
@@ -340,7 +366,8 @@ namespace Editor
         }
         if (!ContainsNode(parent))
         {
-            parent = mSelected != nullptr ? mSelected : mSceneRoot.get();
+            // Not the selected node: that is the one just created, and it would hold the next one
+            parent = mSceneRoot.get();
         }
 
         Node* node = parent->CreateChild(MakeUniqueChildName(*parent, GetNodePresetName(preset)));
@@ -356,6 +383,7 @@ namespace Editor
             node->GetComponent<CoreEngine::TransformComponent>()->SetPosition(glm::vec3(pivot.x, height, pivot.z));
         }
 
+        MarkSceneChanged();
         mSelected = node;
         mWindow->RefreshScene();
         mWindow->SetStatusText(std::format("Created '{}'", node->GetName()));
@@ -369,14 +397,14 @@ namespace Editor
             return;
         }
 
-        Node* parent = node->GetParent();
         if (mSelected == node || node->IsAncestorOf(mSelected))
         {
-            mSelected = parent != mSceneRoot.get() ? parent : nullptr;
+            mSelected = nullptr; // Not the parent: pressing Delete once more would delete it too
         }
         const std::string name = node->GetName();
         mWindow->NodeRemoving(*node);
-        parent->DestroyChild(node);
+        node->GetParent()->DestroyChild(node);
+        MarkSceneChanged();
         mWindow->RefreshScene();
         mWindow->SetStatusText(std::format("Deleted '{}'", name));
     }
@@ -388,6 +416,7 @@ namespace Editor
             return;
         }
         node->SetName(name);
+        MarkSceneChanged();
         mWindow->RefreshScene();
     }
 
@@ -397,15 +426,23 @@ namespace Editor
         {
             return false;
         }
+        StopAnimations();
         if (!node->SetParent(newParent, true))
         {
             return false;
         }
+        MarkSceneChanged();
         mWindow->RefreshScene();
         return true;
     }
 
     void EditorApplication::NotifyComponentsChanged()
+    {
+        MarkSceneChanged();
+        RefreshInspector();
+    }
+
+    void EditorApplication::RefreshInspector()
     {
         mWindow->RefreshInspector();
     }

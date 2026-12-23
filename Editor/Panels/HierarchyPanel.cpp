@@ -61,7 +61,7 @@ namespace Editor
         {
             if (mEditor != nullptr)
             {
-                ShowAddMenu(mEditor->GetSelected());
+                ShowAddMenu();
             }
         });
         deleteButton->Bind(wxEVT_BUTTON, [this](wxCommandEvent&)
@@ -180,14 +180,14 @@ namespace Editor
         return data != nullptr && mEditor->ContainsNode(data->NodeRef) ? data->NodeRef : nullptr;
     }
 
-    void HierarchyPanel::ShowAddMenu(Node* parent)
+    void HierarchyPanel::ShowAddMenu()
     {
         wxMenu menu;
         AppendPresets(menu);
         const int id = GetPopupMenuSelectionFromUser(menu);
         if (mEditor != nullptr && IsPresetID(id))
         {
-            mEditor->CreateNode(static_cast<NodePreset>(id - ID_AddFirst), parent);
+            mEditor->CreateNode(static_cast<NodePreset>(id - ID_AddFirst), nullptr);
         }
     }
 

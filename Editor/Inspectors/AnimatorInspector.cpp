@@ -10,6 +10,15 @@ namespace Editor
         AnimationEditing::AddDefaultAnimator(node);
     }
 
+    void AnimatorInspector::Remove(CoreEngine::Node& node)
+    {
+        if (AnimatorComponent* animator = node.GetComponent<AnimatorComponent>())
+        {
+            animator->Stop();
+        }
+        ComponentInspector::Remove(node);
+    }
+
     void AnimatorInspector::Populate(PropertyBuilder& builder, const CoreEngine::Node& node)
     {
         const AnimatorComponent* animator = node.GetComponent<AnimatorComponent>();

@@ -107,7 +107,7 @@ namespace Editor
                 if (animator->IsPlaying())
                 {
                     animator->Pause();
-                    NotifyChanged(); // The inspector shows the values where it paused
+                    mEditor->RefreshInspector(); // Shows the values where it paused
                 }
                 else
                 {
@@ -123,7 +123,7 @@ namespace Editor
                 animator->Stop();
                 UpdateStatus();
                 mGrids->Request(); // Parameter values back to the defaults
-                NotifyChanged();
+                mEditor->RefreshInspector();
             }
         });
         addParameterButton->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { OnAddParameter(); });

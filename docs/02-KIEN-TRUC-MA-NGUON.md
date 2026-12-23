@@ -579,7 +579,9 @@ flowchart LR
 
 Hai importer cùng cài đặt `ISceneImporter`; nơi cần đọc một file (`Editor/Scene/ModelImport`) hỏi `SceneImporterFactory`, không gọi thẳng một importer.
 
-`AssimpSceneImporter` (mới) khác `AssimpModelImporter` (cũ): giữ **cây node** với transform cục bộ, trong khi bản cũ nướng transform vào đỉnh và trả `RenderModel`. Nó không đọc animation, camera, skin, morph target, đèn ambient và area, điểm và đường, map độ trong suốt, gồ ghề (bump) và phát sáng, bộ UV thứ hai và phép biến đổi UV; mỗi phần như vậy có trong file, cũng như ảnh không đọc được, có một mục trong `ImportedScene::Warnings`, như importer glTF.
+`AssimpSceneImporter` (mới) khác `AssimpModelImporter` (cũ): giữ **cây node** với transform cục bộ, trong khi bản cũ nướng transform vào đỉnh và trả `RenderModel`. Nó không đọc animation, camera, skin, morph target, đèn ambient và area, điểm và đường, map độ trong suốt và gồ ghề (bump), map và màu phát sáng, bộ UV thứ hai và phép biến đổi UV; mỗi phần như vậy có trong file, cũng như ảnh không đọc được, có một mục trong `ImportedScene::Warnings`, như importer glTF.
+
+**Vệt sáng của vật liệu Phong** (`ReadHighlight`): `Specular` = màu specular × hệ số của nó (FBX và 3DS), `Shininess` = số mũ trong file. `Ks 0 0 0` cho vật nhám. Giữ mặc định của `ImportedPhong` (0,3 và 32) khi file không có thông tin này: Assimp tự đặt màu trắng cho STL và PLY nhưng không cho số mũ. Vật liệu Lambert của COLLADA không có vệt sáng.
 
 ### Từ vật liệu của file đến trạng thái vẽ
 
@@ -733,10 +735,12 @@ flowchart TB
 
 - **Hai nhóm entity**: *cảnh* (cây `Node` dưới `mSceneRoot`, thứ người dùng chỉnh sửa) và *actor của editor* (camera, gizmo, lưới) nằm ngoài cây, không bao giờ được chọn, lưu hay liệt kê.
 - **Lệnh giữa hai frame**: panel và menu chạy trong `PollEvents`, gọi các lệnh của `EditorApplication` (`CreateNode`, `DeleteNode`, `RenameNode`, `ReparentNode`, `ImportModel`, `ExportScene`, `ExportSelected`, `Select`, `FocusSelected`, ...). Sau mỗi lệnh, editor báo cửa sổ làm tươi những gì nó hiển thị.
+- **Node mới nằm ở gốc cảnh**, dù đang chọn node nào (menu Create, nút "+ Add"). Chỉ "Add Child" trong menu chuột phải của Hierarchy tạo node con.
+- **Hỏi trước khi bỏ cảnh**: `EditorApplication::IsSceneChanged()` cho biết cảnh có chỗ sửa nào chưa nằm trong file không. File > New Scene, File > Exit và nút đóng cửa sổ chỉ hỏi khi có. Lệnh sửa node, ô của Inspector, gizmo và chỗ sửa clip đánh dấu cảnh đã đổi (`MarkSceneChanged`, `NotifyComponentsChanged`); cảnh mới, model mở vào cảnh trống và cảnh vừa xuất trọn mà không có cảnh báo thì chưa đổi. Panel Lighting và việc xem animation không tính. Lưu ý: file xuất là glTF, nên thứ nó không chứa được sẽ thành cảnh báo và cảnh vẫn bị coi là chưa lưu.
 - **Editor là công cụ**, nên là nơi duy nhất (cùng `GridGizmo`) được tới `SystemManager::GetSystem<RendererSystem>()`: `Assets/TextureLibrary` lấy `GetResourceManager()` từ đó; phần còn lại của Editor (kể cả nhập model) hỏi `TextureLibrary`.
 - **Panel Lighting** chỉnh cấu hình chung của cả cảnh (ambient, `ShadowSettings`) qua `EditorApplication`, rồi tới `LightManager` (singleton của `Core/`, không phải system). Cấu hình này không gắn với Node gốc (khác Skybox) và `NewScene` không đặt lại nó.
 - **Không dựng lại grid sau khi một ô combo đổi** (sửa ở `635d042`): xóa wxPropertyGrid (`Clear`) khi control combo của ô vừa đổi còn sống làm nó vẽ danh sách lựa chọn đã bị giải phóng (crash). Vì vậy `IComponentInspector::Apply` không bao giờ trả `true` cho một ô `AddEnum` (Camera hiện cả Field Of View lẫn Size), và panel Lighting cập nhật giá trị tại chỗ (`RefreshShadowValues`) thay vì dựng lại.
-- **Hai panel animation** (khung dưới, View > Animation) sửa thẳng `AnimatorController` của node đang chọn hoặc node cha gần nhất có animator, và được gọi mỗi frame qua `WxEditorWindow::TickAnimationPanels`. Ai hủy node phải gọi `WxEditorWindow::NodeRemoving(node)` **trước** (`DeleteNode`, `NewScene` đã làm), để panel không giữ node đã giải phóng. Cách dùng: [mục 8 của tài liệu 04](04-ANIMATION.md#8-dùng-trong-editor).
+- **Hai panel animation** (khung dưới, View > Animation) sửa thẳng `AnimatorController` của node đang chọn hoặc node cha gần nhất có animator, và được gọi mỗi frame qua `WxEditorWindow::TickAnimationPanels`. Ai hủy node phải gọi `WxEditorWindow::NodeRemoving(node)` **trước** (`DeleteNode`, `NewScene` đã làm), để panel không giữ node đã giải phóng. Xem animation không sửa cảnh: `Stop` trả lại giá trị cũ, và `StopAnimations` chạy trước khi xuất cảnh hoặc đổi cha của node. Cách dùng: [mục 8 của tài liệu 04](04-ANIMATION.md#8-dùng-trong-editor).
 - **Đo hiệu năng**: ô bên phải thanh trạng thái hiện FPS và thời gian một frame (ms), trung bình mỗi 0,5 giây. Phần tính nằm trong `Viewport/FrameStatistics` (không có đồng hồ riêng, nhận `Time::GetDeltaTime()`). Thời gian nạp model hiện sau File > Open Model, đo trong `ModelImport::Load` (`ModelImportResult::LoadMilliseconds`).
 - Gizmo là mesh màu đỉnh kèm `MeshConfigComponent`: tay cầm di chuyển/xoay/tỉ lệ và tia đèn vẽ chồng lên cảnh (blending bật, kiểm tra độ sâu tắt); hộp bao vùng chọn đặc, **có** kiểm tra độ sâu và tắt `CastShadows`; lưới dùng `RenderOrder = −1` để nằm dưới các gizmo blending khác.
 
@@ -789,21 +793,21 @@ Gõ tên không có đuôi `.glb` hay `.gltf` thì đuôi của bộ lọc đang
 | Con lăn | thu phóng về điểm trục |
 | Nhấp chuột trái | chọn node dưới con trỏ |
 | W / E / R (không bay) | gizmo di chuyển / xoay / tỉ lệ |
-| F | căn camera vào node chọn |
-| Delete / Esc | xóa node / bỏ chọn |
+| F | căn camera vào node chọn, dù lớn cỡ nào: hai mặt cắt theo khoảng cách |
+| Delete / Esc | xóa node, xong không chọn node nào / bỏ chọn |
 | Ctrl khi kéo gizmo | làm tròn bước |
 
 Phím chỉ tới được `EditorApplication` khi viewport đang có tiêu điểm.
 
 ### Inspector
 
-`InspectorPanel::SetEditor` đăng ký một `IComponentInspector` cho mỗi loại component: `Transform`, `Mesh` (chỉ đọc: số đỉnh, số chỉ số; thêm Mesh là thêm một khối lập phương), `Material` (ô của Phong hoặc của PBR, tùy dữ liệu vật liệu; màu tuyến tính của PBR hiện dạng đã mã hóa qua `DisplayColor`, ảnh nạp theo không gian màu của ô), `MeshConfig` (hiện tên "Render States", có `Cast Shadows`), `DirectionalLight`, `PointLight`, `SpotLight` (cả ba có `Cast Shadows`, `Shadow Bias`; đèn thêm từ Editor bật sẵn `CastShadows`, đèn đọc từ file thì tắt), `Camera` (luôn hiện cả Field Of View và Size), `Skybox` (một ảnh hoặc sáu mặt, qua `TextureLibrary`), `Animator` (controller, `Speed`, `Play On Start`). Panel tạo cho mỗi component của node đang chọn một hạng mục (kèm hộp Enabled) và gọi `Populate` để điền thuộc tính; mỗi thay đổi gửi về `Apply`. Menu "thêm component" liệt kê các inspector mà node chưa có (`Has`).
+`InspectorPanel::SetEditor` đăng ký một `IComponentInspector` cho mỗi loại component: `Transform`, `Mesh` (chỉ đọc: số đỉnh, số chỉ số; thêm Mesh là thêm một khối lập phương), `Material` (ô của Phong hoặc của PBR, tùy dữ liệu vật liệu; màu tuyến tính của PBR hiện dạng đã mã hóa qua `DisplayColor`, ảnh nạp theo không gian màu của ô), `MeshConfig` (hiện tên "Render States", có `Cast Shadows`), `DirectionalLight`, `PointLight`, `SpotLight` (cả ba có `Cast Shadows`, `Shadow Bias`; đèn thêm từ Editor bật sẵn `CastShadows`, đèn đọc từ file thì tắt), `Camera` (luôn hiện cả Field Of View và Size), `Skybox` (một ảnh hoặc sáu mặt, qua `TextureLibrary`), `Animator` (controller, `Speed`, `Play On Start`). Panel tạo cho mỗi component của node đang chọn một hạng mục (kèm hộp Enabled) và gọi `Populate` để điền thuộc tính; mỗi thay đổi gửi về `Apply`, luôn cho node đã điền vào lưới (`mShownNode`): ô đang gõ dở được ghi khi lưới đóng, lúc đó node đang chọn có thể đã là node khác. Menu "thêm component" liệt kê các inspector mà node chưa có (`Has`).
 
 Cột phải của `AnimatorPanel` hiện thứ đang chọn trên đồ thị; mỗi loại có một lớp trong `Inspectors/`: `AnimatorControllerInspector`, `AnimatorStateInspector` (cả Any State), `AnimatorTransitionInspector`. Mỗi ô được gắn ngay lúc tạo với một `PropertyEdit`, tức là việc phải làm khi giá trị của nó đổi, nên không có chỗ nào phải tìm lại ô theo tên. Quy tắc không cần wx (đổi tên state, chọn mode cho condition) nằm trong `AnimationEditing` và có test. `PropertyGridRebuilder` là nơi duy nhất hoãn việc dựng lại lưới cho tới khi ô đang sửa được đóng (`InspectorPanel` và `AnimatorPanel` dùng chung), còn `NoAnimatorPage` là trang trống chung của hai panel animation.
 
 ### Preset
 
-`NodePreset`: `Empty`, `Cube`, `Plane`, `Sphere`, `Cylinder`, `DirectionalLight`, `PointLight`, `SpotLight`, `Camera`. Mọi preset có `TransformComponent`; hình khối có thêm `MeshComponent` (lưới từ `MeshPrimitives::Make`) + `MeshMaterialComponent` Phong. `NewScene(true)` thêm cảnh mẫu (mặt đất, khối lập phương, hình cầu, mặt trời).
+`NodePreset`: `Empty`, `Cube`, `Plane`, `Sphere`, `Cylinder`, `DirectionalLight`, `PointLight`, `SpotLight`, `Camera`. Mọi preset có `TransformComponent`; hình khối có thêm `MeshComponent` (lưới từ `MeshPrimitives`) + `MeshMaterialComponent` Phong. Mọi preset có tỉ lệ 1; `Plane` rộng 5 m ngay trong lưới, để node đặt dưới nó không bị kéo giãn. `NewScene(true)` thêm cảnh mẫu (mặt đất, khối lập phương, hình cầu, mặt trời).
 
 ## 12. Test
 
@@ -813,11 +817,11 @@ Test **không dùng framework**: mỗi bộ có một `main()` gọi các hàm `
 
 | Bộ test | Cần cửa sổ/GL? | Bao phủ |
 |---|---|---|
-| `test_core` | không | `EventDispatcher`, Logger, Time, các bộ cấp phát (`Linear/Stack/Pool/MemoryManager/MemoryChunkManager`), input wx (máy trạng thái phím/chuột), vòng lặp `Application` (có renderer/cửa sổ giả), `Node`, `TransformComponent`, `Script` (kể cả `OnFixedUpdate`), `SystemManager` (kể cả `FixedUpdate`), bố cục cubemap, skybox của Node gốc, cấp ô bóng (`LightBlockShadowSlots`) |
-| `test_animation` | không | `Core/Systems/Animation`: nội suy, track, clip, thuộc tính, điều kiện, máy trạng thái, chuyển mượt, thứ tự sau `ScriptSystem` |
-| `test_engine_logic` | không | camera cũ (`OrbitCamera` và điều khiển), máy trạng thái input wx, nhập model: UV, texture fallback, `alphaMode`, blending, vật liệu PBR và `KHR_materials_unlit` của glTF, wrap mode, `doubleSided`, điểm/đường lẫn trong mesh, alpha màu diffuse của COLLADA, tangent và normal map, cây node, animation của node, camera, node ẩn, glTF thật; ghi glTF, xuất rồi mở lại (`GltfExport*`), đọc cây `Node` và clip của animator (`NodeTree*`) |
+| `test_core` | không | `EventDispatcher`, Logger, Time, các bộ cấp phát (`Linear/Stack/Pool/MemoryManager/MemoryChunkManager`), input wx (máy trạng thái phím/chuột), vòng lặp `Application` (có renderer/cửa sổ giả), `Node` (kể cả số thế hệ của entity), `TransformComponent`, `Script` (kể cả `OnFixedUpdate`), `SystemManager` (kể cả `FixedUpdate`), bố cục cubemap, skybox của Node gốc, cấp ô bóng (`LightBlockShadowSlots`) |
+| `test_animation` | không | `Core/Systems/Animation`: nội suy, track, clip, thuộc tính, điều kiện, máy trạng thái, chuyển mượt, thứ tự sau `ScriptSystem`, `Stop` trả lại giá trị cũ |
+| `test_engine_logic` | không | camera cũ (`OrbitCamera` và điều khiển), máy trạng thái input wx, nhập model: UV, texture fallback, `alphaMode`, blending, vật liệu PBR và `KHR_materials_unlit` của glTF, wrap mode, `doubleSided`, điểm/đường lẫn trong mesh, alpha màu diffuse của COLLADA, vệt sáng của vật liệu Phong, tangent và normal map, cây node, animation của node, camera, node ẩn, glTF thật; ghi glTF, xuất rồi mở lại (`GltfExport*`), đọc cây `Node` và clip của animator (`NodeTree*`) |
 | `test_editor` | không | `MeshPrimitives`, `NodePresets`, `NodeBounds`, `ModelImport` (kể cả texture và nguồn của chúng), `ViewportPicker`, các gizmo, `TextureLibrary` (kể cả `Register`), `FrameStatistics`, `AnimationEditing`, `AnimatorSelection`, công cụ trên model nhập |
-| `test_wx_integration` | **có** (màn hình + OpenGL 4.1) | wx + GL thật: shader Phong và PBR, texture nhúng, input wx, framebuffer màu và độ sâu, bóng Directional/Point (Hard, PCF, đổi kích thước map), skybox không lộ cạnh giữa các mặt |
+| `test_wx_integration` | **có** (màn hình + OpenGL 4.1) | wx + GL thật: shader Phong và PBR, texture nhúng, input wx, framebuffer màu và độ sâu, bóng Directional/Point (Hard, PCF, đổi kích thước map), skybox không lộ cạnh giữa các mặt; Editor với cửa sổ và panel thật (`EditorWindowApplication`: ô Inspector đang gõ dở, xóa node, căn camera vào model lớn; `EditorSceneApplication`: node mới nằm ở gốc, câu hỏi trước khi bỏ cảnh, xem animation không sửa cảnh) |
 
 Test nhập model dùng fixture trong `tests/assets` (đường dẫn qua `TEST_ASSET_DIR`), chia hai nhóm: `models/<định dạng>/` (model mẫu để xem, mỗi định dạng một thư mục) và `features/` (tệp kiểm tính năng khác, không phải để xem model: `gltf/`, `glb/`, `textures/`, `skybox/`). Nhóm tính năng có `features/gltf/alpha_modes.gltf`/`.bin` (ba quad: hướng UV, nền đặc, đĩa alpha `BLEND`) và bản `MASK` `features/gltf/alpha_modes_mask.gltf` (`alphaCutoff` 0,3), và `features/gltf/animation.gltf` (hai animation: `LINEAR`, `STEP` và `CUBICSPLINE`, có node trùng tên và tên có `/`). `tests/assets/features/skybox/` là bộ ảnh có nhãn để kiểm skybox bằng mắt (chưa test nào đọc).
 

@@ -22,8 +22,8 @@ namespace Editor
         static CoreEngine::MeshData Make(PrimitiveShape shape);
 
         static CoreEngine::MeshData MakeCube();
-        // On the XZ plane, facing +Y.
-        static CoreEngine::MeshData MakePlane();
+        // On the XZ plane, facing +Y, size meters across.
+        static CoreEngine::MeshData MakePlane(float size = 1.0f);
         static CoreEngine::MeshData MakeSphere(unsigned int segments = 32, unsigned int rings = 16);
         // Along Y, with caps.
         static CoreEngine::MeshData MakeCylinder(unsigned int segments = 32);

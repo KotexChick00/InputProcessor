@@ -21,6 +21,8 @@ namespace CoreEngine
 
         ViewPortSize GetViewPortSize() const override;
         FrameBufferID GetFrameBufferId() const override;
+        // False when Opengl could not create it (e.g. no memory left): the OpenglFrameBufferManager frees it then.
+        CORE_FORCE_INLINE bool IsComplete() const { return mIsComplete; }
 
         IFrameTextureAttachment* GetColorAttachment() override;
 
@@ -33,6 +35,7 @@ namespace CoreEngine
         GLuint mRbo{0};
         unsigned int mWidth{0};
         unsigned int mHeight{0};
+        bool mIsComplete{false};
         Unique<OpenglFrameTextureAttachment> mAttachment;
 
         friend class OpenglFrameBufferManager; // Only the manager creates framebuffers

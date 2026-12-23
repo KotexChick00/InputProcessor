@@ -24,7 +24,8 @@ namespace Editor
     // AnimatorComponent): the clip library of its controller, the tracks of a clip (a property of a node of the
     // animated subtree) and their keys on a timeline. Add Key records the current value of the property (set it with
     // the gizmo or the inspector) at the playhead. Preview plays the clip alone (PreviewClip), without the state
-    // machine, and scrubbing applies the clip at that time.
+    // machine, and scrubbing applies the clip at that time. The nodes only show the clip: they get their own values
+    // back from Stop, and when the panel turns to another clip or animator or is hidden.
     class AnimationPanel : public wxPanel
     {
     public:
@@ -42,6 +43,8 @@ namespace Editor
         void NodeRemoving(const CoreEngine::Node& removed);
         // Shows a clip of the current controller (double click on a state of the Animator panel).
         void ShowClip(const Shared<CoreEngine::AnimationClip>& clip);
+        // Gives the nodes the clip moved their own values back.
+        void EndPreview();
 
     private:
         CoreEngine::AnimatorComponent* GetAnimator() const;
@@ -57,9 +60,14 @@ namespace Editor
         void UpdateTimeline();
         // Moves the playhead and applies the clip there.
         void SetPreviewTime(float time);
-        void StopPreview();
+        // Stops the clock of the preview; the nodes stay where the clip put them.
+        void PausePreview();
+        // The controls of a preview that is over: playhead at 0, nothing shown.
+        void ResetPreview();
         // The clip was edited: inspector and Animator panel refresh.
         void NotifyChanged();
+        // The same refresh when the clip only moved the nodes.
+        void ShowPreviewedValues();
 
         void OnNewClip();
         void OnRenameClip();
@@ -77,7 +85,8 @@ namespace Editor
         size_t mKeyIndex = CoreEngine::IAnimationTrack::NoKey;
         float mTime = 0.f;           // Playhead (seconds in the clip)
         float mPreviewClock = 0.f;   // Unwrapped preview time
-        bool mPreviewing = false;
+        bool mPreviewing = false;    // The clip runs
+        bool mShowsClip = false;     // The nodes show mClip at mTime, running or not
 
         NoAnimatorPage* mEmpty = nullptr;
         wxPanel* mContent = nullptr;

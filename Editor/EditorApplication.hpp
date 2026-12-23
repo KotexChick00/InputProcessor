@@ -46,19 +46,29 @@ namespace Editor
         // False (logged, shown in the status bar) when the file can't be read; true when the user cancelled that choice.
         bool ImportModel(const std::string& path);
         // Writes the scene to a .glb or .gltf file (see ModelExport). False (logged, shown in the status bar) when it
-        // can't be written.
+        // can't be written. Stops the animations first: the file gets the scene, not the pose they are in.
         bool ExportScene(const std::string& path);
         // The same for the selected node and its subtree, which keep their place in the scene. False when none is selected.
         bool ExportSelected(const std::string& path);
-        // A new node under parent (null: the selected node, else the root), selected. Returns it.
+        // A new node under parent (null: the root, whatever is selected), selected. Returns it.
         CoreEngine::Node* CreateNode(NodePreset preset, CoreEngine::Node* parent);
-        // Destroys the node and its subtree; the root can't be deleted.
+        // Destroys the node and its subtree; the root can't be deleted. Nothing is selected when the selected node was in
+        // it.
         void DeleteNode(CoreEngine::Node* node);
         void RenameNode(CoreEngine::Node* node, const std::string& name);
-        // Moves node under newParent, keeping its world transform. False when not allowed (root, own subtree).
+        // Moves node under newParent, keeping its world transform. False when not allowed (root, own subtree). Stops
+        // the animations first, which would give the node a transform relative to its old parent back.
         bool ReparentNode(CoreEngine::Node* node, CoreEngine::Node* newParent);
-        // Call after a component of a node was added, removed or changed outside the inspector.
+        // Call after a component of a node was added, removed or changed outside the inspector: an edit of the scene.
         void NotifyComponentsChanged();
+        // Shows the values the components have now. For the ones an animation wrote, which are no edit.
+        void RefreshInspector();
+        // Whether the scene holds edits that are in no file: New Scene and closing the window ask before they lose
+        // them. A new scene has none, nor has a model opened into an empty one or a scene just exported whole (without
+        // a warning). The settings of the Lighting panel aren't part of the scene.
+        CORE_FORCE_INLINE bool IsSceneChanged() const { return mSceneChanged; }
+        // Call after an edit that neither the functions above nor NotifyComponentsChanged made.
+        CORE_FORCE_INLINE void MarkSceneChanged() { mSceneChanged = true; }
 
         // --- Selection ---
         CORE_FORCE_INLINE CoreEngine::Node* GetSelected() const { return mSelected; }
@@ -93,6 +103,8 @@ namespace Editor
         void CreateEditorCamera();
         void HandleViewportInput();
         static std::string MakeUniqueChildName(const CoreEngine::Node& parent, const std::string& name);
+        // Stops every animator of the scene, which gives the nodes their own values back.
+        void StopAnimations();
         // node: the scene root, or the node to write alone.
         bool Export(const std::string& path, const CoreEngine::Node& node);
 
@@ -100,6 +112,7 @@ namespace Editor
         WxEditorWindow* mWindow;            // Borrowed (owned by the Application)
         Unique<CoreEngine::Node> mSceneRoot;
         CoreEngine::Node* mSelected = nullptr; // In mSceneRoot's tree, or null
+        bool mSceneChanged = false;
         CoreEngine::ECS::Actor mCameraActor;
         EditorCameraScript* mCameraScript = nullptr; // Owned by mCameraActor's ScriptComponent
         TransformGizmo mGizmo;

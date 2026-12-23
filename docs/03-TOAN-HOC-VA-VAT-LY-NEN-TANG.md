@@ -264,7 +264,7 @@ Phụ thuộc theo `1/d`: **gần camera, độ sâu thay đổi rất nhanh; xa
 | 100 | 0,9991 | 0,9996 |
 | 1000 (mặt xa) | 1,0000 | 1,0000 |
 
-**95% dải độ sâu đã dùng hết trong 1 m đầu tiên.** Hệ quả thực tế: độ chính xác độ sâu ở xa kém. Với bộ đệm 24-bit (phụ thuộc phần cứng), tại `d = 100` hai bề mặt phải cách nhau khoảng `0,012` m mới phân biệt được; gần hơn sẽ **z-fighting** (hai mặt chập chờn). Hai cách giảm: tăng `N` (near xa camera hơn) và giảm `F`. Tỉ lệ `F/N` mới là thứ quyết định độ chính xác, không phải riêng `F`.
+**95% dải độ sâu đã dùng hết trong 1 m đầu tiên.** Hệ quả thực tế: độ chính xác độ sâu ở xa kém. Với bộ đệm 24-bit (phụ thuộc phần cứng), tại `d = 100` hai bề mặt phải cách nhau khoảng `0,012` m mới phân biệt được; gần hơn sẽ **z-fighting** (hai mặt chập chờn). Khoảng cách đó xấp xỉ `d² / (N · 2²⁴)`: cách giảm là tăng `N` (near xa camera hơn), còn `F` hầu như không ảnh hưởng khi `F` lớn hơn `N` nhiều. Vì vậy camera Editor dời cả hai mặt cắt ra xa khi lùi khỏi một model lớn ([mục 17](#17-camera-như-máy-ảnh-lỗ-kim)).
 
 ### Bỏ chiếu (unproject)
 
@@ -574,7 +574,7 @@ Phép chiếu phối cảnh mô hình **máy ảnh lỗ kim**: mọi tia đi qua
 
 - **FOV dọc `fovY`** là tham số; FOV ngang suy ra từ tỉ lệ khung hình `A`: `fovX = 2·atan( tan(fovY/2) · A )`. Ví dụ `fovY = 60°`, màn hình 16:9 ⇒ `fovX ≈ 91,5°`.
 - **Kích thước biểu kiến tỉ lệ nghịch với khoảng cách**: một vật cao `S` ở độ sâu `d` chiếm `H · S / (2 d tan(fovY/2))` pixel trên màn hình cao `H` pixel. Đúng với chia cho `w` ở mục 5.
-- **FOV lớn** làm cảnh rộng hơn nhưng méo cạnh nhiều hơn; **FOV nhỏ** như ống kính tele, ép khoảng cách. Camera Editor dùng `60°`, near `0,05`, far `1000`.
+- **FOV lớn** làm cảnh rộng hơn nhưng méo cạnh nhiều hơn; **FOV nhỏ** như ống kính tele, ép khoảng cách. Camera Editor dùng `60°`; near ít nhất `0,05` m và far ít nhất `1000` m. Khi camera ở xa, near = khoảng cách × 0,0005 và far = 10 × số lớn hơn giữa khoảng cách và bán kính lớn nhất đã căn vào (`EditorCameraScript`), nên model dài hàng km vẫn hiện trọn.
 - Camera **không mô phỏng** độ sâu trường ảnh, mờ chuyển động hay phơi sáng: mọi thứ đều nét.
 
 ## 18. Động học và thời gian

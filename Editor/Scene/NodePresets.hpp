@@ -29,6 +29,12 @@ namespace Editor
         static void Apply(CoreEngine::Node& node, NodePreset preset);
         // Adds a MeshComponent of the shape and a Phong MeshMaterialComponent.
         static void AddPrimitiveMesh(CoreEngine::Node& node, PrimitiveShape shape, const CoreEngine::ColorRGBA& color = CoreEngine::ColorRGBA(0.8f, 0.8f, 0.8f));
+        // The same with a mesh made by the caller.
+        static void AddMesh(
+            CoreEngine::Node& node,
+            CoreEngine::MeshData mesh,
+            const CoreEngine::ColorRGBA& color = CoreEngine::ColorRGBA(0.8f, 0.8f, 0.8f)
+        );
         // A ground, a cube, a sphere and a sun under root.
         static void CreateDefaultScene(CoreEngine::Node& root);
     };

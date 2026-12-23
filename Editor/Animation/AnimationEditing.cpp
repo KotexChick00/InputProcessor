@@ -71,6 +71,20 @@ namespace Editor
         return animator;
     }
 
+    bool AnimationEditing::StopAnimators(Node& root)
+    {
+        bool stopped = false;
+        root.Traverse([&stopped](Node& node) {
+            AnimatorComponent* animator = node.GetComponent<AnimatorComponent>();
+            if (animator != nullptr && (animator->IsPlaying() || animator->IsPosing()))
+            {
+                animator->Stop();
+                stopped = true;
+            }
+        });
+        return stopped;
+    }
+
     std::string AnimationEditing::MakeUniqueName(const std::string& base, const std::vector<std::string>& names)
     {
         const auto isUsed = [&names](const std::string& name) { return std::find(names.begin(), names.end(), name) != names.end(); };
@@ -149,6 +163,13 @@ namespace Editor
     {
         std::vector<CoreEngine::AnimatorTransition>* transitions = controller.GetTransitions(fromState);
         return transitions != nullptr && transition < transitions->size() ? &(*transitions)[transition] : nullptr;
+    }
+
+    size_t AnimationEditing::MoveKey(CoreEngine::IAnimationTrack& track, size_t key, float time)
+    {
+        time = std::max(time, 0.0f);
+        const size_t existing = track.FindKey(time);
+        return existing == CoreEngine::IAnimationTrack::NoKey || existing == key ? track.SetKeyTime(key, time) : key;
     }
 
     bool AnimationEditing::RenameState(

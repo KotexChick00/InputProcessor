@@ -12,7 +12,7 @@ Trong Editor, menu **File → Open Model... (Ctrl+O)** dùng hộp thoại hệ 
 
 Menu **File → Export Scene... (Ctrl+E)** ghi cả cảnh ra `.glb` (một file) hoặc `.gltf` (kèm `.bin` và thư mục `_textures`); mở lại trong Editor vẫn như cũ. **File → Export Selected Node... (Ctrl+Shift+E)** chỉ ghi node đang chọn và cây con của nó, ở đúng chỗ của nó trong cảnh. Clip của animator được ghi khi nó đổi vị trí, góc xoay hay tỉ lệ. Skybox, script, máy trạng thái và track khác của animator không được ghi, thanh trạng thái sẽ báo khi cảnh có chúng.
 
-glTF/GLB được đọc bằng importer của dự án (`GltfSceneImporter`), định dạng khác bằng Assimp (`AssimpSceneImporter`); cả hai đi qua `ModelNodeBuilder`. Đọc được: mesh, transform của node, normal, UV, vertex color, màu base color, vật liệu PBR metallic-roughness của glTF (kèm occlusion, emissive và `KHR_materials_unlit`), texture diffuse/specular/normal của định dạng khác (file ngoài hoặc PNG/JPEG nhúng; đường dẫn texture gãy, hay gặp ở FBX, được tìm lại theo tên file cạnh model hoặc trong thư mục `textures`), đèn, camera và trạng thái ẩn của node (`KHR_node_visibility`; cả hai chỉ từ glTF/GLB), và `alphaMode` của glTF (`OPAQUE`, `MASK` với `alphaCutoff`, `BLEND`). Vật liệu glTF được chiếu sáng theo PBR, định dạng khác theo Phong; chưa có ánh sáng từ ảnh môi trường (IBL). Chưa đọc bones/skin của file, animation của định dạng ngoài glTF, emissive của FBX/OBJ và texture opacity. Chỉ tam giác được vẽ: điểm và đường trong file bị bỏ qua.
+glTF/GLB được đọc bằng importer của dự án (`GltfSceneImporter`), định dạng khác bằng Assimp (`AssimpSceneImporter`); cả hai đi qua `ModelNodeBuilder`. Đọc được: mesh, transform của node, normal, UV, vertex color, màu base color, vật liệu PBR metallic-roughness của glTF (kèm occlusion, emissive và `KHR_materials_unlit`), màu specular, độ bóng và texture diffuse/specular/normal của định dạng khác (file ngoài hoặc PNG/JPEG nhúng; đường dẫn texture gãy, hay gặp ở FBX, được tìm lại theo tên file cạnh model hoặc trong thư mục `textures`), đèn, camera và trạng thái ẩn của node (`KHR_node_visibility`; cả hai chỉ từ glTF/GLB), và `alphaMode` của glTF (`OPAQUE`, `MASK` với `alphaCutoff`, `BLEND`). Vật liệu glTF được chiếu sáng theo PBR, định dạng khác theo Phong; chưa có ánh sáng từ ảnh môi trường (IBL). Chưa đọc bones/skin của file, animation của định dạng ngoài glTF, emissive của FBX/OBJ và texture opacity. Chỉ tam giác được vẽ: điểm và đường trong file bị bỏ qua.
 
 Engine có hệ thống animation riêng: keyframe trên thuộc tính của component (vị trí, góc xoay, tỉ lệ, đèn, vật liệu, camera), phát bằng máy trạng thái kiểu Unity Animator. Tạo và sửa trong Editor ở khung **View → Animation**, hoặc bằng code; xem [docs/04-ANIMATION.md](docs/04-ANIMATION.md). Animation của node trong file glTF được đọc thành clip (bấm Play để xem). File → Export Scene ghi clip của node trở lại; máy trạng thái (tham số, transition) chưa lưu được ra file.
 
@@ -115,6 +115,8 @@ Cả hai chương trình đều không nhận đường dẫn model hay tuỳ ch
 | Căn camera vào vật đang chọn | F |
 | Xoá node đang chọn | Del |
 
+Node tạo từ menu Create nằm ở gốc cảnh; muốn tạo node con thì chuột phải vào node cha trong Hierarchy → Add Child. New Scene, Exit và nút đóng cửa sổ chỉ hỏi khi cảnh có chỗ sửa chưa xuất ra file.
+
 ### Thư viện camera `Domain/Camera`
 
 Hai đoạn dưới nói về thư viện camera `Domain/Camera` (`OrbitCamera`, `InputMap`, state machine). Hiện chỉ các test và `examples/gltf_viewer.cpp` (không còn được build) dùng nó; Editor dùng `EditorCameraScript` riêng, còn `DomainDemo` có camera và điều khiển riêng trong `main.cpp`.
@@ -142,7 +144,7 @@ Bộ kiểm thử bao gồm:
 - Đọc GLTF thật: data URI, buffer/texture ngoài, GLB với PNG nhúng, transform node, file lỗi/không tồn tại, đuôi viết hoa và handler không có fallback, texture dùng chung và import lặp lại.
 - Tích hợp wx: event input qua cửa sổ thật, resize, mất focus, upload texture nhúng, yêu cầu đóng qua API, nút đóng cửa sổ và mở lại ứng dụng; input ổn định cho controller và framebuffer màu của nhóm. Menu File: item Open/Exit tồn tại, menu event Open đi hết đường dialog (giả lập) → callback → `EventDispatcher`.
 - Importer và cây node: hình học tương đương giữa cây và bản gộp phẳng, quy ước UV, tìm lại texture có đường dẫn gãy, `alphaMode` và blending, wrap mode, `doubleSided`, normal map, điểm/đường lẫn trong mesh, alpha màu diffuse của COLLADA (`test_engine_logic`); logic Editor và công cụ trên model nạp từ file (`test_editor`, chạy không cần display).
-- Animation: nội suy, track, clip, máy trạng thái, chuyển mượt (`test_animation`, chạy không cần display).
+- Animation: nội suy, track, clip, máy trạng thái, chuyển mượt, `Stop` trả lại giá trị cũ (`test_animation`, chạy không cần display).
 
 Các fixture nhỏ trong `tests/assets` chia hai nhóm: `models/<định dạng>/` (model mẫu để xem, mỗi định dạng một thư mục) và `features/` (tệp kiểm tính năng khác: glTF/GLB cho alpha, đèn, shear, texture; ảnh; skybox). Một phần lấy từ `test/models` của Assimp (giấy phép từng tệp chưa kiểm); không cần tải model khi build.
 

@@ -331,7 +331,17 @@ static void TestNodePresets()
         CHECK(sphere->GetComponent<MeshComponent>()->GetVertexCount() == MeshPrimitives::MakeSphere().GetVertexCount());
         const PhongMaterialData* material = sphere->GetComponent<MeshMaterialComponent>()->GetMaterialDataAs<PhongMaterialData>();
         CHECK(material != nullptr && NearlyEqual(material->Diffuse.Alpha, 1.0f));
-        CHECK(NearlyEqual(root->FindChild("Plane")->GetComponent<TransformComponent>()->GetScale(), glm::vec3(5.0f, 1.0f, 5.0f)));
+
+        // The plane is 5 m wide in its mesh, not in its scale: a scale would stretch every node placed under it.
+        Node* plane = root->FindChild("Plane");
+        CHECK(NearlyEqual(plane->GetComponent<TransformComponent>()->GetScale(), glm::vec3(1.0f)));
+        glm::vec3 minimum;
+        glm::vec3 maximum;
+        CHECK(NodeBounds::GetWorldBounds(*plane, minimum, maximum));
+        CHECK(NearlyEqual(minimum, glm::vec3(-2.5f, 0.0f, -2.5f)) && NearlyEqual(maximum, glm::vec3(2.5f, 0.0f, 2.5f)));
+        const Node* cubeOnPlane = MakeCube(*plane, "Cube", glm::vec3(0.0f));
+        CHECK(NodeBounds::GetWorldBounds(*cubeOnPlane, minimum, maximum));
+        CHECK(NearlyEqual(maximum - minimum, glm::vec3(1.0f)));
 
         // Lights shine down; the camera looks at the middle of the scene.
         CHECK(root->FindChild("Directional Light")->GetComponent<TransformComponent>()->GetForward().y < -0.5f);
@@ -415,6 +425,42 @@ static void TestAnimationEditing()
     CHECK(AnimationEditing::GetParameterSpecNames().size() == 4);
 }
 
+// Before an export: the file gets the scene, not the pose an animation is in.
+static void TestAnimationEditingStopAnimators()
+{
+    {
+        const Unique<Node> root = Node::Create("Scene");
+        CHECK(!AnimationEditing::StopAnimators(*root));
+        std::vector<Node*> nodes = {root->CreateChild("Body")};
+        nodes.push_back(nodes.front()->CreateChild("Arm"));
+        for (Node* node : nodes) // One animator below the other
+        {
+            node->AddComponent<TransformComponent>()->SetPosition(glm::vec3(100.0f, 0.0f, 0.0f));
+            AnimatorComponent* animator = AnimationEditing::AddDefaultAnimator(*node);
+            const Shared<AnimationClip>& clip = animator->GetController()->GetClips().front();
+            clip->AddTrack<glm::vec3>("", "Transform.Position")->AddKey(0.0f, glm::vec3(3.0f, 0.0f, 0.0f));
+            animator->GetController()->AddParameter("Speed", AnimatorParameterSpec::Float);
+            animator->SetFloat("Speed", 2.0f);
+        }
+        const auto getX = [&nodes](size_t i) {
+            return nodes[i]->GetComponent<TransformComponent>()->GetPosition().x;
+        };
+        AnimatorComponent* body = nodes[0]->GetComponent<AnimatorComponent>();
+        AnimatorComponent* arm = nodes[1]->GetComponent<AnimatorComponent>();
+
+        // Nothing plays: the values tried in the Animator panel stay
+        CHECK(!AnimationEditing::StopAnimators(*root));
+        CHECK(NearlyEqual(body->GetFloat("Speed"), 2.0f));
+
+        body->Play();
+        arm->PreviewClip(*arm->GetController()->GetClips().front(), 0.0f);
+        CHECK(NearlyEqual(getX(1), 3.0f));
+        CHECK(AnimationEditing::StopAnimators(*root));
+        CHECK(!body->IsPlaying() && !arm->IsPosing() && NearlyEqual(getX(1), 100.0f));
+    }
+    ECS::Shutdown();
+}
+
 // The rules behind the fields of a state and of a condition in the Animator panel.
 static void TestAnimationEditingStates()
 {
@@ -470,6 +516,58 @@ static void TestAnimationEditingConditions()
     CHECK(describe() == "Grounded If");                                                     // It doesn't fit a Bool
     AnimationEditing::SetConditionParameter(*transition, 1, controller.GetParameters()[0]); // No such condition
     CHECK(transition->GetConditions().size() == 1 && describe() == "Grounded If");
+}
+
+// Dragging a key on the timeline moves it a step at a time, over the keys in its way.
+static void TestAnimationEditingMoveKey()
+{
+    using CoreEngine::IAnimationTrack;
+    CoreEngine::AnimationClip clip("Move");
+    auto* track = clip.AddTrack<glm::vec3>("", "Transform.Position");
+    CHECK(track != nullptr);
+    if (track == nullptr)
+    {
+        return;
+    }
+    const auto valueAt = [track](float time) {
+        const size_t key = track->FindKey(time);
+        return key != IAnimationTrack::NoKey ? track->GetKey(key).Value.x : -1.0f;
+    };
+    const auto reset = [track]() {
+        while (track->GetKeyCount() > 0)
+        {
+            track->RemoveKey(0);
+        }
+        track->AddKey(0.0f, glm::vec3(1.0f), CoreEngine::KeyInterpolationSpec::EaseIn);
+        track->AddKey(0.5f, glm::vec3(2.0f));
+        track->AddKey(1.0f, glm::vec3(3.0f));
+    };
+    const auto drag = [track](size_t key, int from, int to) { // Hundredths of a second, as the timeline snaps
+        for (int step = from; step != to; step += to > from ? 1 : -1)
+        {
+            key = AnimationEditing::MoveKey(*track, key, static_cast<float>(step + (to > from ? 1 : -1)) / 100.0f);
+        }
+        return key;
+    };
+
+    // Past the key at 0.5 s, which stays as it was; the moved one keeps its value and interpolation
+    reset();
+    CHECK(drag(0, 0, 60) == 1);
+    CHECK(track->GetKeyCount() == 3 && valueAt(0.5f) == 2.0f && valueAt(0.6f) == 1.0f && valueAt(1.0f) == 3.0f);
+    CHECK(track->GetKeyInterpolation(1) == CoreEngine::KeyInterpolationSpec::EaseIn);
+    // And back again
+    CHECK(drag(1, 60, 20) == 0);
+    CHECK(track->GetKeyCount() == 3 && valueAt(0.5f) == 2.0f && valueAt(0.2f) == 1.0f);
+
+    // Left on the time of another key: it stays beside it, on the side it came from
+    reset();
+    CHECK(drag(0, 0, 50) == 0);
+    CHECK(track->GetKeyCount() == 3 && valueAt(0.49f) == 1.0f && valueAt(0.5f) == 2.0f);
+    reset();
+    CHECK(AnimationEditing::MoveKey(*track, 1, -0.3f) == 1); // Before the start is 0 s, where a key is
+    CHECK(track->GetKeyCount() == 3 && valueAt(0.0f) == 1.0f && valueAt(0.5f) == 2.0f);
+    CHECK(AnimationEditing::MoveKey(*track, 1, 0.5f) == 1); // Where it is already
+    CHECK(track->GetKeyCount() == 3 && valueAt(0.5f) == 2.0f);
 }
 
 static void TestAnimatorGraphLayout()
@@ -1556,8 +1654,10 @@ int main(int argc, char** argv)
         {"MeshPrimitivesTangents", TestMeshPrimitivesTangents},
         {"NodePresets", TestNodePresets},
         {"AnimationEditing", TestAnimationEditing},
+        {"AnimationEditingStopAnimators", TestAnimationEditingStopAnimators},
         {"AnimationEditingStates", TestAnimationEditingStates},
         {"AnimationEditingConditions", TestAnimationEditingConditions},
+        {"AnimationEditingMoveKey", TestAnimationEditingMoveKey},
         {"AnimatorGraphLayout", TestAnimatorGraphLayout},
         {"AnimatorSelection", TestAnimatorSelection},
         {"NodeBounds", TestNodeBounds},
