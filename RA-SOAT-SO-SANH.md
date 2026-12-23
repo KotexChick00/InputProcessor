@@ -1,0 +1,123 @@
+# Rà soát phép so sánh số thực
+
+Ngày 2026-12-23, ở commit `1047297`; số dòng đã tính cả các chỗ sửa sau lần kiểm cuối của nhánh Undo/Redo. Phạm vi: `Core/`, `Domain/`, `Editor/`, `main.cpp`, GLSL trong mã, và `tests/`; không gồm `Library/`, `examples/`. Đợt này chỉ ghi lại phát hiện, chưa sửa gì.
+
+**Cách tìm.** clang-tidy 22 với truy vấn riêng, chạy trên cả 172 file nguồn: mọi `==`, `!=` có số thực, kiểu của glm, kiểu của engine và container (cả trong `operator==` mặc định), mọi phép so với một ngưỡng. GLSL và các hàm như `std::equal` thì tìm bằng `grep`. So sánh để kiểm khoảng hợp lệ (`x > 0`, `x <= 0`, số lớn quá tầm của `float`) và để chia trường hợp (dấu của định thức, vật nằm ngoài vùng nhìn) không liệt kê, vì đó không phải so bằng.
+
+**Đánh giá:** ✔ hợp; ⚠ nên sửa; ○ có giới hạn, chưa thấy gây hại.
+
+## Chỗ nên sửa
+
+### S1. Ngưỡng nhận ra shear không theo tỉ lệ của node
+
+- **Chỗ:** [GltfSceneImporter.cpp:129](Domain/Model/Gltf/GltfSceneImporter.cpp#L129), [AssimpSceneImporter.cpp:208](Domain/Model/Importers/AssimpModelImporter/AssimpSceneImporter.cpp#L208).
+- **Phép so:** `|a - b| <= 1e-4 * max(1, |b|)` cho từng phần tử của ma trận.
+- **Vì sao sai:** phần tử nhỏ hơn 1 được so với một ngưỡng cố định `1e-4`. Node có tỉ lệ 0,01 (cm sang m) có mọi phần tử cỡ 0,01, nên ngưỡng đó bằng 1 % của chúng. Ở đầu kia, node có tỉ lệ 1000 thì phần tử gần 0 cũng chỉ được lệch `1e-4`, nhỏ hơn sai số làm tròn.
+- **Đã đo** (importer glTF thật; 2000 phép xoay ngẫu nhiên cho cột 2, 200 cho mỗi góc của cột 3):
+
+| Tỉ lệ của node | Không có shear mà vẫn cảnh báo | Góc shear nhỏ nhất, trong các góc đã thử, luôn được cảnh báo |
+|---|---|---|
+| 0,0001 | 0 % | không có, thử tới 45° |
+| 0,001 | 0 % | 10° |
+| 0,01 | 0 % | 1° |
+| 0,1 | 0 % | 0,1° |
+| 1 đến 100 | 0 % | 0,01° |
+| 1000 | 0,1 % | 0,01° |
+| 10 000 | 0,5 % | 0,01° |
+
+- **Hậu quả:** shear bị bỏ mà không báo, trái với luật "thứ gì importer bỏ thì có một mục trong `Warnings`". Importer Assimp dùng đúng công thức này nhưng chưa đo riêng.
+- **Hướng sửa:** so theo độ dài cột của ma trận (tỉ lệ của node) thay cho `max(1, |b|)`; phần vị trí không cần so.
+
+### S2. Đèn lệch tới 0,81° được coi là thẳng hàng với node
+
+- **Chỗ:** [ImportedLight.hpp:43](Domain/Model/ImportedLight.hpp#L43), dùng ở `ModelNodeBuilder.cpp:122` và `GltfSceneExporter.cpp:520`.
+- **Phép so:** `dot(hướng, -Z) > 1 - 1e-4`.
+- **Vì sao sai:** gần 0° thì cos gần như phẳng, nên ngưỡng `1e-4` của tích vô hướng ứng với một góc lớn: acos(0,9999) = 0,81°. Đã đo: 0,810° còn được coi là thẳng.
+- **Hậu quả:** đèn lệch dưới 0,81° mất phần lệch đó. Cách 10 m, vệt sáng lệch 14 cm. Xảy ra với file ngoài glTF, và với glTF quá lớn bị gộp thành một node; bình thường đèn glTF luôn chiếu theo -Z của node.
+- **Hướng sửa:** so độ dài hiệu hai vector, ví dụ `length(hướng - (-Z)) < 1e-4` (0,006°).
+
+### S3. `SameRotation` trong test bỏ qua sai số tới 1,6°
+
+- **Chỗ:** [test_editor.cpp:116](tests/test_editor.cpp#L116) (`|dot| > 0.9999`, dùng cho gizmo xoay ở dòng 2545, 2548, 2550); cùng ngưỡng ở [test_animation.cpp:775](tests/test_animation.cpp#L775).
+- **Vì sao sai:** như S2, nhưng góc xoay gấp đôi góc của quaternion: 2·acos(0,9999) = 1,62°.
+- **Hậu quả:** gizmo xoay lệch 1,5° thì test vẫn đạt.
+- **Hướng sửa:** dùng `IsSameTurn` (so từng thành phần, đã có trong hai file) với ngưỡng cỡ `1e-4`.
+
+### S4. Điều kiện `Equals`, `NotEqual` của animator dùng ngưỡng cố định 1e-5
+
+- **Chỗ:** [EqualsCondition.cpp:8](Core/Systems/Animation/StateMachine/Condition/EqualsCondition.cpp#L8), [NotEqualCondition.cpp:8](Core/Systems/Animation/StateMachine/Condition/NotEqualCondition.cpp#L8).
+- **Với Float:** từ 128 trở lên, hai số `float` liền nhau đã cách nhau 1,5e-5, nên phép so thành so tuyệt đối. Cộng 0,1 một nghìn lần được 99,99905, không bằng 100.
+- **Với Int:** giá trị được đổi sang `float` trước khi so (`AnimatorParameterValue::AsNumber`), nên 16 777 217 bằng 16 777 216.
+- **Hậu quả:** nhẹ, vì parameter thường là số nhỏ.
+- **Hướng sửa:** `Int` so bằng số nguyên. `Float` giữ nguyên, hoặc dùng ngưỡng theo độ lớn.
+
+## So sánh xấp xỉ: hai giá trị có bằng nhau không
+
+| Chỗ | Phép so | Ngưỡng | Đánh giá |
+|---|---|---|---|
+| `Core/.../AnimationTrack.hpp:108` (`FindKey`, `AddKey`) | thời điểm của key | 0,0001 s | ✔ Khoảng cách key khi nhập và xuất (0,0002 s, `AnimationTrackReader.cpp:19`, `ModelNodeBuilder.cpp:201`) lớn hơn ngưỡng này |
+| `Core/.../EqualsCondition.cpp:8`, `NotEqualCondition.cpp:8` | parameter với mốc | 1e-5 | ⚠ S4 |
+| `Core/.../EquirectangularLayoutHandler.cpp:31` | tỉ lệ ảnh 2:1 (số nguyên) | 2 px | ✔ |
+| `Core/.../HorizontalCrossLayoutHandler.cpp:16`, `VerticalCrossLayoutHandler.cpp:16` | tỉ lệ ảnh 4:3, 3:4 (số nguyên) | 4 px | ✔ |
+| `Domain/Model/ImportedLight.hpp:41` | đèn nằm ở gốc node | 0,1 mm | ✔ |
+| `Domain/Model/ImportedLight.hpp:43` | đèn chiếu theo -Z | 0,81° | ⚠ S2 |
+| `Domain/.../GltfSceneImporter.cpp:129`, `AssimpSceneImporter.cpp:208` | ma trận ghép lại với ma trận gốc | 1e-4 | ⚠ S1 |
+| `Domain/.../AssimpSceneImporter.cpp:393` | opacity có là 1 không | 0,999 | ✔ Một nấc màu 8 bit là 0,0039. `CLAUDE.md` ghi "opacity < 1" |
+| `Editor/History/ComponentRecorders.cpp:113` | phép quay của Transform | 1e-6 mỗi thành phần | ✔ Khoảng 0,0002°, nhỏ hơn nấc 0,001° của Inspector |
+| `Domain/Camera/InputMap.hpp:59` | bánh xe có quay không | 0,0001 | ✔ Thư viện camera cũ |
+
+## So sánh với ngưỡng để tránh chia cho 0 hoặc suy biến
+
+| Chỗ | Ngưỡng | Đánh giá |
+|---|---|---|
+| `Core/.../TransformComponent.cpp:71` | `dot(right, right) < 1e-8`: up lệch dưới 0,006° so với hướng nhìn | ✔ |
+| `Core/.../TransformComponent.cpp:73`, `ShadowRenderer.cpp:46`; `Domain/.../ImportedLight.hpp:50`; `Editor/.../TransformGizmo.cpp:210`, `SelectionBoundsGizmo.cpp:64`; `GltfSceneImporter.cpp:90`; `AssimpBoundingBox.h:181` (đường cũ) | 0,5 đến 0,999: chọn trục phụ không song song | ✔ Giá trị nào trong khoảng này cũng được |
+| `Domain/Model/ImportedLight.hpp:48` | `dot <= 1e-8`: đèn không có hướng | ✔ |
+| `Domain/.../GltfSceneImporter.cpp:101` | sin góc giữa hai cột `> 1e-6` | ✔ |
+| `Editor/Gizmo/SelectionBoundsGizmo.cpp:59` | cạnh ngắn hơn 1 µm | ✔ |
+| `Editor/Gizmo/TransformGizmo.cpp:264`, `:282` | tia gần song song với trục (0,18°) hoặc mặt phẳng (0,006°) | ✔ |
+| `Editor/Gizmo/TransformGizmo.cpp:288`, `:315` | bấm quá gần tâm: 0,01 mm và 0,1 mm | ○ Tính bằng mét cố định, trong khi gizmo co theo khoảng cách camera |
+| `Editor/Viewport/ViewportPicker.cpp:80`, `:95` | `w <= 1e-5`; tia song song với mặt hộp `< 1e-8` | ✔ |
+| `Editor/Viewport/ViewportPicker.cpp:40` | hộp chọn dày thêm 0,001 theo đơn vị của mesh | ○ Mesh rất nhỏ được phóng to (0,001 đơn vị, tỉ lệ 1000) thì hộp chọn dày thêm 1 m mỗi phía |
+| `OpenglDefaultShaders.hpp:414`, `:584` (GLSL) | `dot(vNormal, vNormal) < 1e-8`: mesh không có pháp tuyến | ✔ |
+| `OpenglDefaultShaders.hpp:193`–`488`, `OpenglPcfShadowStrategy.cpp:50` (GLSL) | mẫu số `max(x, 1e-6 … 1e-3)` | ✔ |
+| `Domain/Camera/OrbitCamera/OrbitCamera.cpp:15` | cách cực 0,01 rad | ✔ Thư viện camera cũ |
+
+## So sánh với ngưỡng của thao tác
+
+| Chỗ | Ngưỡng | Đánh giá |
+|---|---|---|
+| `Editor/EditorApplication.cpp:216` | di chuột quá 4 px là kéo | ✔ |
+| `Editor/Gizmo/TransformGizmo.cpp:197`, `:235` | 12 px quanh tâm; trục ngắn hơn 8 px thì không bắt | ✔ |
+| `Editor/Panels/TimelineCtrl.cpp:77`, `:83`; `AnimatorGraphCtrl.cpp:181` | 6 px quanh key, quanh mũi tên | ✔ |
+| `Editor/History/HistoryStack.cpp:10` | các lần sửa cách nhau không quá 1 s gộp thành một bước | ✔ |
+| `Editor/Gizmo/GridShader.hpp:82` (GLSL) | bỏ pixel có alpha dưới 0,003 | ✔ |
+
+## So sánh bằng tuyệt đối
+
+| Lý do dùng | Chỗ | Đánh giá |
+|---|---|---|
+| Giá trị có bị sửa không. Hai bên là cùng một giá trị được chép nguyên, nên sai khác nào cũng là sửa thật | `Keyframe.hpp:16`, `AnimationTrack.hpp:84`, `AnimatorParameter.hpp:24`, `:78`, `RendererPrimitives.hpp:68`–`214`, `BaseLitMaterialData.cpp:51`, `PbrMaterialData.hpp:39`, `PhongMaterialData.hpp:24`; `ComponentRecorders.cpp:104`–`411` (mọi trường trừ phép quay), `ControllerRecord.cpp:58`, `ControllerRecord.hpp:43`–`77` | ✔ |
+| Giá trị có đổi không, để bỏ qua việc thừa | `CameraComponent.cpp:62`, `EditorApplication.cpp:197`, `AnimationPanel.cpp:332`, `AnimatorPanel.cpp:351` | ✔ |
+| Bằng đúng giá trị mặc định thì không ghi hoặc không báo. Lệch một chút vẫn phải ghi, để mở lại không mất gì | `GltfWriter.cpp:124`–`348` (15 dòng), `GltfSceneImporter.cpp:468`, `GltfMeshReader.cpp:192`, `NodeTreeReader.cpp:52`, `:59`, `:102`, `AssimpSceneImporter.cpp:37` | ✔ |
+| Hai mục của file giống hệt nhau thì dùng chung | `GltfDocument.hpp` (22 `operator==` mặc định), `GltfSceneExporter.cpp:58`, `:389`, `ITexture.hpp:59` | ✔ |
+| Giá trị quy ước (0 là "không giới hạn", "không nêu") | `ImportedCamera.hpp:32`, `:35`, `NodeTreeReader.cpp:255`, `:260`, `GltfSceneImporter.cpp:369`, `OpenglDefaultShaders.hpp:380` (`uExposure == 1.0`) | ✔ Giá trị được gán thẳng, không qua phép tính nào làm nó lệch |
+| Chia cho 0 | `TransformComponent.cpp:134`, `GltfSceneExporter.cpp:456`, `GltfSceneImporter.cpp:99`, `:105`, `GltfMeshReader.cpp:70` | ✔ Số khác 0 thì chia được; số quá nhỏ đã thành 0 khi tính độ dài |
+| Có nhập liệu không | `EditorCameraScript.cpp:93`, `:121`, `main.cpp:581`; `OrbitCameraController.cpp:83`, `DollyingState.cpp:36`, `OrbitingState.cpp:36`, `PanningState.cpp:36` (thư viện cũ) | ✔ |
+| Bật hay tắt | `IfCondition.cpp:7`, `IfNotCondition.cpp:7` | ✔ |
+| Có là số nguyên không | `GltfReader.cpp:193` | ✔ |
+| Góc của các tam giác có chung tangent không | `MeshTangentGenerator.cpp:90` | ✔ Đã đo trên 11 model của `tests/assets/models`: 6 đỉnh thừa trong 4104 ở `spider.fbx` và `spider.obj`, 0 ở chín model kia |
+
+## Trong test
+
+| Chỗ | Ngưỡng | Đánh giá |
+|---|---|---|
+| `NearlyEqual`, `Vec3Near` (`test_core`, `test_animation`), `FloatEqual` (`TestHelpers.hpp:22`) | 1e-4 | ✔ |
+| `NearlyEqual` (`test_editor.cpp:103`, `:108`), `Vec3Equal` (`TestHelpers.hpp:27`) | 1e-3 | ○ Rộng gấp 10 lần các hàm cùng tên ở bộ test khác |
+| `IsSameTurn` (`test_animation.cpp:65`, `test_editor.cpp:1120`) | 1e-6 mỗi thành phần | ✔ Hai bản giống nhau |
+| `SameRotation` (`test_editor.cpp:114`), `test_animation.cpp:775` | `dot > 0.9999`: 1,6° | ⚠ S3 |
+| `NodeTreeTests.cpp:453` | `dot > 0.99999`: 0,5° | ○ So hai clip đã lấy mẫu lại |
+| `GltfImportTests.cpp:208`, `GltfExportTests.cpp:42` | `dot > 0.999999`: 0,16° | ✔ |
+| `NormalMapTests.cpp:52`, `:64`, `:167`; `SceneImportTests.cpp:218`, `:283` | 1e-3, hai chỗ sau nhân với cỡ model | ✔ |
+| Màu pixel ở `wx_integration` | 2 đến 10 nấc trên 255 | ✔ |
+| 265 phép so tuyệt đối | | ✔ Gần hết so giá trị được chép nguyên; không dòng nào so tuyệt đối với kết quả của phép tính lượng giác |
