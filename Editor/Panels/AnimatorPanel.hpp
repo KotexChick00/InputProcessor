@@ -44,6 +44,8 @@ namespace Editor
         void Tick();
         // Called before removed (and its descendants) is destroyed: stop using it.
         void NodeRemoving(const CoreEngine::Node& removed);
+        // Hands over the value that is still being typed.
+        void FinishEditing();
         // Double click on a state: show its clip (the window opens it in the Animation panel).
         void SetOpenClipCallback(std::function<void(const Shared<CoreEngine::AnimationClip>&)> callback) { mOpenClip = std::move(callback); }
 
@@ -68,9 +70,10 @@ namespace Editor
         void OnRemoveCondition();
 
         // The controller's structure changed: the animator rebinds now, the other panels refresh.
-        void NotifyStructureChanged();
+        // name: of the step of Undo.
+        void NotifyStructureChanged(const std::string& name);
         // Inspector and Animation panel refresh.
-        void NotifyChanged();
+        void NotifyChanged(const std::string& name, const std::string& mergeKey = std::string());
 
     private:
         EditorApplication* mEditor = nullptr;      // Borrowed

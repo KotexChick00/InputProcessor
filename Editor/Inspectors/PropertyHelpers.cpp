@@ -212,4 +212,11 @@ namespace Editor
         const auto* data = dynamic_cast<const EditData*>(property.GetClientObject());
         return data != nullptr ? data->Edit : Function();
     }
+
+    std::string PropertyEdit::GetMergeKey(const wxPGProperty& property, const std::string& field)
+    {
+        const bool isChoice =
+            property.GetValueType() == "bool" || dynamic_cast<const wxEnumProperty*>(&property) != nullptr;
+        return isChoice ? std::string() : field;
+    }
 }

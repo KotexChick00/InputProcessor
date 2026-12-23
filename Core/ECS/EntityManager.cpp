@@ -1,5 +1,6 @@
 #include <ECS/EntityManager.hpp>
 #include <Logger/Logger.hpp>
+#include <algorithm>
 
 namespace CoreEngine
 {
@@ -24,7 +25,7 @@ namespace CoreEngine
                 CORE_ASSERT(mNextID != INVALID_ENTITY_ID && "Out of entity ids!");
                 entityID = mNextID++;
                 mAlive.push_back(false);
-                mGenerations.push_back(0);
+                mGenerations.push_back(mFirstGeneration);
             }
 
             mAlive[entityID] = true;
@@ -58,6 +59,10 @@ namespace CoreEngine
 
         void EntityManager::Clear()
         {
+            if (!mGenerations.empty())
+            {
+                mFirstGeneration = *std::ranges::max_element(mGenerations) + 1;
+            }
             mAlive.clear();
             mGenerations.clear();
             mRecycledIDs = {};

@@ -450,7 +450,7 @@ void TestNodeTreeAnimations()
                         glm::length(expected->GetPosition() - actual->GetPosition()) < 3e-3f &&
                         glm::length(expected->GetScale() - actual->GetScale()) < 1e-4f
                     );
-                    assert(std::fabs(glm::dot(expected->GetRotation(), actual->GetRotation())) > 0.99999f);
+                    assert(IsSameRotation(expected->GetRotation(), actual->GetRotation()));
                 }
             }
         }

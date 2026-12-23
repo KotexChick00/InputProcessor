@@ -75,6 +75,29 @@ namespace CoreEngine
         return true;
     }
 
+    bool AnimationClip::SetTrackPath(const IAnimationTrack* track, std::string targetPath)
+    {
+        const auto found = std::ranges::find(mTracks, track, &Unique<IAnimationTrack>::get);
+        if (found == mTracks.end())
+        {
+            return false;
+        }
+        const IAnimationTrack* existing = FindTrack(targetPath, track->GetProperty());
+        if (existing != nullptr && existing != track)
+        {
+            return false;
+        }
+        (*found)->mTargetPath = std::move(targetPath);
+        ++mVersion;
+        return true;
+    }
+
+    void AnimationClip::SetTracks(std::vector<Unique<IAnimationTrack>> tracks)
+    {
+        mTracks = std::move(tracks);
+        ++mVersion;
+    }
+
     float AnimationClip::WrapTime(float time) const
     {
         const float duration = GetDuration();

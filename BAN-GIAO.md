@@ -6,6 +6,7 @@ Cập nhật: 2026-12-23. Luật làm việc nằm ở `CLAUDE.md`, lịch sử 
 
 - **Làm tiếp từ `master`.** Mọi tính năng từng nằm ở nhánh riêng đã vào `master`: đo hiệu năng ([PR 22](https://github.com/KotexChick00/InputProcessor/pull/22)); Animation, normal map, importer và exporter glTF, vật liệu PBR, chạy trên card rời ([PR 23](https://github.com/KotexChick00/InputProcessor/pull/23)); đợt sửa theo review ([PR 24](https://github.com/KotexChick00/InputProcessor/pull/24), merge commit `281241e`).
 - Việc tiếp theo là B2, bộ UV thứ hai và `KHR_texture_transform`: [BAN-GIAO-TEXTURE-TRANSFORM.md](BAN-GIAO-TEXTURE-TRANSFORM.md).
+- Undo/Redo của Editor đã xong trên nhánh `claude/editor-undo-redo-bf4264`, chưa vào `master`: [BAN-GIAO-UNDO-REDO.md](BAN-GIAO-UNDO-REDO.md).
 - Tài liệu hệ thống Animation: [docs/04-ANIMATION.md](docs/04-ANIMATION.md).
 
 ## 2. Các nhánh

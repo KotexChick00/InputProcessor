@@ -34,6 +34,11 @@ namespace Editor
         void SetSelectKeyCallback(std::function<void(size_t)> callback) { mSelectKeyCallback = std::move(callback); }
         // A key is dragged to a time: returns its new index (keys stay sorted).
         void SetMoveKeyCallback(std::function<size_t(size_t, float)> callback) { mMoveKeyCallback = std::move(callback); }
+        // Called once when a key drag ends (mouse released or capture lost).
+        void SetMoveKeyEndCallback(std::function<void()> callback) { mMoveKeyEndCallback = std::move(callback); }
+        bool IsDraggingKey() const { return mDrag == DragMode::Key; }
+        // Ends the drag under way, as if the mouse was released.
+        void EndDrag();
 
     private:
         void OnPaint(wxPaintEvent& event);
@@ -46,7 +51,6 @@ namespace Editor
         int TimeToX(float time) const;
         float XToTime(int x) const;
         size_t HitKey(const wxPoint& point) const;
-        void EndDrag();
 
     private:
         enum class DragMode
@@ -61,10 +65,13 @@ namespace Editor
         std::vector<float> mKeys;
         size_t mSelectedKey = NoKey;
         DragMode mDrag = DragMode::None;
+        int mPressX = 0; // Where the dragged key was pressed, and its time then
+        float mPressTime = 0.f;
 
         std::function<void(float)> mScrubCallback;
         std::function<void()> mScrubEndCallback;
         std::function<void(size_t)> mSelectKeyCallback;
         std::function<size_t(size_t, float)> mMoveKeyCallback;
+        std::function<void()> mMoveKeyEndCallback;
     };
 }

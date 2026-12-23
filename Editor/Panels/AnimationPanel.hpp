@@ -45,6 +45,10 @@ namespace Editor
         void ShowClip(const Shared<CoreEngine::AnimationClip>& clip);
         // Gives the nodes the clip moved their own values back.
         void EndPreview();
+        // Whether a key of the timeline is being dragged; it becomes a step of Undo when it is let go.
+        bool IsDraggingKey() const;
+        // Lets go of it.
+        void FinishDrag();
 
     private:
         CoreEngine::AnimatorComponent* GetAnimator() const;
@@ -64,8 +68,8 @@ namespace Editor
         void PausePreview();
         // The controls of a preview that is over: playhead at 0, nothing shown.
         void ResetPreview();
-        // The clip was edited: inspector and Animator panel refresh.
-        void NotifyChanged();
+        // The clip was edited: a step of Undo called name; inspector and Animator panel refresh.
+        void NotifyChanged(const std::string& name);
         // The same refresh when the clip only moved the nodes.
         void ShowPreviewedValues();
 
@@ -74,6 +78,8 @@ namespace Editor
         void OnDeleteClip();
         void OnAddTrack();
         void OnRemoveTrack();
+        // Notes which track is at mTrackIndex, so that Rebuild finds it again. Call after choosing another one.
+        void RememberTrack();
         void OnAddKey();
         void OnDeleteKey();
 
@@ -82,7 +88,10 @@ namespace Editor
         AnimatorSelection mSelection; // The animator being edited
         Shared<CoreEngine::AnimationClip> mClip;
         int mTrackIndex = -1;
+        std::string mTrackPath; // Of that track, which may be at another index after Undo
+        const CoreEngine::IAnimatableProperty* mTrackProperty = nullptr;
         size_t mKeyIndex = CoreEngine::IAnimationTrack::NoKey;
+        float mKeyTime = 0.f;        // Of that key, to notice that another one has its index now (Undo)
         float mTime = 0.f;           // Playhead (seconds in the clip)
         float mPreviewClock = 0.f;   // Unwrapped preview time
         bool mPreviewing = false;    // The clip runs

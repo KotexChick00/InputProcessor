@@ -16,6 +16,9 @@
     <Filter Include="Editor\Gizmo">
       <UniqueIdentifier>{05129DAD-BBAC-565F-AB55-449FA436DA62}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Editor\History">
+      <UniqueIdentifier>{A9D1190E-BED8-5825-B0AE-1249F827944A}</UniqueIdentifier>
+    </Filter>
     <Filter Include="Editor\Inspectors">
       <UniqueIdentifier>{6F747D83-2A34-5CB2-B733-599D88BA1896}</UniqueIdentifier>
     </Filter>
@@ -42,6 +45,9 @@
     <ClCompile Include="$(IPRoot)Editor\Animation\AnimatorSelection.cpp">
       <Filter>Editor\Animation</Filter>
     </ClCompile>
+    <ClCompile Include="$(IPRoot)Editor\Animation\TrackTargets.cpp">
+      <Filter>Editor\Animation</Filter>
+    </ClCompile>
     <ClCompile Include="$(IPRoot)Editor\Assets\TextureLibrary.cpp">
       <Filter>Editor\Assets</Filter>
     </ClCompile>
@@ -65,6 +71,27 @@
     </ClCompile>
     <ClCompile Include="$(IPRoot)Editor\Gizmo\TransformGizmo.cpp">
       <Filter>Editor\Gizmo</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Editor\History\ComponentRecorders.cpp">
+      <Filter>Editor\History</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Editor\History\ControllerRecord.cpp">
+      <Filter>Editor\History</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Editor\History\HistoryStack.cpp">
+      <Filter>Editor\History</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Editor\History\SceneHistory.cpp">
+      <Filter>Editor\History</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Editor\History\SceneNodeIds.cpp">
+      <Filter>Editor\History</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Editor\History\SceneRecord.cpp">
+      <Filter>Editor\History</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Editor\History\SceneStep.cpp">
+      <Filter>Editor\History</Filter>
     </ClCompile>
     <ClCompile Include="$(IPRoot)Editor\Inspectors\AnimatorControllerInspector.cpp">
       <Filter>Editor\Inspectors</Filter>
@@ -182,6 +209,9 @@
     <ClInclude Include="$(IPRoot)Editor\Animation\AnimatorSelection.hpp">
       <Filter>Editor\Animation</Filter>
     </ClInclude>
+    <ClInclude Include="$(IPRoot)Editor\Animation\TrackTargets.hpp">
+      <Filter>Editor\Animation</Filter>
+    </ClInclude>
     <ClInclude Include="$(IPRoot)Editor\Assets\TextureLibrary.hpp">
       <Filter>Editor\Assets</Filter>
     </ClInclude>
@@ -211,6 +241,30 @@
     </ClInclude>
     <ClInclude Include="$(IPRoot)Editor\Gizmo\TransformGizmo.hpp">
       <Filter>Editor\Gizmo</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Editor\History\ComponentRecorders.hpp">
+      <Filter>Editor\History</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Editor\History\ControllerRecord.hpp">
+      <Filter>Editor\History</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Editor\History\HistoryStack.hpp">
+      <Filter>Editor\History</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Editor\History\IHistoryStep.hpp">
+      <Filter>Editor\History</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Editor\History\SceneHistory.hpp">
+      <Filter>Editor\History</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Editor\History\SceneNodeIds.hpp">
+      <Filter>Editor\History</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Editor\History\SceneRecord.hpp">
+      <Filter>Editor\History</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Editor\History\SceneStep.hpp">
+      <Filter>Editor\History</Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Editor\Inspectors\AnimatorControllerInspector.hpp">
       <Filter>Editor\Inspectors</Filter>

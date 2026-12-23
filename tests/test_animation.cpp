@@ -61,6 +61,13 @@ static bool NearlyEqual(float a, float b, float epsilon = 1e-4f)
     return std::fabs(a - b) <= epsilon;
 }
 
+// The rotation came back: at most the last digit is another one (TransformComponent::SetRotation normalizes).
+static bool IsSameTurn(const glm::quat& a, const glm::quat& b)
+{
+    const glm::vec4 difference(a.x - b.x, a.y - b.y, a.z - b.z, a.w - b.w);
+    return glm::all(glm::lessThan(glm::abs(difference), glm::vec4(1e-6f)));
+}
+
 static bool Vec3Near(const glm::vec3& a, const glm::vec3& b, float epsilon = 1e-4f)
 {
     return glm::length(a - b) <= epsilon;
@@ -313,6 +320,158 @@ static void TestAnimationClip()
         CHECK(clip.GetTracks().size() == 1);
     }
     ECS::Shutdown();
+}
+
+static void TestAnimationClipTrackPath()
+{
+    {
+        const Unique<Node> root = Node::Create("Root");
+        const TransformComponent* arm = root->CreateChild("Arm")->AddComponent<TransformComponent>();
+        const TransformComponent* leg = root->CreateChild("Leg")->AddComponent<TransformComponent>();
+        AnimationClip clip;
+        AnimationTrack<glm::vec3>* track = clip.AddTrack<glm::vec3>("Arm", "Transform.Position");
+        track->AddKey(1.f, glm::vec3(3.f));
+
+        const uint64_t version = clip.GetVersion();
+        CHECK(clip.SetTrackPath(track, "Leg"));
+        CHECK(track->GetTargetPath() == "Leg" && clip.GetVersion() != version);
+        CHECK(
+            clip.FindTrack("Leg", "Transform.Position") == track &&
+            clip.FindTrack("Arm", "Transform.Position") == nullptr
+        );
+        clip.Sample(*root, 1.f);
+        CHECK(track->GetKeyCount() == 1 && Vec3Near(leg->GetPosition(), glm::vec3(3.f)));
+        CHECK(Vec3Near(arm->GetPosition(), glm::vec3(0.f)));
+
+        // Refused: a track of another clip, and a path that has a track of this property
+        AnimationClip other;
+        const IAnimationTrack* foreign = other.AddTrack("Arm", "Transform.Position");
+        const IAnimationTrack* second = clip.AddTrack("Arm", "Transform.Position");
+        const uint64_t unchanged = clip.GetVersion();
+        CHECK(!clip.SetTrackPath(foreign, "Body") && !clip.SetTrackPath(nullptr, "Body"));
+        CHECK(!clip.SetTrackPath(second, "Leg"));
+        CHECK(foreign->GetTargetPath() == "Arm" && second->GetTargetPath() == "Arm" && clip.GetVersion() == unchanged);
+
+        // Another property may have the same path
+        CHECK(clip.SetTrackPath(clip.AddTrack("Arm", "Transform.Scale"), "Leg"));
+    }
+    ECS::Shutdown();
+}
+
+// A copy has everything of the track, and any difference shows.
+template <typename T>
+static void CheckTrackClone(std::string_view property, const T& first, const T& second)
+{
+    AnimationClip clip;
+    AnimationTrack<T>* track = clip.AddTrack<T>("Body/Arm", property);
+    CHECK(track != nullptr);
+    if (track == nullptr)
+    {
+        return;
+    }
+    CHECK(track->Clone()->IsSameAs(*track)); // Without keys
+    track->AddKey(0.25f, first, KeyInterpolationSpec::EaseIn);
+    track->AddKey(1.f, second, KeyInterpolationSpec::Step);
+    const Unique<IAnimationTrack> clone = track->Clone();
+    CHECK(clone->IsSameAs(*track) && track->IsSameAs(*clone));
+    const auto* keys = dynamic_cast<const AnimationTrack<T>*>(clone.get());
+    CHECK(keys != nullptr && keys->GetKeyCount() == 2);
+    if (keys != nullptr && keys->GetKeyCount() == 2)
+    {
+        CHECK(keys->GetKey(0).Value == first && keys->GetKey(1).Value == second);
+        CHECK(keys->GetKeyTime(0) == 0.25f && keys->GetKeyInterpolation(0) == KeyInterpolationSpec::EaseIn);
+    }
+    CHECK(clone->GetTargetPath() == "Body/Arm" && clone->GetProperty() == track->GetProperty());
+
+    // One difference at a time. The copy the track is compared with never changes.
+    track->SetKeyValue(1, first);
+    CHECK(!clone->IsSameAs(*track));
+    track->SetKeyValue(1, second);
+    CHECK(clone->IsSameAs(*track));
+    track->SetKeyInterpolation(0, KeyInterpolationSpec::Linear);
+    CHECK(!clone->IsSameAs(*track));
+    track->SetKeyInterpolation(0, KeyInterpolationSpec::EaseIn);
+    CHECK(clone->IsSameAs(*track));
+    track->SetKeyTime(1, 1.001f);
+    CHECK(!clone->IsSameAs(*track));
+    track->SetKeyTime(1, 1.f);
+    CHECK(clone->IsSameAs(*track));
+    track->AddKey(2.f, second);
+    CHECK(!clone->IsSameAs(*track));
+    track->RemoveKey(2);
+    CHECK(clone->IsSameAs(*track));
+    CHECK(clip.SetTrackPath(track, "Body/Leg"));
+    CHECK(!clone->IsSameAs(*track));
+}
+
+static void TestAnimationTrackClone()
+{
+    AnimatablePropertyRegistry::GetInstance().Register<TransformComponent, bool>(
+        "Test.IsRaised",
+        [](const TransformComponent& transform) { return transform.GetPosition().y > 0.f; },
+        [](TransformComponent& transform, bool value) { transform.SetPosition({0.f, value ? 1.f : 0.f, 0.f}); }
+    );
+    CheckTrackClone<glm::vec3>("Transform.Position", {1.f, 2.f, 3.f}, {1.f, 2.f, 3.001f});
+    CheckTrackClone<glm::quat>("Transform.Rotation", {1.f, 0.f, 0.f, 0.f}, {0.f, 1.f, 0.f, 0.f});
+    CheckTrackClone<bool>("Test.IsRaised", true, false);
+    CheckTrackClone<ColorRGBA>("PointLight.Color", {1.f, 0.f, 0.f, 1.f}, {1.f, 0.f, 0.f, 0.5f});
+    CheckTrackClone<float>("PointLight.Range", 1.f, 2.f);
+
+    // The same path and no keys, but another property: of the same type, and of another one
+    AnimationClip clip;
+    const IAnimationTrack* position = clip.AddTrack("Arm", "Transform.Position");
+    CHECK(!position->IsSameAs(*clip.AddTrack("Arm", "Transform.Scale")));
+    CHECK(!position->IsSameAs(*clip.AddTrack("Arm", "Transform.Rotation")));
+}
+
+static void TestAnimationClipSetTracks()
+{
+    AnimationClip clip("Walk");
+    clip.AddTrack<glm::vec3>("Arm", "Transform.Position")->AddKey(1.f, glm::vec3(3.f));
+    AnimationClip other("Run");
+    other.AddTrack<glm::vec3>("Leg", "Transform.Scale")->AddKey(2.f, glm::vec3(2.f));
+    other.AddTrack("Leg", "Transform.Position");
+    std::vector<Unique<IAnimationTrack>> tracks;
+    for (const Unique<IAnimationTrack>& track : other.GetTracks())
+    {
+        tracks.push_back(track->Clone());
+    }
+
+    const uint64_t version = clip.GetVersion();
+    clip.SetTracks(std::move(tracks));
+    CHECK(clip.GetTracks().size() == 2 && clip.GetVersion() != version && NearlyEqual(clip.GetDuration(), 2.f));
+    CHECK(
+        clip.FindTrack("Leg", "Transform.Scale") != nullptr && clip.FindTrack("Arm", "Transform.Position") == nullptr
+    );
+    CHECK(other.GetTracks().size() == 2);
+    clip.SetTracks({});
+    CHECK(clip.GetTracks().empty() && clip.GetDuration() == 0.f);
+}
+
+// An Int is compared as an integer: as a float, 16777217 is 16777216.
+static void TestAnimatorIntComparisons()
+{
+    const Unique<IAnimatorCondition> equals =
+        AnimatorConditionFactory::Create(AnimatorConditionSpec::Equals, "Score", 16777216.f);
+    const Unique<IAnimatorCondition> notEqual =
+        AnimatorConditionFactory::Create(AnimatorConditionSpec::NotEqual, "Score", 16777216.f);
+    CHECK(equals->Evaluate(AnimatorParameterValue::MakeInt(16777216)));
+    CHECK(!notEqual->Evaluate(AnimatorParameterValue::MakeInt(16777216)));
+    CHECK(!equals->Evaluate(AnimatorParameterValue::MakeInt(16777217)));
+    CHECK(notEqual->Evaluate(AnimatorParameterValue::MakeInt(16777217)));
+    const Unique<IAnimatorCondition> greater =
+        AnimatorConditionFactory::Create(AnimatorConditionSpec::Greater, "Score", 16777216.f);
+    CHECK(!greater->Evaluate(AnimatorParameterValue::MakeInt(16777216)));
+    CHECK(greater->Evaluate(AnimatorParameterValue::MakeInt(16777217)));
+    const Unique<IAnimatorCondition> less =
+        AnimatorConditionFactory::Create(AnimatorConditionSpec::Less, "Score", -16777216.f);
+    CHECK(!less->Evaluate(AnimatorParameterValue::MakeInt(-16777216)));
+    CHECK(less->Evaluate(AnimatorParameterValue::MakeInt(-16777217)));
+    // A threshold that is no integer equals no Int.
+    equals->SetThreshold(2.5f);
+    CHECK(
+        !equals->Evaluate(AnimatorParameterValue::MakeInt(2)) && !equals->Evaluate(AnimatorParameterValue::MakeInt(3))
+    );
 }
 
 static void TestAnimatorConditions()
@@ -639,7 +798,165 @@ static void TestAnimatorStopSharedRotation()
         animator->PreviewClip(*quaternion, 0.f);
         CHECK(std::fabs(glm::dot(transform->GetRotation(), before)) < 0.99f);
         animator->Stop();
-        CHECK(std::fabs(glm::dot(transform->GetRotation(), before)) > 0.9999f);
+        CHECK(IsSameTurn(transform->GetRotation(), before));
+    }
+    ECS::Shutdown();
+}
+
+// A clip that holds the node at the given x, on the path from the animator's node.
+static Shared<AnimatorController> MakeHoldController(const std::string& path, float x)
+{
+    Shared<AnimatorController> controller = std::make_shared<AnimatorController>("Hold");
+    const Shared<AnimationClip> clip = controller->CreateClip("Hold", AnimationWrapMode::Loop);
+    clip->AddTrack<glm::vec3>(path, "Transform.Position")->AddKey(0.f, {x, 0.f, 0.f});
+    controller->AddState("Hold", clip);
+    return controller;
+}
+
+// Two animators drive one property: it gets back the value from before both, once neither holds it, whichever stops
+// first.
+static void TestAnimatorStopTwoAnimators()
+{
+    {
+        const Unique<Node> root = Node::Create("Hero");
+        root->AddComponent<TransformComponent>();
+        Node* arm = root->CreateChild("Arm");
+        TransformComponent* transform = arm->AddComponent<TransformComponent>();
+        AnimatorComponent* outer = root->AddComponent<AnimatorComponent>(MakeHoldController("Arm", 3.f));
+        AnimatorComponent* inner = arm->AddComponent<AnimatorComponent>(MakeHoldController("", 4.f));
+        const auto preview = [](AnimatorComponent& animator) {
+            animator.PreviewClip(*animator.GetController()->FindClip("Hold"), 0.f);
+        };
+        for (const bool outerFirst : {true, false})
+        {
+            transform->SetPosition({100.f, 0.f, 0.f});
+            preview(*outer);
+            preview(*inner);
+            (outerFirst ? outer : inner)->Stop();
+            CHECK(transform->GetPosition().x == 4.f); // The other one still holds it
+            (outerFirst ? inner : outer)->Stop();
+            CHECK(transform->GetPosition().x == 100.f);
+        }
+
+        // One that goes without Stop doesn't keep the value from coming back.
+        preview(*outer);
+        preview(*inner);
+        root->RemoveComponent<AnimatorComponent>();
+        inner->Stop();
+        CHECK(transform->GetPosition().x == 100.f);
+
+        // Once nobody holds it, the next value is read again.
+        transform->SetPosition({50.f, 0.f, 0.f});
+        preview(*inner);
+        inner->Stop();
+        CHECK(transform->GetPosition().x == 50.f);
+    }
+    ECS::Shutdown();
+}
+
+// Euler angles lose digits near a yaw of 90 degrees: what Stop gives back must not come from them.
+static void TestAnimatorStopExactRotation()
+{
+    {
+        const Unique<Node> root = Node::Create("Hero");
+        TransformComponent* transform = root->AddComponent<TransformComponent>();
+        const Shared<AnimatorController> controller = std::make_shared<AnimatorController>("Turns");
+        const Shared<AnimationClip> clip = controller->CreateClip("Turn", AnimationWrapMode::Loop);
+        clip->AddTrack<glm::vec3>("", "Transform.RotationEuler")->AddKey(0.f, {0.f, 1.f, 0.f});
+        AnimatorComponent* animator = root->AddComponent<AnimatorComponent>(controller);
+        for (const glm::vec3& degrees : {glm::vec3(0.f, 90.f, 0.f), glm::vec3(-150.f, -90.f, -30.f)})
+        {
+            transform->SetRotationEuler(glm::radians(degrees));
+            const glm::quat before = transform->GetRotation();
+            animator->PreviewClip(*clip, 0.f);
+            CHECK(std::fabs(glm::dot(transform->GetRotation(), before)) < 0.99f);
+            animator->Stop();
+            CHECK(IsSameTurn(transform->GetRotation(), before));
+        }
+    }
+    ECS::Shutdown();
+}
+
+// The pose can be taken off and put on again, for reading the scene in the middle of a preview.
+static void TestAnimatorSwapSceneValues()
+{
+    {
+        const Unique<Node> root = Node::Create("Hero");
+        TransformComponent* transform = root->AddComponent<TransformComponent>();
+        transform->SetPosition({100.f, 0.f, 0.f});
+        AnimatorComponent* animator = root->AddComponent<AnimatorComponent>(MakePosesController());
+        animator->SwapSceneValues(); // No pose yet
+        CHECK(transform->GetPosition().x == 100.f && !animator->IsPosing());
+
+        animator->Pause();
+        animator->PreviewClip(*animator->GetController()->FindClip("Idle"), 0.f);
+        const float posed = transform->GetPosition().x;
+        CHECK(NearlyEqual(posed, 3.f));
+        animator->SwapSceneValues();
+        CHECK(transform->GetPosition().x == 100.f && animator->IsPosing());
+        animator->SwapSceneValues();
+        CHECK(transform->GetPosition().x == posed && animator->IsPosing());
+        animator->Stop();
+        CHECK(transform->GetPosition().x == 100.f && !animator->IsPosing());
+    }
+    // Two properties of the same rotation, whichever is written first
+    for (const bool eulerFirst : {true, false})
+    {
+        const Unique<Node> root = Node::Create("Hero");
+        TransformComponent* transform = root->AddComponent<TransformComponent>();
+        transform->SetRotationEuler({0.3f, 0.7f, -0.2f});
+        const glm::quat before = transform->GetRotation();
+        const Shared<AnimatorController> controller = std::make_shared<AnimatorController>("Turns");
+        const Shared<AnimationClip> clip = controller->CreateClip("Turn", AnimationWrapMode::Loop);
+        const auto addEuler = [&clip]() {
+            clip->AddTrack<glm::vec3>("", "Transform.RotationEuler")->AddKey(0.f, {0.f, 1.f, 0.f});
+        };
+        if (eulerFirst)
+        {
+            addEuler();
+        }
+        clip->AddTrack<glm::quat>("", "Transform.Rotation")->AddKey(0.f, glm::angleAxis(1.f, glm::vec3(1.f, 0.f, 0.f)));
+        if (!eulerFirst)
+        {
+            addEuler();
+        }
+        AnimatorComponent* animator = root->AddComponent<AnimatorComponent>(controller);
+        animator->PreviewClip(*clip, 0.f);
+        const glm::quat posed = transform->GetRotation();
+        for (int i = 0; i < 3; ++i)
+        {
+            animator->SwapSceneValues();
+            CHECK(IsSameTurn(transform->GetRotation(), before));
+            animator->SwapSceneValues();
+            CHECK(IsSameTurn(transform->GetRotation(), posed));
+        }
+        animator->Stop();
+        CHECK(IsSameTurn(transform->GetRotation(), before));
+    }
+    {
+        // A target that is gone, or lost the component, is left out
+        const Unique<Node> root = Node::Create("Hero");
+        root->AddComponent<TransformComponent>();
+        Node* arm = root->CreateChild("Arm");
+        arm->AddComponent<TransformComponent>();
+        Node* leg = root->CreateChild("Leg");
+        leg->AddComponent<TransformComponent>()->SetPosition({5.f, 0.f, 0.f});
+        const Shared<AnimatorController> controller = std::make_shared<AnimatorController>("Wave");
+        const Shared<AnimationClip> wave = controller->CreateClip("Wave", AnimationWrapMode::Loop);
+        wave->AddTrack<glm::vec3>("Arm", "Transform.Position")->AddKey(0.f, {3.f, 0.f, 0.f});
+        wave->AddTrack<glm::vec3>("Leg", "Transform.Position")->AddKey(0.f, {4.f, 0.f, 0.f});
+        AnimatorComponent* animator = root->AddComponent<AnimatorComponent>(controller);
+        animator->PreviewClip(*wave, 0.f);
+        root->DestroyChild(arm);
+        TransformComponent* other = root->CreateChild("Arm")->AddComponent<TransformComponent>();
+        other->SetPosition({7.f, 0.f, 0.f});
+        leg->RemoveComponent<TransformComponent>();
+        animator->SwapSceneValues();
+        CHECK(other->GetPosition().x == 7.f && !leg->HasComponent<TransformComponent>());
+        // It has one again: the value from before the animation still goes there
+        const TransformComponent* added = leg->AddComponent<TransformComponent>();
+        animator->Stop();
+        CHECK(other->GetPosition().x == 7.f && added->GetPosition().x == 5.f);
     }
     ECS::Shutdown();
 }
@@ -1054,13 +1371,20 @@ int main(int argc, char** argv)
         {"AnimatablePropertyRegistry", TestAnimatablePropertyRegistry},
         {"AnimatablePbrMaterial", TestAnimatablePbrMaterial},
         {"AnimationClip", TestAnimationClip},
+        {"AnimationClipTrackPath", TestAnimationClipTrackPath},
+        {"AnimationTrackClone", TestAnimationTrackClone},
+        {"AnimationClipSetTracks", TestAnimationClipSetTracks},
         {"AnimatorConditions", TestAnimatorConditions},
+        {"AnimatorIntComparisons", TestAnimatorIntComparisons},
         {"AnimatorStateMachine", TestAnimatorStateMachine},
         {"AnimatorStopGivesValuesBack", TestAnimatorStopGivesValuesBack},
         {"AnimatorStoppedWritesNothing", TestAnimatorStoppedWritesNothing},
         {"AnimatorStopAfterPreview", TestAnimatorStopAfterPreview},
         {"AnimatorStopSharedRotation", TestAnimatorStopSharedRotation},
+        {"AnimatorStopTwoAnimators", TestAnimatorStopTwoAnimators},
+        {"AnimatorStopExactRotation", TestAnimatorStopExactRotation},
         {"AnimatorStopWithoutTarget", TestAnimatorStopWithoutTarget},
+        {"AnimatorSwapSceneValues", TestAnimatorSwapSceneValues},
         {"AnimatorRemoveState", TestAnimatorRemoveState},
         {"AnimatorSetParameter", TestAnimatorSetParameter},
         {"AnimatorCrossFade", TestAnimatorCrossFade},

@@ -2,7 +2,8 @@
 #include <Editor/Inspectors/IComponentInspector.hpp>
 #include <Systems/Renderer/Components/SkyboxComponent.hpp>
 #include <Systems/Renderer/Resource/BaseResourceManager.hpp>
-#include <unordered_map>
+#include <map>
+#include <utility>
 
 namespace Editor
 {
@@ -27,6 +28,10 @@ namespace Editor
         bool Apply(CoreEngine::Node& node, const PropertyChange& change) override;
 
     private:
+        // The id of a node and its generation: a newer node may get the id of a deleted one.
+        using NodeKey = std::pair<CoreEngine::ECS::EntityID, uint32_t>;
+
+        static NodeKey GetKey(const CoreEngine::Node& node);
         // The faces shown for the node: the ones waiting to be applied, else those of its cubemap.
         CoreEngine::CubemapTextureFiles GetFaces(const CoreEngine::Node& node) const;
         // The path of one face field ("Right", "Left", ...), null for another field.
@@ -34,6 +39,6 @@ namespace Editor
 
     private:
         TextureLibrary& mTextures; // Owned by the EditorApplication
-        std::unordered_map<CoreEngine::ECS::EntityID, CoreEngine::CubemapTextureFiles> mPendingFaces; // Not all six chosen yet
+        std::map<NodeKey, CoreEngine::CubemapTextureFiles> mPendingFaces; // Not all six chosen yet
     };
 }

@@ -26,7 +26,7 @@ namespace Editor
             if (selected != nullptr)
             {
                 AnimationEditing::EnsureAnimator(*selected);
-                mEditor->NotifyComponentsChanged();
+                mEditor->NotifyComponentsChanged("Add Animator");
             }
         });
     }

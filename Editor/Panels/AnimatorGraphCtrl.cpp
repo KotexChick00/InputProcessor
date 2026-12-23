@@ -69,13 +69,58 @@ namespace Editor
         }
         mController = std::move(controller);
         mAnimator = std::move(animator);
+        FollowStates();
+    }
+
+    void AnimatorGraphCtrl::FollowStates()
+    {
+        const auto follow = [this](size_t& state) {
+            if (state < mStateIds.size()) // Not the Any State box, nor none
+            {
+                state = mController != nullptr ? mController->FindStateById(mStateIds[state]) : NoNode;
+            }
+        };
+        follow(mSelection.State);
+        follow(mDragNode);
+        follow(mLinkFrom);
+
+        if (mSelection.Kind == AnimatorGraphSelectionKind::Transition)
+        {
+            // Others may have gone or come back before it (Undo)
+            mSelection.Transition = AnimatorController::NoIndex;
+            const auto* transitions = mController != nullptr ? mController->GetTransitions(mSelection.State) : nullptr;
+            for (size_t i = 0; transitions != nullptr && i < transitions->size(); ++i)
+            {
+                if ((*transitions)[i].Id == mSelection.TransitionId)
+                {
+                    mSelection.Transition = i;
+                }
+            }
+        }
+
+        const bool isStateGone =
+            mSelection.Kind == AnimatorGraphSelectionKind::State && mSelection.State == AnimatorController::NoIndex;
+        const bool isTransitionGone = mSelection.Kind == AnimatorGraphSelectionKind::Transition &&
+            AnimationEditing::FindTransition(*mController, mSelection.State, mSelection.Transition) == nullptr;
+        if (isStateGone || isTransitionGone)
+        {
+            mSelection = AnimatorGraphSelection();
+        }
+
+        mStateIds.clear();
+        if (mController != nullptr)
+        {
+            std::ranges::transform(mController->GetStates(), std::back_inserter(mStateIds), &AnimatorState::Id);
+        }
         Refresh();
     }
 
-    void AnimatorGraphCtrl::SetSelection(const AnimatorGraphSelection& selection)
+    void AnimatorGraphCtrl::NotifyStructureChanged(const std::string& name)
     {
-        mSelection = selection;
-        Refresh();
+        if (mStructureChanged)
+        {
+            mStructureChanged(name);
+        }
     }
 
     // ------------------------------------------------------------------------------------------------------------
@@ -152,6 +197,7 @@ namespace Editor
                     selection.Kind = AnimatorGraphSelectionKind::Transition;
                     selection.State = source;
                     selection.Transition = i;
+                    selection.TransitionId = transitions[i].Id;
                     return true;
                 }
             }
@@ -425,10 +471,7 @@ namespace Editor
         case ID_SetDefault:
             mController->SetDefaultState(node);
             Refresh();
-            if (mStructureChanged)
-            {
-                mStructureChanged();
-            }
+            NotifyStructureChanged("Set Default State");
             break;
         case ID_Delete:
             DeleteSelection();
@@ -520,6 +563,7 @@ namespace Editor
         // The state and its new clip share the name.
         const std::string name = AnimationEditing::MakeUniqueName("State", names);
         mController->AddState(name, mController->CreateClip(name));
+        FollowStates();
 
         AnimatorGraphSelection selection;
         selection.Kind = AnimatorGraphSelectionKind::State;
@@ -533,10 +577,7 @@ namespace Editor
         );
         mSelection = selection;
         Refresh();
-        if (mStructureChanged)
-        {
-            mStructureChanged();
-        }
+        NotifyStructureChanged("Create State");
     }
 
     void AnimatorGraphCtrl::FinishLink(size_t target)
@@ -562,11 +603,9 @@ namespace Editor
         selection.Kind = AnimatorGraphSelectionKind::Transition;
         selection.State = source == AnyStateNode ? AnimatorController::NoIndex : source;
         selection.Transition = mController->GetTransitions(selection.State)->size() - 1;
+        selection.TransitionId = transition->Id;
         mSelection = selection;
-        if (mStructureChanged)
-        {
-            mStructureChanged();
-        }
+        NotifyStructureChanged("Create Transition");
     }
 
     void AnimatorGraphCtrl::DeleteSelection()
@@ -576,7 +615,8 @@ namespace Editor
             return;
         }
         bool deleted = false;
-        if (mSelection.Kind == AnimatorGraphSelectionKind::State)
+        const bool isState = mSelection.Kind == AnimatorGraphSelectionKind::State;
+        if (isState)
         {
             deleted = mController->RemoveState(mSelection.State);
         }
@@ -587,11 +627,8 @@ namespace Editor
         if (deleted)
         {
             mSelection = AnimatorGraphSelection();
-            Refresh();
-            if (mStructureChanged)
-            {
-                mStructureChanged();
-            }
+            FollowStates();
+            NotifyStructureChanged(isState ? "Delete State" : "Delete Transition");
         }
     }
 }

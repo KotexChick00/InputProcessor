@@ -1,6 +1,6 @@
 // Headless test program for the logic of the Editor (Editor/): the parts that don't need a window or OpenGL.
 //
-// Covers: AnimationEditing, AnimatorGraphLayout, AnimatorSelection, MeshPrimitives, NodePresets, NodeBounds, ModelImport (File > Open Model), FrameStatistics, ViewportPicker, TransformGizmo (hover and drag math), SelectionBoundsGizmo,
+// Covers: HistoryStack, ComponentRecorders, ControllerRecord, SceneHistory, AnimationEditing, TrackTargets, AnimatorGraphLayout, AnimatorSelection, MeshPrimitives, NodePresets, NodeBounds, ModelImport (File > Open Model), FrameStatistics, ViewportPicker, TransformGizmo (hover and drag math), SelectionBoundsGizmo,
 // LightGizmo, TextureLibrary, the textures a model import reports, ModelExport (File > Export Scene), and the editor tools working on a model imported as a Node tree.
 // The panels and the window (wx) are checked by running the Editor.
 //
@@ -16,11 +16,17 @@
 #include <Editor/Animation/AnimationEditing.hpp>
 #include <Editor/Animation/AnimatorGraphLayout.hpp>
 #include <Editor/Animation/AnimatorSelection.hpp>
+#include <Editor/Animation/TrackTargets.hpp>
+#include <Systems/Animation/AnimationSystem.hpp>
 #include <Systems/Animation/StateMachine/AnimatorTransition.hpp>
 #include <Editor/Assets/TextureLibrary.hpp>
 #include <Editor/Gizmo/LightGizmo.hpp>
 #include <Editor/Gizmo/SelectionBoundsGizmo.hpp>
 #include <Editor/Gizmo/TransformGizmo.hpp>
+#include <Editor/History/ComponentRecorders.hpp>
+#include <Editor/History/ControllerRecord.hpp>
+#include <Editor/History/HistoryStack.hpp>
+#include <Editor/History/SceneHistory.hpp>
 #include <Editor/Inspectors/DisplayColor.hpp>
 #include <Editor/Scene/MeshPrimitives.hpp>
 #include <Editor/Scene/ModelExport.hpp>
@@ -38,26 +44,33 @@
 #include <Systems/Renderer/Components/CameraComponent.hpp>
 #include <Systems/Renderer/Components/DirectionalLightComponent.hpp>
 #include <Systems/Renderer/Components/MeshComponent.hpp>
+#include <Systems/Renderer/Components/MeshConfigComponent.hpp>
 #include <Systems/Renderer/Components/MeshMaterialComponent.hpp>
 #include <Systems/Renderer/Components/PointLightComponent.hpp>
+#include <Systems/Renderer/Components/SkyboxComponent.hpp>
 #include <Systems/Renderer/Components/SpotLightComponent.hpp>
 #include <Systems/Renderer/Material/PbrMaterialData.hpp>
 #include <Systems/Renderer/Material/PhongMaterialData.hpp>
+#include <Systems/Animation/StateMachine/Condition/AnimatorConditionFactory.hpp>
 #include <Systems/Transform/TransformComponent.hpp>
 #include <glm/gtc/constants.hpp>
 #include <glm/gtc/quaternion.hpp>
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <iostream>
 #include <iterator>
 #include <limits>
 #include <memory>
 #include <optional>
 #include <set>
+#include <sstream>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <string_view>
 #include <thread>
 #include <vector>
@@ -97,10 +110,13 @@ static bool NearlyEqual(const glm::vec3& a, const glm::vec3& b, float epsilon = 
     return glm::length(a - b) <= epsilon;
 }
 
-// Same rotation (a quaternion and its negative are the same rotation).
+// Same rotation, component by component (a quaternion and its negative are the same rotation). Not by the dot product,
+// which is all but flat for close rotations: above 0.9999 are rotations up to 1.6 degrees apart.
 static bool SameRotation(const glm::quat& a, const glm::quat& b)
 {
-    return std::fabs(glm::dot(a, b)) > 0.9999f;
+    const float sign = glm::dot(a, b) < 0.0f ? -1.0f : 1.0f;
+    const glm::vec4 difference(a.x - sign * b.x, a.y - sign * b.y, a.z - sign * b.z, a.w - sign * b.w);
+    return glm::all(glm::lessThan(glm::abs(difference), glm::vec4(1e-4f)));
 }
 
 // -----------------------------------------------------------------------------
@@ -233,6 +249,579 @@ static void CheckPrimitive(PrimitiveShape shape, const glm::vec3& expectedMin, c
     }
     CHECK(wrongWinding == 0);
     CHECK(wrongNormals == 0);
+}
+
+// Writes down what it is asked.
+class LoggedStep : public Editor::IHistoryStep
+{
+public:
+    LoggedStep(std::string name, std::vector<std::string>& log)
+        : mName(std::move(name))
+        , mLog(&log)
+    { }
+
+    void Undo() override { mLog->push_back("undo " + mName); }
+    void Redo() override { mLog->push_back("redo " + mName); }
+
+private:
+    std::string mName;
+    std::vector<std::string>* mLog;
+};
+
+// A stack whose steps write into Log.
+struct LoggedHistory
+{
+    HistoryStack Stack;
+    std::vector<std::string> Log;
+
+    void Push(const std::string& name, const std::string& mergeKey = "", float time = 0.0f)
+    {
+        Stack.Push(std::make_unique<LoggedStep>(name, Log), {name, mergeKey, time});
+    }
+
+    // What the steps were asked since the last call.
+    std::vector<std::string> TakeLog() { return std::exchange(Log, {}); }
+};
+
+static void TestHistoryStackOrder()
+{
+    using Log = std::vector<std::string>;
+    LoggedHistory history;
+    CHECK(!history.Stack.Undo() && !history.Stack.Redo());
+    CHECK(history.Stack.GetUndoName().empty() && history.Stack.GetRedoName().empty());
+
+    history.Push("A");
+    history.Push("B");
+    CHECK(history.TakeLog().empty()); // Both are done already
+    CHECK(history.Stack.GetUndoName() == "B" && history.Stack.GetRedoName().empty());
+    CHECK(history.Stack.Undo() && history.Stack.GetUndoName() == "A" && history.Stack.GetRedoName() == "B");
+    CHECK(history.Stack.Undo() && history.Stack.GetUndoName().empty() && history.Stack.GetRedoName() == "A");
+    CHECK(!history.Stack.Undo());
+    CHECK(history.TakeLog() == Log({"undo B", "undo A"}));
+    CHECK(history.Stack.Redo() && history.Stack.Redo() && !history.Stack.Redo());
+    CHECK(history.TakeLog() == Log({"redo A", "redo B"}));
+
+    history.Stack.Clear();
+    CHECK(!history.Stack.Undo() && !history.Stack.Redo() && history.TakeLog().empty());
+}
+
+static void TestHistoryStackNewEditDropsRedo()
+{
+    LoggedHistory history;
+    history.Push("A");
+    history.Push("B");
+    CHECK(history.Stack.Undo() && history.Stack.Undo());
+    history.Push("C");
+    CHECK(history.Stack.GetRedoName().empty() && !history.Stack.Redo());
+    history.TakeLog();
+    CHECK(history.Stack.Undo() && !history.Stack.Undo());
+    CHECK(history.TakeLog() == std::vector<std::string>({"undo C"}));
+}
+
+// Holding the arrow of a number field is one step, not fifty.
+static void TestHistoryStackMerge()
+{
+    using Log = std::vector<std::string>;
+    {
+        // The window counts from the last push, not from the first one
+        LoggedHistory history;
+        history.Push("1", "length", 0.0f);
+        history.Push("2", "length", 0.9f);
+        history.Push("3", "length", 1.8f);
+        CHECK(history.Stack.GetUndoName() == "1");
+        CHECK(history.Stack.Undo() && !history.Stack.Undo());
+        CHECK(history.TakeLog() == Log({"undo 3", "undo 2", "undo 1"}));
+        CHECK(history.Stack.Redo() && !history.Stack.Redo());
+        CHECK(history.TakeLog() == Log({"redo 1", "redo 2", "redo 3"}));
+
+        // Undone and made again it is over: what follows is another edit
+        history.Push("4", "length", 1.9f);
+        CHECK(history.Stack.Undo() && history.TakeLog() == Log({"undo 4"}));
+    }
+    // Too late, another field, no key
+    const auto countSteps = [](const std::string& firstKey, const std::string& secondKey, float secondTime) {
+        LoggedHistory history;
+        history.Push("1", firstKey, 5.0f);
+        history.Push("2", secondKey, secondTime);
+        size_t steps = 0;
+        while (history.Stack.Undo())
+        {
+            ++steps;
+        }
+        return steps;
+    };
+    CHECK(countSteps("length", "length", 5.5f) == 1);
+    CHECK(countSteps("length", "length", 6.1f) == 2);
+    CHECK(countSteps("length", "speed", 5.5f) == 2);
+    CHECK(countSteps("", "", 5.0f) == 2);
+}
+
+// Merged into the exported state, the later edit could not be undone without leaving it.
+static void TestHistoryStackMergeKeepsSavedState()
+{
+    LoggedHistory history;
+    history.Push("1", "length", 0.0f);
+    history.Stack.MarkSaved();
+    history.Push("2", "length", 0.1f);
+    CHECK(!history.Stack.IsClean());
+    CHECK(history.Stack.Undo() && history.Stack.IsClean());
+    CHECK(history.TakeLog() == std::vector<std::string>({"undo 2"}));
+}
+
+static void TestHistoryStackClean()
+{
+    {
+        LoggedHistory history;
+        CHECK(history.Stack.IsClean());
+        history.Push("A");
+        CHECK(!history.Stack.IsClean());
+        CHECK(history.Stack.Undo() && history.Stack.IsClean());
+        CHECK(history.Stack.Redo() && !history.Stack.IsClean());
+    }
+    {
+        // Exported after A: the state before it is in no file any more
+        LoggedHistory history;
+        history.Push("A");
+        history.Stack.MarkSaved();
+        CHECK(history.Stack.IsClean());
+        history.Push("B");
+        CHECK(!history.Stack.IsClean());
+        CHECK(history.Stack.Undo() && history.Stack.IsClean());
+        CHECK(history.Stack.Undo() && !history.Stack.IsClean());
+        CHECK(history.Stack.Redo() && history.Stack.IsClean());
+
+        // Another edit instead of A: the exported state can't be reached again
+        CHECK(history.Stack.Undo());
+        history.Push("C");
+        CHECK(!history.Stack.IsClean());
+        CHECK(history.Stack.Undo() && !history.Stack.IsClean() && !history.Stack.Undo());
+        CHECK(history.Stack.Redo() && !history.Stack.IsClean() && !history.Stack.Redo());
+    }
+    {
+        // A model opened in a new scene: both are clean
+        LoggedHistory history;
+        history.Push("Open");
+        history.Stack.MarkClean();
+        CHECK(history.Stack.IsClean());
+        CHECK(history.Stack.Undo() && history.Stack.IsClean());
+    }
+    {
+        LoggedHistory history;
+        history.Push("A");
+        history.Stack.Clear(); // A new scene
+        CHECK(history.Stack.IsClean());
+    }
+    {
+        // Something else was written over the file
+        LoggedHistory history;
+        history.Push("Open");
+        history.Stack.MarkClean();
+        history.Push("A");
+        history.Stack.MarkUnsaved();
+        CHECK(history.Stack.Undo() && !history.Stack.IsClean());
+        CHECK(history.Stack.Undo() && !history.Stack.IsClean());
+        history.Stack.MarkSaved();
+        CHECK(history.Stack.IsClean());
+    }
+}
+
+static void TestHistoryStackLimit()
+{
+    LoggedHistory history;
+    for (size_t i = 0; i <= HistoryStack::MaxSteps; ++i)
+    {
+        history.Push(std::to_string(i));
+    }
+    size_t undone = 0;
+    while (history.Stack.Undo())
+    {
+        ++undone;
+    }
+    CHECK(undone == HistoryStack::MaxSteps && history.Log.back() == "undo 1"); // The oldest one, 0, is gone
+    CHECK(!history.Stack.IsClean());                                           // With it the way back to the new scene
+    CHECK(history.Stack.GetRedoName() == "1");
+}
+
+// A borrowed pointer of a component (a texture, a shader...): the tests only compare it.
+template <typename T>
+static T* GetPlaceholder()
+{
+    static int sPlace = 0;
+    return reinterpret_cast<T*>(&sPlace);
+}
+
+// Checks the recorder of T. Every edit sets one field to a value that neither a new component nor the start has, so a
+// field the recorder doesn't read or doesn't write fails here.
+template <typename T>
+static void CheckRecorder(
+    const char* name, const std::vector<std::function<void(T&)>>& edits, const std::function<void(T&)>& start = {}
+)
+{
+    const int failuresBefore = sFailures;
+    const IComponentRecorder* recorder = ComponentRecorders::Find(name);
+    CHECK(recorder != nullptr);
+    if (recorder == nullptr)
+    {
+        std::cerr << "    no recorder called " << name << "\n";
+        return;
+    }
+    CHECK(std::string(recorder->GetName()) == name);
+
+    const Unique<Node> node = Node::Create();
+    CHECK(recorder->Capture(*node) == nullptr && recorder->Matches(*node, nullptr));
+    T* component = node->AddComponent<T>();
+    if (start)
+    {
+        start(*component);
+    }
+    const Shared<const IComponentRecord> before = recorder->Capture(*node);
+    CHECK(before != nullptr && !recorder->Matches(*node, nullptr));
+    for (const std::function<void(T&)>& edit : edits)
+    {
+        CHECK(recorder->Matches(*node, before.get()));
+        edit(*component);
+        CHECK(!recorder->Matches(*node, before.get()));
+        recorder->Apply(*node, before.get());
+        CHECK(node->GetComponent<T>() == component); // Not made anew
+    }
+    CHECK(recorder->Matches(*node, before.get()));
+
+    for (const std::function<void(T&)>& edit : edits)
+    {
+        edit(*component);
+    }
+    component->Disable();
+    const Shared<const IComponentRecord> after = recorder->Capture(*node);
+    node->RemoveComponent<T>();
+    CHECK(!recorder->Matches(*node, after.get()));
+    recorder->Apply(*node, after.get());
+    component = node->GetComponent<T>();
+    CHECK(component != nullptr && !component->IsEnabled() && recorder->Matches(*node, after.get()));
+    if (component != nullptr)
+    {
+        component->Enable();
+        CHECK(!recorder->Matches(*node, after.get()));
+    }
+
+    if (sFailures != failuresBefore)
+    {
+        std::cerr << "    in the recorder of " << name << "\n";
+    }
+}
+
+static MeshData MakeTriangle()
+{
+    MeshData data;
+    data.Positions = {{0, 0, 0}, {1, 0, 0}, {0, 1, 0}};
+    return data;
+}
+
+static void TestComponentRecordersRoundTrip()
+{
+    const ColorRGBA color(0.1f, 0.2f, 0.3f, 0.4f);
+    CheckRecorder<TransformComponent>(
+        "Transform",
+        {
+            [](TransformComponent& transform) { transform.SetPosition({1, 2, 3}); },
+            [](TransformComponent& transform) { transform.SetRotationEuler({0.1f, 0.2f, 0.3f}); },
+            [](TransformComponent& transform) { transform.SetScale({2, 3, 4}); },
+        }
+    );
+    CheckRecorder<MeshComponent>(
+        "Mesh",
+        {
+            [](MeshComponent& mesh) { mesh.SetMeshData(MakeTriangle()); },
+            [](MeshComponent& mesh) { mesh.SetSharedMeshData(mesh.ShareMeshData(), false); },
+        }
+    );
+    CheckRecorder<MeshConfigComponent>(
+        "Render States",
+        {
+            [](MeshConfigComponent& config) { config.DepthOptions.Operation = DepthOperation::ReadAndWrite; },
+            [](MeshConfigComponent& config) { config.StencilOptions.ReferenceValue = 5; },
+            [](MeshConfigComponent& config) { config.BlendOptions.Enabled = true; },
+            [](MeshConfigComponent& config) { config.CullFaceOptions.CullFaceMode = CullFaceMode::Front; },
+            [](MeshConfigComponent& config) { config.RenderOrder = -1; },
+            [](MeshConfigComponent& config) { config.CastShadows = false; },
+        }
+    );
+    CheckRecorder<DirectionalLightComponent>(
+        "Directional Light",
+        {
+            [&](DirectionalLightComponent& light) { light.Color = color; },
+            [](DirectionalLightComponent& light) { light.Intensity = 5; },
+            [](DirectionalLightComponent& light) { light.CastShadows = true; },
+            [](DirectionalLightComponent& light) { light.ShadowBias = 0.5f; },
+        }
+    );
+    CheckRecorder<PointLightComponent>(
+        "Point Light",
+        {
+            [&](PointLightComponent& light) { light.Color = color; },
+            [](PointLightComponent& light) { light.Intensity = 5; },
+            [](PointLightComponent& light) { light.Range = 6; },
+            [](PointLightComponent& light) { light.CastShadows = true; },
+            [](PointLightComponent& light) { light.ShadowBias = 0.5f; },
+        }
+    );
+    CheckRecorder<SpotLightComponent>(
+        "Spot Light",
+        {
+            [&](SpotLightComponent& light) { light.Color = color; },
+            [](SpotLightComponent& light) { light.Intensity = 5; },
+            [](SpotLightComponent& light) { light.Range = 6; },
+            [](SpotLightComponent& light) { light.InnerConeAngle = 0.7f; },
+            [](SpotLightComponent& light) { light.OuterConeAngle = 0.8f; },
+            [](SpotLightComponent& light) { light.CastShadows = true; },
+            [](SpotLightComponent& light) { light.ShadowBias = 0.5f; },
+        }
+    );
+    CheckRecorder<CameraComponent>(
+        "Camera",
+        {
+            [](CameraComponent& camera) { camera.SetPerspective(1, camera.GetNearClip(), camera.GetFarClip()); },
+            [](CameraComponent& camera) { camera.SetPerspective(camera.GetFovY(), 0.5f, camera.GetFarClip()); },
+            [](CameraComponent& camera) { camera.SetPerspective(camera.GetFovY(), camera.GetNearClip(), 50); },
+            [](CameraComponent& camera) { camera.SetOrthographic(7, camera.GetNearClip(), camera.GetFarClip()); },
+            [](CameraComponent& camera) { camera.SetExposure(2); },
+            [](CameraComponent& camera) { camera.SetAspectRatioFromViewport(false); },
+        }
+    );
+    CheckRecorder<SkyboxComponent>(
+        "Skybox", {[](SkyboxComponent& skybox) { skybox.CubeMap = GetPlaceholder<ICubeMap>(); }}
+    );
+    CheckRecorder<AnimatorComponent>(
+        "Animator",
+        {
+            [](AnimatorComponent& animator) { animator.SetController(std::make_shared<AnimatorController>()); },
+            [](AnimatorComponent& animator) { animator.SetSpeed(3); },
+            [](AnimatorComponent& animator) { animator.SetPlayOnStart(false); },
+        }
+    );
+    CHECK(ComponentRecorders::GetAll().size() == 10); // These and the material
+    CHECK(ComponentRecorders::Find("Transfor") == nullptr);
+}
+
+static void TestComponentRecordersMaterial()
+{
+    const ColorRGBA color(0.1f, 0.2f, 0.3f, 0.4f);
+    using Edit = std::function<void(MeshMaterialComponent&)>;
+    // Edits a field of the material when it is of that kind
+    const auto phong = [](auto edit) {
+        return Edit([edit](MeshMaterialComponent& material) {
+            edit(*material.GetMaterialDataAs<PhongMaterialData>());
+        });
+    };
+    const auto pbr = [](auto edit) {
+        return Edit([edit](MeshMaterialComponent& material) { edit(*material.GetMaterialDataAs<PbrMaterialData>()); });
+    };
+    CheckRecorder<MeshMaterialComponent>(
+        "Material",
+        {
+            [](MeshMaterialComponent& material) { material.SetShader(GetPlaceholder<IShader>()); },
+            phong([&](PhongMaterialData& data) { data.Ambient = color; }),
+            phong([&](PhongMaterialData& data) { data.Diffuse = color; }),
+            phong([&](PhongMaterialData& data) { data.Specular = color; }),
+            phong([](PhongMaterialData& data) { data.Shininess = 5; }),
+            phong([](PhongMaterialData& data) { data.DiffuseTexture = GetPlaceholder<ITexture>(); }),
+            phong([](PhongMaterialData& data) { data.SpecularTexture = GetPlaceholder<ITexture>(); }),
+            phong([](PhongMaterialData& data) { data.AlphaCutoff = 0.5f; }),
+            phong([](PhongMaterialData& data) { data.DoubleSided = true; }),
+            phong([](PhongMaterialData& data) { data.UseVertexColor = true; }),
+            phong([](PhongMaterialData& data) { data.NormalTexture = GetPlaceholder<ITexture>(); }),
+            phong([](PhongMaterialData& data) { data.NormalScale = 0.5f; }),
+        }
+    );
+    CheckRecorder<MeshMaterialComponent>(
+        "Material",
+        {
+            pbr([&](PbrMaterialData& data) { data.BaseColor = color; }),
+            pbr([](PbrMaterialData& data) { data.BaseColorTexture = GetPlaceholder<ITexture>(); }),
+            pbr([](PbrMaterialData& data) { data.Metallic = 0.5f; }),
+            pbr([](PbrMaterialData& data) { data.Roughness = 0.5f; }),
+            pbr([](PbrMaterialData& data) { data.MetallicRoughnessTexture = GetPlaceholder<ITexture>(); }),
+            pbr([&](PbrMaterialData& data) { data.Emissive = color; }),
+            pbr([](PbrMaterialData& data) { data.EmissiveStrength = 0.5f; }),
+            pbr([](PbrMaterialData& data) { data.EmissiveTexture = GetPlaceholder<ITexture>(); }),
+            pbr([](PbrMaterialData& data) { data.OcclusionTexture = GetPlaceholder<ITexture>(); }),
+            pbr([](PbrMaterialData& data) { data.OcclusionStrength = 0.5f; }),
+            pbr([](PbrMaterialData& data) { data.Unlit = true; }),
+            pbr([](PbrMaterialData& data) { data.AlphaCutoff = 0.5f; }),
+        },
+        [](MeshMaterialComponent& material) { material.EmplaceMaterialData<PbrMaterialData>(); }
+    );
+    // The other kind, and none
+    CheckRecorder<MeshMaterialComponent>(
+        "Material", {[](MeshMaterialComponent& material) { material.EmplaceMaterialData<PbrMaterialData>(); }}
+    );
+    CheckRecorder<MeshMaterialComponent>(
+        "Material",
+        {[](MeshMaterialComponent& material) { material.EmplaceMaterialData<PhongMaterialData>(); }},
+        [](MeshMaterialComponent& material) { material.EmplaceMaterialData<PbrMaterialData>(); }
+    );
+    CheckRecorder<MeshMaterialComponent>(
+        "Material", {[](MeshMaterialComponent& material) { material.SetMaterialData(nullptr); }}
+    );
+
+    // The record keeps its values, whoever edits the material: before it is given back and after
+    const IComponentRecorder* recorder = ComponentRecorders::Find("Material");
+    if (recorder == nullptr)
+    {
+        return;
+    }
+    const Unique<Node> node = Node::Create();
+    auto* material = node->AddComponent<MeshMaterialComponent>();
+    material->GetMaterialDataAs<PhongMaterialData>()->Shininess = 1;
+    const Shared<const IComponentRecord> record = recorder->Capture(*node);
+    for (int i = 0; i < 2; ++i)
+    {
+        material->GetMaterialDataAs<PhongMaterialData>()->Shininess = 2;
+        recorder->Apply(*node, record.get());
+        CHECK(material->GetMaterialDataAs<PhongMaterialData>()->Shininess == 1);
+    }
+}
+
+static void TestComponentRecordersRemove()
+{
+    const Unique<Node> node = Node::Create();
+    node->AddComponent<TransformComponent>();
+    node->AddComponent<PointLightComponent>();
+    const IComponentRecorder* recorder = ComponentRecorders::Find("Point Light");
+    CHECK(recorder != nullptr);
+    if (recorder != nullptr)
+    {
+        recorder->Apply(*node, nullptr);
+        CHECK(!node->HasComponent<PointLightComponent>() && node->HasComponent<TransformComponent>());
+        CHECK(recorder->Matches(*node, nullptr) && recorder->Capture(*node) == nullptr);
+        recorder->Apply(*node, nullptr); // Nothing left to remove
+        CHECK(recorder->Matches(*node, nullptr));
+    }
+}
+
+// The vertices of a model are in memory once, however many steps know it.
+static void TestComponentRecordersMesh()
+{
+    const Unique<Node> node = Node::Create();
+    auto* mesh = node->AddComponent<MeshComponent>(MakeTriangle());
+    const MeshData* own = &mesh->GetMeshData();
+    mesh->EditMeshData([](MeshData& data) { data.Positions[1].x = 2; });
+    CHECK(&mesh->GetMeshData() == own); // Nobody else has it: edited in place
+    const Shared<const MeshData> shared = mesh->ShareMeshData();
+    CHECK(shared.get() == own);
+
+    const IComponentRecorder* recorder = ComponentRecorders::Find("Mesh");
+    CHECK(recorder != nullptr);
+    if (recorder == nullptr || shared == nullptr)
+    {
+        return;
+    }
+    const Shared<const IComponentRecord> record = recorder->Capture(*node);
+    CHECK(mesh->ShareMeshData() == shared);
+    mesh->EditMeshData([](MeshData& data) { data.Positions.emplace_back(0.0f, 0.0f, 8.0f); });
+    CHECK(shared->Positions.size() == 3 && shared->Indices.size() == 3);
+    CHECK(mesh->GetVertexCount() == 4 && mesh->GetIndexCount() == 4 && !recorder->Matches(*node, record.get()));
+    CHECK(NearlyEqual(mesh->GetBoundsCenter(), {1, 0.5f, 4}));
+
+    recorder->Apply(*node, record.get());
+    CHECK(mesh->ShareMeshData() == shared && mesh->HasDefaultIndices() && mesh->IsDirty());
+    CHECK(NearlyEqual(mesh->GetBoundsCenter(), {1, 0.5f, 0}) && NearlyEqual(mesh->GetBoundsHalfSize(), {1, 0.5f, 0}));
+
+    node->RemoveComponent<MeshComponent>();
+    recorder->Apply(*node, record.get());
+    mesh = node->GetComponent<MeshComponent>();
+    CHECK(mesh != nullptr && mesh->ShareMeshData() == shared && mesh->HasDefaultIndices());
+
+    // Indices of the mesh's own stay as they are
+    MeshData indexed = MakeTriangle();
+    indexed.Indices = {2, 1, 0};
+    mesh->SetMeshData(indexed);
+    CHECK(shared->Indices == std::vector<unsigned int>({0, 1, 2}));
+    const Shared<const IComponentRecord> indexedRecord = recorder->Capture(*node);
+    node->RemoveComponent<MeshComponent>();
+    recorder->Apply(*node, indexedRecord.get());
+    mesh = node->GetComponent<MeshComponent>();
+    CHECK(!mesh->HasDefaultIndices() && mesh->GetMeshData().Indices == indexed.Indices);
+}
+
+static void TestComponentRecordersCamera()
+{
+    const IComponentRecorder* recorder = ComponentRecorders::Find("Camera");
+    CHECK(recorder != nullptr);
+    if (recorder == nullptr)
+    {
+        return;
+    }
+    const Unique<Node> node = Node::Create();
+    auto* camera = node->AddComponent<CameraComponent>();
+    camera->SetOrthographic(7, 1, 20);
+    camera->SetPerspective(1.2f, 1, 20);
+    Shared<const IComponentRecord> record = recorder->Capture(*node);
+    // The renderer writes this one, not the user
+    camera->SetViewportSize(1920, 1080);
+    CHECK(recorder->Matches(*node, record.get()));
+
+    // The field that the projection doesn't use now is kept too
+    for (const CameraProjection projection : {CameraProjection::Perspective, CameraProjection::Orthographic})
+    {
+        node->RemoveComponent<CameraComponent>();
+        recorder->Apply(*node, record.get());
+        camera = node->GetComponent<CameraComponent>();
+        CHECK(camera->GetProjection() == projection);
+        CHECK(camera->GetFovY() == 1.2f && camera->GetOrthographicHeight() == 7);
+        CHECK(camera->GetNearClip() == 1 && camera->GetFarClip() == 20);
+        camera->SetOrthographic(7, 1, 20);
+        record = recorder->Capture(*node);
+    }
+
+    // An aspect ratio of the user's own is a value like the others
+    camera->SetAspectRatioFromViewport(false);
+    camera->SetAspectRatio(2);
+    record = recorder->Capture(*node);
+    camera->SetAspectRatio(3);
+    CHECK(!recorder->Matches(*node, record.get()));
+    recorder->Apply(*node, record.get());
+    CHECK(camera->GetAspectRatio() == 2);
+}
+
+// An animation gives a rotation back through SetRotation, which normalizes it again: that isn't an edit.
+static void TestComponentRecordersRotation()
+{
+    const IComponentRecorder* recorder = ComponentRecorders::Find("Transform");
+    CHECK(recorder != nullptr);
+    if (recorder == nullptr)
+    {
+        return;
+    }
+    const Unique<Node> node = Node::Create();
+    auto* transform = node->AddComponent<TransformComponent>();
+    transform->SetRotationEuler({0.3f, -1.1f, 2.0f});
+    const glm::quat rotation = transform->GetRotation();
+    const Shared<const IComponentRecord> record = recorder->Capture(*node);
+    for (int i = 0; i < 100; ++i)
+    {
+        transform->SetRotation(transform->GetRotation());
+    }
+    CHECK(recorder->Matches(*node, record.get()));
+    transform->SetRotation(-rotation);
+    CHECK(recorder->Matches(*node, record.get()));
+    transform->SetRotation(rotation);
+    transform->Rotate(glm::radians(0.01f), {0, 1, 0});
+    CHECK(!recorder->Matches(*node, record.get()));
+
+    // The Inspector shows thousandths of a degree, so one more of them is an edit, whatever the rotation
+    int missed = 0;
+    for (int i = 0; i < 3000; ++i)
+    {
+        glm::vec3 degrees(
+            static_cast<float>(i % 360) - 180, static_cast<float>(i % 179) - 89, static_cast<float>(i % 77)
+        );
+        transform->SetRotationEuler(glm::radians(degrees));
+        const Shared<const IComponentRecord> shown = recorder->Capture(*node);
+        degrees[i % 3] += 0.001f;
+        transform->SetRotationEuler(glm::radians(degrees));
+        missed += recorder->Matches(*node, shown.get()) ? 1 : 0;
+    }
+    CHECK(missed == 0);
 }
 
 static void TestMeshPrimitives()
@@ -457,6 +1046,1033 @@ static void TestAnimationEditingStopAnimators()
         CHECK(NearlyEqual(getX(1), 3.0f));
         CHECK(AnimationEditing::StopAnimators(*root));
         CHECK(!body->IsPlaying() && !arm->IsPosing() && NearlyEqual(getX(1), 100.0f));
+    }
+    ECS::Shutdown();
+}
+
+// Hero (animator) with Head and Body/Arm, and a clip whose tracks move them.
+struct AnimatedHero
+{
+    Unique<Node> Root = Node::Create("Scene");
+    Node* Hero = Root->CreateChild("Hero");
+    Node* Head = Hero->CreateChild("Head");
+    Node* Body = Hero->CreateChild("Body");
+    Node* Arm = Body->CreateChild("Arm");
+    Shared<AnimationClip> Clip = AnimationEditing::AddDefaultAnimator(*Hero)->GetController()->GetClips().front();
+    const CoreEngine::IAnimationTrack* ArmTrack = Clip->AddTrack("Body/Arm", "Transform.Position");
+
+    // Whether the track is where the node is now.
+    bool Finds(const CoreEngine::IAnimationTrack& track, const Node* node) const
+    {
+        return AnimationClip::ResolveTarget(*Hero, track.GetTargetPath()) == node;
+    }
+};
+
+// A scene with its history. An edit is made on the nodes, then committed, as the commands of the Editor do.
+struct RecordedScene
+{
+    Unique<Node> Root = Node::Create("Scene");
+    std::vector<std::string> Removed; // The nodes Undo and Redo reported before destroying them
+    SceneHistory History{[this](const Node& node) {
+        // Still alive: the panels look at it to know whether they show it
+        CHECK(node.GetActor().IsValid() && Node::FromEntity(node.GetEntityID()) == &node);
+        Removed.push_back(node.GetName());
+    }};
+
+    RecordedScene() { History.Reset(*Root); }
+
+    // A child of parent (the root when null) that is somewhere of its own.
+    Node* Add(const std::string& name, const glm::vec3& position, Node* parent = nullptr) const
+    {
+        Node* node = (parent != nullptr ? parent : Root.get())->CreateChild(name);
+        node->AddComponent<TransformComponent>()->SetPosition(position);
+        return node;
+    }
+
+    bool Commit(const std::string& name = "Edit") { return History.Commit({name, "", 0.0f}); }
+    bool Undo() { return History.Undo(0.0f); }
+    bool Redo() { return History.Redo(0.0f); }
+
+    // The names below the root: "A(B C) D".
+    std::string GetTree() const { return GetTree(*Root); }
+
+    static std::string GetTree(const Node& node)
+    {
+        std::string tree;
+        for (const Unique<Node>& child : node.GetChildren())
+        {
+            tree += (tree.empty() ? "" : " ") + child->GetName();
+            if (child->GetChildCount() > 0)
+            {
+                tree += "(" + GetTree(*child) + ")";
+            }
+        }
+        return tree;
+    }
+
+    // The local position of the first node of that name. Not a number when there is none, which equals nothing.
+    float GetX(const std::string& name) const
+    {
+        const Node* node = Root->FindChild(name, true);
+        const TransformComponent* transform = node != nullptr ? node->GetComponent<TransformComponent>() : nullptr;
+        return transform != nullptr ? transform->GetPosition().x : std::numeric_limits<float>::quiet_NaN();
+    }
+};
+
+// The rotation came back: at most the last digit is another one (TransformComponent::SetRotation normalizes).
+static bool IsSameTurn(const glm::quat& a, const glm::quat& b)
+{
+    const glm::vec4 difference(a.x - b.x, a.y - b.y, a.z - b.z, a.w - b.w);
+    return glm::all(glm::lessThan(glm::abs(difference), glm::vec4(1e-6f)));
+}
+
+static void TestSceneHistoryDelete()
+{
+    RecordedScene scene;
+    scene.Add("First", {1, 0, 0});
+    Node* middle = scene.Add("Middle", {2, 0, 0});
+    middle->AddComponent<MeshComponent>(MakeTriangle());
+    middle->AddComponent<MeshMaterialComponent>()->EmplaceMaterialData<PbrMaterialData>().Metallic = 0.25f;
+    middle->AddComponent<PointLightComponent>()->Range = 6;
+    middle->GetComponent<PointLightComponent>()->Disable();
+    const Shared<const MeshData> vertices = middle->GetComponent<MeshComponent>()->ShareMeshData();
+    Node* hand = scene.Add("Hand", {3, 0, 0}, middle);
+    const Node* finger = scene.Add("Finger", {4, 0, 0}, hand);
+    scene.Add("Last", {5, 0, 0});
+    CHECK(scene.Commit("Create"));
+    finger->GetComponent<TransformComponent>()->SetPosition({40, 0, 0});
+    CHECK(scene.Commit("Move"));
+
+    scene.Root->DestroyChild(middle);
+    CHECK(scene.Commit("Delete"));
+    for (int i = 0; i < 3; ++i)
+    {
+        scene.Removed.clear();
+        CHECK(scene.Undo() && scene.GetTree() == "First Middle(Hand(Finger)) Last");
+        CHECK(scene.GetX("Middle") == 2 && scene.GetX("Hand") == 3 && scene.GetX("Finger") == 40);
+        CHECK(scene.Removed.empty());
+        middle = scene.Root->FindChild("Middle");
+        CHECK(scene.History.GetRestoredNode() == middle);
+        if (middle == nullptr)
+        {
+            return;
+        }
+        const MeshComponent* mesh = middle->GetComponent<MeshComponent>();
+        CHECK(mesh != nullptr && mesh->ShareMeshData() == vertices);
+        const auto* material = middle->GetComponent<MeshMaterialComponent>();
+        CHECK(material != nullptr && material->GetMaterialDataAs<PbrMaterialData>()->Metallic == 0.25f);
+        const PointLightComponent* light = middle->GetComponent<PointLightComponent>();
+        CHECK(light != nullptr && light->Range == 6 && !light->IsEnabled());
+
+        CHECK(scene.Redo() && scene.GetTree() == "First Last" && scene.History.GetRestoredNode() == nullptr);
+        std::ranges::sort(scene.Removed);
+        CHECK(scene.Removed == std::vector<std::string>({"Finger", "Hand", "Middle"}));
+    }
+
+    // The steps from before know the nodes that came back
+    CHECK(scene.Undo() && scene.Undo() && scene.GetX("Finger") == 4);
+    CHECK(scene.Undo() && scene.GetTree().empty() && !scene.Undo());
+    CHECK(scene.Redo() && scene.Redo() && scene.GetTree() == "First Middle(Hand(Finger)) Last");
+    CHECK(scene.GetX("Finger") == 40);
+}
+
+// The id of a deleted node goes to the next one that is created: a step must not take one for the other.
+static void TestSceneHistoryEntityIdReused()
+{
+    ECS::Shutdown(); // No other id waits to be used again
+    {
+        RecordedScene scene;
+        Node* deleted = scene.Add("A", {1, 0, 0});
+        CHECK(scene.Commit("Create A"));
+        deleted->GetComponent<TransformComponent>()->SetPosition({2, 0, 0});
+        CHECK(scene.Commit("Move A"));
+        const ECS::EntityID id = deleted->GetEntityID();
+        scene.Root->DestroyChild(deleted);
+        CHECK(scene.Commit("Delete A"));
+        const Node* created = scene.Add("B", {9, 0, 0});
+        CHECK(created->GetEntityID() == id);
+        CHECK(scene.Commit("Create B"));
+
+        CHECK(scene.Undo() && scene.GetTree().empty());
+        CHECK(scene.Undo() && scene.GetTree() == "A" && scene.GetX("A") == 2);
+        CHECK(scene.Undo() && scene.GetX("A") == 1);
+        CHECK(scene.Redo() && scene.Redo() && scene.Redo() && scene.GetTree() == "B" && scene.GetX("B") == 9);
+
+        // In one step too: B is another node, not A with other values
+        scene.Root->DestroyChildren();
+        scene.Add("C", {7, 0, 0});
+        CHECK(scene.Commit("Replace"));
+        CHECK(scene.Undo() && scene.GetTree() == "B" && scene.GetX("B") == 9);
+        CHECK(!scene.Removed.empty() && scene.Removed.back() == "C");
+    }
+    ECS::Shutdown();
+}
+
+static void TestSceneHistoryCreate()
+{
+    RecordedScene scene;
+    const Node* cube = scene.Add("Cube", {1, 0, 0});
+    CHECK(scene.Commit("Create Cube"));
+    CHECK(scene.History.GetUndoName() == "Create Cube" && scene.History.IsChanged());
+    cube->GetComponent<TransformComponent>()->SetPosition({2, 0, 0});
+    CHECK(scene.Commit("Move Cube"));
+    CHECK(scene.Undo() && scene.GetX("Cube") == 1 && scene.Root->FindChild("Cube") == cube);
+    CHECK(scene.Undo() && scene.GetTree().empty() && !scene.History.IsChanged());
+    CHECK(scene.Redo() && scene.GetX("Cube") == 1);
+    CHECK(scene.Redo() && scene.GetX("Cube") == 2);
+    CHECK(scene.Undo() && scene.GetX("Cube") == 1); // Finds the node that Redo made
+
+    // Another scene: nothing of this one is left
+    const Unique<Node> other = Node::Create("Other");
+    other->CreateChild("Child");
+    scene.History.Reset(*other);
+    CHECK(!scene.Undo() && !scene.Redo() && !scene.History.IsChanged() && !scene.Commit());
+    scene.History.Clear();
+    CHECK(!scene.Undo() && !scene.Commit());
+}
+
+static void TestSceneHistoryRename()
+{
+    RecordedScene scene;
+    Node* node = scene.Add("Old", {});
+    CHECK(scene.Commit());
+    node->SetName("New");
+    CHECK(scene.Commit("Rename"));
+    CHECK(scene.Undo() && scene.GetTree() == "Old" && scene.History.GetRestoredNode() == nullptr);
+    CHECK(scene.Redo() && scene.GetTree() == "New" && scene.Root->GetChild(0) == node);
+}
+
+static void TestSceneHistoryComponent()
+{
+    RecordedScene scene;
+    Node* node = scene.Add("Lamp", {});
+    CHECK(scene.Commit());
+    node->AddComponent<PointLightComponent>()->Range = 1;
+    CHECK(scene.Commit("Add"));
+    node->GetComponent<PointLightComponent>()->Range = 2;
+    CHECK(scene.Commit("Change"));
+    node->GetComponent<PointLightComponent>()->Disable();
+    CHECK(scene.Commit("Disable"));
+    node->RemoveComponent<PointLightComponent>();
+    CHECK(scene.Commit("Remove"));
+
+    const auto isLit = [node](float range, bool enabled) {
+        const PointLightComponent* light = node->GetComponent<PointLightComponent>();
+        return light != nullptr && light->Range == range && light->IsEnabled() == enabled;
+    };
+    CHECK(scene.Undo() && isLit(2, false));
+    CHECK(scene.Undo() && isLit(2, true));
+    CHECK(scene.Undo() && isLit(1, true));
+    CHECK(scene.Undo() && !node->HasComponent<PointLightComponent>() && node->HasComponent<TransformComponent>());
+    CHECK(scene.Redo() && isLit(1, true) && scene.Redo() && isLit(2, true) && scene.Redo() && isLit(2, false));
+    CHECK(scene.Redo() && !node->HasComponent<PointLightComponent>());
+
+    // One step for a field that is held down
+    for (int i = 1; i <= 3; ++i)
+    {
+        node->GetComponent<TransformComponent>()->SetPosition({i, 0, 0});
+        CHECK(scene.History.Commit({"Drag", "position", 0.1f * static_cast<float>(i)}));
+    }
+    CHECK(scene.Undo() && scene.GetX("Lamp") == 0 && scene.Redo() && scene.GetX("Lamp") == 3);
+}
+
+// The local values come back as they were, not out of a world matrix: a sheared one can't give them back.
+static void TestSceneHistoryReparent()
+{
+    RecordedScene scene;
+    scene.Add("First", {});
+    Node* moved = scene.Add("Moved", {1, 2, 3});
+    Node* parent = scene.Add("Parent", {4, 5, 6});
+    auto* transform = moved->GetComponent<TransformComponent>();
+    transform->SetRotationEuler({0, 0, glm::radians(45.0f)});
+    transform->SetScale({1, 3, 1});
+    parent->GetComponent<TransformComponent>()->SetScale({1, 2, 1});
+    const glm::vec3 position = transform->GetPosition();
+    const glm::quat rotation = transform->GetRotation();
+    const glm::vec3 scale = transform->GetScale();
+    CHECK(scene.Commit());
+
+    CHECK(moved->SetParent(parent));
+    const glm::vec3 movedPosition = transform->GetPosition();
+    const glm::quat movedRotation = transform->GetRotation();
+    CHECK(movedPosition != position && scene.Commit("Reparent"));
+    for (int i = 0; i < 2; ++i)
+    {
+        CHECK(scene.Undo() && scene.GetTree() == "First Moved Parent" && scene.Root->GetChild(1) == moved);
+        CHECK(transform->GetPosition() == position && IsSameTurn(transform->GetRotation(), rotation));
+        CHECK(transform->GetScale() == scale);
+        CHECK(scene.Redo() && scene.GetTree() == "First Parent(Moved)" && moved->GetParent() == parent);
+        CHECK(transform->GetPosition() == movedPosition && IsSameTurn(transform->GetRotation(), movedRotation));
+    }
+}
+
+static void TestSceneHistorySwapParentAndChild()
+{
+    RecordedScene scene;
+    Node* a = scene.Add("A", {1, 0, 0});
+    Node* b = scene.Add("B", {2, 0, 0}, a);
+    scene.Add("C", {3, 0, 0}, b);
+    CHECK(scene.Commit());
+    CHECK(b->SetParent(scene.Root.get()) && a->SetParent(b));
+    CHECK(scene.GetTree() == "B(C A)" && scene.Commit("Swap"));
+    for (int i = 0; i < 2; ++i)
+    {
+        CHECK(scene.Undo() && scene.GetTree() == "A(B(C))" && scene.Root->GetChild(0) == a && a->GetChild(0) == b);
+        CHECK(scene.GetX("A") == 1 && scene.GetX("B") == 2 && scene.GetX("C") == 3);
+        CHECK(scene.Redo() && scene.GetTree() == "B(C A)" && scene.Root->GetChild(0) == b && a->GetParent() == b);
+    }
+    // A parent that goes while its child stays
+    Node* c = scene.Root->FindChild("C", true);
+    CHECK(c->SetParent(scene.Root.get()) && scene.Commit());
+    scene.Root->DestroyChild(b);
+    CHECK(scene.GetTree() == "C" && scene.Commit("Delete"));
+    CHECK(scene.Undo() && scene.Undo() && scene.GetTree() == "B(C A)" && scene.Root->FindChild("C", true) == c);
+    CHECK(scene.Removed.empty());
+}
+
+// The panels, the selection and a running drag hold nodes: those a step doesn't create or delete stay the same objects.
+static void TestSceneHistoryKeepsLiveNodes()
+{
+    RecordedScene scene;
+    const Node* first = scene.Add("First", {});
+    Node* deleted = scene.Add("Deleted", {});
+    Node* last = scene.Add("Last", {});
+    const Node* child = scene.Add("Child", {}, last);
+    const auto* transform = last->GetComponent<TransformComponent>();
+    CHECK(scene.Commit());
+    scene.Root->DestroyChild(deleted);
+    CHECK(scene.Commit("Delete"));
+    for (int i = 0; i < 2; ++i)
+    {
+        CHECK(scene.Undo() && scene.GetTree() == "First Deleted Last(Child)");
+        CHECK(scene.Root->GetChild(0) == first && scene.Root->GetChild(2) == last && last->GetChild(0) == child);
+        CHECK(last->GetComponent<TransformComponent>() == transform);
+        CHECK(scene.Redo() && scene.Root->GetChild(0) == first && scene.Root->GetChild(1) == last);
+    }
+}
+
+static void TestSceneHistoryNothingChanged()
+{
+    RecordedScene scene;
+    CHECK(!scene.Commit() && !scene.History.IsChanged());
+    Node* node = scene.Add("Node", {1, 0, 0});
+    CHECK(scene.Commit("Create") && !scene.Commit("Nothing"));
+    CHECK(scene.History.GetUndoName() == "Create" && scene.History.IsChanged());
+    scene.History.MarkSaved();
+    // Written over with the same values
+    node->GetComponent<TransformComponent>()->SetPosition({1, 0, 0});
+    node->SetName("Node");
+    CHECK(!scene.Commit("Nothing") && !scene.History.IsChanged());
+    // Undo and Redo leave nothing to commit either
+    CHECK(scene.Undo() && !scene.Commit() && scene.Redo() && !scene.Commit() && !scene.History.IsChanged());
+}
+
+// Watching an animation isn't an edit, neither while it holds the nodes nor after it has given them back.
+static void TestSceneHistoryPose()
+{
+    RecordedScene scene;
+    Node* hero = scene.Add("Hero", {});
+    const Node* arm = scene.Add("Arm", {100, 0, 0}, hero);
+    const Node* other = scene.Add("Other", {1, 0, 0});
+    auto* transform = arm->GetComponent<TransformComponent>();
+    transform->SetRotationEuler(glm::radians(glm::vec3(-150, -90, -30)));
+    AnimatorComponent* animator = AnimationEditing::AddDefaultAnimator(*hero);
+    AnimationClip& clip = *animator->GetController()->GetClips().front();
+    clip.AddTrack<glm::vec3>("Arm", "Transform.Position")->AddKey(0, {3, 0, 0});
+    clip.AddTrack<glm::vec3>("Arm", "Transform.RotationEuler")->AddKey(0, {0, 1, 0});
+    CHECK(scene.Commit());
+
+    animator->PreviewClip(clip, 0);
+    const glm::quat posed = transform->GetRotation();
+    CHECK(!scene.Commit("Preview"));
+    CHECK(scene.GetX("Arm") == 3 && IsSameTurn(transform->GetRotation(), posed)); // The pose is still on
+    transform->SetPosition({4, 0, 0}); // Stop takes this one back: no edit of the scene
+    CHECK(!scene.Commit("Edit the pose") && scene.GetX("Arm") == 4);
+
+    other->GetComponent<TransformComponent>()->SetPosition({2, 0, 0});
+    CHECK(scene.Commit("Move Other") && scene.GetX("Arm") == 4);
+    animator->Stop();
+    CHECK(scene.GetX("Arm") == 100 && !scene.Commit("Stop"));
+    CHECK(scene.Undo() && scene.GetX("Other") == 1 && scene.GetX("Arm") == 100 && !scene.Commit());
+}
+
+// The same with two animators on one property: the scene holds the value from before both.
+static void TestSceneHistoryPoseOfTwoAnimators()
+{
+    RecordedScene scene;
+    Node* hero = scene.Add("Hero", {});
+    Node* arm = scene.Add("Arm", {100, 0, 0}, hero);
+    AnimatorComponent* outer = AnimationEditing::AddDefaultAnimator(*hero);
+    AnimatorComponent* inner = AnimationEditing::AddDefaultAnimator(*arm);
+    AnimationClip& outerClip = *outer->GetController()->GetClips().front();
+    AnimationClip& innerClip = *inner->GetController()->GetClips().front();
+    outerClip.AddTrack<glm::vec3>("Arm", "Transform.Position")->AddKey(0, {3, 0, 0});
+    innerClip.AddTrack<glm::vec3>("", "Transform.Position")->AddKey(0, {4, 0, 0});
+    CHECK(scene.Commit());
+
+    outer->PreviewClip(outerClip, 0);
+    inner->PreviewClip(innerClip, 0);
+    CHECK(!scene.Commit("Preview"));
+    CHECK(scene.GetX("Arm") == 4); // The pose is still on
+}
+
+// An added animator waits for Play. Undo gives that one back, not one that starts by itself.
+static void TestSceneHistoryRestoredAnimatorWaits()
+{
+    RecordedScene scene;
+    Node* hero = scene.Add("Hero", {100, 0, 0});
+    const auto waits = [&scene]() {
+        auto* animator = scene.Root->FindChild("Hero")->GetComponent<AnimatorComponent>();
+        if (animator == nullptr)
+        {
+            return false;
+        }
+        AnimationSystem().OnFixedUpdate(0.02f);
+        return animator->IsPlayOnStart() && !animator->IsPlaying();
+    };
+    CHECK(scene.Commit("Create"));
+    AnimationEditing::AddDefaultAnimator(*hero);
+    CHECK(scene.Commit("Add Animator") && waits());
+    CHECK(scene.Undo() && scene.Redo() && waits());
+
+    hero->RemoveComponent<AnimatorComponent>();
+    CHECK(scene.Commit("Remove Animator") && scene.Undo() && waits());
+
+    scene.Root->DestroyChild(hero);
+    CHECK(scene.Commit("Delete") && scene.GetTree().empty() && scene.Undo() && waits());
+}
+
+static void TestSceneHistoryUncommitted()
+{
+    RecordedScene scene;
+    const Node* node = scene.Add("Node", {1, 0, 0});
+    CHECK(scene.Commit("Create"));
+    auto* transform = node->GetComponent<TransformComponent>();
+    transform->SetPosition({2, 0, 0});
+    CHECK(scene.Undo() && scene.GetX("Node") == 1);
+    CHECK(scene.History.GetUndoName() == "Create" && !scene.History.GetRedoName().empty());
+    CHECK(scene.Redo() && scene.GetX("Node") == 2);
+
+    // Before a Redo it is a new edit: what was undone is gone
+    CHECK(scene.Undo());
+    transform->SetPosition({3, 0, 0});
+    CHECK(!scene.Redo() && scene.GetX("Node") == 3 && scene.Undo() && scene.GetX("Node") == 1);
+}
+
+// An edit of one node costs one node, whatever the size of the scene.
+static void TestSceneHistorySharesRecords()
+{
+    const Unique<Node> root = Node::Create("Scene");
+    SceneRecord record;
+    record.Reset(*root);
+    for (int i = 0; i < 100; ++i)
+    {
+        Node* node = root->CreateChild("Node");
+        node->AddComponent<TransformComponent>();
+        node->AddComponent<MeshComponent>(MakeTriangle());
+    }
+    CHECK(record.Update().Nodes.size() == 101); // With the root, whose children changed
+    CHECK(record.Update().IsEmpty());
+
+    const Node* node = root->GetChild(40);
+    const MeshData* vertices = &node->GetComponent<MeshComponent>()->GetMeshData();
+    node->GetComponent<TransformComponent>()->SetPosition({1, 0, 0});
+    const SceneChange change = record.Update();
+    CHECK(change.Nodes.size() == 1);
+    if (change.Nodes.size() == 1)
+    {
+        const NodeRecord& before = *change.Nodes.front().Before;
+        const NodeRecord& after = *change.Nodes.front().After;
+        size_t changed = 0;
+        for (size_t i = 0; i < after.Components.size(); ++i)
+        {
+            changed += before.Components[i] != after.Components[i] ? 1 : 0;
+        }
+        CHECK(after.Components.size() == ComponentRecorders::GetAll().size() && changed == 1);
+    }
+    CHECK(&node->GetComponent<MeshComponent>()->GetMeshData() == vertices);
+}
+
+static void TestSceneHistoryRemoving()
+{
+    RecordedScene scene;
+    Node* parent = scene.Add("Parent", {});
+    scene.Add("Child", {}, parent);
+    CHECK(scene.Commit());
+    CHECK(scene.Undo());
+    std::ranges::sort(scene.Removed);
+    CHECK(scene.Removed == std::vector<std::string>({"Child", "Parent"}));
+    scene.Removed.clear();
+    CHECK(scene.Redo() && scene.Removed.empty());
+
+    // Without anybody to tell
+    SceneHistory quiet;
+    const Unique<Node> root = Node::Create("Scene");
+    quiet.Reset(*root);
+    root->CreateChild("Node");
+    CHECK(quiet.Commit({"Create", "", 0.0f}) && quiet.Undo(0.0f) && root->GetChildCount() == 0);
+}
+
+// Everything of a controller, to see any difference: the ids of the states and which object a clip is, too.
+static std::string DescribeController(const AnimatorController& controller)
+{
+    std::ostringstream text;
+    const auto describe = [&text](const std::vector<AnimatorTransition>& transitions) {
+        for (const AnimatorTransition& transition : transitions)
+        {
+            text << "\n    to " << transition.TargetState << ", " << transition.Duration << " s, exit "
+                 << transition.HasExitTime << " " << transition.ExitTime;
+            for (const Unique<IAnimatorCondition>& condition : transition.GetConditions())
+            {
+                text << ", " << static_cast<int>(condition->GetSpec()) << " " << condition->GetParameter() << " "
+                     << condition->GetThreshold();
+            }
+        }
+    };
+    text << controller.GetName() << ", default " << controller.GetDefaultState();
+    for (const AnimatorParameter& parameter : controller.GetParameters())
+    {
+        const AnimatorParameterValue& value = parameter.DefaultValue;
+        text << "\n  parameter " << parameter.Name << " " << static_cast<int>(value.Type) << " " << value.Float << " "
+             << value.Int << " " << value.Bool;
+    }
+    for (const AnimatorState& state : controller.GetStates())
+    {
+        text << "\n  state " << state.Id << " " << state.Name << " x" << state.Speed << " " << state.Clip.get();
+        describe(state.Transitions);
+    }
+    text << "\n  any state";
+    describe(controller.GetAnyStateTransitions());
+    for (const Shared<AnimationClip>& clip : controller.GetClips())
+    {
+        text << "\n  clip " << clip.get() << " " << clip->GetName() << " " << static_cast<int>(clip->GetWrapMode())
+             << " " << clip->GetLength() << " s";
+        for (const Unique<IAnimationTrack>& track : clip->GetTracks())
+        {
+            text << "\n    " << track->GetTargetPath() << ":" << track->GetProperty()->GetName();
+            const auto* vectors = dynamic_cast<const AnimationTrack<glm::vec3>*>(track.get());
+            for (size_t i = 0; i < track->GetKeyCount(); ++i)
+            {
+                text << " " << track->GetKeyTime(i) << "/" << static_cast<int>(track->GetKeyInterpolation(i));
+                if (vectors != nullptr)
+                {
+                    text << "=" << vectors->GetKey(i).Value.x;
+                }
+            }
+        }
+    }
+    return text.str();
+}
+
+// A controller with something of every kind, for a node with the children Arm and Leg.
+static Shared<AnimatorController> MakeFullController()
+{
+    auto controller = std::make_shared<AnimatorController>("Hero");
+    controller->AddParameter("Speed", AnimatorParameterValue::MakeFloat(0.5f));
+    controller->AddParameter("Count", AnimatorParameterValue::MakeInt(3));
+    controller->AddParameter("Grounded", AnimatorParameterValue::MakeBool(true));
+    controller->AddParameter("Jump", AnimatorParameterValue::MakeTrigger());
+    const Shared<AnimationClip> idle = controller->CreateClip("Idle", AnimationWrapMode::PingPong);
+    idle->AddTrack<glm::vec3>("Arm", "Transform.Position")->AddKey(0.0f, {1, 0, 0});
+    idle->AddTrack<glm::vec3>("Leg", "Transform.Position")->AddKey(0.5f, {2, 0, 0}, KeyInterpolationSpec::EaseIn);
+    const Shared<AnimationClip> run = controller->CreateClip("Run");
+    run->SetLength(2);
+    AnimationTrack<glm::vec3>* arm = run->AddTrack<glm::vec3>("Arm", "Transform.Position");
+    arm->AddKey(0.0f, {3, 0, 0});
+    arm->AddKey(1.0f, {4, 0, 0}, KeyInterpolationSpec::Step);
+    controller->AddState("Removed");
+    controller->AddState("Idle", idle);
+    controller->AddState("Run", run).Speed = 1.5f;
+    controller->AddState("Wait");
+    controller->RemoveState(0); // The ids aren't the indices
+    controller->SetDefaultState(1);
+    AnimatorTransition* start = controller->AddTransition(0, 1);
+    start->Duration = 0.1f;
+    start->AddCondition(AnimatorConditionSpec::Greater, "Speed", 0.25f);
+    start->AddCondition(AnimatorConditionSpec::If, "Grounded");
+    AnimatorTransition* stop = controller->AddTransition(1, 0);
+    stop->HasExitTime = true;
+    stop->ExitTime = 0.75f;
+    controller->AddAnyStateTransition(2)->AddCondition(AnimatorConditionSpec::If, "Jump");
+    return controller;
+}
+
+static void TestControllerRecordRoundTrip()
+{
+    const Shared<AnimatorController> controller = MakeFullController();
+    const std::string before = DescribeController(*controller);
+    const Shared<const ControllerRecord> record = ControllerRecord::Capture(*controller, nullptr);
+    CHECK(record->Matches(*controller) && DescribeController(*controller) == before);
+    const Shared<AnimationClip> idle = controller->FindClip("Idle");
+    const Shared<AnimationClip> run = controller->FindClip("Run");
+    const IAnimationTrack* untouched = run->GetTracks().front().get();
+
+    // Everything goes or changes
+    controller->SetName("Villain");
+    controller->RemoveParameter("Speed");
+    controller->RenameParameter(0, "Lives");
+    controller->SetParameterDefault(1, AnimatorParameterValue::MakeFloat(9));
+    controller->AddParameter("New", AnimatorParameterSpec::Bool);
+    controller->RemoveState(0);
+    controller->GetState(0)->Speed = 3;
+    controller->GetState(0)->Name = "Walk";
+    controller->AddTransition(0, 1);
+    controller->RemoveTransition(AnimatorController::NoIndex, 0);
+    controller->SetDefaultState(0);
+    controller->RemoveClip(run.get());
+    controller->CreateClip("New");
+    idle->SetName("Stand");
+    idle->SetWrapMode(AnimationWrapMode::Once);
+    idle->SetLength(7);
+    idle->RemoveTrack(idle->GetTracks().front().get());
+    idle->GetTracks().front()->SetKeyTime(0, 0.6f);
+    idle->AddTrack("Leg", "Transform.Scale");
+    CHECK(!record->Matches(*controller));
+    const std::string after = DescribeController(*controller);
+    const Shared<const ControllerRecord> changed = ControllerRecord::Capture(*controller, record.get());
+
+    const uint64_t version = controller->GetVersion();
+    record->Apply(*controller);
+    CHECK(DescribeController(*controller) == before && record->Matches(*controller) && !changed->Matches(*controller));
+    CHECK(controller->GetVersion() != version); // The animators have to bind again
+    CHECK(run->GetTracks().front().get() == untouched);
+    changed->Apply(*controller);
+    CHECK(DescribeController(*controller) == after && changed->Matches(*controller) && !record->Matches(*controller));
+    // The record gives copies away: an edit doesn't reach it
+    record->Apply(*controller);
+    idle->GetTracks().front()->SetKeyTime(0, 5);
+    record->Apply(*controller);
+    CHECK(DescribeController(*controller) == before);
+}
+
+// Any one difference shows, or an edit would get no step.
+static void TestControllerRecordMatches()
+{
+    using Edit = std::function<void(AnimatorController&)>;
+    const std::vector<Edit> edits = {
+        [](AnimatorController& c) { c.SetName("Other"); },
+        [](AnimatorController& c) { c.SetDefaultState(0); },
+        [](AnimatorController& c) { c.RenameParameter(0, "Other"); },
+        [](AnimatorController& c) { c.SetParameterDefault(0, AnimatorParameterValue::MakeFloat(0.6f)); },
+        [](AnimatorController& c) { c.SetParameterDefault(3, AnimatorParameterValue::MakeBool(false)); },
+        [](AnimatorController& c) { c.AddParameter("Other", AnimatorParameterSpec::Float); },
+        [](AnimatorController& c) { c.GetState(0)->Name = "Other"; },
+        [](AnimatorController& c) { c.GetState(0)->Speed = 2; },
+        [](AnimatorController& c) { c.GetState(0)->Clip = nullptr; },
+        [](AnimatorController& c) { c.GetState(0)->Id = 100; },
+        [](AnimatorController& c) { c.AddState("Other"); },
+        [](AnimatorController& c) { c.AddTransition(2, 0); },
+        [](AnimatorController& c) { c.GetTransitions(0)->front().TargetState = 2; },
+        [](AnimatorController& c) { c.GetTransitions(0)->front().Duration = 0.2f; },
+        [](AnimatorController& c) { c.GetTransitions(1)->front().HasExitTime = false; },
+        [](AnimatorController& c) { c.GetTransitions(1)->front().ExitTime = 0.5f; },
+        [](AnimatorController& c) { c.GetTransitions(0)->front().RemoveCondition(1); },
+        [](AnimatorController& c) { c.GetTransitions(0)->front().GetConditions()[0]->SetThreshold(0.3f); },
+        [](AnimatorController& c) { c.GetTransitions(0)->front().GetConditions()[0]->SetParameter("Count"); },
+        [](AnimatorController& c) {
+            c.GetTransitions(0)->front().SetCondition(
+                0, AnimatorConditionFactory::Create(AnimatorConditionSpec::Less, "Speed", 0.25f)
+            );
+        },
+        [](AnimatorController& c) { c.GetTransitions(AnimatorController::NoIndex)->front().Duration = 1; },
+        [](AnimatorController& c) { c.CreateClip("Other"); },
+        [](AnimatorController& c) { c.GetClips()[0]->SetName("Other"); },
+        [](AnimatorController& c) { c.GetClips()[0]->SetWrapMode(AnimationWrapMode::Once); },
+        [](AnimatorController& c) { c.GetClips()[0]->SetLength(3); },
+        [](AnimatorController& c) { c.GetClips()[0]->AddTrack("Arm", "Transform.Scale"); },
+        [](AnimatorController& c) { c.GetClips()[1]->GetTracks()[0]->RemoveKey(1); },
+    };
+    for (size_t i = 0; i < edits.size(); ++i)
+    {
+        const Shared<AnimatorController> controller = MakeFullController();
+        const std::string before = DescribeController(*controller);
+        const Shared<const ControllerRecord> record = ControllerRecord::Capture(*controller, nullptr);
+        CHECK(record->Matches(*controller));
+        edits[i](*controller);
+        const bool isSeen = !record->Matches(*controller) && DescribeController(*controller) != before;
+        record->Apply(*controller);
+        const bool isUndone = record->Matches(*controller) && DescribeController(*controller) == before;
+        if (!isSeen || !isUndone)
+        {
+            std::cerr << "    edit " << i << "\n";
+        }
+        CHECK(isSeen && isUndone);
+    }
+}
+
+static void TestControllerRecordEmpty()
+{
+    AnimatorController controller("Empty");
+    const Shared<const ControllerRecord> record = ControllerRecord::Capture(controller, nullptr);
+    controller.AddState("Idle", controller.CreateClip("Idle"));
+    controller.AddParameter("Speed", AnimatorParameterSpec::Float);
+    const Shared<const ControllerRecord> filled = ControllerRecord::Capture(controller, record.get());
+    record->Apply(controller);
+    CHECK(controller.GetStates().empty() && controller.GetDefaultState() == AnimatorController::NoIndex);
+    CHECK(controller.GetClips().empty() && controller.GetParameters().empty() && record->Matches(controller));
+    filled->Apply(controller);
+    CHECK(controller.GetDefaultState() == 0 && filled->Matches(controller));
+}
+
+// An id names one state for good: the graph layout keeps the place of its box by it.
+static void TestControllerRecordNewStateId()
+{
+    AnimatorController controller("Hero");
+    controller.AddState("Idle");
+    const size_t removedId = controller.AddState("Run").Id;
+    const Shared<const ControllerRecord> record = ControllerRecord::Capture(controller, nullptr);
+    controller.RemoveState(1);
+    const size_t laterId = controller.AddState("Later").Id;
+    record->Apply(controller);
+    CHECK(controller.GetStates().size() == 2 && controller.GetStates()[1].Id == removedId);
+    const size_t newId = controller.AddState("New").Id;
+    CHECK(newId != removedId && newId != laterId && newId != controller.GetStates()[0].Id);
+}
+
+static void TestControllerRecordSharesTracks()
+{
+    const Shared<AnimatorController> controller = MakeFullController();
+    const Shared<const ControllerRecord> before = ControllerRecord::Capture(*controller, nullptr);
+    controller->FindClip("Idle")->GetTracks()[0]->SetKeyTime(0, 0.1f);
+    const Shared<const ControllerRecord> after = ControllerRecord::Capture(*controller, before.get());
+    CHECK(before->GetClips().size() == 2 && after->GetClips().size() == 2);
+    if (before->GetClips().size() == 2 && after->GetClips().size() == 2)
+    {
+        CHECK(before->GetClips()[0].Tracks[0] != after->GetClips()[0].Tracks[0]);
+        CHECK(before->GetClips()[0].Tracks[1] == after->GetClips()[0].Tracks[1]);
+        CHECK(before->GetClips()[1].Tracks == after->GetClips()[1].Tracks);
+    }
+    // One goes: the others are still the same, at another place
+    controller->FindClip("Idle")->RemoveTrack(controller->FindClip("Idle")->GetTracks()[0].get());
+    const Shared<const ControllerRecord> removed = ControllerRecord::Capture(*controller, after.get());
+    CHECK(removed->GetClips().size() == 2 && removed->GetClips()[0].Tracks.size() == 1);
+    CHECK(!removed->GetClips().empty() && removed->GetClips()[0].Tracks[0] == before->GetClips()[0].Tracks[1]);
+}
+
+// Every edit of the two animation panels is one step, there and back.
+static void TestSceneHistoryAnimation()
+{
+    RecordedScene scene;
+    Node* hero = scene.Add("Hero", {});
+    scene.Add("Arm", {1, 0, 0}, hero);
+    scene.Add("Leg", {2, 0, 0}, hero);
+    const Shared<AnimatorController> controller = MakeFullController();
+    hero->AddComponent<AnimatorComponent>(controller);
+    CHECK(scene.Commit("Open") && !scene.Commit("Nothing"));
+
+    AnimatorController& c = *controller;
+    const Shared<AnimationClip> run = c.FindClip("Run");
+    const auto armKeys = [&run]() {
+        return run->FindTrack("Arm", "Transform.Position");
+    };
+    const std::vector<std::function<void()>> edits = {
+        [&] { c.CreateClip("New"); },
+        [&] { run->SetName("Sprint"); },
+        [&] { run->SetWrapMode(AnimationWrapMode::Once); },
+        [&] { run->SetLength(4); },
+        [&] { c.RemoveClip(c.FindClip("Idle").get()); }, // The state that played it plays nothing
+        [&] { run->AddTrack("Leg", "Transform.Scale"); },
+        [&] { armKeys()->RecordKey(*hero->FindChild("Arm"), 0.5f, KeyInterpolationSpec::Linear); },
+        [&] { armKeys()->SetKeyInterpolation(1, KeyInterpolationSpec::EaseOut); },
+        [&] { AnimationEditing::MoveKey(*armKeys(), 1, 1.7f); },
+        [&] { armKeys()->RemoveKey(0); },
+        [&] { run->RemoveTrack(armKeys()); },
+        [&] { c.AddState("Fall", c.CreateClip("Fall")); },
+        [&] { CHECK(AnimationEditing::RenameState(c, 0, "Stand")); },
+        [&] { c.GetState(0)->Speed = 0.5f; },
+        [&] { c.GetState(0)->Clip = run; },
+        [&] { c.SetDefaultState(3); },
+        [&] { c.AddTransition(3, 0); },
+        [&] { c.GetTransitions(3)->front().Duration = 1; },
+        [&] { c.GetTransitions(3)->front().AddCondition(AnimatorConditionSpec::If, "Grounded"); },
+        [&] { c.GetTransitions(3)->front().RemoveCondition(0); },
+        [&] { c.RemoveTransition(3, 0); },
+        [&] { c.RemoveState(1); },
+        [&] { c.AddParameter("Lives", AnimatorParameterSpec::Int); },
+        [&] { CHECK(c.RenameParameter(0, "Pace")); }, // In the conditions too
+        [&] { c.SetParameterDefault(0, AnimatorParameterValue::MakeFloat(8)); },
+        [&] { c.RemoveParameter("Pace"); },
+    };
+    std::vector<std::string> states = {DescribeController(c)};
+    for (const std::function<void()>& edit : edits)
+    {
+        edit();
+        CHECK(scene.Commit("Edit") && !scene.Commit("Nothing"));
+        states.push_back(DescribeController(c));
+        CHECK(states.back() != states[states.size() - 2]);
+        CHECK(scene.Undo() && DescribeController(c) == states[states.size() - 2]);
+        CHECK(scene.Redo() && DescribeController(c) == states.back());
+    }
+    for (size_t i = states.size() - 1; i > 0; --i)
+    {
+        CHECK(scene.Undo() && DescribeController(c) == states[i - 1]);
+    }
+    for (size_t i = 1; i < states.size(); ++i)
+    {
+        CHECK(scene.Redo() && DescribeController(c) == states[i]);
+    }
+    CHECK(scene.Removed.empty() && hero->GetComponent<AnimatorComponent>()->GetController() == controller);
+}
+
+static void TestSceneHistoryDeleteAnimatedNode()
+{
+    RecordedScene scene;
+    Node* hero = scene.Add("Hero", {});
+    scene.Add("Arm", {}, hero);
+    hero->AddComponent<AnimatorComponent>(MakeFullController());
+    CHECK(scene.Commit("Open"));
+    const auto describe = [&scene]() {
+        const Node* node = scene.Root->FindChild("Hero");
+        const auto* animator = node != nullptr ? node->GetComponent<AnimatorComponent>() : nullptr;
+        return animator != nullptr ? DescribeController(*animator->GetController()) : std::string();
+    };
+    const std::string opened = describe();
+    hero->GetComponent<AnimatorComponent>()->GetController()->GetClips()[0]->SetLength(9);
+    const std::string edited = describe();
+    CHECK(scene.Commit("Change Length"));
+    scene.Root->DestroyChild(hero);
+    CHECK(scene.Commit("Delete Hero"));
+
+    CHECK(scene.Undo() && describe() == edited);
+    CHECK(scene.History.GetUndoName() == "Change Length");
+    CHECK(scene.Undo() && describe() == opened);
+    CHECK(scene.Redo() && describe() == edited && scene.Redo() && scene.GetTree().empty());
+
+    // An edit right after the node came back is seen
+    CHECK(scene.Undo());
+    hero = scene.Root->FindChild("Hero");
+    CHECK(hero != nullptr);
+    if (hero != nullptr)
+    {
+        hero->GetComponent<AnimatorComponent>()->GetController()->GetClips()[0]->SetLength(10);
+        CHECK(scene.Commit("Change Length again") && scene.Undo() && describe() == edited);
+
+        // So is one that goes with the node in the same step
+        hero->GetComponent<AnimatorComponent>()->GetController()->GetClips()[0]->SetLength(11);
+        scene.Root->DestroyChild(hero);
+        CHECK(scene.Commit("Edit and delete") && scene.Undo() && describe() == edited);
+        CHECK(!scene.Commit("Nothing"));
+    }
+}
+
+static void TestSceneHistoryRenameAnimatedNode()
+{
+    RecordedScene scene;
+    Node* hero = scene.Add("Hero", {});
+    Node* arm = scene.Add("Arm", {}, hero);
+    const Shared<AnimatorController> controller = MakeFullController();
+    hero->AddComponent<AnimatorComponent>(controller);
+    CHECK(scene.Commit());
+    const auto getPath = [&controller]() {
+        return controller->GetClips()[1]->GetTracks()[0]->GetTargetPath();
+    };
+    TrackTargets targets(*arm);
+    arm->SetName("Wing");
+    targets.Follow();
+    CHECK(getPath() == "Wing" && scene.Commit("Rename"));
+    CHECK(scene.Undo() && arm->GetName() == "Arm" && getPath() == "Arm" && scene.History.GetUndoName() == "Edit");
+    CHECK(scene.Redo() && arm->GetName() == "Wing" && getPath() == "Wing");
+}
+
+// Add Key takes the value a node has while it is posed; the node itself isn't edited by it.
+static void TestSceneHistoryAddKeyWhilePosing()
+{
+    RecordedScene scene;
+    Node* hero = scene.Add("Hero", {});
+    const Node* arm = scene.Add("Arm", {100, 0, 0}, hero);
+    AnimatorComponent* animator = AnimationEditing::AddDefaultAnimator(*hero);
+    AnimationClip& clip = *animator->GetController()->GetClips().front();
+    AnimationTrack<glm::vec3>* track = clip.AddTrack<glm::vec3>("Arm", "Transform.Position");
+    track->AddKey(0, {3, 0, 0});
+    CHECK(scene.Commit());
+
+    animator->PreviewClip(clip, 0);
+    arm->GetComponent<TransformComponent>()->SetPosition({4, 0, 0});
+    CHECK(track->RecordKey(*arm, 1, KeyInterpolationSpec::Linear));
+    CHECK(scene.Commit("Add Key"));
+    animator->Stop(); // Undo comes after it
+    CHECK(scene.GetX("Arm") == 100 && !scene.Commit("Stop"));
+    CHECK(scene.Undo() && clip.GetTracks().front()->GetKeyCount() == 1 && scene.GetX("Arm") == 100);
+    CHECK(scene.Redo() && clip.GetTracks().front()->GetKeyCount() == 2 && scene.GetX("Arm") == 100);
+    animator->PreviewClip(clip, 1);
+    CHECK(scene.GetX("Arm") == 4);
+}
+
+// The steps keep the controllers they need, and only those.
+static void TestSceneHistoryFreesControllers()
+{
+    RecordedScene scene;
+    Node* hero = scene.Add("Hero", {});
+    hero->AddComponent<AnimatorComponent>(MakeFullController());
+    CHECK(scene.Commit());
+    const std::weak_ptr<AnimatorController> controller = hero->GetComponent<AnimatorComponent>()->GetController();
+    const std::weak_ptr<AnimationClip> clip = controller.lock()->GetClips()[0];
+    scene.Root->DestroyChild(hero);
+    CHECK(scene.Commit("Delete") && !controller.expired());
+    scene.History.Reset(*scene.Root);
+    CHECK(controller.expired() && clip.expired());
+
+    // The steps that were undone go when there is a new edit, and so does what only they knew
+    hero = scene.Add("Hero", {});
+    CHECK(scene.Commit("Create"));
+    hero->AddComponent<AnimatorComponent>(MakeFullController());
+    const std::weak_ptr<AnimatorController> undone = hero->GetComponent<AnimatorComponent>()->GetController();
+    const std::weak_ptr<AnimationClip> undoneClip = undone.lock()->GetClips()[0];
+    CHECK(scene.Commit("Add Animator") && scene.Undo() && !undone.expired());
+    hero->SetName("Villain");
+    CHECK(scene.Commit("Rename") && undone.expired());
+    CHECK(!scene.Commit("Nothing") && undoneClip.expired());
+
+    // Nothing is left when the program ends
+    hero->AddComponent<AnimatorComponent>(MakeFullController());
+    const std::weak_ptr<AnimationClip> last = hero->GetComponent<AnimatorComponent>()->GetController()->GetClips()[0];
+    CHECK(scene.Commit("Add Animator"));
+    scene.Root->DestroyChildren();
+    scene.History.Clear();
+    CHECK(last.expired());
+}
+
+// A track finds its node by name: it gets the new names, or the rename is refused.
+static void TestTrackTargetsRename()
+{
+    const auto rename = [](Node& node, const char* name) {
+        TrackTargets targets(node);
+        node.SetName(name);
+        const size_t lost = targets.GetLostCount();
+        targets.Follow();
+        return lost;
+    };
+    {
+        const AnimatedHero hero;
+        const CoreEngine::IAnimationTrack* headTrack = hero.Clip->AddTrack("Head", "Transform.Position");
+        CHECK(rename(*hero.Body, "Torso") == 0);
+        CHECK(hero.ArmTrack->GetTargetPath() == "Torso/Arm" && hero.Finds(*hero.ArmTrack, hero.Arm));
+        CHECK(headTrack->GetTargetPath() == "Head");
+
+        // The paths start at the animator: its own name isn't in them
+        CHECK(rename(*hero.Hero, "Boss") == 0);
+        CHECK(hero.ArmTrack->GetTargetPath() == "Torso/Arm" && hero.Finds(*hero.ArmTrack, hero.Arm));
+    }
+    {
+        // An animator further up has tracks on the node too
+        const AnimatedHero hero;
+        const Shared<CoreEngine::AnimatorController> scene =
+            AnimationEditing::AddDefaultAnimator(*hero.Root)->GetController();
+        const CoreEngine::IAnimationTrack* far =
+            scene->GetClips().front()->AddTrack("Hero/Body/Arm", "Transform.Scale");
+        CHECK(rename(*hero.Arm, "Left Arm") == 0);
+        CHECK(hero.ArmTrack->GetTargetPath() == "Body/Left Arm" && far->GetTargetPath() == "Hero/Body/Left Arm");
+        CHECK(rename(*hero.Hero, "Boss") == 0);
+        CHECK(hero.ArmTrack->GetTargetPath() == "Body/Left Arm" && far->GetTargetPath() == "Boss/Body/Left Arm");
+    }
+    ECS::Shutdown();
+}
+
+static void TestTrackTargetsRenameLosesTrack()
+{
+    const auto countLost = [](Node& node, const char* name) {
+        const std::string before = node.GetName();
+        TrackTargets targets(node);
+        node.SetName(name);
+        const size_t lost = targets.GetLostCount();
+        targets.Follow(); // Changes nothing about the lost ones
+        node.SetName(before);
+        return lost;
+    };
+    {
+        const AnimatedHero hero;
+        Node* first = hero.Body->GetChild(0);
+        Node* second = hero.Body->CreateChild("Hand");
+        CHECK(first == hero.Arm);
+        CHECK(countLost(*hero.Arm, "L/R") == 1); // '/' separates the names of a path
+        CHECK(hero.ArmTrack->GetTargetPath() == "Body/Arm" && hero.Finds(*hero.ArmTrack, hero.Arm));
+
+        // Of two siblings with one name the first is found: a later one may take the name, an earlier one may not
+        const CoreEngine::IAnimationTrack* handTrack = hero.Clip->AddTrack("Body/Hand", "Transform.Position");
+        CHECK(countLost(*second, "Arm") == 1); // Its own track would move the arm
+        CHECK(countLost(*first, "Hand") == 1); // It would get the track of the hand
+        CHECK(hero.Finds(*hero.ArmTrack, first) && hero.Finds(*handTrack, second));
+        hero.Clip->RemoveTrack(handTrack);
+        CHECK(countLost(*second, "Arm") == 0);
+        CHECK(hero.Finds(*hero.ArmTrack, first));
+    }
+    {
+        // The same with a node no track moves: it would take the arm's
+        const AnimatedHero hero;
+        CHECK(countLost(*hero.Head, "Body") == 1);
+        CHECK(hero.ArmTrack->GetTargetPath() == "Body/Arm");
+    }
+    ECS::Shutdown();
+}
+
+// A name that gives a track without a node one is how such a clip is repaired.
+static void TestTrackTargetsRepair()
+{
+    {
+        const AnimatedHero hero;
+        const CoreEngine::IAnimationTrack* legTrack = hero.Clip->AddTrack("Leg", "Transform.Position");
+        {
+            TrackTargets targets(*hero.Head);
+            hero.Head->SetName("Leg");
+            CHECK(targets.GetLostCount() == 0);
+            targets.Follow();
+        }
+        CHECK(hero.Finds(*legTrack, hero.Head) && legTrack->GetTargetPath() == "Leg");
+        hero.Head->SetName("Head");
+
+        // Not when the node has a track for that property: the clip would have two
+        const CoreEngine::IAnimationTrack* headTrack = hero.Clip->AddTrack("Head", "Transform.Position");
+        TrackTargets targets(*hero.Head);
+        hero.Head->SetName("Leg");
+        CHECK(targets.GetLostCount() == 1);
+        targets.Follow();
+        CHECK(headTrack->GetTargetPath() == "Head" && legTrack->GetTargetPath() == "Leg");
+    }
+    ECS::Shutdown();
+}
+
+static void TestTrackTargetsReparent()
+{
+    {
+        const AnimatedHero hero;
+        const Node* hand = hero.Arm->CreateChild("Hand");
+        const CoreEngine::IAnimationTrack* handTrack = hero.Clip->AddTrack("Body/Arm/Hand", "Transform.Position");
+
+        TrackTargets inside(*hero.Arm, hero.Head);
+        CHECK(hero.Arm->SetParent(hero.Head));
+        CHECK(inside.GetLostCount() == 0);
+        inside.Follow();
+        CHECK(hero.ArmTrack->GetTargetPath() == "Head/Arm" && handTrack->GetTargetPath() == "Head/Arm/Hand");
+        CHECK(hero.Finds(*hero.ArmTrack, hero.Arm) && hero.Finds(*handTrack, hand));
+
+        // Out of the animator: the tracks keep their path, and find the node again when it comes back
+        TrackTargets outside(*hero.Arm, hero.Root.get());
+        CHECK(hero.Arm->SetParent(hero.Root.get()));
+        CHECK(outside.GetLostCount() == 2);
+        outside.Follow();
+        CHECK(hero.ArmTrack->GetTargetPath() == "Head/Arm" && handTrack->GetTargetPath() == "Head/Arm/Hand");
+    }
+    {
+        // The new parent stands under an animator of its own, which must not lose a track to the node that comes in
+        const AnimatedHero hero;
+        Node* stranger = hero.Root->CreateChild("Arm");
+        TrackTargets targets(*stranger, hero.Body);
+        CHECK(stranger->SetParent(hero.Body));
+        CHECK(targets.GetLostCount() == 0);
+        targets.Follow();
+        CHECK(hero.Finds(*hero.ArmTrack, hero.Arm) && hero.ArmTrack->GetTargetPath() == "Body/Arm");
+    }
+    {
+        // A node called like its new sibling: every track ends on its own node, whatever the order
+        const AnimatedHero hero;
+        Node* outer = hero.Hero->CreateChild("Bone");
+        const Node* inner = outer->CreateChild("Bone");
+        const CoreEngine::IAnimationTrack* outerTrack = hero.Clip->AddTrack("Bone", "Transform.Position");
+        const CoreEngine::IAnimationTrack* innerTrack = hero.Clip->AddTrack("Bone/Bone", "Transform.Position");
+        TrackTargets targets(*outer, hero.Body);
+        CHECK(outer->SetParent(hero.Body));
+        targets.Follow();
+        CHECK(hero.Finds(*outerTrack, outer) && hero.Finds(*innerTrack, inner));
     }
     ECS::Shutdown();
 }
@@ -872,6 +2488,17 @@ static void TestViewportPicker()
 // -----------------------------------------------------------------------------
 // TransformGizmo
 // -----------------------------------------------------------------------------
+
+// What the gizmo tests below rely on: a rotation half a degree off is not the same rotation.
+static void TestSameRotation()
+{
+    const glm::vec3 axis(0.0f, 0.0f, 1.0f);
+    const glm::quat turn = glm::angleAxis(glm::radians(40.0f), axis);
+    CHECK(SameRotation(turn, turn));
+    CHECK(SameRotation(turn, -turn)); // The same rotation
+    CHECK(!SameRotation(turn, glm::angleAxis(glm::radians(40.5f), axis)));
+    CHECK(!SameRotation(turn, glm::angleAxis(glm::radians(41.5f), axis)));
+}
 
 static void TestTransformGizmo()
 {
@@ -1650,6 +3277,43 @@ int main(int argc, char** argv)
 {
     ExitOnFailure();
     const TestCase tests[] = {
+        {"HistoryStackOrder", TestHistoryStackOrder},
+        {"HistoryStackNewEditDropsRedo", TestHistoryStackNewEditDropsRedo},
+        {"HistoryStackMerge", TestHistoryStackMerge},
+        {"HistoryStackMergeKeepsSavedState", TestHistoryStackMergeKeepsSavedState},
+        {"HistoryStackClean", TestHistoryStackClean},
+        {"HistoryStackLimit", TestHistoryStackLimit},
+        {"ComponentRecordersRoundTrip", TestComponentRecordersRoundTrip},
+        {"ComponentRecordersMaterial", TestComponentRecordersMaterial},
+        {"ComponentRecordersRemove", TestComponentRecordersRemove},
+        {"ComponentRecordersMesh", TestComponentRecordersMesh},
+        {"ComponentRecordersCamera", TestComponentRecordersCamera},
+        {"ComponentRecordersRotation", TestComponentRecordersRotation},
+        {"SceneHistoryDelete", TestSceneHistoryDelete},
+        {"SceneHistoryEntityIdReused", TestSceneHistoryEntityIdReused},
+        {"SceneHistoryCreate", TestSceneHistoryCreate},
+        {"SceneHistoryRename", TestSceneHistoryRename},
+        {"SceneHistoryComponent", TestSceneHistoryComponent},
+        {"SceneHistoryReparent", TestSceneHistoryReparent},
+        {"SceneHistorySwapParentAndChild", TestSceneHistorySwapParentAndChild},
+        {"SceneHistoryKeepsLiveNodes", TestSceneHistoryKeepsLiveNodes},
+        {"SceneHistoryNothingChanged", TestSceneHistoryNothingChanged},
+        {"SceneHistoryPose", TestSceneHistoryPose},
+        {"SceneHistoryPoseOfTwoAnimators", TestSceneHistoryPoseOfTwoAnimators},
+        {"SceneHistoryRestoredAnimatorWaits", TestSceneHistoryRestoredAnimatorWaits},
+        {"SceneHistoryUncommitted", TestSceneHistoryUncommitted},
+        {"SceneHistorySharesRecords", TestSceneHistorySharesRecords},
+        {"SceneHistoryRemoving", TestSceneHistoryRemoving},
+        {"ControllerRecordRoundTrip", TestControllerRecordRoundTrip},
+        {"ControllerRecordMatches", TestControllerRecordMatches},
+        {"ControllerRecordEmpty", TestControllerRecordEmpty},
+        {"ControllerRecordNewStateId", TestControllerRecordNewStateId},
+        {"ControllerRecordSharesTracks", TestControllerRecordSharesTracks},
+        {"SceneHistoryAnimation", TestSceneHistoryAnimation},
+        {"SceneHistoryDeleteAnimatedNode", TestSceneHistoryDeleteAnimatedNode},
+        {"SceneHistoryRenameAnimatedNode", TestSceneHistoryRenameAnimatedNode},
+        {"SceneHistoryAddKeyWhilePosing", TestSceneHistoryAddKeyWhilePosing},
+        {"SceneHistoryFreesControllers", TestSceneHistoryFreesControllers},
         {"MeshPrimitives", TestMeshPrimitives},
         {"MeshPrimitivesTangents", TestMeshPrimitivesTangents},
         {"NodePresets", TestNodePresets},
@@ -1658,6 +3322,10 @@ int main(int argc, char** argv)
         {"AnimationEditingStates", TestAnimationEditingStates},
         {"AnimationEditingConditions", TestAnimationEditingConditions},
         {"AnimationEditingMoveKey", TestAnimationEditingMoveKey},
+        {"TrackTargetsRename", TestTrackTargetsRename},
+        {"TrackTargetsRenameLosesTrack", TestTrackTargetsRenameLosesTrack},
+        {"TrackTargetsRepair", TestTrackTargetsRepair},
+        {"TrackTargetsReparent", TestTrackTargetsReparent},
         {"AnimatorGraphLayout", TestAnimatorGraphLayout},
         {"AnimatorSelection", TestAnimatorSelection},
         {"NodeBounds", TestNodeBounds},
@@ -1665,6 +3333,7 @@ int main(int argc, char** argv)
         {"ModelImportFormats", TestModelImportFormats},
         {"FrameStatistics", TestFrameStatistics},
         {"ViewportPicker", TestViewportPicker},
+        {"SameRotation", TestSameRotation},
         {"TransformGizmo", TestTransformGizmo},
         {"SelectionBoundsGizmo", TestSelectionBoundsGizmo},
         {"LightGizmo", TestLightGizmo},

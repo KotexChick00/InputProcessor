@@ -14,6 +14,7 @@
 #include <wx/stattext.h>
 #include <wx/textdlg.h>
 #include <algorithm>
+#include <format>
 
 namespace Editor
 {
@@ -57,7 +58,18 @@ namespace Editor
         auto* renameClipButton = new wxButton(mContent, wxID_ANY, "Rename", wxDefaultPosition, wxDefaultSize, wxBU_EXACTFIT);
         auto* deleteClipButton = new wxButton(mContent, wxID_ANY, "Delete", wxDefaultPosition, wxDefaultSize, wxBU_EXACTFIT);
         mWrapChoice = new wxChoice(mContent, wxID_ANY, wxDefaultPosition, wxDefaultSize, ToChoices(AnimationEditing::GetWrapModeNames()));
-        mLengthSpin = new wxSpinCtrlDouble(mContent, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(80, -1), wxSP_ARROW_KEYS, 0.0, 600.0, 0.0, 0.1);
+        mLengthSpin = new wxSpinCtrlDouble(
+            mContent,
+            wxID_ANY,
+            wxEmptyString,
+            wxDefaultPosition,
+            wxSize(80, -1),
+            wxSP_ARROW_KEYS | wxTE_PROCESS_ENTER,
+            0.0,
+            600.0,
+            0.0,
+            0.1
+        );
         mLengthSpin->SetDigits(2);
         mLengthSpin->SetToolTip("Length of the clip in seconds; 0 = up to its last key");
 
@@ -74,7 +86,18 @@ namespace Editor
 
         mPlayButton = new wxButton(mContent, wxID_ANY, "Preview");
         auto* stopButton = new wxButton(mContent, wxID_ANY, "Stop", wxDefaultPosition, wxDefaultSize, wxBU_EXACTFIT);
-        mTimeSpin = new wxSpinCtrlDouble(mContent, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(80, -1), wxSP_ARROW_KEYS, 0.0, 600.0, 0.0, 0.05);
+        mTimeSpin = new wxSpinCtrlDouble(
+            mContent,
+            wxID_ANY,
+            wxEmptyString,
+            wxDefaultPosition,
+            wxSize(80, -1),
+            wxSP_ARROW_KEYS | wxTE_PROCESS_ENTER,
+            0.0,
+            600.0,
+            0.0,
+            0.05
+        );
         mTimeSpin->SetDigits(2);
         mInterpolationChoice = new wxChoice(mContent, wxID_ANY, wxDefaultPosition, wxDefaultSize, ToChoices(AnimationEditing::GetInterpolationNames()));
         mInterpolationChoice->SetSelection(static_cast<int>(KeyInterpolationSpec::Linear));
@@ -137,15 +160,27 @@ namespace Editor
             if (mClip != nullptr)
             {
                 mClip->SetWrapMode(static_cast<AnimationWrapMode>(event.GetSelection()));
-                NotifyChanged();
+                NotifyChanged("Set Clip Wrap Mode");
             }
         });
-        mLengthSpin->Bind(wxEVT_SPINCTRLDOUBLE, [this](wxSpinDoubleEvent& event)
-        {
+        // A spin field sends its value when an arrow changes it or the field is left, but not on Enter: the typed text
+        // is read there
+        const auto bindSpin = [](wxSpinCtrlDouble* spin, const std::function<void(double)>& apply) {
+            spin->Bind(wxEVT_SPINCTRLDOUBLE, [apply](wxSpinDoubleEvent& event) { apply(event.GetValue()); });
+            spin->Bind(wxEVT_TEXT_ENTER, [apply, spin](wxCommandEvent&) {
+                double value = 0.0;
+                if (spin->GetTextValue().ToDouble(&value))
+                {
+                    spin->SetValue(value); // Into the range of the field
+                    apply(spin->GetValue());
+                }
+            });
+        };
+        bindSpin(mLengthSpin, [this](double value) {
             if (mClip != nullptr)
             {
-                mClip->SetLength(static_cast<float>(event.GetValue()));
-                mEditor->MarkSceneChanged();
+                mClip->SetLength(static_cast<float>(value));
+                mEditor->CommitEdit("Set Clip Length", std::format("Clip Length@{}", static_cast<void*>(mClip.get())));
                 UpdateTimeline();
             }
         });
@@ -173,9 +208,8 @@ namespace Editor
             ResetPreview();
             ShowPreviewedValues();
         });
-        mTimeSpin->Bind(wxEVT_SPINCTRLDOUBLE, [this](wxSpinDoubleEvent& event)
-        {
-            SetPreviewTime(static_cast<float>(event.GetValue()));
+        bindSpin(mTimeSpin, [this](double value) {
+            SetPreviewTime(static_cast<float>(value));
             ShowPreviewedValues();
         });
         mInterpolationChoice->Bind(wxEVT_CHOICE, [this](wxCommandEvent&)
@@ -184,7 +218,7 @@ namespace Editor
             if (track != nullptr && mKeyIndex < track->GetKeyCount())
             {
                 track->SetKeyInterpolation(mKeyIndex, GetChosenInterpolation());
-                NotifyChanged();
+                NotifyChanged("Set Key Interpolation");
             }
         });
         mAddKeyButton->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { OnAddKey(); });
@@ -192,6 +226,7 @@ namespace Editor
         mTrackList->Bind(wxEVT_LISTBOX, [this](wxCommandEvent& event)
         {
             mTrackIndex = event.GetSelection();
+            RememberTrack();
             mKeyIndex = IAnimationTrack::NoKey;
             UpdateKeyControls();
             UpdateTimeline();
@@ -226,17 +261,13 @@ namespace Editor
             {
                 return key;
             }
-            const float before = track->GetKeyTime(key);
             mKeyIndex = AnimationEditing::MoveKey(*track, key, time);
-            if (track->GetKeyTime(mKeyIndex) != before)
-            {
-                mEditor->MarkSceneChanged();
-            }
             UpdateTimeline();
             UpdateKeyControls();
             SetPreviewTime(track->GetKeyTime(mKeyIndex)); // The playhead follows the moved key
             return mKeyIndex;
         });
+        mTimeline->SetMoveKeyEndCallback([this]() { NotifyChanged("Move Key"); });
 
         Rebuild();
     }
@@ -265,6 +296,13 @@ namespace Editor
             mClip = nullptr;
             ResetPreview(); // Rebuild() follows with the new selection
         }
+    }
+
+    void AnimationPanel::RememberTrack()
+    {
+        const IAnimationTrack* track = GetTrack();
+        mTrackPath = track != nullptr ? track->GetTargetPath() : std::string();
+        mTrackProperty = track != nullptr ? track->GetProperty() : nullptr;
     }
 
     IAnimationTrack* AnimationPanel::GetTrack() const
@@ -321,8 +359,22 @@ namespace Editor
             const auto& clips = mSelection.GetController()->GetClips();
             if (std::find(clips.begin(), clips.end(), mClip) == clips.end())
             {
+                ResetPreview(); // It played that clip, not the one shown now
                 mClip = clips.empty() ? nullptr : clips.front();
                 mTrackIndex = -1;
+            }
+        }
+        // Tracks may have gone or come back before it (Undo). One whose path changed is still at its index.
+        if (mClip != nullptr && mTrackIndex >= 0)
+        {
+            const IAnimationTrack* same = mClip->FindTrack(mTrackPath, mTrackProperty);
+            const auto& tracks = mClip->GetTracks();
+            for (size_t i = 0; i < tracks.size(); ++i)
+            {
+                if (tracks[i].get() == same)
+                {
+                    mTrackIndex = static_cast<int>(i);
+                }
             }
         }
         if (mClip == nullptr || mTrackIndex >= static_cast<int>(mClip->GetTracks().size()) || mTrackIndex < 0)
@@ -330,8 +382,9 @@ namespace Editor
             mTrackIndex = mClip != nullptr && !mClip->GetTracks().empty() ? 0 : -1;
             mKeyIndex = IAnimationTrack::NoKey;
         }
+        RememberTrack();
         IAnimationTrack* track = GetTrack();
-        if (track == nullptr || mKeyIndex >= track->GetKeyCount())
+        if (track == nullptr || mKeyIndex >= track->GetKeyCount() || track->GetKeyTime(mKeyIndex) != mKeyTime)
         {
             mKeyIndex = IAnimationTrack::NoKey;
         }
@@ -423,6 +476,7 @@ namespace Editor
         mDeleteKeyButton->Enable(hasKey);
         if (hasKey)
         {
+            mKeyTime = track->GetKeyTime(mKeyIndex);
             mInterpolationChoice->SetSelection(static_cast<int>(track->GetKeyInterpolation(mKeyIndex)));
         }
     }
@@ -487,11 +541,24 @@ namespace Editor
         mTimeline->SetTime(mTime);
     }
 
-    void AnimationPanel::NotifyChanged()
+    bool AnimationPanel::IsDraggingKey() const
+    {
+        return mTimeline->IsDraggingKey();
+    }
+
+    void AnimationPanel::FinishDrag()
+    {
+        if (IsDraggingKey())
+        {
+            mTimeline->EndDrag();
+        }
+    }
+
+    void AnimationPanel::NotifyChanged(const std::string& name)
     {
         if (mEditor != nullptr)
         {
-            mEditor->NotifyComponentsChanged();
+            mEditor->NotifyComponentsChanged(name);
         }
     }
 
@@ -574,7 +641,7 @@ namespace Editor
             return;
         }
         ShowClip(mSelection.GetController()->CreateClip(AnimationEditing::MakeUniqueName(name.utf8_string(), names)));
-        NotifyChanged();
+        NotifyChanged("New Clip");
     }
 
     void AnimationPanel::OnRenameClip()
@@ -588,7 +655,7 @@ namespace Editor
         {
             mClip->SetName(name.utf8_string());
             RebuildClipChoice();
-            NotifyChanged();
+            NotifyChanged("Rename Clip");
         }
     }
 
@@ -607,7 +674,7 @@ namespace Editor
         mSelection.GetController()->RemoveClip(mClip.get());
         mClip = nullptr;
         Rebuild();
-        NotifyChanged();
+        NotifyChanged("Delete Clip");
     }
 
     void AnimationPanel::OnAddTrack()
@@ -657,10 +724,11 @@ namespace Editor
             }
         }
         mKeyIndex = track->FindKey(mTime);
+        RememberTrack();
         RebuildTrackList();
         UpdateKeyControls();
         UpdateTimeline();
-        NotifyChanged();
+        NotifyChanged("Add Track");
     }
 
     void AnimationPanel::OnRemoveTrack()
@@ -673,10 +741,11 @@ namespace Editor
         mClip->RemoveTrack(track);
         mTrackIndex = mClip->GetTracks().empty() ? -1 : 0;
         mKeyIndex = IAnimationTrack::NoKey;
+        RememberTrack();
         RebuildTrackList();
         UpdateKeyControls();
         UpdateTimeline();
-        NotifyChanged();
+        NotifyChanged("Remove Track");
     }
 
     void AnimationPanel::OnAddKey()
@@ -700,7 +769,7 @@ namespace Editor
         RebuildTrackList();
         UpdateKeyControls();
         UpdateTimeline();
-        NotifyChanged();
+        NotifyChanged("Add Key");
     }
 
     void AnimationPanel::OnDeleteKey()
@@ -715,6 +784,6 @@ namespace Editor
         RebuildTrackList();
         UpdateKeyControls();
         UpdateTimeline();
-        NotifyChanged();
+        NotifyChanged("Delete Key");
     }
 }

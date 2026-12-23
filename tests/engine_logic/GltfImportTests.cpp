@@ -103,6 +103,53 @@ void TestGltfImportGeometry() {
     std::cout << "  -> glTF geometry PASS!\n";
 }
 
+// Số node bị báo có shear khi mỗi ma trận là một node của file glTF.
+size_t CountShearedNodes(const std::vector<glm::mat4>& matrices)
+{
+    std::string nodes, roots;
+    for (size_t n = 0; n < matrices.size(); ++n)
+    {
+        std::string numbers;
+        for (int i = 0; i < 16; ++i) numbers += std::format("{}{:.9g}", i ? "," : "", matrices[n][i / 4][i % 4]);
+        nodes += std::format(R"({}{{"matrix":[{}]}})", n ? "," : "", numbers);
+        roots += std::format("{}{}", n ? "," : "", n);
+    }
+    const auto scene = ImportGltf(
+        GltfJson(R"("nodes":[)" + nodes + R"(],"scenes":[{"nodes":[)" + roots + R"(]}],"scene":0)"), nullptr, {}, 100000
+    );
+    assert(scene);
+    return static_cast<size_t>(std::count_if(scene->Nodes.begin(), scene->Nodes.end(), [](const auto& node) {
+        return node.HasShear;
+    }));
+}
+
+// Shear được tìm ra theo tỉ lệ của node: node rất nhỏ (cm, mm) và rất lớn được xét như nhau.
+void TestGltfImportShearScale()
+{
+    std::cout << "[RUN] Finding the shear of tiny and huge glTF nodes...\n";
+    for (const float scale : {10000.0f, 1000.0f, 1.0f, 0.01f, 1e-3f, 1e-4f})
+    {
+        assert(CountShearedNodes(ShearedMatrices(2000, scale, 0.0f)) == 0);
+        assert(CountShearedNodes(ShearedMatrices(200, scale, 1.0f)) == 200);
+    }
+    // Node bị ép dẹt, một cột chỉ còn nhiễu làm tròn: không phải shear.
+    glm::mat4 flat(1.0f);
+    flat[1] = glm::vec4(1e-9f, 0.0f, 0.0f, 0.0f);
+    assert(CountShearedNodes({flat}) == 0);
+    std::cout << "  -> glTF shear scale PASS!\n";
+}
+
+// Các test so phép quay dựa vào hàm này: lệch 0,05 độ không phải cùng một phép quay.
+void TestGltfImportRotationCompare()
+{
+    std::cout << "[RUN] Comparing rotations of the glTF tests...\n";
+    const glm::vec3 axis(0.0f, 0.0f, 1.0f);
+    const glm::quat turn = glm::angleAxis(glm::radians(40.0f), axis);
+    assert(IsSameRotation(turn, turn) && IsSameRotation(turn, -turn));
+    assert(!IsSameRotation(turn, glm::angleAxis(glm::radians(40.05f), axis)));
+    std::cout << "  -> Rotation compare PASS!\n";
+}
+
 void TestGltfImportNodes() {
     std::cout << "[RUN] Importing glTF nodes...\n";
     const std::filesystem::path assets = std::filesystem::path(TEST_ASSET_DIR) / "features/gltf";
@@ -205,7 +252,8 @@ void TestGltfImportAnimations()
         );
         PoseModel(*model, "Turn", time);
         const glm::quat actual = model->GetComponent<TransformComponent>()->GetRotation();
-        assert(std::fabs(glm::dot(actual, glm::quat(value.w, value.x, value.y, value.z))) > 0.999999f);
+        // CUBICSPLINE được lấy mẫu thành key tuyến tính: giữa hai mẫu lệch tới 1,8e-4 (khoảng 0,02 độ).
+        assert(IsSameRotation(actual, glm::quat(value.w, value.x, value.y, value.z), 3e-4f));
     }
 
     // Một bước nhảy viết bằng hai key LINEAR sát nhau hơn khoảng mà AnimationTrack::AddKey gộp lại.
@@ -675,7 +723,9 @@ std::vector<TestCase> GetGltfImportTests()
 {
     return {
         {"GltfImportGeometry", TestGltfImportGeometry},
+        {"GltfImportRotationCompare", TestGltfImportRotationCompare},
         {"GltfImportNodes", TestGltfImportNodes},
+        {"GltfImportShearScale", TestGltfImportShearScale},
         {"GltfImportAnimations", TestGltfImportAnimations},
         {"GltfImportAnimationNames", TestGltfImportAnimationNames},
         {"GltfImportAnimationProblems", TestGltfImportAnimationProblems},

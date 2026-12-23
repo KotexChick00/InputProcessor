@@ -27,6 +27,7 @@ namespace Editor
         // State: the state. Transition: its source state (AnimatorController::NoIndex for Any State).
         size_t State = CoreEngine::AnimatorController::NoIndex;
         size_t Transition = CoreEngine::AnimatorController::NoIndex; // Index in the source's transitions
+        size_t TransitionId = 0; // AnimatorTransition::Id, which finds the index again (FollowStates)
 
         bool operator==(const AnimatorGraphSelection&) const = default;
     };
@@ -46,11 +47,16 @@ namespace Editor
         // asked at each paint (null when none).
         void SetController(Shared<CoreEngine::AnimatorController> controller, std::function<const CoreEngine::AnimatorComponent*()> animator);
         CORE_FORCE_INLINE const AnimatorGraphSelection& GetSelection() const { return mSelection; }
-        void SetSelection(const AnimatorGraphSelection& selection);
+        // Call when others changed the controller (Undo, the Animation panel). What is selected, dragged or linked goes
+        // with its state, which may have another index now, and ends when that is gone.
+        void FollowStates();
 
         void SetSelectionChangedCallback(std::function<void()> callback) { mSelectionChanged = std::move(callback); }
-        // States or transitions were added or removed.
-        void SetStructureChangedCallback(std::function<void()> callback) { mStructureChanged = std::move(callback); }
+        // States or transitions were added or removed: the edit has this name in the Edit menu (Undo).
+        void SetStructureChangedCallback(std::function<void(const std::string&)> callback)
+        {
+            mStructureChanged = std::move(callback);
+        }
         // Double click on a state.
         void SetOpenStateCallback(std::function<void(size_t)> callback) { mOpenState = std::move(callback); }
 
@@ -84,11 +90,13 @@ namespace Editor
         void FinishLink(size_t target);
         void DeleteSelection();
         void ReleaseCapture();
+        void NotifyStructureChanged(const std::string& name);
 
     private:
         Shared<CoreEngine::AnimatorController> mController;
         std::function<const CoreEngine::AnimatorComponent*()> mAnimator;
         AnimatorGraphSelection mSelection;
+        std::vector<size_t> mStateIds; // AnimatorState::Id of the states mSelection, mDragNode and mLinkFrom count
         AnimatorGraphLayout mLayout; // Box positions of every controller shown, kept while the Editor runs
 
         wxPoint mPan = wxPoint(0, 0);
@@ -100,7 +108,7 @@ namespace Editor
         wxPoint mMouse;
 
         std::function<void()> mSelectionChanged;
-        std::function<void()> mStructureChanged;
+        std::function<void(const std::string&)> mStructureChanged;
         std::function<void(size_t)> mOpenState;
     };
 }

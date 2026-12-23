@@ -51,6 +51,7 @@
     <ClCompile Include="$(IPRoot)Editor\Animation\AnimationEditing.cpp" />
     <ClCompile Include="$(IPRoot)Editor\Animation\AnimatorGraphLayout.cpp" />
     <ClCompile Include="$(IPRoot)Editor\Animation\AnimatorSelection.cpp" />
+    <ClCompile Include="$(IPRoot)Editor\Animation\TrackTargets.cpp" />
     <ClCompile Include="$(IPRoot)Editor\Assets\TextureLibrary.cpp" />
     <ClCompile Include="$(IPRoot)Editor\Camera\EditorCameraScript.cpp" />
     <ClCompile Include="$(IPRoot)Editor\EditorApplication.cpp" />
@@ -59,6 +60,13 @@
     <ClCompile Include="$(IPRoot)Editor\Gizmo\LightGizmo.cpp" />
     <ClCompile Include="$(IPRoot)Editor\Gizmo\SelectionBoundsGizmo.cpp" />
     <ClCompile Include="$(IPRoot)Editor\Gizmo\TransformGizmo.cpp" />
+    <ClCompile Include="$(IPRoot)Editor\History\ComponentRecorders.cpp" />
+    <ClCompile Include="$(IPRoot)Editor\History\ControllerRecord.cpp" />
+    <ClCompile Include="$(IPRoot)Editor\History\HistoryStack.cpp" />
+    <ClCompile Include="$(IPRoot)Editor\History\SceneHistory.cpp" />
+    <ClCompile Include="$(IPRoot)Editor\History\SceneNodeIds.cpp" />
+    <ClCompile Include="$(IPRoot)Editor\History\SceneRecord.cpp" />
+    <ClCompile Include="$(IPRoot)Editor\History\SceneStep.cpp" />
     <ClCompile Include="$(IPRoot)Editor\Inspectors\AnimatorControllerInspector.cpp" />
     <ClCompile Include="$(IPRoot)Editor\Inspectors\AnimatorInspector.cpp" />
     <ClCompile Include="$(IPRoot)Editor\Inspectors\AnimatorStateInspector.cpp" />
@@ -99,6 +107,7 @@
     <ClInclude Include="$(IPRoot)Editor\Animation\AnimationEditing.hpp" />
     <ClInclude Include="$(IPRoot)Editor\Animation\AnimatorGraphLayout.hpp" />
     <ClInclude Include="$(IPRoot)Editor\Animation\AnimatorSelection.hpp" />
+    <ClInclude Include="$(IPRoot)Editor\Animation\TrackTargets.hpp" />
     <ClInclude Include="$(IPRoot)Editor\Assets\TextureLibrary.hpp" />
     <ClInclude Include="$(IPRoot)Editor\Assets\TextureOrigin.hpp" />
     <ClInclude Include="$(IPRoot)Editor\Camera\EditorCameraScript.hpp" />
@@ -109,6 +118,14 @@
     <ClInclude Include="$(IPRoot)Editor\Gizmo\LightGizmo.hpp" />
     <ClInclude Include="$(IPRoot)Editor\Gizmo\SelectionBoundsGizmo.hpp" />
     <ClInclude Include="$(IPRoot)Editor\Gizmo\TransformGizmo.hpp" />
+    <ClInclude Include="$(IPRoot)Editor\History\ComponentRecorders.hpp" />
+    <ClInclude Include="$(IPRoot)Editor\History\ControllerRecord.hpp" />
+    <ClInclude Include="$(IPRoot)Editor\History\HistoryStack.hpp" />
+    <ClInclude Include="$(IPRoot)Editor\History\IHistoryStep.hpp" />
+    <ClInclude Include="$(IPRoot)Editor\History\SceneHistory.hpp" />
+    <ClInclude Include="$(IPRoot)Editor\History\SceneNodeIds.hpp" />
+    <ClInclude Include="$(IPRoot)Editor\History\SceneRecord.hpp" />
+    <ClInclude Include="$(IPRoot)Editor\History\SceneStep.hpp" />
     <ClInclude Include="$(IPRoot)Editor\Inspectors\AnimatorControllerInspector.hpp" />
     <ClInclude Include="$(IPRoot)Editor\Inspectors\AnimatorInspector.hpp" />
     <ClInclude Include="$(IPRoot)Editor\Inspectors\AnimatorStateInspector.hpp" />

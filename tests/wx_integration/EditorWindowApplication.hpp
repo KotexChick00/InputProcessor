@@ -58,6 +58,9 @@ public:
             assert(GetPositionX(*mFirst) == 50); // What was typed for a deleted node goes nowhere
             CheckDeleteSelectsNothing();
             CheckFocusShowsTheWholeNode();
+            // wx frees the validators of its number fields when it ends, but goes on using them when the next window of
+            // this process starts it again (static s_ptr in WX_PG_DOGETVALIDATOR_ENTRY). So these are never freed.
+            wxPGGlobalVars->m_arrValidators.clear();
             checked = true;
             RequestClose();
             break;

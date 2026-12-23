@@ -24,5 +24,10 @@ namespace CoreEngine
         // that is in use, so the mesh doesn't cast a shadow where the material is see-through. The ShadowRenderer has
         // reset the cutoff to 0 (no alpha test) before the call: the default does nothing, an opaque shadow caster.
         virtual void ApplyShadowMaterial(IShader* shader) const { (void)shader; }
+
+        // A material of the same kind with the same fields. The textures are borrowed by both.
+        virtual Unique<IMaterialData> Clone() const = 0;
+        // Whether other is of the same kind and every field is equal.
+        virtual bool IsSameAs(const IMaterialData& other) const = 0;
     };
 }

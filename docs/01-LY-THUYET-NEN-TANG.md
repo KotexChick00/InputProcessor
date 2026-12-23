@@ -54,7 +54,7 @@ Cách truyền thống là kế thừa: `Cube : Mesh : GameObject`. Hệ thống
 
 | Thành phần | Là gì | Trong code |
 |---|---|---|
-| Entity | Chỉ là một số định danh | `EntityID` (`size_t`), `Actor` là tay cầm bọc nó |
+| Entity | Chỉ là một số định danh | `EntityID` (`size_t`), `Actor` là tay cầm bọc nó cùng số thế hệ |
 | Component | Dữ liệu thuần, gắn vào entity | `TransformComponent`, `MeshComponent`, ... đều kế thừa `IComponent` |
 | System | Logic chạy trên mọi component cùng loại | `ScriptSystem`, `AnimationSystem`, `RendererSystem` kế thừa `ISystem` |
 

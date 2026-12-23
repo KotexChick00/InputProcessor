@@ -1,5 +1,6 @@
 #include <Editor/EditorApplication.hpp>
 #include <Editor/Animation/AnimationEditing.hpp>
+#include <Editor/Animation/TrackTargets.hpp>
 #include <Editor/Camera/EditorCameraScript.hpp>
 #include <Editor/Scene/ModelExport.hpp>
 #include <Editor/Scene/ModelImport.hpp>
@@ -18,6 +19,7 @@
 #include <Systems/Transform/TransformComponent.hpp>
 #include <algorithm>
 #include <exception>
+#include <filesystem>
 #include <format>
 
 namespace Editor
@@ -39,13 +41,58 @@ namespace Editor
         {
             return count == 0 ? std::string() : std::format(", {} warning{} (see the log)", count, count == 1 ? "" : "s");
         }
+
+        // ": 2 tracks lost their node" for the status bar, nothing when none did.
+        std::string DescribeLostTracks(size_t count)
+        {
+            if (count == 0)
+            {
+                return std::string();
+            }
+            return count == 1 ? ": 1 track lost its node" : std::format(": {} tracks lost their node", count);
+        }
+
+        std::string GetFileName(const std::string& path)
+        {
+            return path.substr(path.find_last_of("/\\") + 1);
+        }
+
+        // However the two paths (UTF-8) are written. False when one of the files doesn't exist.
+        bool IsSameFile(const std::string& a, const std::string& b)
+        {
+            std::error_code error;
+            const std::filesystem::path first(std::u8string(a.begin(), a.end()));
+            const std::filesystem::path second(std::u8string(b.begin(), b.end()));
+            return std::filesystem::equivalent(first, second, error);
+        }
+
+        // Compares addresses only: node may be gone.
+        bool IsInTree(const Node& tree, const Node* node)
+        {
+            return &tree == node || std::ranges::any_of(tree.GetChildren(), [node](const Unique<Node>& child) {
+                return IsInTree(*child, node);
+            });
+        }
+
+        const char* GetDragName(GizmoMode mode)
+        {
+            switch (mode)
+            {
+            case GizmoMode::Rotate: return "Rotate";
+            case GizmoMode::Scale:  return "Scale";
+            default:                return "Translate";
+            }
+        }
     }
 
     EditorApplication::EditorApplication(CoreEngine::ApplicationConfiguration& configuration, WxEditorWindow& window)
         : Application(configuration)
         , mWindow(&window)
-    {
-    }
+        , mHistory([this](const Node& node) {
+            mSelected = mSelected == &node ? nullptr : mSelected;
+            mWindow->NodeRemoving(node);
+        })
+    { }
 
     void EditorApplication::OnInitClient()
     {
@@ -76,6 +123,7 @@ namespace Editor
     {
         mWindow->DetachEditor();
         mSelected = nullptr;
+        mHistory.Clear(); // It keeps meshes, whose buffers go while there is a GL context
         mSceneRoot.reset();
         mCameraScript = nullptr;
         mTextures.Clear(); // The renderer frees the textures
@@ -146,16 +194,15 @@ namespace Editor
             if (mouse.CheckIsHeld(MouseButton::Button1))
             {
                 const bool snap = keyboard.CheckIsHeld(KeyboardKey::LeftControl) || keyboard.CheckIsHeld(KeyboardKey::RightControl);
-                mGizmo.Drag(position, snap);
-                if (position != mClickStart)
+                mHandleMoved = mHandleMoved || position != mClickStart;
+                if (mHandleMoved)
                 {
-                    MarkSceneChanged(); // A click on a handle moves nothing
+                    mGizmo.Drag(position, snap); // Not for a click: even a move by nothing rounds the values
                 }
             }
             else
             {
-                mGizmo.EndDrag();
-                mWindow->RefreshInspector();
+                FinishDrag();
             }
             return;
         }
@@ -164,6 +211,7 @@ namespace Editor
         {
             mClickPending = !mGizmo.BeginDrag(position);
             mClickStart = position;
+            mHandleMoved = false;
         }
         if (mClickPending && glm::length(position - mClickStart) > ClickDragThreshold)
         {
@@ -181,11 +229,7 @@ namespace Editor
 
     bool EditorApplication::ContainsNode(const Node* node) const
     {
-        if (node == nullptr || !mSceneRoot)
-        {
-            return false;
-        }
-        return node == mSceneRoot.get() || mSceneRoot->IsAncestorOf(node);
+        return node != nullptr && mSceneRoot && IsInTree(*mSceneRoot, node);
     }
 
     const CoreEngine::ColorRGBA& EditorApplication::GetAmbient() const
@@ -239,13 +283,16 @@ namespace Editor
         {
             mWindow->NodeRemoving(*mSceneRoot);
         }
+        mHistory.Clear();
         mSceneRoot.reset();
         mSceneRoot = Node::Create("Scene");
         if (withDefaultContent)
         {
             NodePresets::CreateDefaultScene(*mSceneRoot);
         }
-        mSceneChanged = false;
+        mHistory.Reset(*mSceneRoot);
+        mSceneFile.clear();
+        ShowHistory();
         ResetCamera();
         mWindow->RefreshScene();
     }
@@ -267,7 +314,7 @@ namespace Editor
         // The importer creates the model's textures through the resource manager the texture library already reaches.
         CoreEngine::BaseResourceManager* resources = mTextures.GetResourceManager();
 
-        const bool isEmpty = mSceneRoot->GetChildCount() == 0;
+        const bool isNew = mSceneRoot->GetChildCount() == 0 && !IsSceneChanged();
         ModelImportResult result;
         try
         {
@@ -301,9 +348,11 @@ namespace Editor
             mTextures.Register(texture.Texture, texture.Origin);
         }
 
-        if (!isEmpty)
+        CommitEdit("Open " + GetFileName(path));
+        if (isNew)
         {
-            MarkSceneChanged(); // Alone in the scene, the model is what its file holds
+            mHistory.MarkClean(); // Alone in the scene, the model is what its file holds
+            mSceneFile = path;
         }
         mSelected = result.Root;
         mWindow->RefreshScene();
@@ -333,6 +382,7 @@ namespace Editor
 
     bool EditorApplication::Export(const std::string& path, const Node& node)
     {
+        mWindow->FinishEditing(); // The file holds that value too
         StopAnimations();
         ModelExportResult result;
         try
@@ -351,10 +401,23 @@ namespace Editor
         }
         if (&node == mSceneRoot.get() && result.Warnings.empty())
         {
-            mSceneChanged = false;
+            mHistory.MarkSaved();
+            mSceneFile = path;
         }
-        const std::string name = path.substr(path.find_last_of("/\\") + 1);
-        mWindow->SetStatusText(std::format("Exported '{}': {} nodes, {} meshes{}", name, result.NodeCount, result.MeshCount, DescribeWarnings(result.Warnings.size())));
+        else if (IsSameFile(path, mSceneFile))
+        {
+            mHistory.MarkUnsaved(); // A part of the scene took the place of the whole
+            mSceneFile.clear();
+        }
+        mWindow->SetStatusText(
+            std::format(
+                "Exported '{}': {} nodes, {} meshes{}",
+                GetFileName(path),
+                result.NodeCount,
+                result.MeshCount,
+                DescribeWarnings(result.Warnings.size())
+            )
+        );
         return true;
     }
 
@@ -383,7 +446,7 @@ namespace Editor
             node->GetComponent<CoreEngine::TransformComponent>()->SetPosition(glm::vec3(pivot.x, height, pivot.z));
         }
 
-        MarkSceneChanged();
+        CommitEdit("Create " + node->GetName());
         mSelected = node;
         mWindow->RefreshScene();
         mWindow->SetStatusText(std::format("Created '{}'", node->GetName()));
@@ -404,20 +467,33 @@ namespace Editor
         const std::string name = node->GetName();
         mWindow->NodeRemoving(*node);
         node->GetParent()->DestroyChild(node);
-        MarkSceneChanged();
+        CommitEdit("Delete " + name);
         mWindow->RefreshScene();
         mWindow->SetStatusText(std::format("Deleted '{}'", name));
     }
 
-    void EditorApplication::RenameNode(Node* node, const std::string& name)
+    bool EditorApplication::RenameNode(Node* node, const std::string& name)
     {
         if (!ContainsNode(node) || name.empty() || node->GetName() == name)
         {
-            return;
+            return false;
         }
+        TrackTargets tracks(*node);
+        const std::string oldName = node->GetName();
         node->SetName(name);
-        MarkSceneChanged();
+        if (tracks.GetLostCount() > 0)
+        {
+            node->SetName(oldName);
+            mWindow->SetStatusText(
+                std::format("Can't rename to '{}': an animation finds its node by the names on the way there", name)
+            );
+            return false;
+        }
+        tracks.Follow();
+        CommitEdit("Rename " + oldName);
         mWindow->RefreshScene();
+        mWindow->SetStatusText(std::format("Renamed '{}' to '{}'", oldName, name));
+        return true;
     }
 
     bool EditorApplication::ReparentNode(Node* node, Node* newParent)
@@ -427,19 +503,91 @@ namespace Editor
             return false;
         }
         StopAnimations();
+        TrackTargets tracks(*node, newParent);
+        const std::string name = MakeUniqueChildName(*newParent, node->GetName());
         if (!node->SetParent(newParent, true))
         {
             return false;
         }
-        MarkSceneChanged();
+        node->SetName(name);
+        const size_t lost = tracks.GetLostCount();
+        tracks.Follow();
+        CommitEdit("Move " + name);
         mWindow->RefreshScene();
+        mWindow->SetStatusText(std::format("Moved '{}'{}", name, DescribeLostTracks(lost)));
         return true;
     }
 
-    void EditorApplication::NotifyComponentsChanged()
+    void EditorApplication::CommitEdit(const std::string& name, const std::string& mergeKey)
     {
-        MarkSceneChanged();
+        if (mHistory.Commit({name, mergeKey, GetTime()->GetTimeNow()}))
+        {
+            ShowHistory();
+        }
+    }
+
+    void EditorApplication::NotifyComponentsChanged(const std::string& name, const std::string& mergeKey)
+    {
+        CommitEdit(name, mergeKey);
         RefreshInspector();
+    }
+
+    bool EditorApplication::Undo()
+    {
+        return StepHistory(false);
+    }
+
+    bool EditorApplication::Redo()
+    {
+        return StepHistory(true);
+    }
+
+    bool EditorApplication::StepHistory(bool redo)
+    {
+        const std::string command = redo ? "redo" : "undo";
+        if (mGizmo.IsDragging() || mWindow->IsDraggingKey())
+        {
+            mWindow->SetStatusText(std::format("Can't {} while dragging", command));
+            return false;
+        }
+        mWindow->FinishEditing(); // That value is the last edit, the one Undo takes back
+
+        const float now = GetTime()->GetTimeNow();
+        mHistory.CommitUncommitted(now); // The pose is off while it compares, so the animators go on
+        if ((redo ? mHistory.GetRedoName() : mHistory.GetUndoName()).empty())
+        {
+            ShowHistory();
+            mWindow->SetStatusText(std::format("Nothing to {}", command));
+            return false; // Nothing changes, so what is being watched goes on
+        }
+        StopAnimations();
+        redo ? mHistory.Redo(now) : mHistory.Undo(now);
+        ShowHistory();
+        if (Node* restored = mHistory.GetRestoredNode())
+        {
+            mSelected = restored;
+        }
+        mWindow->RefreshScene();
+        mWindow->SetStatusText(
+            redo ? std::format("Redid '{}'", mHistory.GetUndoName()) : std::format("Undid '{}'", mHistory.GetRedoName())
+        );
+        return true;
+    }
+
+    void EditorApplication::ShowHistory()
+    {
+        mWindow->ShowHistory(mHistory.GetUndoName(), mHistory.GetRedoName());
+    }
+
+    void EditorApplication::FinishDrag()
+    {
+        if (!mGizmo.IsDragging() || mSelected == nullptr)
+        {
+            return;
+        }
+        mGizmo.EndDrag();
+        CommitEdit(std::format("{} {}", GetDragName(mGizmo.GetMode()), mSelected->GetName()));
+        mWindow->RefreshInspector();
     }
 
     void EditorApplication::RefreshInspector()
@@ -457,6 +605,7 @@ namespace Editor
         {
             return;
         }
+        FinishDrag(); // It drags the node selected so far
         mSelected = node;
         mWindow->RefreshSelection();
     }

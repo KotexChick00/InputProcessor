@@ -23,6 +23,11 @@ namespace CoreEngine
         CORE_FORCE_INLINE const std::string& GetTargetPath() const { return mTargetPath; }
         CORE_FORCE_INLINE const IAnimatableProperty* GetProperty() const { return mProperty; }
 
+        // Another track with the same path, property and keys.
+        virtual Unique<IAnimationTrack> Clone() const = 0;
+        // Whether other has the same path, property and keys, to the last digit.
+        virtual bool IsSameAs(const IAnimationTrack& other) const = 0;
+
         // --- Keys (sorted by time) ---
         virtual size_t GetKeyCount() const = 0;
         virtual float GetKeyTime(size_t index) const = 0;
@@ -55,6 +60,8 @@ namespace CoreEngine
         }
 
     private:
+        friend class AnimationClip; // Changes the path: a clip has one track per path and property
+
         const IAnimatableProperty* mProperty; // Borrowed, owned by the AnimatablePropertyRegistry
         std::string mTargetPath;
     };

@@ -33,12 +33,18 @@ namespace Editor
         void Rebuild();
         // Called before node (and its descendants) is destroyed.
         void NodeRemoving(const CoreEngine::Node& node);
+        // Adds the component (IComponentInspector::GetName) to the node shown here, or removes it from it.
+        void AddComponent(const std::string& name);
+        void RemoveComponent(const std::string& name);
+        // Hands over the value that is still being typed.
+        void FinishEditing();
 
     private:
         void FillGrid();
         void OnPropertyChanged(wxPropertyGridEvent& event);
         void ApplyName();
         void ShowComponentMenu(bool add);
+        IComponentInspector* FindInspector(const std::string& name) const;
 
     private:
         EditorApplication* mEditor = nullptr; // Borrowed

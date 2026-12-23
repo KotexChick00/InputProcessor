@@ -86,6 +86,7 @@ namespace CoreEngine
         std::vector<Shared<AnimationClip>> mClips;
         size_t mDefaultState = NoIndex;
         size_t mLastStateId = 0;
+        size_t mLastTransitionId = 0;
         uint64_t mVersion = 0;
     };
 }

@@ -8,6 +8,7 @@
 #include <glm/glm.hpp>
 #include <chrono>
 #include <optional>
+#include <string>
 
 class wxFrame;
 class wxGLContext;
@@ -16,6 +17,7 @@ class wxEventLoopBase;
 class wxEventLoopActivator;
 class wxCommandEvent;
 class wxNotebook;
+class wxTextCtrl;
 class wxToggleButton;
 class wxWindow;
 
@@ -82,6 +84,12 @@ namespace Editor
         void TickAnimationPanels(float frameTime);
         // Called before node (and its descendants) is destroyed: the panels that keep nodes stop using them.
         void NodeRemoving(const CoreEngine::Node& node);
+        // The name field and the property grids hand over the value that is still being typed.
+        void FinishEditing();
+        // Whether a key of the timeline is being dragged.
+        bool IsDraggingKey() const;
+        // Names the steps that Edit > Undo and Redo would take; empty: there is none.
+        void ShowHistory(const std::string& undoName, const std::string& redoName);
         // Checks the tool of the mode in the toolbar and the Tools menu.
         void ShowGizmoMode(GizmoMode mode);
         void SetStatusText(const std::string& text);
@@ -111,6 +119,10 @@ namespace Editor
         void CreateMenuBar();
         wxWindow* CreateToolBar();
         void OnMenu(wxCommandEvent& event);
+        // Edit > Undo and Redo: of the text being typed, or else of the scene.
+        void StepHistory(bool redo);
+        // Lets go of the handle or the key being dragged, which makes the step of that drag.
+        void FinishDrag();
         // Asks for a file, then writes the whole scene or only the selected node to it.
         void ShowExportDialog(bool onlySelected);
 
@@ -141,6 +153,8 @@ namespace Editor
         std::function<void(const CoreEngine::WindowSizeEventContext&)> mResizeCallback;
 
         EditorApplication* mEditor = nullptr; // Borrowed, between AttachEditor and DetachEditor
+        const wxTextCtrl* mUndoneField = nullptr; // That took its text back last; only compared, it may be gone
+        std::string mUndoneText;                  // What it held after that
         bool mShouldClose = false;
         bool mSceneRefreshQueued = false;
         bool mInspectorRefreshQueued = false;

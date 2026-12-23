@@ -16,22 +16,28 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 
 | Luật (xếp theo lần thay đổi gần nhất, mới nhất trên cùng) | Thêm ở | Đổi ở |
 |---|---|---|
-| Xem animation không sửa cảnh: animator nhớ giá trị cũ và `Stop()` trả lại; Editor dừng animator trước khi xuất hoặc đổi cha của node (mục "Core architecture", Animation; mục "Build & test", "Editor") | commit này (`889c2ec`) | chưa có |
+| Xem animation không sửa cảnh: animator nhớ giá trị cũ và `Stop()` trả lại; Editor dừng animator trước khi xuất hoặc đổi cha của node (mục "Core architecture", Animation; mục "Build & test", "Editor") | commit này (`889c2ec`) | commit này (`44ac7ff`) (thêm: Undo và Redo cũng dừng animator; lần chốt tạm gỡ tư thế bằng `SwapSceneValues`), commit này (`56fbba4`) (thêm: nhiều animator dùng chung một giá trị nhớ) |
+| Undo và Redo là `Editor/History`: so cảnh với bản ghi, không giữ con trỏ node hay `EntityID` trần, không include wx, `Panels`, `Window`, `EditorApplication` (mục "Build & test", "Editor") | commit này (`44ac7ff`) | chưa có |
+| Loại component mới, hoặc trường mới của component, vật liệu, controller hay clip, phải có trong bản ghi của lịch sử (mục "Build & test", "Editor") | commit này (`44ac7ff`) | chưa có |
+| Đổi tên hoặc đổi cha của node đi qua `TrackTargets` (mục "Build & test", "Editor") | commit này (`44ac7ff`) | chưa có |
+| Giữ một entity để dùng sau thì giữ `ECS::Actor`, không giữ `EntityID` trần (mục "Core architecture", ECS) | commit này (`44ac7ff`) | chưa có |
+| Thuộc tính chỉ là dạng khác của giá trị component đang giữ thì nối bằng `SetStored` (mục "Core architecture", Animation, Properties) | commit này (`44ac7ff`) | chưa có |
+| Chỗ sửa cảnh kết thúc bằng một lần chốt có tên (`CommitEdit`); chỉ hỏi trước khi bỏ một cảnh đã đổi (mục "Build & test", "Editor") | commit này (`889c2ec`) | commit này (`44ac7ff`) (`MarkSceneChanged()` không còn; ghi giá trị trước rồi mới chốt, mỗi lần chốt là một bước Undo) |
+| Panel Animator/Animation; node phải báo `NodeRemoving` trước khi bị hủy, panel giữ animator bằng `AnimatorSelection` (mục "Editor") | commit này (b038bbf) | commit này (`5ba8329`) (thêm: mỗi loại đối tượng được chọn một lớp inspector, dùng chung `NoAnimatorPage`), commit này (`44ac7ff`) (thêm: Undo và Redo cũng báo `NodeRemoving`, qua `SceneHistory`) |
+| Test Animation có executable riêng `test_animation`; `AnimationEditing`, `AnimatorSelection` là nguồn Editor của `test_editor` (mục "Build & test") | commit này (b038bbf) | commit này (`5ba8329`) (mô tả: thêm `AnimatorGraphLayout`), commit này (`44ac7ff`) (mô tả: thêm `TrackTargets`) |
+| `test_editor` là nơi đặt logic Editor | `b17b4b4` | `013afc2` (mô tả: thêm `ModelImport`, `NodeBounds`), commit này (`9471549`) (mô tả: thêm `ModelExport`), commit này (`44ac7ff`) (mô tả: thêm `Editor/History`) |
 | Node mới nằm ở gốc cảnh, preset có tỉ lệ 1 (mục "Build & test", "Editor") | commit này (`889c2ec`) | chưa có |
-| Chỗ sửa cảnh phải đánh dấu cảnh đã đổi; chỉ hỏi trước khi bỏ một cảnh đã đổi (mục "Build & test", "Editor") | commit này (`889c2ec`) | chưa có |
 | Ô của Inspector ghi vào node đã điền vào lưới, không ghi vào node đang chọn (mục "Build & test", "Editor") | commit này (`074f84a`) | chưa có |
 | Vệt sáng của vật liệu Phong lấy từ file, chỉ giữ mặc định khi file không có (mục "Design principle", "Phong and PBR materials") | commit này (`074f84a`) | chưa có |
 | Phần của cửa sổ Editor kiểm được tự động thì đặt trong `EditorWindowApplication` hoặc `EditorSceneApplication` của `test_wx_integration` (mục "Build & test") | commit này (`074f84a`) | commit này (`889c2ec`) (thêm `EditorSceneApplication` cho những gì đổi hoặc không được đổi cảnh) |
 | Giới hạn số đèn chỉ viết ở `LightData.hpp`, shader nhận qua macro cùng tên (mục "Core architecture", Renderer) | commit này (`6020a0d`) | chưa có |
 | Ô của lưới property gắn với `PropertyEdit` khi tạo, không tìm lại theo tên; chỉ `PropertyGridRebuilder` hoãn việc dựng lại lưới (mục "Build & test", "Editor") | commit này (`5ba8329`) | chưa có |
 | Cách chạy từng nhóm test (`test_engine_logic` có bộ lọc tên) | có sẵn (comment tạm lời gọi trong `main()`) | commit này (`ec89b12`), commit này (`5ba8329`) (test của `test_engine_logic` nằm trong `tests/engine_logic/`, mỗi file có danh sách riêng) |
-| Panel Animator/Animation; node phải báo `NodeRemoving` trước khi bị hủy, panel giữ animator bằng `AnimatorSelection` (mục "Editor") | commit này (b038bbf) | commit này (`5ba8329`) (thêm: mỗi loại đối tượng được chọn một lớp inspector, dùng chung `NoAnimatorPage`) |
 | PBR đứng cạnh Phong: vật liệu glTF là `PbrMaterialData`, định dạng khác và vật liệu tạo trong Editor là `PhongMaterialData`; hai shader dùng chung GLSL về đèn, bóng, normal map (mục "Design principle") | commit này (`0a9c9c1`) | commit này (`5ba8329`) (`Shading` là variant, trường chung ở `BaseLitMaterialData`) |
 | Màu của vật liệu: Phong tính trên màu đã mã hóa, PBR tính tuyến tính rồi mã hóa ở cuối shader; texture mang không gian màu; cả hai không chia cho π (mục "Design principle") | commit này (`0a9c9c1`) | commit này (`5ba8329`) (thêm: cách lấy mẫu cũng thuộc khóa của cache texture, importer đưa nó vào `CreateTexture`) |
 | glTF/GLB đọc bằng `GltfSceneImporter`, định dạng khác bằng Assimp; chọn qua `SceneImporterFactory`; giữ `Gltf*` đạt (mục "Design principle") | commit này (`9471549`) | commit này (`19c9264`) (nêu rõ thứ gì có cảnh báo), commit này (`6c8106e`) (animation của node, camera và scene được chọn không còn bị bỏ), commit này (`0a9c9c1`) (vật liệu glTF giữ đủ metallic, roughness, occlusion, emissive; chỉ file dùng Phong mới bỏ occlusion và emissive), commit này (`5ba8329`) (importer Assimp cũng ghi `Warnings`), commit này (`6020a0d`) (map độ trong suốt, gồ ghề, phát sáng mà importer Assimp bỏ cũng có cảnh báo), commit này (`074f84a`) (thêm: màu phát sáng cũng có cảnh báo) |
 | Alpha của material: importer đọc `alphaMode`, blending chỉ cho `Blend`, `Mask` dùng `AlphaCutoff` trong shader (mục "Design principle") | commit này (`bcf8795`) | commit này (`01c8307`) (mô tả: thêm `alpha_modes_mask.gltf`), commit này (0b64af1) (thêm: shader độ sâu của bóng cũng discard theo `AlphaCutoff`), commit này (`0a9c9c1`) (áp cho cả `PbrMaterialData`; loại vật liệu mới phải có `ApplyShadowMaterial`), commit này (`5ba8329`) (`BaseLitMaterialData` cài sẵn `ApplyShadowMaterial`) |
 | Mô tả Editor (mục "Build & test") | `8456413` | commit này (`01c8307`) (mô tả: `SkyboxInspector`, panel Lighting, kéo thả file để mở model), commit này (75fa6c3) (mô tả: `ImportModel` đăng ký texture của model vào `TextureLibrary`), commit này (1064adc) (mô tả: panel Lighting có tone mapping và phơi sáng của camera Editor), commit này (`9471549`) (mô tả: File > Export Scene, `TextureOrigin`), commit này (`6c8106e`) (mô tả: Export Selected Node, chọn scene), commit này (`0a9c9c1`) (mô tả: `MaterialInspector` có ô cho PBR, `DisplayColor`, texture nạp theo không gian màu), commit này (`5ba8329`) (mô tả: vị trí ô trên đồ thị theo `AnimatorState::Id`, `ModelTexture`) |
-| Test Animation có executable riêng `test_animation`; `AnimationEditing`, `AnimatorSelection` là nguồn Editor của `test_editor` (mục "Build & test") | commit này (b038bbf) | commit này (`5ba8329`) (mô tả: thêm `AnimatorGraphLayout`) |
 | Xuất glTF: thứ không ghi được phải có cảnh báo, trường mới phải được cả exporter ghi và importer đọc, xuất lỗi thì file cũ còn nguyên (mục "Design principle") | commit này (`9471549`) | commit này (`19c9264`) (thêm: không ghi đè ảnh nguồn đang dùng), commit này (`6c8106e`) (thêm: `ImportedCamera`, `ImportedAnimation`; node xuất riêng giữ đúng chỗ trong cảnh), commit này (`0a9c9c1`) (thêm: vật liệu Phong luôn ghi khối trong `extras.InputProcessor`) |
 | Normal map: quy ước tangent, `MeshTangentGenerator`, không dùng `aiProcess_CalcTangentSpace` (mục "Design principle") | commit này (f99313f) | commit này (`9471549`) (thêm: glTF không có normal thì tính normal phẳng và bỏ tangent của file), commit này (`0a9c9c1`) (áp cho cả shader PBR) |
 | Mô tả Renderer (mục "Core architecture") | `a2f09f9` | commit này (`01c8307`) (mô tả: skybox, bóng, framebuffer tách ba loại, depth không stencil), commit này (0b64af1) (mô tả: vật MASK chỉ đổ bóng phần đặc), commit này (6b665bf) (mô tả: framebuffer độ sâu có stencil tùy chọn), commit này (1064adc) (mô tả: mọi đèn của `LightBlock` đều có chỗ cho bóng, atlas và mảng cubemap nở theo số đèn, `LightFrustum`, texture unit 14–15, phơi sáng và tone mapping), commit này (`0a9c9c1`) (mô tả: vật liệu tự chọn shader dựng sẵn Phong hay PBR, cả hai biên dịch theo từng kiểu lọc bóng) |
@@ -57,12 +63,44 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 | Đổi luật phải ghi vào `claude-changelog.md` | `013afc2` | `ec89b12` (thêm thứ tự), commit này (`753852b`) (thêm hash) |
 | Không mang lại lớp viewer của `master` (`Domain/Scene/*`) | `ba81bb0` | commit này (`ec89b12`) (lớp đó đã bị gỡ khỏi repo) |
 | Tôn trọng thiết kế gốc của nhánh AnTruong-Claude (mục "Design principle") | `ba81bb0` | `013afc2`, commit này (`ec89b12`) |
-| `test_editor` là nơi đặt logic Editor | `b17b4b4` | `013afc2` (mô tả: thêm `ModelImport`, `NodeBounds`), commit này (`9471549`) (mô tả: thêm `ModelExport`) |
 | Editor chỉ chạm hệ thống ở `TextureLibrary` (sau đó thêm `GridGizmo`) | `58d28d1` (AnTruong204) | `013afc2` (ghi rõ `ImportModel` đi qua `TextureLibrary`) |
 | Chỉ Editor (tool) được dùng `SystemManager::GetSystem<T>()` | `ba81bb0` | `013afc2` (giới hạn vào đúng hai chỗ) |
 | Phân tầng `Core/` ← `Domain/` ← `Editor/` | `ba81bb0` (khi đó chỉ có `Core/`, `Domain/`, Editor là tool trên `Core/`) | `013afc2`, commit này (`9471549`) (Editor được dùng `Domain/` ở thêm một chỗ: `ModelExport`; header chung cũng không được chứa RapidJSON) |
 
 ---
+
+## commit này (`56fbba4`): hai animator trên một thuộc tính dùng chung giá trị nhớ
+
+Loại: **đổi thiết kế** (mục "Core architecture", Animation).
+
+Commit gốc của luật "`Stop()` trả lại giá trị cũ": `889c2ec`; của `SwapSceneValues`: `44ac7ff`. Commit code đi kèm (làm trước): `ddeb814`.
+
+| | Trước | Sau (commit này (`56fbba4`)) |
+|---|---|---|
+| Nhiều animator ghi cùng một thuộc tính của một node | (`889c2ec`) mỗi animator nhớ riêng; animator ghi sau nhớ tư thế của animator ghi trước, nên `Stop()` để tư thế đó lại trong cảnh | dùng chung một giá trị nhớ, là giá trị trước khi bất kỳ animator nào ghi; chỉ được trả lại khi animator cuối cùng còn giữ nó dừng |
+| `SwapSceneValues` | (`44ac7ff`) mỗi animator tráo bản nhớ của mình, nên lần chốt ghi tư thế của một animator vào cảnh | giá trị dùng chung chỉ được tráo một lần, dù bao nhiêu animator giữ nó |
+
+Đối chiếu: luật "new code that writes an animated property goes through that backup" giữ nguyên. Test `AnimatorStopTwoAnimators` thuộc nhóm `AnimatorStop*` và `SceneHistoryPoseOfTwoAnimators` thuộc nhóm `SceneHistory*`, đã có trong danh sách test phải giữ đạt. Không thấy luật nào khác mâu thuẫn.
+
+## commit này (`44ac7ff`): Undo và Redo của Editor, sửa L7 và L8
+
+Loại: **thêm luật** (mục "Build & test", phần Editor; mục "Core architecture", ECS và Animation), **đổi luật** (mục "Build & test", phần Editor) và **mô tả**.
+
+Commit gốc của luật "chỗ sửa cảnh phải đánh dấu cảnh đã đổi" và "xem animation không sửa cảnh": `889c2ec`; của luật `NodeRemoving`: `b038bbf`; của mô tả Editor: `8456413`. Commit code đi kèm (làm trước): `8fb5e00` (L7), `65c19b6` (L8), `74c7671`, `bfc3d99`, `8b36e7e`, `84734a8` (lịch sử), `e4fa10e`, `04a7445` (nối vào Editor).
+
+| | Trước | Sau (commit này (`44ac7ff`)) |
+|---|---|---|
+| Chỗ sửa node hoặc clip kết thúc thế nào | (`889c2ec`) bằng một lệnh của `EditorApplication`, `NotifyComponentsChanged()` hoặc `MarkSceneChanged()`, để đánh dấu cảnh đã đổi | ghi giá trị trước, rồi kết thúc bằng một lệnh của `EditorApplication`, `NotifyComponentsChanged(name)` hoặc `CommitEdit(name)`; mỗi lần là một bước Undo có tên. Kéo thì chốt một lần lúc thả, sửa từng nấc thì đưa khóa gộp. `MarkSceneChanged()` không còn |
+| Undo và Redo | chưa có | `Editor/History`: so cảnh với bản ghi của lần chốt trước, chỉ giữ `SceneNodeId` và bản ghi, không include wx, `Panels`, `Window` hay `EditorApplication` |
+| Loại component mới | (`8456413`) có một `IComponentInspector` | có thêm một mục cùng tên trong `ComponentRecorders`; trường mới cũng phải vào bản ghi (`ComponentRecorders`, `Clone` và `IsSameAs` của vật liệu, `ControllerRecord`, `AnimationTrack::IsSameAs`) |
+| Đổi tên, đổi cha của node | chưa có luật; track trỏ tới node đó ngừng chạy | đi qua `TrackTargets` để track theo node |
+| Khi nào dừng animator | (`889c2ec`) trước khi đọc cảnh để giữ lại và trước khi đổi cha | trước khi xuất, Undo, Redo và đổi cha. Lần chốt không dừng mà tạm gỡ tư thế (`SwapSceneValues`), nên Add Key giữa lúc xem vẫn được |
+| Ai báo `NodeRemoving` | (`b038bbf`) `DeleteNode`, `NewScene` | thêm `SceneHistory`, khi Undo hay Redo hủy node |
+| Giữ một entity để dùng sau | chưa có luật; `Actor` chỉ có id nên trỏ sang vật mới nhận lại id đó | giữ `ECS::Actor`, có thêm số thế hệ (hoặc id kèm số thế hệ); không giữ `EntityID` trần. Còn một chỗ cũ chưa theo: `CameraManager`, với camera chính |
+| Thuộc tính animate được chỉ là dạng khác của giá trị đang giữ | chưa có luật; `Stop()` trả lại góc quay hơi lệch | nối với thuộc tính gốc bằng `SetStored` |
+| Test phải giữ đạt | chưa có cho các điều trên | `HistoryStack*`, `ComponentRecorders*`, `ControllerRecord*`, `SceneHistory*`, `TrackTargets*` (`test_editor`), `EditorSceneApplication` (`test_wx_integration`), `ActorOfDestroyedEntity` (`test_core`), `AnimatorStopExactRotation` (`test_animation`) |
+
+Đối chiếu: luật cũ "whatever reads the scene to keep it ... stops the animators first" mâu thuẫn với lần chốt, vốn đọc cảnh ngay giữa lúc xem, nên câu đó được viết lại trong cùng thay đổi. Luật "một ô `AddEnum` đổi thì không dựng lại lưới" giữ nguyên: chốt một bước không dựng lại lưới. Luật phân tầng giữ nguyên: `Core/` chỉ có thêm chép, so và chia sẻ dữ liệu, không biết Undo là gì. Không thấy luật nào khác mâu thuẫn.
 
 ## commit này (`889c2ec`): sửa N2, N3, N4 của đợt rà soát logic
 

@@ -214,6 +214,9 @@ namespace Editor
 
         // No accelerators for Del / F2 / F: they would be taken from the text fields of the panels.
         auto* edit = new wxMenu();
+        edit->Append(wxID_UNDO, "&Undo\tCtrl+Z");
+        edit->Append(wxID_REDO, "&Redo\tCtrl+Y");
+        edit->AppendSeparator();
         edit->Append(ID_Rename, "&Rename (F2 in Hierarchy)");
         edit->Append(ID_Delete, "&Delete (Del)");
 
@@ -334,6 +337,12 @@ namespace Editor
         {
             return;
         }
+        if (id == wxID_UNDO || id == wxID_REDO)
+        {
+            StepHistory(id == wxID_REDO);
+            return;
+        }
+        FinishDrag(); // The keys of a command work while the mouse drags something
 
         if (id == wxID_NEW)
         {
@@ -392,9 +401,47 @@ namespace Editor
         }
     }
 
+    void WxEditorWindow::StepHistory(bool redo)
+    {
+        // Text that is still being typed is taken back by its own field. Once the scene has it, the field isn't
+        // "modified" any more, although it could go on undoing.
+        auto* text = dynamic_cast<wxTextCtrl*>(wxWindow::FindFocus());
+        if (text != nullptr && text->IsModified() && (redo ? text->CanRedo() : text->CanUndo()))
+        {
+            // It knows a single step: a second Undo would bring the typed text back, which is what Redo is for
+            const bool isUndone = text == mUndoneField && text->GetValue().utf8_string() == mUndoneText;
+            if (isUndone == redo)
+            {
+                redo ? text->Redo() : text->Undo();
+                mUndoneField = redo ? nullptr : text;
+                mUndoneText = text->GetValue().utf8_string();
+                return;
+            }
+        }
+        redo ? mEditor->Redo() : mEditor->Undo();
+    }
+
+    void WxEditorWindow::ShowHistory(const std::string& undoName, const std::string& redoName)
+    {
+        // Never disabled: a disabled item would keep its keys from the text fields
+        const auto show = [this](int id, const wxString& command, wxString name, const wxString& keys) {
+            name.Replace("\t", " "); // The keys come after the first tab
+            wxMenuItem* item = mFrame->GetMenuBar()->FindItem(id);
+            item->SetItemLabel((command + " " + wxControl::EscapeMnemonics(name)).Trim() + "\t" + keys);
+        };
+        show(wxID_UNDO, "&Undo", wxString::FromUTF8(undoName), "Ctrl+Z");
+        show(wxID_REDO, "&Redo", wxString::FromUTF8(redoName), "Ctrl+Y");
+    }
+
     bool WxEditorWindow::ConfirmDiscardScene()
     {
-        return mEditor == nullptr || !mEditor->IsSceneChanged() || AskDiscardScene();
+        if (mEditor == nullptr)
+        {
+            return true;
+        }
+        FinishDrag(); // It may be the only edit
+        FinishEditing();
+        return !mEditor->IsSceneChanged() || AskDiscardScene();
     }
 
     bool WxEditorWindow::AskDiscardScene()
@@ -631,6 +678,23 @@ namespace Editor
             mAnimator->NodeRemoving(node);
             mAnimation->NodeRemoving(node);
         }
+    }
+
+    void WxEditorWindow::FinishEditing()
+    {
+        mInspector->FinishEditing();
+        mAnimator->FinishEditing();
+    }
+
+    bool WxEditorWindow::IsDraggingKey() const
+    {
+        return mAnimation->IsDraggingKey();
+    }
+
+    void WxEditorWindow::FinishDrag()
+    {
+        mEditor->FinishDrag();
+        mAnimation->FinishDrag();
     }
 
     void WxEditorWindow::TickAnimationPanels(float frameTime)

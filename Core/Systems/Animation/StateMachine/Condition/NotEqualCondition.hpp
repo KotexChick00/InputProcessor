@@ -3,7 +3,8 @@
 
 namespace CoreEngine
 {
-    // AnimatorConditionSpec::NotEqual: the Float/Int parameter differs from the threshold (by more than 1e-5).
+    // AnimatorConditionSpec::NotEqual: the Float/Int parameter differs from the threshold (an Int at
+    // all, a Float by more than 1e-5).
     class CORE_API NotEqualCondition : public IAnimatorCondition
     {
     public:

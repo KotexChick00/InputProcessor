@@ -19,6 +19,10 @@ namespace CoreEngine
         ITexture* DiffuseTexture = nullptr;  // Borrowed, owned by the resource manager
         ITexture* SpecularTexture = nullptr; // Borrowed, owned by the resource manager
 
+        Unique<IMaterialData> Clone() const override;
+        bool IsSameAs(const IMaterialData& other) const override;
+        bool operator==(const PhongMaterialData&) const = default;
+
     protected:
         void ApplyOwnMaterial(IShader& shader) const override;
         float GetBaseAlpha() const override { return Diffuse.Alpha; }

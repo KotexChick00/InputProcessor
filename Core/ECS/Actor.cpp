@@ -5,6 +5,11 @@ namespace CoreEngine
 {
     namespace ECS
     {
+        Actor::Actor(EntityID entityID)
+            : mEntityID(entityID)
+            , mGeneration(EntityManager::GetInstance().GetGeneration(entityID))
+        { }
+
         void Actor::Destroy()
         {
             if (!IsValid())
@@ -15,12 +20,13 @@ namespace CoreEngine
 
             ComponentManager::GetInstance().RemoveAllComponents(mEntityID);
             EntityManager::GetInstance().Destroy(mEntityID);
-            mEntityID = INVALID_ENTITY_ID;
+            *this = Actor();
         }
 
         bool Actor::IsValid() const
         {
-            return EntityManager::GetInstance().IsAlive(mEntityID);
+            const EntityManager& entities = EntityManager::GetInstance();
+            return entities.IsAlive(mEntityID) && entities.GetGeneration(mEntityID) == mGeneration;
         }
     }
 }

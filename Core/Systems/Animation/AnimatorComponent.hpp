@@ -19,6 +19,7 @@ namespace CoreEngine
     // Play(state)/CrossFade take over from PlayOnStart. A paused animator doesn't write the properties (so they can be
     // edited by hand), except once after SetTime, a state change or a structural change of its controller. A stopped
     // one writes nothing: Stop gives the properties back the values they had before the animator first wrote to them.
+    // A property that another animator holds too gets its value back when the last of them stops.
     class CORE_API AnimatorComponent : public ECS::IComponent
     {
     public:
@@ -94,6 +95,9 @@ namespace CoreEngine
         // Applies clip at time (in the clip) to the animated node at once, without touching the state machine
         // (the Editor's clip preview). Stop takes it back.
         void PreviewClip(const AnimationClip& clip, float time);
+        // Takes the pose off the animated nodes, so they hold the values Stop would give back, and puts it on again at
+        // the second call. Nothing may play, stop or be destroyed in between.
+        void SwapSceneValues() { mBackup.Swap(); }
         // Rebuilds the runtime state after the controller's structure changed: keeps the current state and the
         // parameter values whose name and type still exist. Done automatically when GetVersion() changes.
         void Rebind();

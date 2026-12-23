@@ -39,7 +39,10 @@ void AssertSameScene(const Model::ImportedScene& before, const Model::ImportedSc
     for (size_t n = 0; n < before.Nodes.size(); ++n) {
         const Model::ImportedNode &a = before.Nodes[n], &b = after.Nodes[n];
         assert(a.Name == b.Name && a.Parent == b.Parent && a.Meshes.size() == b.Meshes.size() && a.Lights.size() == b.Lights.size());
-        assert(Vec3Equal(a.Position, b.Position, 1e-6f) && Vec3Equal(a.Scale, b.Scale, 1e-6f) && std::fabs(glm::dot(a.Rotation, b.Rotation)) > 1 - 1e-6f);
+        assert(
+            Vec3Equal(a.Position, b.Position, 1e-6f) && Vec3Equal(a.Scale, b.Scale, 1e-6f) &&
+            IsSameRotation(a.Rotation, b.Rotation, 1e-6f)
+        );
         for (size_t m = 0; m < a.Meshes.size(); ++m) {
             const MeshData &x = a.Meshes[m].Data, &y = b.Meshes[m].Data;
             assert(a.Meshes.size() > 1 || a.Meshes[m].Name == b.Meshes[m].Name);

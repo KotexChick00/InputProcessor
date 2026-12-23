@@ -192,7 +192,7 @@ namespace CoreEngine
         {
             return nullptr;
         }
-        mStates[fromState].Transitions.emplace_back(toState);
+        mStates[fromState].Transitions.emplace_back(toState).Id = ++mLastTransitionId;
         ++mVersion;
         return &mStates[fromState].Transitions.back();
     }
@@ -203,7 +203,7 @@ namespace CoreEngine
         {
             return nullptr;
         }
-        mAnyStateTransitions.emplace_back(toState);
+        mAnyStateTransitions.emplace_back(toState).Id = ++mLastTransitionId;
         ++mVersion;
         return &mAnyStateTransitions.back();
     }

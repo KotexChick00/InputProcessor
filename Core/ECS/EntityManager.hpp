@@ -19,8 +19,9 @@ namespace CoreEngine
             EntityID Create();
             void Destroy(EntityID entityID);
             bool IsAlive(EntityID entityID) const;
-            // How often the id was given back. An id is reused, but never with the same generation: whoever keeps an id
-            // for later keeps this too and compares it, to tell the entity from a newer one.
+            // How often the id was given back. An id is reused, but never with the same generation, not even after
+            // Clear(): whoever keeps an id for later keeps this too and compares it, to tell the entity from a newer
+            // one. An Actor does.
             uint32_t GetGeneration(EntityID entityID) const;
 
             CORE_FORCE_INLINE size_t GetAliveCount() const { return mAliveCount; }
@@ -36,6 +37,7 @@ namespace CoreEngine
             std::vector<bool> mAlive;           // Indexed by EntityID
             std::vector<uint32_t> mGenerations; // Indexed by EntityID
             std::queue<EntityID> mRecycledIDs;  // FIFO so a freed id isn't handed out again right away
+            uint32_t mFirstGeneration = 0;      // Of a new id: above every generation given out before Clear()
             EntityID mNextID = 0;
             size_t mAliveCount = 0;
         };

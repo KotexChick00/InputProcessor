@@ -95,7 +95,8 @@ Ba nguyên tắc dựng nên toàn bộ thiết kế:
 | `Editor/` | `EditorApplication`, `main.cpp` | `Editor` |
 | `Editor/Window/` | `WxEditorWindow`, `WxEditorViewportCanvas`, input của editor | `Editor` |
 | `Editor/Panels/`, `Editor/Inspectors/` | `HierarchyPanel`, `InspectorPanel`, `LightingPanel`, `AnimatorPanel` (đồ thị `AnimatorGraphCtrl`), `AnimationPanel` (thanh thời gian `TimelineCtrl`), các `*Inspector` | `Editor` |
-| `Editor/Animation/` | phần không cần wx của hai panel animation: `AnimationEditing`, `AnimatorSelection`, `AnimatorGraphLayout` | `Editor` |
+| `Editor/Animation/` | phần không cần wx của hai panel animation: `AnimationEditing`, `AnimatorSelection`, `AnimatorGraphLayout`; `TrackTargets` (track đi theo node khi đổi tên, đổi cha) | `Editor` |
+| `Editor/History/` | Undo và Redo, không cần wx hay GL: `SceneHistory`, `HistoryStack`, `SceneRecord`, `ComponentRecorders`, `ControllerRecord`, `SceneNodeIds` ([mục 11](#undo-và-redo)) | `Editor` |
 | `Editor/Gizmo/`, `Editor/Viewport/` | tay cầm di chuyển/xoay/tỉ lệ, khung chọn, lưới, đèn; chọn bằng tia, `FrameStatistics` (FPS) | `Editor` |
 | `Editor/Scene/`, `Editor/Assets/`, `Editor/Camera/` | primitive, preset, nhập model, xuất cảnh, thư viện texture, camera editor | `Editor` |
 | `main.cpp` | `DomainDemo`: cảnh mẫu bằng component | |
@@ -183,6 +184,8 @@ flowchart TD
 classDiagram
     class Actor {
         -EntityID mEntityID
+        -uint32_t mGeneration
+        +IsValid() bool
         +AddComponent~T~()
         +GetComponent~T~()
         +HasComponent~T~()
@@ -245,7 +248,7 @@ classDiagram
 
 Điểm cần nhớ:
 
-- **`Actor` chỉ là một `EntityID`**, copy thoải mái; mọi bản sao trỏ cùng một entity. `IsValid()` kiểm tra entity còn sống.
+- **`Actor` là một `EntityID` kèm số thế hệ**, copy thoải mái; mọi bản sao trỏ cùng một entity. `EntityID` được dùng lại sau khi entity bị hủy, số thế hệ thì không: `IsValid()` của một actor đã hủy sai mãi mãi, kể cả khi entity mới nhận đúng id đó, và actor không hợp lệ thì không có component nào. Vì vậy ai cần giữ một entity để dùng sau thì giữ `Actor`, không giữ `EntityID` trần.
 - Mỗi kiểu component có **một `ComponentContainer<T>`**, tạo lười ở lần `AddComponent` đầu tiên.
 - Thêm một component đã có vào cùng entity **không** tạo bản thứ hai: nó cảnh báo và trả về bản hiện có.
 - `GetEnabledComponents<T>()` bỏ qua component đã `Disable()`. Disable một component **không** hủy nó. Đang duyệt `ComponentView<T>` thì bật/tắt được, nhưng **không** được thêm/xóa component loại `T`.
@@ -719,6 +722,7 @@ flowchart TB
         GR["GridGizmo"]
     end
     TL["TextureLibrary<br/>(chỗ duy nhất cùng GridGizmo<br/>với tới RendererSystem)"]
+    HI["SceneHistory<br/>(Undo, Redo, cảnh đã đổi chưa)"]
     HP -- "lệnh giữa hai frame" --> EA
     IP -- "lệnh giữa hai frame" --> EA
     LP -- "Set/GetAmbient, Set/GetShadowSettings" --> EA
@@ -728,21 +732,74 @@ flowchart TB
     EA --> SR
     EA --> TOOLS
     EA --> TL
+    EA -- "Commit, Undo, Redo" --> HI
+    HI -- "so và ghi lại" --> SR
     EA -- "RefreshScene, SetStatusText" --> WIN
 ```
 
 ### Điều cần nhớ
 
 - **Hai nhóm entity**: *cảnh* (cây `Node` dưới `mSceneRoot`, thứ người dùng chỉnh sửa) và *actor của editor* (camera, gizmo, lưới) nằm ngoài cây, không bao giờ được chọn, lưu hay liệt kê.
-- **Lệnh giữa hai frame**: panel và menu chạy trong `PollEvents`, gọi các lệnh của `EditorApplication` (`CreateNode`, `DeleteNode`, `RenameNode`, `ReparentNode`, `ImportModel`, `ExportScene`, `ExportSelected`, `Select`, `FocusSelected`, ...). Sau mỗi lệnh, editor báo cửa sổ làm tươi những gì nó hiển thị.
+- **Lệnh giữa hai frame**: panel và menu chạy trong `PollEvents`, gọi các lệnh của `EditorApplication` (`CreateNode`, `DeleteNode`, `RenameNode`, `ReparentNode`, `ImportModel`, `ExportScene`, `ExportSelected`, `Select`, `FocusSelected`, ...). Sau mỗi lệnh, editor chốt một bước Undo (`CommitEdit`) nếu cảnh có đổi, rồi báo cửa sổ làm tươi những gì nó hiển thị.
 - **Node mới nằm ở gốc cảnh**, dù đang chọn node nào (menu Create, nút "+ Add"). Chỉ "Add Child" trong menu chuột phải của Hierarchy tạo node con.
-- **Hỏi trước khi bỏ cảnh**: `EditorApplication::IsSceneChanged()` cho biết cảnh có chỗ sửa nào chưa nằm trong file không. File > New Scene, File > Exit và nút đóng cửa sổ chỉ hỏi khi có. Lệnh sửa node, ô của Inspector, gizmo và chỗ sửa clip đánh dấu cảnh đã đổi (`MarkSceneChanged`, `NotifyComponentsChanged`); cảnh mới, model mở vào cảnh trống và cảnh vừa xuất trọn mà không có cảnh báo thì chưa đổi. Panel Lighting và việc xem animation không tính. Lưu ý: file xuất là glTF, nên thứ nó không chứa được sẽ thành cảnh báo và cảnh vẫn bị coi là chưa lưu.
+- **Hỏi trước khi bỏ cảnh**: `EditorApplication::IsSceneChanged()` cho biết cảnh có chỗ sửa nào chưa nằm trong file không. File > New Scene, File > Exit và nút đóng cửa sổ chỉ hỏi khi có. Câu trả lời lấy từ lịch sử ([Undo và Redo](#undo-và-redo)): cảnh mới, model mở vào cảnh trống và cảnh vừa xuất trọn mà không có cảnh báo là trạng thái sạch, và Undo hay Redo trở lại đúng trạng thái đó thì cảnh lại là chưa đổi. Nếu file giữ trạng thái sạch bị ghi đè bằng thứ khác (xuất một node, hoặc xuất cả cảnh mà có cảnh báo) thì không còn trạng thái nào là sạch. Ô đang gõ dở được chốt trước khi hỏi, và trước khi xuất. Panel Lighting và việc xem animation không tính. Lưu ý: file xuất là glTF, nên thứ nó không chứa được sẽ thành cảnh báo và cảnh vẫn bị coi là chưa lưu.
 - **Editor là công cụ**, nên là nơi duy nhất (cùng `GridGizmo`) được tới `SystemManager::GetSystem<RendererSystem>()`: `Assets/TextureLibrary` lấy `GetResourceManager()` từ đó; phần còn lại của Editor (kể cả nhập model) hỏi `TextureLibrary`.
 - **Panel Lighting** chỉnh cấu hình chung của cả cảnh (ambient, `ShadowSettings`) qua `EditorApplication`, rồi tới `LightManager` (singleton của `Core/`, không phải system). Cấu hình này không gắn với Node gốc (khác Skybox) và `NewScene` không đặt lại nó.
 - **Không dựng lại grid sau khi một ô combo đổi** (sửa ở `635d042`): xóa wxPropertyGrid (`Clear`) khi control combo của ô vừa đổi còn sống làm nó vẽ danh sách lựa chọn đã bị giải phóng (crash). Vì vậy `IComponentInspector::Apply` không bao giờ trả `true` cho một ô `AddEnum` (Camera hiện cả Field Of View lẫn Size), và panel Lighting cập nhật giá trị tại chỗ (`RefreshShadowValues`) thay vì dựng lại.
-- **Hai panel animation** (khung dưới, View > Animation) sửa thẳng `AnimatorController` của node đang chọn hoặc node cha gần nhất có animator, và được gọi mỗi frame qua `WxEditorWindow::TickAnimationPanels`. Ai hủy node phải gọi `WxEditorWindow::NodeRemoving(node)` **trước** (`DeleteNode`, `NewScene` đã làm), để panel không giữ node đã giải phóng. Xem animation không sửa cảnh: `Stop` trả lại giá trị cũ, và `StopAnimations` chạy trước khi xuất cảnh hoặc đổi cha của node. Cách dùng: [mục 8 của tài liệu 04](04-ANIMATION.md#8-dùng-trong-editor).
+- **Hai panel animation** (khung dưới, View > Animation) sửa thẳng `AnimatorController` của node đang chọn hoặc node cha gần nhất có animator, và được gọi mỗi frame qua `WxEditorWindow::TickAnimationPanels`. Ai hủy node phải gọi `WxEditorWindow::NodeRemoving(node)` **trước** (`DeleteNode`, `NewScene`, Undo và Redo đã làm), để panel không giữ node đã giải phóng. Xem animation không sửa cảnh: `Stop` trả lại giá trị cũ, và `StopAnimations` chạy trước khi xuất cảnh, đổi cha của node, Undo hay Redo. Cách dùng: [mục 8 của tài liệu 04](04-ANIMATION.md#8-dùng-trong-editor).
 - **Đo hiệu năng**: ô bên phải thanh trạng thái hiện FPS và thời gian một frame (ms), trung bình mỗi 0,5 giây. Phần tính nằm trong `Viewport/FrameStatistics` (không có đồng hồ riêng, nhận `Time::GetDeltaTime()`). Thời gian nạp model hiện sau File > Open Model, đo trong `ModelImport::Load` (`ModelImportResult::LoadMilliseconds`).
 - Gizmo là mesh màu đỉnh kèm `MeshConfigComponent`: tay cầm di chuyển/xoay/tỉ lệ và tia đèn vẽ chồng lên cảnh (blending bật, kiểm tra độ sâu tắt); hộp bao vùng chọn đặc, **có** kiểm tra độ sâu và tắt `CastShadows`; lưới dùng `RenderOrder = −1` để nằm dưới các gizmo blending khác.
+
+### Undo và Redo
+
+Edit > Undo (`Ctrl+Z`) và Edit > Redo (`Ctrl+Y`) có tác dụng ở mọi chỗ trong cửa sổ. Menu nêu tên bước sắp hoàn tác hoặc làm lại. Riêng một ô chữ đang gõ dở thì `Ctrl+Z` hoàn tác chữ trong ô đó, và `Ctrl+Y` ngay sau đó trả lại chữ vừa gõ. Ô chữ chỉ nhớ một bước, nên bấm `Ctrl+Z` lần nữa là hoàn tác cảnh.
+
+Không lệnh nào phải tự khai nó đã sửa gì. Editor giữ một bản ghi của cả cảnh ở lần chốt gần nhất (`SceneRecord`). Sửa xong thì gọi `CommitEdit(tên)`: cảnh được so với bản ghi, phần khác nhau thành một bước.
+
+```mermaid
+sequenceDiagram
+    participant C as Lệnh, panel, gizmo
+    participant E as EditorApplication
+    participant H as SceneHistory
+    participant R as SceneRecord
+    participant S as HistoryStack
+    C->>C: ghi giá trị mới vào node hoặc clip
+    C->>E: CommitEdit("Move Cube")
+    E->>H: Commit(tên, khóa gộp, thời điểm)
+    H->>R: Update(): so cảnh với bản ghi
+    R-->>H: SceneChange (rỗng thì thôi)
+    H->>S: Push(SceneStep)
+    Note over C,S: Ctrl+Z
+    E->>E: chốt ô đang gõ dở; còn bước thì dừng animation
+    E->>H: Undo()
+    H->>S: Undo()
+    S->>R: Apply(change, undo): dựng lại node, ghi lại giá trị
+    E->>E: chọn node vừa trở lại, RefreshScene
+```
+
+| Phần (`Editor/History/`) | Việc |
+|---|---|
+| `SceneHistory` | mặt ngoài: `Commit`, `Undo`, `Redo`, `IsChanged` |
+| `HistoryStack` | thứ tự các bước, gộp bước, giới hạn 100 bước, trạng thái nào là sạch. Không biết cảnh là gì |
+| `SceneRecord` | cảnh ở lần chốt gần nhất: so ra `SceneChange`, và áp một `SceneChange` theo hai chiều |
+| `ComponentRecorders` | chụp, so và ghi lại từng loại component |
+| `ControllerRecord` | như trên, cho một `AnimatorController` cùng clip, state và transition của nó |
+| `SceneNodeIds` | tên riêng của mỗi node trong lịch sử. Node bị xóa rồi được Undo dựng lại thì nhận lại tên cũ |
+
+Điều cần nhớ:
+
+- **Undo không làm vùng chọn nhảy sang mục khác.** Số thứ tự đổi khi một mục đứng trước được trả lại, nên panel Animator nhớ transition theo `AnimatorTransition::Id` (như state theo `AnimatorState::Id`) và panel Animation nhớ track theo (đường dẫn đích, thuộc tính); track vừa bị đổi đường dẫn vẫn ở số thứ tự cũ.
+- **Một thao tác là một bước.** Kéo gizmo hay kéo key chỉ được chốt khi thả chuột (hoặc khi mất capture, hay một lệnh khác chen vào). Mở một model là một bước. Sửa liên tiếp cùng một ô, mỗi lần cách nhau không quá 1 giây, cũng là một bước, vì chúng có cùng khóa gộp (`mergeKey`); hộp chọn (checkbox) và ô lựa chọn (enum) không gộp.
+- **Không phải bước:** chọn node, camera của Editor, xem animation, vị trí ô trên đồ thị state, giá trị parameter lúc đang chạy, panel Lighting.
+- **New Scene xóa lịch sử.** Khi đang kéo gizmo hay key thì Undo bị từ chối, thanh trạng thái báo lý do.
+- **Lịch sử không giữ con trỏ node hay `EntityID` trần**: node có thể đã bị hủy và id có thể đã thuộc về node khác. Bước chỉ giữ `SceneNodeId` và bản ghi.
+- **Bản ghi dùng chung, không chép thừa.** Phần không đổi giữ bản ghi cũ. Đỉnh của mesh được chia sẻ (`MeshComponent::ShareMeshData`) và chỉ được chép khi có người sửa. Texture vẫn thuộc resource manager.
+- **Tư thế của animation không phải là cảnh.** Lúc so, animator tạm trả giá trị của cảnh (`AnimatorComponent::SwapSceneValues`), nên Add Key giữa lúc xem thành một bước mà tư thế đang xem thì không.
+- **Animator do Undo dựng lại thì đứng yên**, kể cả khi bật Play On Start, vì animator vừa thêm trong Editor cũng chờ Play.
+- **Phép quay so có sai số** 10⁻⁶ cho mỗi thành phần của quaternion (hai quaternion ngược dấu là một), vì chuẩn hóa lại làm lệch chữ số cuối. Mọi giá trị khác so bằng tuyệt đối.
+- **Đổi tên và đổi cha giữ track** ([tài liệu 04](04-ANIMATION.md#track-tìm-node-bằng-đường-dẫn)).
+
+Giới hạn: `ComponentRecorders` phải biết từng trường của component. Thiếu một trường thì sửa trường đó không sinh bước, và không có gì báo thiếu; xem [Thêm một component](#thêm-một-component).
 
 ### Mở một model (Ctrl+O hoặc kéo thả file)
 
@@ -795,9 +852,10 @@ Gõ tên không có đuôi `.glb` hay `.gltf` thì đuôi của bộ lọc đang
 | W / E / R (không bay) | gizmo di chuyển / xoay / tỉ lệ |
 | F | căn camera vào node chọn, dù lớn cỡ nào: hai mặt cắt theo khoảng cách |
 | Delete / Esc | xóa node, xong không chọn node nào / bỏ chọn |
+| Ctrl + Z / Ctrl + Y | hoàn tác / làm lại (phím của menu, viewport không cần có tiêu điểm) |
 | Ctrl khi kéo gizmo | làm tròn bước |
 
-Phím chỉ tới được `EditorApplication` khi viewport đang có tiêu điểm.
+Trừ các phím của menu, phím chỉ tới được `EditorApplication` khi viewport đang có tiêu điểm.
 
 ### Inspector
 
@@ -817,11 +875,11 @@ Test **không dùng framework**: mỗi bộ có một `main()` gọi các hàm `
 
 | Bộ test | Cần cửa sổ/GL? | Bao phủ |
 |---|---|---|
-| `test_core` | không | `EventDispatcher`, Logger, Time, các bộ cấp phát (`Linear/Stack/Pool/MemoryManager/MemoryChunkManager`), input wx (máy trạng thái phím/chuột), vòng lặp `Application` (có renderer/cửa sổ giả), `Node` (kể cả số thế hệ của entity), `TransformComponent`, `Script` (kể cả `OnFixedUpdate`), `SystemManager` (kể cả `FixedUpdate`), bố cục cubemap, skybox của Node gốc, cấp ô bóng (`LightBlockShadowSlots`) |
-| `test_animation` | không | `Core/Systems/Animation`: nội suy, track, clip, thuộc tính, điều kiện, máy trạng thái, chuyển mượt, thứ tự sau `ScriptSystem`, `Stop` trả lại giá trị cũ |
+| `test_core` | không | `EventDispatcher`, Logger, Time, các bộ cấp phát (`Linear/Stack/Pool/MemoryManager/MemoryChunkManager`), input wx (máy trạng thái phím/chuột), vòng lặp `Application` (có renderer/cửa sổ giả), `Node` (kể cả số thế hệ của entity, `Actor` của entity đã hủy), `TransformComponent`, `Script` (kể cả `OnFixedUpdate`), `SystemManager` (kể cả `FixedUpdate`), bố cục cubemap, skybox của Node gốc, cấp ô bóng (`LightBlockShadowSlots`) |
+| `test_animation` | không | `Core/Systems/Animation`: nội suy, track, clip, thuộc tính, điều kiện, máy trạng thái, chuyển mượt, thứ tự sau `ScriptSystem`, `Stop` trả lại giá trị cũ, đổi đường dẫn của track, chép và so track |
 | `test_engine_logic` | không | camera cũ (`OrbitCamera` và điều khiển), máy trạng thái input wx, nhập model: UV, texture fallback, `alphaMode`, blending, vật liệu PBR và `KHR_materials_unlit` của glTF, wrap mode, `doubleSided`, điểm/đường lẫn trong mesh, alpha màu diffuse của COLLADA, vệt sáng của vật liệu Phong, tangent và normal map, cây node, animation của node, camera, node ẩn, glTF thật; ghi glTF, xuất rồi mở lại (`GltfExport*`), đọc cây `Node` và clip của animator (`NodeTree*`) |
-| `test_editor` | không | `MeshPrimitives`, `NodePresets`, `NodeBounds`, `ModelImport` (kể cả texture và nguồn của chúng), `ViewportPicker`, các gizmo, `TextureLibrary` (kể cả `Register`), `FrameStatistics`, `AnimationEditing`, `AnimatorSelection`, công cụ trên model nhập |
-| `test_wx_integration` | **có** (màn hình + OpenGL 4.1) | wx + GL thật: shader Phong và PBR, texture nhúng, input wx, framebuffer màu và độ sâu, bóng Directional/Point (Hard, PCF, đổi kích thước map), skybox không lộ cạnh giữa các mặt; Editor với cửa sổ và panel thật (`EditorWindowApplication`: ô Inspector đang gõ dở, xóa node, căn camera vào model lớn; `EditorSceneApplication`: node mới nằm ở gốc, câu hỏi trước khi bỏ cảnh, xem animation không sửa cảnh) |
+| `test_editor` | không | `MeshPrimitives`, `NodePresets`, `NodeBounds`, `ModelImport` (kể cả texture và nguồn của chúng), `ViewportPicker`, các gizmo, `TextureLibrary` (kể cả `Register`), `FrameStatistics`, `AnimationEditing`, `AnimatorSelection`, `TrackTargets`, lịch sử (`HistoryStack*`, `ComponentRecorders*`, `SceneHistory*`, `ControllerRecord*`), công cụ trên model nhập |
+| `test_wx_integration` | **có** (màn hình + OpenGL 4.1) | wx + GL thật: shader Phong và PBR, texture nhúng, input wx, framebuffer màu và độ sâu, bóng Directional/Point (Hard, PCF, đổi kích thước map), skybox không lộ cạnh giữa các mặt; Editor với cửa sổ và panel thật (`EditorWindowApplication`: ô Inspector đang gõ dở, xóa node, căn camera vào model lớn; `EditorSceneApplication`: node mới nằm ở gốc, câu hỏi trước khi bỏ cảnh, xem animation không sửa cảnh, Undo và Redo của từng loại thao tác qua cửa sổ thật; các bước cần menu bật lên chỉ chạy trên Windows) |
 
 Test nhập model dùng fixture trong `tests/assets` (đường dẫn qua `TEST_ASSET_DIR`), chia hai nhóm: `models/<định dạng>/` (model mẫu để xem, mỗi định dạng một thư mục) và `features/` (tệp kiểm tính năng khác, không phải để xem model: `gltf/`, `glb/`, `textures/`, `skybox/`). Nhóm tính năng có `features/gltf/alpha_modes.gltf`/`.bin` (ba quad: hướng UV, nền đặc, đĩa alpha `BLEND`) và bản `MASK` `features/gltf/alpha_modes_mask.gltf` (`alphaCutoff` 0,3), và `features/gltf/animation.gltf` (hai animation: `LINEAR`, `STEP` và `CUBICSPLINE`, có node trùng tên và tên có `/`). `tests/assets/features/skybox/` là bộ ảnh có nhãn để kiểm skybox bằng mắt (chưa test nào đọc).
 
@@ -840,7 +898,8 @@ Mã thoát 0 là đạt. Quy trình sửa code đã có test: viết test tạm 
 1. Tạo lớp kế thừa `ECS::IComponent` (nơi hợp lý: `Core/Systems/<Tên>/`). Để dữ liệu là chính, logic đặt ở system hoặc script.
 2. Gắn bằng `node.AddComponent<T>(...)` hoặc `actor.AddComponent<T>(...)`.
 3. Nếu renderer phải biết tới nó: thêm xử lý trong `RendererSystem`, giữ kết quả độc lập API.
-4. Nếu Editor phải sửa được nó: viết một `IComponentInspector` và đăng ký trong `InspectorPanel::SetEditor`.
+4. Nếu Editor phải sửa được nó: viết một `IComponentInspector` và đăng ký trong `InspectorPanel::SetEditor`, rồi thêm một mục trong `ComponentRecorders` (`Editor/History/ComponentRecorders.cpp`), cùng tên với inspector, để Undo biết nó.
+5. Thêm **một trường** vào component đã có mục trong `ComponentRecorders` thì thêm trường đó vào mục ấy (đọc, so và ghi) và vào test `ComponentRecordersRoundTrip`. Với vật liệu thì sửa `Clone` và `IsSameAs` của lớp dữ liệu.
 
 ### Thêm một system
 
