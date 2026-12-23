@@ -37,6 +37,14 @@ namespace Model {
 				&& transform.mRotation == 0.0f;
 		}
 
+		// Bộ UV mà mesh được vẽ bằng: bộ đầu tiên có dữ liệu. COLLADA đánh số bộ theo file nên bộ 0 có thể trống.
+		unsigned int GetCoordinateSet(const aiMesh* mesh) {
+			for (unsigned int i = 0; i < AI_MAX_NUMBER_OF_TEXTURECOORDS; i++) {
+				if (mesh->HasTextureCoords(i)) return i;
+			}
+			return 0;
+		}
+
 		size_t CountNodes(const aiNode* node) {
 			size_t count = 1;
 			for (unsigned int i = 0; i < node->mNumChildren; i++) count += CountNodes(node->mChildren[i]);
@@ -275,7 +283,7 @@ namespace Model {
 		normalMatrix.Inverse().Transpose();
 
 		CoreEngine::MeshData& data = result.Data;
-		const bool hasUvs = mesh->mTextureCoords[0] != nullptr;
+		const aiVector3D* const uvs = mesh->mTextureCoords[GetCoordinateSet(mesh)]; // nullptr khi mesh không có UV
 		result.HasVertexColors = mesh->HasVertexColors(0);
 		data.Positions.reserve(mesh->mNumVertices);
 		std::vector<unsigned int> newIndices(mesh->mNumVertices, 0);
@@ -298,8 +306,8 @@ namespace Model {
 				const float side = (normalMatrix * mesh->mNormals[i] ^ tangent) * bitangent < 0.0f ? -1.0f : 1.0f;
 				data.Tangents.emplace_back(tangent.x, tangent.y, tangent.z, side);
 			}
-			if (hasUvs) {
-				data.TextureCoordinates.emplace_back(mesh->mTextureCoords[0][i].x, mesh->mTextureCoords[0][i].y);
+			if (uvs) {
+				data.TextureCoordinates.emplace_back(uvs[i].x, uvs[i].y);
 			}
 			if (result.HasVertexColors) {
 				const aiColor4D& color = mesh->mColors[0][i];
@@ -318,11 +326,14 @@ namespace Model {
 		// Tính cả khi vật liệu không có normal map: Editor có thể gán sau. Mesh thiếu UV thì không có tangent.
 		if (data.Tangents.empty()) CoreEngine::MeshTangentGenerator::Generate(data);
 
-		result.Material = ProcessMaterial(scene->mMaterials[mesh->mMaterialIndex], scene, directory);
+		result.Material = ProcessMaterial(mesh, scene, directory);
 		return true;
 	}
 
-	ImportedMaterial AssimpSceneImporter::ProcessMaterial(const aiMaterial* material, const aiScene* scene, const std::string& directory) {
+	ImportedMaterial AssimpSceneImporter::ProcessMaterial(
+		const aiMesh* mesh, const aiScene* scene, const std::string& directory
+	) {
+		const aiMaterial* material = scene->mMaterials[mesh->mMaterialIndex];
 		ImportedMaterial result;
 
 		aiColor4D color(1.0f, 1.0f, 1.0f, 1.0f);
@@ -352,19 +363,21 @@ namespace Model {
 			result.Alpha = AlphaMode::Blend;
 		}
 
-		result.BaseColorTexture = LoadTexture(material, aiTextureType_BASE_COLOR, scene, directory);
+		result.BaseColorTexture = LoadTexture(mesh, aiTextureType_BASE_COLOR, scene, directory);
 		if (!result.BaseColorTexture)
-			result.BaseColorTexture = LoadTexture(material, aiTextureType_DIFFUSE, scene, directory);
+			result.BaseColorTexture = LoadTexture(mesh, aiTextureType_DIFFUSE, scene, directory);
 		result.Shading.emplace<ImportedPhong>().SpecularTexture =
-			LoadTexture(material, aiTextureType_SPECULAR, scene, directory);
-		result.NormalTexture = LoadTexture(material, aiTextureType_NORMALS, scene, directory);
+			LoadTexture(mesh, aiTextureType_SPECULAR, scene, directory);
+		result.NormalTexture = LoadTexture(mesh, aiTextureType_NORMALS, scene, directory);
 		material->Get(AI_MATKEY_GLTF_TEXTURE_SCALE(aiTextureType_NORMALS, 0), result.NormalScale); // không có thì giữ 1
+		if (mResourceManager) ReportSkippedMaps(material);
 		return result;
 	}
 
 	CoreEngine::ITexture* AssimpSceneImporter::LoadTexture(
-		const aiMaterial* material, aiTextureType type, const aiScene* scene, const std::string& directory
+		const aiMesh* mesh, aiTextureType type, const aiScene* scene, const std::string& directory
 	) {
+		const aiMaterial* material = scene->mMaterials[mesh->mMaterialIndex];
 		if (material->GetTextureCount(type) == 0) return nullptr;
 
 		aiString name;
@@ -377,7 +390,8 @@ namespace Model {
 			return nullptr;
 		}
 		const std::string materialName = material->GetName().C_Str();
-		if (coordinateSet != 0) {
+		// Chỉ báo khi mesh có bộ đó: không có thì số này là Assimp đoán, và bộ đang dùng là bộ duy nhất hợp lý.
+		if (coordinateSet != GetCoordinateSet(mesh) && mesh->HasTextureCoords(coordinateSet)) {
 			mResult->Warn(
 				std::format(
 					"material '{}' has a texture on the coordinate set {}, drawn with the first one",
@@ -447,5 +461,19 @@ namespace Model {
 			record.EmbeddedBytes = std::make_shared<const std::vector<unsigned char>>(bytes, bytes + embedded->mWidth);
 		}
 		mResult->Textures.push_back(std::move(record));
+	}
+
+	void AssimpSceneImporter::ReportSkippedMaps(const aiMaterial* material) {
+		const auto report = [&](aiTextureType type, const char* map) {
+			if (material->GetTextureCount(type) == 0) return;
+			mResult->Warn(std::format("material '{}' has {}, which is not read", material->GetName().C_Str(), map));
+		};
+		report(aiTextureType_OPACITY, "an opacity map");
+		report(aiTextureType_EMISSIVE, "an emissive map");
+
+		aiString bump, normal; // rỗng khi không có
+		material->GetTexture(aiTextureType_HEIGHT, 0, &bump);
+		material->GetTexture(aiTextureType_NORMALS, 0, &normal);
+		if (bump != normal) report(aiTextureType_HEIGHT, "a bump map"); // cùng ảnh: đã đọc làm normal map
 	}
 }

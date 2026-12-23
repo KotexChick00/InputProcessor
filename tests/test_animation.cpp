@@ -653,6 +653,140 @@ static void TestAnimatorCrossFade()
     ECS::Shutdown();
 }
 
+// A character halfway through a one second crossfade from A (x = 100) to B (x = 200, and only B animates the lamp).
+struct CrossFadeRig
+{
+    Unique<Node> Root = Node::Create("Hero");
+    TransformComponent* Transform = Root->AddComponent<TransformComponent>();
+    PointLightComponent* Lamp =
+        Root->CreateChild("Lamp")->AddComponent<PointLightComponent>(ColorRGBA(1.f, 1.f, 1.f), 1.f);
+    Shared<AnimatorController> Controller = std::make_shared<AnimatorController>("Fade");
+    AnimatorComponent* Animator = nullptr;
+    AnimationSystem System;
+
+    CrossFadeRig()
+    {
+        Controller->AddParameter("Go", AnimatorParameterSpec::Trigger);
+        float x = 0.f;
+        for (const char* name : {"Other", "A", "B", "C"})
+        {
+            const Shared<AnimationClip> clip = Controller->CreateClip(name, AnimationWrapMode::Loop);
+            clip->AddTrack<glm::vec3>("", "Transform.Position")->AddKey(0.f, {x, 0.f, 0.f});
+            clip->SetLength(1.f);
+            Controller->AddState(name, clip);
+            x += 100.f;
+        }
+        Controller->FindClip("B")->AddTrack<float>("Lamp", "PointLight.Intensity")->AddKey(0.f, 5.f);
+        Controller->SetDefaultState(1);
+        AnimatorTransition* transition = Controller->AddTransition(1, 2);
+        transition->Duration = 1.f;
+        transition->AddCondition(AnimatorConditionSpec::If, "Go");
+        Controller->AddTransition(3, 0);
+
+        Animator = Root->AddComponent<AnimatorComponent>(Controller);
+        Step(1);
+        Animator->SetTrigger("Go");
+        Step(1 + 25);
+    }
+
+    void Step(int count)
+    {
+        for (int i = 0; i < count; ++i)
+        {
+            System.OnFixedUpdate(0.02f);
+        }
+        System.OnUpdate(0.f);
+    }
+
+    // The crossfade from A to B is at progress, and so is what it shows.
+    bool IsFadingAt(float progress) const
+    {
+        return Animator->IsInTransition() && Animator->GetCurrentStateName() == "A" &&
+            Controller->GetState(Animator->GetNextState())->Name == "B" &&
+            NearlyEqual(Animator->GetTransitionProgress(), progress, 1e-3f) &&
+            NearlyEqual(Transform->GetPosition().x, 100.f + 100.f * progress, 0.1f) &&
+            NearlyEqual(Lamp->Intensity, 1.f + 4.f * progress, 1e-2f);
+    }
+};
+
+// A crossfade goes on when the controller changes, as long as the state it leads to is there.
+static void TestAnimatorChangeDuringCrossFade()
+{
+    using Change = void (*)(AnimatorController&);
+    // Nothing of A, B or the transition between them
+    const Change unrelatedChanges[] = {
+        [](AnimatorController& controller) { controller.RemoveState(controller.FindState("Other")); }, // Shifts A and B
+        [](AnimatorController& controller) { controller.RemoveState(controller.FindState("C")); },
+        [](AnimatorController& controller) { controller.AddState("New"); },
+        [](AnimatorController& controller) { controller.AddParameter("New", AnimatorParameterSpec::Bool); },
+        [](AnimatorController& controller) { controller.RemoveClip(controller.FindClip("C").get()); },
+        [](AnimatorController& controller) { controller.RemoveTransition(controller.FindState("C"), 0); },
+    };
+    for (const Change change : unrelatedChanges)
+    {
+        for (const bool isPaused : {false, true})
+        {
+            CrossFadeRig rig;
+            CHECK(rig.IsFadingAt(0.5f));
+            if (isPaused)
+            {
+                rig.Animator->Pause();
+            }
+            change(*rig.Controller);
+            rig.Step(10);
+            CHECK(rig.IsFadingAt(isPaused ? 0.5f : 0.7f));
+            // The Editor finds the arrow to highlight with these two.
+            CHECK(rig.Animator->GetTransitionSource() == rig.Controller->FindState("A"));
+            CHECK(rig.Animator->GetTransitionIndex() == 0);
+
+            rig.Animator->Play();
+            rig.Step(30);
+            CHECK(!rig.Animator->IsInTransition());
+            CHECK(rig.Animator->GetCurrentStateName() == "B");
+            CHECK(NearlyEqual(rig.Transform->GetPosition().x, 200.f));
+            CHECK(NearlyEqual(rig.Lamp->Intensity, 5.f));
+        }
+    }
+
+    // The transition itself goes: the crossfade it started still ends, but no arrow stands for it.
+    {
+        CrossFadeRig rig;
+        CHECK(rig.Controller->RemoveTransition(rig.Controller->FindState("A"), 0));
+        rig.Step(10);
+        CHECK(rig.IsFadingAt(0.7f));
+        CHECK(rig.Animator->GetTransitionSource() == AnimatorController::NoIndex);
+        CHECK(rig.Animator->GetTransitionIndex() == AnimatorController::NoIndex);
+    }
+    // The state it comes from goes: straight to the other one, whose time goes on.
+    {
+        CrossFadeRig rig;
+        CHECK(rig.Controller->RemoveState(rig.Controller->FindState("A")));
+        rig.Step(10);
+        CHECK(!rig.Animator->IsInTransition());
+        CHECK(rig.Animator->GetCurrentStateName() == "B");
+        CHECK(NearlyEqual(rig.Animator->GetCurrentStateTime(), 0.7f, 1e-3f));
+        CHECK(NearlyEqual(rig.Transform->GetPosition().x, 200.f));
+    }
+    // The state it leads to goes: back to the one it comes from.
+    {
+        CrossFadeRig rig;
+        CHECK(rig.Controller->RemoveState(rig.Controller->FindState("B")));
+        rig.Step(10);
+        CHECK(!rig.Animator->IsInTransition());
+        CHECK(rig.Animator->GetCurrentStateName() == "A");
+        CHECK(NearlyEqual(rig.Transform->GetPosition().x, 100.f));
+    }
+    // The clip it leads to goes: its tracks are destroyed and must not be read any more.
+    {
+        CrossFadeRig rig;
+        CHECK(rig.Controller->RemoveClip(rig.Controller->FindClip("B").get()));
+        rig.Step(10);
+        CHECK(rig.Animator->IsInTransition());
+        CHECK(NearlyEqual(rig.Transform->GetPosition().x, 100.f));
+    }
+    ECS::Shutdown();
+}
+
 // Sets the Speed parameter in every fixed step (before the AnimationSystem runs).
 class SpeedScript : public Script
 {
@@ -774,6 +908,7 @@ int main(int argc, char** argv)
         {"AnimatorRemoveState", TestAnimatorRemoveState},
         {"AnimatorSetParameter", TestAnimatorSetParameter},
         {"AnimatorCrossFade", TestAnimatorCrossFade},
+        {"AnimatorChangeDuringCrossFade", TestAnimatorChangeDuringCrossFade},
         {"AnimationSystem", TestAnimationSystem},
         {"AnimationFollowsRealTime", TestAnimationFollowsRealTime},
     };

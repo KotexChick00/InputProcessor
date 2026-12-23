@@ -4,9 +4,12 @@
 #include <Systems/Renderer/Opengl/OpenglFrameBufferManager.hpp>
 #include <Systems/Renderer/Opengl/OpenglConstantFactory.hpp>
 #include <Systems/Renderer/Opengl/OpenglDefaultShaders.hpp>
+#include <Systems/Renderer/LightData.hpp>
 #include <Systems/Renderer/Shadow/Opengl/OpenglHardShadowStrategy.hpp>
 #include <Systems/Renderer/Shadow/Opengl/OpenglPcfShadowStrategy.hpp>
 #include <glad/glad.h>
+#include <format>
+#include <string>
 
 namespace CoreEngine
 {
@@ -47,6 +50,9 @@ namespace CoreEngine
             configuration.ViewPortOptions.Y,
             configuration.ViewPortOptions.Width,
             configuration.ViewPortOptions.Height);
+
+        // Filters a cubemap across the edges of its faces: without it a skybox shows a line along them.
+        glEnable(GL_TEXTURE_CUBE_MAP_SEAMLESS);
 
         ApplyRenderStates(configuration.DepthOptions, configuration.StencilOptions, configuration.BlendOptions, configuration.CullFaceOptions);
     }
@@ -112,7 +118,19 @@ namespace CoreEngine
     // The fragment shader of a lit material, put together from the parts of OpenglDefaultShaders.hpp.
     static std::string BuildLitFragmentShader(const char* material, const char* main)
     {
-        return std::string(LIT_FRAGMENT_INPUTS) + material + LIT_FRAGMENT_LIGHTING + main;
+        // #version must be the first line, so the array sizes of the LightBlock can only come after it.
+        const std::string header = std::format(
+            "#version 410 core\n"
+            "#define MAX_DIRECTIONAL_LIGHTS {}\n"
+            "#define MAX_POINT_LIGHTS {}\n"
+            "#define MAX_SPOT_LIGHTS {}\n"
+            "#define MAX_SHADOW_MAPS {}\n",
+            MAX_DIRECTIONAL_LIGHTS,
+            MAX_POINT_LIGHTS,
+            MAX_SPOT_LIGHTS,
+            MAX_SHADOW_MAPS
+        );
+        return header + LIT_FRAGMENT_INPUTS + material + LIT_FRAGMENT_LIGHTING + main;
     }
 
     ShaderSources OpenglRendererPlatform::GetDefaultShaderSources(DefaultShaderType type) const

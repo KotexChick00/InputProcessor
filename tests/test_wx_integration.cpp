@@ -8,6 +8,7 @@
 #include "wx_integration/TextureSamplerApplication.hpp"
 #include "wx_integration/NormalMapApplication.hpp"
 #include "wx_integration/PbrMaterialApplication.hpp"
+#include "wx_integration/SkyboxApplication.hpp"
 #include <cstdlib>
 #include <iostream>
 
@@ -91,6 +92,12 @@ int main() {
         app.Run();
         assert(app.checked);
     }
+    {
+        CoreEngine::ApplicationConfiguration config{320, 240, "wx skybox check"};
+        SkyboxApplication app(config);
+        app.Run();
+        assert(app.checked);
+    }
     std::cout << "wx application/input/resize/embedded texture/close/shadow/light/glTF material/texture color space/"
-                 "texture sampler/normal map/PBR material integration PASS\n";
+                 "texture sampler/normal map/PBR material/skybox integration PASS\n";
 }

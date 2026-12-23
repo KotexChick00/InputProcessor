@@ -1627,7 +1627,8 @@ static void TestLightBlockShadowSlots()
 // matrices, against the clip space position of points all over each box.
 static void TestLightFrustum()
 {
-    std::mt19937 random(7); // NOLINT(bugprone-random-generator-seed): the same boxes on every run
+    std::seed_seq seed{7}; // The same boxes on every run
+    std::mt19937 random(seed);
     std::uniform_real_distribution<float> unit(-1.f, 1.f);
     const auto randomVector = [&](float scale) { return glm::vec3(unit(random), unit(random), unit(random)) * scale; };
 

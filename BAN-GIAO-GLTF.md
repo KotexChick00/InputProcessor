@@ -110,7 +110,6 @@ Nguồn, đã đọc bản gốc ngày 2026-12-22:
 | UV thứ hai, texture transform, filter | `ProcessMesh` chỉ đọc `mTextureCoords[0]`; `LoadTexture` bỏ qua `uvIndex`, transform và filter |
 | Skin, morph target, animation, camera | Importer không đọc `mBones`, `mAnimMeshes`, `mAnimations`, `mCameras` |
 | Điểm và đường | `RenderMode` chỉ có `Triangles` (`RendererPrimitives.hpp:23`); importer bỏ các mặt không có ba đỉnh |
-| Lọc cubemap liền các mặt | Không nơi nào bật `GL_TEXTURE_CUBE_MAP_SEAMLESS`. WebGL2 luôn lọc liền, nên IBL ở mip thấp sẽ lộ đường nối nếu không bật |
 | Khử răng cưa | `wxGLAttributes` ở `WxEditorWindow.cpp:132` và `WxWindow.cpp:423` không bật multisample |
 
 ## 4. Bẫy kỹ thuật đã biết

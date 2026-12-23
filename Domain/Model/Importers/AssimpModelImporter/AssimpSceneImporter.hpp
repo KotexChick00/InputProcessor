@@ -12,7 +12,7 @@
 
 namespace Model {
 	// Đọc file model bằng Assimp thành ImportedScene (cây node, mesh dạng MeshData, vật liệu Phong, đèn).
-	// Không đọc: animation, camera, skin, morph target, điểm và đường. Những gì bị bỏ mà người dùng cần biết nằm trong
+	// Không đọc: animation, camera, skin, morph target, điểm và đường, map độ trong suốt, gồ ghề và phát sáng. Những gì bị bỏ mà người dùng cần biết nằm trong
 	// ImportedScene::Warnings.
 	// Khác AssimpModelImporter (bake transform vào đỉnh, trả RenderModel), importer này giữ nguyên cây node.
 	class AssimpSceneImporter : public ISceneImporter {
@@ -26,15 +26,18 @@ namespace Model {
 		void ProcessNode(const aiNode* node, int parent, const aiScene* scene, const std::string& directory);
 		// false nếu mesh không có tam giác nào (chỉ có điểm/đường, đám mây điểm, mesh rỗng): không có gì để vẽ.
 		bool ProcessMesh(const aiMesh* mesh, const aiMatrix4x4& transform, const aiScene* scene, const std::string& directory, ImportedMesh& result);
-		ImportedMaterial ProcessMaterial(const aiMaterial* material, const aiScene* scene, const std::string& directory);
+		// Vật liệu của mesh.
+		ImportedMaterial ProcessMaterial(const aiMesh* mesh, const aiScene* scene, const std::string& directory);
 		CoreEngine::ITexture* LoadTexture(
-			const aiMaterial* material, aiTextureType type, const aiScene* scene, const std::string& directory
+			const aiMesh* mesh, aiTextureType type, const aiScene* scene, const std::string& directory
 		);
 		// Ghi nguồn của một texture đang dùng vào ImportedScene::Textures (mỗi texture một lần). embedded: nullptr khi là file ngoài.
 		void RecordTexture(CoreEngine::ITexture* texture, const std::string& source, const aiTexture* embedded, const CoreEngine::TextureConfiguration& sampler);
 		void Flatten(const aiScene* scene, const std::string& directory);
 		// Cảnh báo về những phần của cả file mà importer này không đọc.
 		void ReportSkippedParts(const aiScene* scene);
+		// Cảnh báo về những map làm hình vẽ khác hẳn mà vật liệu Phong không có chỗ chứa.
+		void ReportSkippedMaps(const aiMaterial* material);
 
 	private:
 		CoreEngine::BaseResourceManager* mResourceManager;

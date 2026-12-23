@@ -4,15 +4,14 @@
 
 namespace CoreEngine
 {
-    // Maximum lights of each type in the LightBlock. They must match the array sizes of the LightBlock
-    // declared by the shaders (Opengl/OpenglDefaultShaders.hpp); extra lights are dropped by the LightManager.
+    // Maximum lights of each type in the LightBlock; extra lights are dropped by the LightManager. The lit shaders get
+    // these constants as macros (OpenglRendererPlatform), so the arrays of their LightBlock have the same sizes.
     inline constexpr int MAX_DIRECTIONAL_LIGHTS = 4;
     inline constexpr int MAX_POINT_LIGHTS = 16;
     inline constexpr int MAX_SPOT_LIGHTS = 8;
 
     // Shadow maps per frame, one for every light of the LightBlock: the directional/spot lights share the tiles of one
     // shadow atlas, the point lights the cubemaps of one array (ShadowRenderer, which only makes as many as needed).
-    // MAX_SHADOW_MAPS must match the shaders' arrays.
     inline constexpr int MAX_SHADOW_MAPS = MAX_DIRECTIONAL_LIGHTS + MAX_SPOT_LIGHTS;
     inline constexpr int MAX_POINT_SHADOW_MAPS = MAX_POINT_LIGHTS;
     // No shadow map: the value of LightData's Shadow.x
