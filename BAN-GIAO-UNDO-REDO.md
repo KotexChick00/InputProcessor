@@ -46,7 +46,7 @@ Cập nhật: 2026-12-23. Code và số dòng được đối chiếu ở commit
 | ~~`Ctrl+Z` khi không còn gì để hoàn tác vẫn dừng animation~~ | `Editor/EditorApplication.cpp:554` | **Đã sửa:** chốt sửa đổi còn treo, không còn bước nào thì trả về trước `StopAnimations()`; test `CheckUndoWithNothingKeepsPreview` |
 | Hai animator cùng chạy trên **một** thuộc tính của **một** node: Stop để lại tư thế trong cảnh | `Core/Systems/Animation/AnimatedValueBackup.cpp:25` | Có từ trước nhánh. Hướng sửa: bản lưu đầu tiên thắng, tính chung mọi animator |
 | Hai animator dùng chung một controller: đổi tên node làm mất track của animator kia | `Editor/Animation/TrackTargets.cpp` | Editor không tạo ra được trường hợp này |
-| Enter ở ô Length và Time của tab Animation không chốt giá trị | `Editor/Panels/AnimationPanel.cpp:61`, `:78` | Có từ trước nhánh. Tab hoặc rời ô thì có chốt |
+| ~~Enter ở ô Length và Time của tab Animation không chốt giá trị~~ | `Editor/Panels/AnimationPanel.cpp:61`, `:78` | **Đã sửa:** ô có `wxTE_PROCESS_ENTER` và đọc chữ đã gõ khi nhận `wxEVT_TEXT_ENTER`; test `CheckEnterInSpinFields` (chỉ Windows) |
 | `CameraManager` giữ id trần của camera chính | `Core/Systems/Renderer/CameraManager.hpp:39` | Có từ trước nhánh, `CLAUDE.md` nêu là ngoại lệ |
 
 ## 5. Quyết định nên biết trước khi sửa

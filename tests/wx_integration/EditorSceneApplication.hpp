@@ -231,6 +231,7 @@ public:
             &EditorSceneApplication::ForgetAnimatorSteps,
             &EditorSceneApplication::StartPreview,
             &EditorSceneApplication::CheckUndoWithNothingKeepsPreview,
+            &EditorSceneApplication::CheckEnterInSpinFields,
         };
         const size_t step = static_cast<size_t>(mFrame / FramesPerStep) - 1;
         (this->*Steps[step])();
@@ -1835,6 +1836,38 @@ private:
         PressButton<Editor::AnimationPanel>("Add Track");
         SettlePanels();
         assert(tracks->GetCount() == 3 && tracks->GetStringSelection().Contains("Rotation"));
+#endif
+    }
+
+    // Types value into a spin field of the Animation panel and presses Enter, without leaving the field.
+    static void EnterInSpin(bool hasTooltip, const wxString& value)
+    {
+        auto* spin = FindWindow<wxSpinCtrlDouble>(
+            FindWindow<Editor::AnimationPanel>(GetFrame()),
+            [hasTooltip](const wxSpinCtrlDouble& s) { return s.GetToolTipText().empty() != hasTooltip; }
+        );
+        auto* text = FindWindow<wxTextCtrl>(spin);
+        assert(text != nullptr);
+        text->ChangeValue(value);
+        text->MarkDirty(); // Typed: a value only set isn't read back
+#ifdef __WXMSW__
+        text->MSWWindowProc(WM_CHAR, VK_RETURN, 0); // As the key does: an event would skip the style that decides
+#endif
+    }
+
+    // Enter writes what was typed into Length and Time, as leaving the field does.
+    void CheckEnterInSpinFields()
+    {
+#ifdef __WXMSW__ // Only there can the test press a key in a native text field
+        MakeAnimatedNode();
+        ShowTab(1);
+        EnterInSpin(true, "3.50"); // Length: the one with a tooltip
+        SettlePanels();
+        assert(GetController().GetClips().front()->GetLength() == 3.5f && GetUndoName() == "Set Clip Length");
+        EnterInSpin(false, "0.50");
+        SettlePanels();
+        assert(IsAt(*mAnimated, 4)); // Halfway from 3 to 5
+        PressButton<Editor::AnimationPanel>("Stop");
 #endif
     }
 

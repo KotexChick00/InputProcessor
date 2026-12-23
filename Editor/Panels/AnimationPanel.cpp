@@ -58,7 +58,18 @@ namespace Editor
         auto* renameClipButton = new wxButton(mContent, wxID_ANY, "Rename", wxDefaultPosition, wxDefaultSize, wxBU_EXACTFIT);
         auto* deleteClipButton = new wxButton(mContent, wxID_ANY, "Delete", wxDefaultPosition, wxDefaultSize, wxBU_EXACTFIT);
         mWrapChoice = new wxChoice(mContent, wxID_ANY, wxDefaultPosition, wxDefaultSize, ToChoices(AnimationEditing::GetWrapModeNames()));
-        mLengthSpin = new wxSpinCtrlDouble(mContent, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(80, -1), wxSP_ARROW_KEYS, 0.0, 600.0, 0.0, 0.1);
+        mLengthSpin = new wxSpinCtrlDouble(
+            mContent,
+            wxID_ANY,
+            wxEmptyString,
+            wxDefaultPosition,
+            wxSize(80, -1),
+            wxSP_ARROW_KEYS | wxTE_PROCESS_ENTER,
+            0.0,
+            600.0,
+            0.0,
+            0.1
+        );
         mLengthSpin->SetDigits(2);
         mLengthSpin->SetToolTip("Length of the clip in seconds; 0 = up to its last key");
 
@@ -75,7 +86,18 @@ namespace Editor
 
         mPlayButton = new wxButton(mContent, wxID_ANY, "Preview");
         auto* stopButton = new wxButton(mContent, wxID_ANY, "Stop", wxDefaultPosition, wxDefaultSize, wxBU_EXACTFIT);
-        mTimeSpin = new wxSpinCtrlDouble(mContent, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(80, -1), wxSP_ARROW_KEYS, 0.0, 600.0, 0.0, 0.05);
+        mTimeSpin = new wxSpinCtrlDouble(
+            mContent,
+            wxID_ANY,
+            wxEmptyString,
+            wxDefaultPosition,
+            wxSize(80, -1),
+            wxSP_ARROW_KEYS | wxTE_PROCESS_ENTER,
+            0.0,
+            600.0,
+            0.0,
+            0.05
+        );
         mTimeSpin->SetDigits(2);
         mInterpolationChoice = new wxChoice(mContent, wxID_ANY, wxDefaultPosition, wxDefaultSize, ToChoices(AnimationEditing::GetInterpolationNames()));
         mInterpolationChoice->SetSelection(static_cast<int>(KeyInterpolationSpec::Linear));
@@ -141,11 +163,23 @@ namespace Editor
                 NotifyChanged("Set Clip Wrap Mode");
             }
         });
-        mLengthSpin->Bind(wxEVT_SPINCTRLDOUBLE, [this](wxSpinDoubleEvent& event)
-        {
+        // A spin field sends its value when an arrow changes it or the field is left, but not on Enter: the typed text
+        // is read there
+        const auto bindSpin = [](wxSpinCtrlDouble* spin, const std::function<void(double)>& apply) {
+            spin->Bind(wxEVT_SPINCTRLDOUBLE, [apply](wxSpinDoubleEvent& event) { apply(event.GetValue()); });
+            spin->Bind(wxEVT_TEXT_ENTER, [apply, spin](wxCommandEvent&) {
+                double value = 0.0;
+                if (spin->GetTextValue().ToDouble(&value))
+                {
+                    spin->SetValue(value); // Into the range of the field
+                    apply(spin->GetValue());
+                }
+            });
+        };
+        bindSpin(mLengthSpin, [this](double value) {
             if (mClip != nullptr)
             {
-                mClip->SetLength(static_cast<float>(event.GetValue()));
+                mClip->SetLength(static_cast<float>(value));
                 mEditor->CommitEdit("Set Clip Length", std::format("Clip Length@{}", static_cast<void*>(mClip.get())));
                 UpdateTimeline();
             }
@@ -174,9 +208,8 @@ namespace Editor
             ResetPreview();
             ShowPreviewedValues();
         });
-        mTimeSpin->Bind(wxEVT_SPINCTRLDOUBLE, [this](wxSpinDoubleEvent& event)
-        {
-            SetPreviewTime(static_cast<float>(event.GetValue()));
+        bindSpin(mTimeSpin, [this](double value) {
+            SetPreviewTime(static_cast<float>(value));
             ShowPreviewedValues();
         });
         mInterpolationChoice->Bind(wxEVT_CHOICE, [this](wxCommandEvent&)
