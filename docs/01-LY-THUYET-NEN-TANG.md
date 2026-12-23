@@ -149,7 +149,7 @@ Pháp tuyến không biến đổi bằng chính ma trận model. Nếu bề m�
 n' = (M⁻¹)ᵀ · n        (uNormalMatrix = transpose(inverse(mat3(Model))))
 ```
 
-Cần chuẩn hóa lại sau đó (shader làm điều này).
+Cần chuẩn hóa lại sau đó (shader làm điều này). Tỉ lệ bằng 0 làm `M` không có nghịch đảo; khi đó engine dùng chuyển vị của ma trận phụ hợp ([tài liệu 03](03-TOAN-HOC-VA-VAT-LY-NEN-TANG.md)).
 
 ### Hướng nhìn
 

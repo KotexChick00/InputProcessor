@@ -1106,6 +1106,55 @@ static void TestNodeTransform()
     ECS::Shutdown();
 }
 
+// A scale of 0 makes a matrix without an inverse: nothing may turn into NaN.
+static void TestTransformZeroScale()
+{
+    const auto isFinite = [](const glm::vec3& v) {
+        return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z);
+    };
+    {
+        const Unique<Node> root = Node::Create("Root");
+        Node* flat = root->CreateChild("Flat");
+        TransformComponent* flatTransform = flat->AddComponent<TransformComponent>();
+        flatTransform->SetScale({1.f, 0.f, 1.f});
+
+        // The flattened surface still has its normal, of length 1 (the lit shaders take a tiny one for "no normals").
+        CHECK(Vec3Near(flatTransform->GetNormalMatrix() * glm::vec3(0.f, 1.f, 0.f), {0.f, 1.f, 0.f}));
+        flatTransform->SetScale({0.001f, 0.f, 0.001f});
+        CHECK(Vec3Near(flatTransform->GetNormalMatrix() * glm::vec3(0.f, 1.f, 0.f), {0.f, 1.f, 0.f}));
+        flatTransform->SetScale(glm::vec3(0.f));
+        CHECK(isFinite(flatTransform->GetNormalMatrix() * glm::vec3(0.f, 1.f, 0.f)));
+        flatTransform->SetScale({1.f, 0.f, 1.f});
+
+        // No local values give a wanted world position under a flattened parent: they stay as they are.
+        Node* child = root->CreateChild("Child");
+        TransformComponent* childTransform = child->AddComponent<TransformComponent>(glm::vec3(2.f, 3.f, 4.f));
+        CHECK(child->SetParent(flat, true));
+        CHECK(Vec3Near(childTransform->GetPosition(), {2.f, 3.f, 4.f}));
+        CHECK(Vec3Near(childTransform->GetScale(), glm::vec3(1.f)));
+        childTransform->SetWorldPosition({9.f, 9.f, 9.f});
+        CHECK(Vec3Near(childTransform->GetPosition(), {2.f, 3.f, 4.f}));
+
+        // The same under a turned node of a flattened parent: the determinant is only nearly 0 there.
+        childTransform->SetRotationEuler({0.3f, 0.5f, 0.7f});
+        childTransform->SetScale({1.f, 2.f, 3.f});
+        Node* grandchild = child->CreateChild("Grandchild");
+        TransformComponent* grandTransform = grandchild->AddComponent<TransformComponent>(glm::vec3(1.f, 0.f, 0.f));
+        grandTransform->SetWorldPosition({9.f, 9.f, 9.f});
+        CHECK(Vec3Near(grandTransform->GetPosition(), {1.f, 0.f, 0.f}));
+
+        flatTransform->SetScale(1.f);
+        CHECK(isFinite(childTransform->GetWorldPosition()) && isFinite(grandTransform->GetWorldPosition()));
+        CHECK(Vec3Near(childTransform->GetWorldPosition(), {2.f, 3.f, 4.f}));
+
+        // A zero axis gives no rotation.
+        const glm::quat rotation = childTransform->GetRotation();
+        childTransform->Rotate(1.f, glm::vec3(0.f));
+        CHECK(Vec3Near(childTransform->GetRotation() * glm::vec3(1.f, 0.f, 0.f), rotation * glm::vec3(1.f, 0.f, 0.f)));
+    }
+    ECS::Shutdown();
+}
+
 // -----------------------------------------------------------------------------
 // Entry point
 // -----------------------------------------------------------------------------
@@ -1755,6 +1804,7 @@ int main(int argc, char** argv)
         {"ActorOfDestroyedEntity", TestActorOfDestroyedEntity},
         {"NodeHierarchy", TestNodeHierarchy},
         {"NodeTransform", TestNodeTransform},
+        {"TransformZeroScale", TestTransformZeroScale},
         {"Scripts", TestScripts},
         {"SystemManagerLifecycle", TestSystemManagerLifecycle},
         {"CubeMapLayoutChain", TestCubeMapLayoutChain},

@@ -1,6 +1,6 @@
 # Rà soát logic nghiệp vụ
 
-Ngày 2026-12-23, ở commit `d7a66dc`. Phạm vi: đọc hết mã của `Core/`, `Domain/`, `Editor/` và `main.cpp`; không gồm `tests/`, `examples/` và thư viện ngoài. Đợt này chỉ ghi lại phát hiện. Sau đó mười lỗi đã được sửa, mỗi lỗi kèm test: năm lỗi ở mục "Sửa trước", rồi N2, N3, N4, rồi L7 và L8; phần mô tả bên dưới, số dòng và số liệu vẫn là của commit trên.
+Ngày 2026-12-23, ở commit `d7a66dc`. Phạm vi: đọc hết mã của `Core/`, `Domain/`, `Editor/` và `main.cpp`; không gồm `tests/`, `examples/` và thư viện ngoài. Đợt này chỉ ghi lại phát hiện. Sau đó mười một lỗi đã được sửa, mỗi lỗi kèm test: năm lỗi ở mục "Sửa trước", rồi N2, N3, N4, rồi L7 và L8, rồi L6; phần mô tả bên dưới, số dòng và số liệu vẫn là của commit trên.
 
 - **T**: trái lý thuyết đồ họa hoặc animation.
 - **N**: trái với cách đa số người dùng làm, hoặc với các phần mềm quen thuộc như Unity và Blender.
@@ -32,7 +32,7 @@ Lúc rà soát Editor chưa có undo, nên L1, L2, N1 và N3 đều không lấy
 | L3 | Cao | (đã sửa) Model lớn, thường là file milimét, không hiện sau khi mở | Chạy |
 | L4 | Vừa | Cú nhấn thứ hai khi bấm nhanh bị mất | Chạy |
 | L5 | Vừa | `CheckIsSinglePressed` trong `OnFixedUpdate` bị sót hoặc bị đếm đôi | Chạy |
-| L6 | Vừa | Tỉ lệ bằng 0 sinh NaN và làm hỏng vị trí của node con | Chạy |
+| L6 | Vừa | (đã sửa) Tỉ lệ bằng 0 sinh NaN và làm hỏng vị trí của node con | Chạy |
 | L7 | Vừa | (đã sửa) `Actor` của vật đã hủy trỏ sang vật mới | Chạy |
 | L8 | Vừa | (đã sửa) Đổi tên hoặc đổi cha của node làm track animation ngừng chạy | Chạy |
 | L9 | Vừa | Add Track cho chọn thuộc tính Phong trên vật liệu PBR | Chạy |
@@ -74,7 +74,7 @@ Lúc rà soát Editor chưa có undo, nên L1, L2, N1 và N3 đều không lấy
 | N14 | Thấp | Các điểm nhỏ khác trong Editor | Đọc |
 | N15 | Thấp | Kéo chuột xoay camera của `DomainDemo` ngược chiều với Editor | Đọc |
 
-Tổng: 46 mục, gồm 9 Cao, 21 Vừa, 16 Thấp. Đã sửa 8 mục Cao và 2 mục Vừa; còn 36 mục: 1 Cao, 19 Vừa, 16 Thấp.
+Tổng: 46 mục, gồm 9 Cao, 21 Vừa, 16 Thấp. Đã sửa 8 mục Cao và 3 mục Vừa; còn 35 mục: 1 Cao, 18 Vừa, 16 Thấp.
 
 ## L. Dễ gây lỗi
 
@@ -128,6 +128,9 @@ Tổng: 46 mục, gồm 9 Cao, 21 Vừa, 16 Thấp. Đã sửa 8 mục Cao và 2
 - **Nguyên nhân:** nghịch đảo ma trận không khả nghịch mà không kiểm. Inspector cho nhập 0.
 - **Dẫn chứng:** `Core/Systems/Transform/TransformComponent.cpp:58`, `:101`, `:119`, `:210`; `Editor/Inspectors/TransformInspector.cpp:34`.
 - **Hướng sửa:** kiểm định thức trước khi nghịch đảo; từ chối trục 0; giữ tỉ lệ khác 0 ở ô nhập.
+- **Kiểm lại ở `181df27`:** lỗi còn nguyên. Thấy thêm: mesh bị ép phẳng (tỉ lệ đúng bằng 0) nhận mọi cú bấm chọn, kể cả bấm vào chỗ trống, vì `ViewportPicker` cũng nghịch đảo ma trận model và tia thành NaN.
+- **Đã sửa:** `TransformComponent::HasInverse` so định thức với tích độ dài ba trục (ngưỡng 1e-6, vì node xoay dưới node cha bị ép phẳng cho định thức gần 0 chứ không đúng bằng 0). Không có nghịch đảo thì ma trận normal là chuyển vị của ma trận phụ hợp (*Real-Time Rendering* ấn bản 4, trang 68), còn `SetWorldPosition` và `SetWorldMatrix` không đổi gì, nên đưa một node vào dưới node cha như vậy giữ nguyên giá trị cục bộ của nó. `Rotate` bỏ qua trục 0. Picking thử hộp bao trong không gian thế giới. Ma trận khả nghịch cho cùng kết quả như trước. **Không chặn** số 0 ở ô Scale: tỉ lệ 0 giờ an toàn, và clip animation có thể dùng nó để ẩn vật. Test: `TransformZeroScale` (`test_core`), `ViewportPicker` (`test_editor`).
+- **Chưa sửa** (đọc mã, chưa chạy)**:** khi gộp model thành một node, `AssimpSceneImporter` nghịch đảo ma trận của node trong file (`Domain/Model/Importers/AssimpModelImporter/AssimpSceneImporter.cpp:327-328`); Assimp trả toàn NaN cho ma trận suy biến.
 
 ### L7. `Actor` của vật đã hủy trỏ sang vật mới (Vừa)
 

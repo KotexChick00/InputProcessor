@@ -139,7 +139,7 @@ Local_mới = World(cha_mới)⁻¹ · World_cũ
 ### Nghịch đảo
 
 - Phép quay: `R⁻¹ = Rᵀ` (trực chuẩn).
-- `S⁻¹ = diag(1/sx, 1/sy, 1/sz)` — chia cho 0 nếu scale = 0, nên `Local` suy biến không có nghịch đảo (picking trên mesh co về 0 sẽ không hoạt động).
+- `S⁻¹ = diag(1/sx, 1/sy, 1/sz)` — chia cho 0 nếu scale = 0, nên ma trận suy biến, không có nghịch đảo. `TransformComponent::HasInverse` kiểm định thức trước khi nghịch đảo: dưới node cha như vậy, `SetWorldPosition` và `SetWorldMatrix` không đổi gì; picking thử tia với hộp bao trong không gian thế giới.
 - Với `M = T·R·S`: `M⁻¹ = S⁻¹ · Rᵀ · T⁻¹` (thứ tự đảo ngược).
 
 ### Ma trận pháp tuyến (chứng minh)
@@ -162,6 +162,8 @@ n' = (Mᵀ)⁻¹ n = (M⁻¹)ᵀ n
 - `M` có scale không đều (vd `diag(2,1,1)`): `(M⁻¹)ᵀ = diag(½,1,1)`. Một bề mặt nghiêng 45° bị kéo dài theo X sẽ **dốc hơn**, nên pháp tuyến phải nghiêng về phía trục X ít hơn. Dùng `M` sẽ cho kết quả sai.
 
 Sau biến đổi độ dài thay đổi, nên shader `normalize` lại.
+
+Khi `M` không có nghịch đảo (một tỉ lệ bằng 0), engine dùng **chuyển vị của ma trận phụ hợp** (ma trận cofactor, *Real-Time Rendering* ấn bản 4, mục 4.1.7): nó luôn tồn tại, nên mặt bị ép phẳng vẫn có pháp tuyến đúng. Cột dài nhất được đưa về độ dài 1, vì shader coi pháp tuyến quá ngắn là mesh không có pháp tuyến.
 
 ### Look-at
 

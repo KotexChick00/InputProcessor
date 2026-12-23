@@ -10,6 +10,18 @@ namespace CoreEngine
         return ++sNextWorldVersion;
     }
 
+    // Transforms the normals of a matrix without an inverse: the transpose of its adjugate always exists (Real-Time
+    // Rendering, 4th ed., section 4.1.7). Its longest column is scaled to length 1, because the lit shaders take a
+    // very short normal for a mesh without normals.
+    static glm::mat3 FlatNormalMatrix(const glm::mat3& linear)
+    {
+        const glm::mat3 cofactor(
+            glm::cross(linear[1], linear[2]), glm::cross(linear[2], linear[0]), glm::cross(linear[0], linear[1])
+        );
+        const float longest = std::max({glm::length(cofactor[0]), glm::length(cofactor[1]), glm::length(cofactor[2])});
+        return longest > 0.f ? cofactor / longest : cofactor;
+    }
+
     TransformComponent::TransformComponent()
         : mWorldVersion(NextWorldVersion())
     {
@@ -54,6 +66,11 @@ namespace CoreEngine
 
     void TransformComponent::Rotate(float angleRadians, const glm::vec3& localAxis)
     {
+        if (glm::dot(localAxis, localAxis) <= 0.f)
+        {
+            return;
+        }
+
         // Normalized again so the error of many small rotations doesn't build up.
         SetRotation(mRotation * glm::angleAxis(angleRadians, glm::normalize(localAxis)));
     }
@@ -98,6 +115,10 @@ namespace CoreEngine
     void TransformComponent::SetWorldPosition(const glm::vec3& position)
     {
         const TransformComponent* parent = GetParentTransform();
+        if (parent != nullptr && !HasInverse(glm::mat3(parent->GetModelMatrix())))
+        {
+            return;
+        }
         SetPosition(parent != nullptr ? glm::vec3(glm::inverse(parent->GetModelMatrix()) * glm::vec4(position, 1.f)) : position);
     }
 
@@ -116,6 +137,10 @@ namespace CoreEngine
     void TransformComponent::SetWorldMatrix(const glm::mat4& world)
     {
         const TransformComponent* parent = GetParentTransform();
+        if (parent != nullptr && !HasInverse(glm::mat3(parent->GetModelMatrix())))
+        {
+            return;
+        }
         const glm::mat4 local = parent != nullptr ? glm::inverse(parent->GetModelMatrix()) * world : world;
 
         glm::vec3 axisX = glm::vec3(local[0]);
@@ -171,6 +196,14 @@ namespace CoreEngine
         return mNormalMatrix;
     }
 
+    bool TransformComponent::HasInverse(const glm::mat3& matrix)
+    {
+        // Compared with the product of the axis lengths, so a tiny scale still has an inverse. Under a turned child
+        // of a flattened parent rounding leaves a determinant near 0, not exactly 0.
+        const float box = glm::length(matrix[0]) * glm::length(matrix[1]) * glm::length(matrix[2]);
+        return std::abs(glm::determinant(matrix)) > 1e-6f * box;
+    }
+
     const TransformComponent* TransformComponent::GetParentTransform() const
     {
         const Node* node = Node::FromEntity(GetOwner());
@@ -207,7 +240,8 @@ namespace CoreEngine
         }
 
         mModelMatrix = parent != nullptr ? parent->mModelMatrix * mLocalMatrix : mLocalMatrix;
-        mNormalMatrix = glm::transpose(glm::inverse(glm::mat3(mModelMatrix)));
+        const glm::mat3 linear(mModelMatrix);
+        mNormalMatrix = HasInverse(linear) ? glm::transpose(glm::inverse(linear)) : FlatNormalMatrix(linear);
         mParentSeen = parent;
         mParentVersionSeen = parentVersion;
         mWorldVersion = NextWorldVersion();

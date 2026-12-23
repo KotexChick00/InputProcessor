@@ -45,6 +45,7 @@ namespace CoreEngine
 
         // --- World space ---
         glm::vec3 GetWorldPosition() const;
+        // This and SetWorldMatrix change nothing under a parent whose matrix has no inverse (a scale of 0).
         void SetWorldPosition(const glm::vec3& position);
         // The parents' rotations combined with this one (their scale is ignored).
         glm::quat GetWorldRotation() const;
@@ -62,8 +63,11 @@ namespace CoreEngine
         const glm::mat4& GetLocalMatrix() const;
         // World matrix: the parent's model matrix * GetLocalMatrix().
         const glm::mat4& GetModelMatrix() const;
-        // transpose(inverse(mat3(Model))): transforms the normals, also with a non-uniform scale.
+        // transpose(inverse(mat3(Model))): transforms the normals, also with a non-uniform scale. Without an inverse
+        // (a scale of 0) the transpose of the adjugate, so a flattened surface keeps its normal.
         const glm::mat3& GetNormalMatrix() const;
+        // False for a matrix that flattens space (a scale of 0): don't invert it.
+        static bool HasInverse(const glm::mat3& matrix);
 
         // The enabled TransformComponent of the nearest ancestor node, nullptr when none.
         const TransformComponent* GetParentTransform() const;

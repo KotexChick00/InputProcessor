@@ -2443,6 +2443,10 @@ static void TestViewportPicker()
         CHECK(ViewportPicker::Pick(*root, camera, right, viewport) == nullptr);
         nearCube->GetComponent<TransformComponent>()->SetScale(glm::vec3(4.0f, 1.0f, 1.0f));
         CHECK(ViewportPicker::Pick(*root, camera, right, viewport) == nearCube);
+        // A mesh flattened by a scale of 0 is picked where it is drawn, not everywhere.
+        nearCube->GetComponent<TransformComponent>()->SetScale(glm::vec3(1.0f, 1.0f, 0.0f));
+        CHECK(ViewportPicker::Pick(*root, camera, center, viewport) == nearCube);
+        CHECK(ViewportPicker::Pick(*root, camera, glm::vec2(5.0f, 5.0f), viewport) == nullptr);
         nearCube->GetComponent<TransformComponent>()->SetScale(1.0f);
         nearCube->GetComponent<TransformComponent>()->SetPosition(glm::vec3(3.0f, 0, 0));
         CHECK(ViewportPicker::Pick(*root, camera, ToScreen(camera, glm::vec3(3.0f, 0, 0), viewport), viewport) == nearCube);
