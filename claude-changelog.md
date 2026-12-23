@@ -16,7 +16,7 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 
 | Luật (xếp theo lần thay đổi gần nhất, mới nhất trên cùng) | Thêm ở | Đổi ở |
 |---|---|---|
-| Bóng đèn Directional là cascaded shadow maps: mỗi đèn một ô atlas cho mỗi cascade, ô nhỏ lại khi atlas vượt 16384 texel; giữ `ShadowCascade*` và `CascadedShadowApplication` đạt (mục "Core architecture", Renderer) | commit này (hash chờ điền) | chưa có |
+| Bóng đèn Directional là cascaded shadow maps: mỗi đèn một ô atlas cho mỗi cascade, ô nhỏ lại khi atlas vượt 16384 texel; giữ `ShadowCascade*` và `CascadedShadowApplication` đạt (mục "Core architecture", Renderer) | commit này (`7e8a5c3`) | chưa có |
 | Xem animation không sửa cảnh: animator nhớ giá trị cũ và `Stop()` trả lại; Editor dừng animator trước khi xuất hoặc đổi cha của node (mục "Core architecture", Animation; mục "Build & test", "Editor") | commit này (`889c2ec`) | commit này (`44ac7ff`) (thêm: Undo và Redo cũng dừng animator; lần chốt tạm gỡ tư thế bằng `SwapSceneValues`), commit này (`56fbba4`) (thêm: nhiều animator dùng chung một giá trị nhớ) |
 | Undo và Redo là `Editor/History`: so cảnh với bản ghi, không giữ con trỏ node hay `EntityID` trần, không include wx, `Panels`, `Window`, `EditorApplication` (mục "Build & test", "Editor") | commit này (`44ac7ff`) | chưa có |
 | Loại component mới, hoặc trường mới của component, vật liệu, controller hay clip, phải có trong bản ghi của lịch sử (mục "Build & test", "Editor") | commit này (`44ac7ff`) | chưa có |
@@ -70,13 +70,13 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 
 ---
 
-## commit này (hash chờ điền): cascaded shadow maps cho đèn Directional
+## commit này (`7e8a5c3`): cascaded shadow maps cho đèn Directional
 
 Loại: **đổi thiết kế** và **thêm luật** (mục "Core architecture", Renderer).
 
 Commit gốc của mô tả bóng: `01c8307`; của luật "mọi đèn có chỗ cho bóng, ô luôn rộng `AtlasSize / 2`": `1064adc`. Commit code đi kèm (làm trước): `a3e8ede`.
 
-| | Trước | Sau (commit này (hash chờ điền)) |
+| | Trước | Sau (commit này (`7e8a5c3`)) |
 |---|---|---|
 | Ô atlas của đèn Directional | (`1064adc`) một ô mỗi đèn, `MAX_SHADOW_MAPS = 12` | một ô mỗi cascade (1 đến `MAX_SHADOW_CASCADES = 4`), `MAX_SHADOW_MAPS = 24` |
 | Cỡ ô | (`1064adc`) luôn rộng `AtlasSize / 2` | vẫn vậy, trừ khi `AtlasSize` 8192 cần hơn 16 ô: ô nhỏ lại để atlas không vượt 16384 texel |
