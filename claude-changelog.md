@@ -16,7 +16,7 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 
 | Luật (xếp theo lần thay đổi gần nhất, mới nhất trên cùng) | Thêm ở | Đổi ở |
 |---|---|---|
-| Vật liệu có alpha cutoff dùng alpha-to-coverage khi vẽ đa mẫu; giữ các kiểm tra cutout của `MsaaApplication` đạt (mục "Core architecture", Material alpha) | commit này (hash chờ điền) | chưa có |
+| Vật liệu có alpha cutoff dùng alpha-to-coverage khi vẽ đa mẫu; giữ các kiểm tra cutout của `MsaaApplication` đạt (mục "Core architecture", Material alpha) | commit này (`bc62fea`) | chưa có |
 | MSAA: cảnh vẽ vào `IFrameMultisampleBuffer` rồi resolve ra cửa sổ; giữ `MsaaApplication` và `ShadowMapFailureApplication` đạt (mục "Core architecture", Renderer) | commit này (`41ad73c`) | chưa có |
 | Thuộc tính chỉ là dạng khác của giá trị component đang giữ thì nối bằng `SetStored`; phần component giữ mà giá trị đó không nói được thì nối bằng `SetCompanion` (mục "Core architecture", Animation, Properties) | commit này (`44ac7ff`) | commit này (`3562788`) (thêm: `SetCompanion`) |
 | Bóng đèn Directional là cascaded shadow maps: mỗi đèn một ô atlas cho mỗi cascade, ô nhỏ lại khi atlas vượt 16384 texel; giữ `ShadowCascade*` và `CascadedShadowApplication` đạt (mục "Core architecture", Renderer) | commit này (`7e8a5c3`) | chưa có |
@@ -72,13 +72,13 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 
 ---
 
-## commit này (hash chờ điền): alpha-to-coverage cho vật liệu MASK, resolve MSAA hai bước
+## commit này (`bc62fea`): alpha-to-coverage cho vật liệu MASK, resolve MSAA hai bước
 
 Loại: **thêm luật** (mục "Core architecture", Material alpha) và **mô tả** (Renderer).
 
 Commit gốc của luật alpha cutoff: `bcf8795`; của mô tả MSAA: `41ad73c`. Commit code đi kèm (làm trước): `0ccdabf`, `35a9793`.
 
-| | Trước | Sau (commit này (hash chờ điền)) |
+| | Trước | Sau (commit này (`bc62fea`)) |
 |---|---|---|
 | Mép cắt của vật liệu MASK khi vẽ đa mẫu | (`bcf8795`) `discard` theo pixel, mép răng cưa | alpha-to-coverage: shader lit xuất phần pixel nằm trên ngưỡng |
 | Resolve MSAA | (`41ad73c`) một lần blit từ buffer đa mẫu ra cửa sổ | qua một buffer `RGBA8` một mẫu rồi chép ra cửa sổ |
