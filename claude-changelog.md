@@ -16,7 +16,7 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 
 | Luật (xếp theo lần thay đổi gần nhất, mới nhất trên cùng) | Thêm ở | Đổi ở |
 |---|---|---|
-| Xem animation không sửa cảnh: animator nhớ giá trị cũ và `Stop()` trả lại; Editor dừng animator trước khi xuất hoặc đổi cha của node (mục "Core architecture", Animation; mục "Build & test", "Editor") | commit này (`889c2ec`) | commit này (`44ac7ff`) (thêm: Undo và Redo cũng dừng animator; lần chốt tạm gỡ tư thế bằng `SwapSceneValues`), commit này (hash chờ điền) (thêm: nhiều animator dùng chung một giá trị nhớ) |
+| Xem animation không sửa cảnh: animator nhớ giá trị cũ và `Stop()` trả lại; Editor dừng animator trước khi xuất hoặc đổi cha của node (mục "Core architecture", Animation; mục "Build & test", "Editor") | commit này (`889c2ec`) | commit này (`44ac7ff`) (thêm: Undo và Redo cũng dừng animator; lần chốt tạm gỡ tư thế bằng `SwapSceneValues`), commit này (`56fbba4`) (thêm: nhiều animator dùng chung một giá trị nhớ) |
 | Undo và Redo là `Editor/History`: so cảnh với bản ghi, không giữ con trỏ node hay `EntityID` trần, không include wx, `Panels`, `Window`, `EditorApplication` (mục "Build & test", "Editor") | commit này (`44ac7ff`) | chưa có |
 | Loại component mới, hoặc trường mới của component, vật liệu, controller hay clip, phải có trong bản ghi của lịch sử (mục "Build & test", "Editor") | commit này (`44ac7ff`) | chưa có |
 | Đổi tên hoặc đổi cha của node đi qua `TrackTargets` (mục "Build & test", "Editor") | commit này (`44ac7ff`) | chưa có |
@@ -69,13 +69,13 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 
 ---
 
-## commit này (hash chờ điền): hai animator trên một thuộc tính dùng chung giá trị nhớ
+## commit này (`56fbba4`): hai animator trên một thuộc tính dùng chung giá trị nhớ
 
 Loại: **đổi thiết kế** (mục "Core architecture", Animation).
 
 Commit gốc của luật "`Stop()` trả lại giá trị cũ": `889c2ec`; của `SwapSceneValues`: `44ac7ff`. Commit code đi kèm (làm trước): `ddeb814`.
 
-| | Trước | Sau (commit này (hash chờ điền)) |
+| | Trước | Sau (commit này (`56fbba4`)) |
 |---|---|---|
 | Nhiều animator ghi cùng một thuộc tính của một node | (`889c2ec`) mỗi animator nhớ riêng; animator ghi sau nhớ tư thế của animator ghi trước, nên `Stop()` để tư thế đó lại trong cảnh | dùng chung một giá trị nhớ, là giá trị trước khi bất kỳ animator nào ghi; chỉ được trả lại khi animator cuối cùng còn giữ nó dừng |
 | `SwapSceneValues` | (`44ac7ff`) mỗi animator tráo bản nhớ của mình, nên lần chốt ghi tư thế của một animator vào cảnh | giá trị dùng chung chỉ được tráo một lần, dù bao nhiêu animator giữ nó |
