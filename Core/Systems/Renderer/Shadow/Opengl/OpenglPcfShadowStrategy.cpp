@@ -26,15 +26,11 @@ float SampleShadow(vec2 uv, float currentDepth, float bias, vec4 tile)
 }
 )";
 
-    // The 20 offset directions of LearnOpenGL's point shadow PCF (gridSamplingDisk).
+    // The samples of a point shadow lie on a Vogel disk (H. Vogel, "A better way to construct the sunflower head",
+    // Mathematical Biosciences 44, 1979) across the direction to the fragment: sample i of n is at the radius
+    // sqrt((i + 0.5) / n), turned i golden angles, which covers the disk evenly.
     static constexpr const char* PCF_SAMPLE_POINT_SHADOW_SOURCE = R"(
 uniform float uPcfPointDiskRadius = 0.05;
-const vec3 PCF_SAMPLE_DIRECTIONS[20] = vec3[](
-    vec3(1, 1, 1), vec3(1, -1, 1), vec3(-1, -1, 1), vec3(-1, 1, 1),
-    vec3(1, 1, -1), vec3(1, -1, -1), vec3(-1, -1, -1), vec3(-1, 1, -1),
-    vec3(1, 1, 0), vec3(1, -1, 0), vec3(-1, -1, 0), vec3(-1, 1, 0),
-    vec3(1, 0, 1), vec3(-1, 0, 1), vec3(1, 0, -1), vec3(-1, 0, -1),
-    vec3(0, 1, 1), vec3(0, -1, 1), vec3(0, -1, -1), vec3(0, 1, -1));
 // Every sample is compared with where its own ray meets the plane of the surface, so the slope of the surface takes no
 // bias and the edge of the shadow stays where one sample would put it, however wide the disk is.
 // Next to something standing on the surface, that alone would also darken the side the light shines on: the disk reaches
@@ -45,6 +41,11 @@ float SamplePointShadow(samplerCubeArray maps, float cube, vec3 fragToLight, vec
     const float FARTHEST_PLANE = 4.0; // A ray along the surface meets its plane very far, or never
     const float STANDING_SLOPE = 1.5; // Above 1 for walls the light doesn't shine straight at
     const float SMALLEST_SINE = 0.05;
+    const int SAMPLE_COUNT = 20;
+    const float GOLDEN_ANGLE = 2.39996323; // pi * (3 - sqrt(5))
+    const float DISK_REACH = 1.7320508;    // Radius of the disk in uPcfPointDiskRadius
+    // The disk turns around the two directions along this axis: a slanted one, where a light rarely looks
+    const vec3 DISK_AXIS = vec3(0.2672612, 0.5345225, 0.8017837);
 
     // Lengths are fractions of the distance from the light to the fragment
     float depthScale = 1.0 / max(currentDepth, 1e-6);
@@ -56,10 +57,15 @@ float SamplePointShadow(samplerCubeArray maps, float cube, vec3 fragToLight, vec
     float ownShadow = currentDepth - bias > texture(maps, vec4(direction, cube)).r ? 1.0 : 0.0;
 
     // The disk's radius is an angle: the penumbra already grows with the distance to the light
+    vec3 tangent = normalize(cross(DISK_AXIS, direction));
+    vec3 bitangent = cross(direction, tangent);
+    float diskRadius = DISK_REACH * uPcfPointDiskRadius;
     float shadow = 0.0;
-    for (int i = 0; i < 20; ++i)
+    for (int i = 0; i < SAMPLE_COUNT; ++i)
     {
-        vec3 sampleDirection = normalize(direction + PCF_SAMPLE_DIRECTIONS[i] * uPcfPointDiskRadius);
+        float radius = sqrt((float(i) + 0.5) / float(SAMPLE_COUNT)) * diskRadius;
+        float angle = float(i) * GOLDEN_ANGLE;
+        vec3 sampleDirection = normalize(direction + (tangent * cos(angle) + bitangent * sin(angle)) * radius);
         float sampleFacing = dot(sampleDirection, normal);
         float planeDistance = facing * sampleFacing > 0.0 ? min(facing / sampleFacing, FARTHEST_PLANE) : FARTHEST_PLANE;
         float hitDistance = texture(maps, vec4(sampleDirection, cube)).r * depthScale;
@@ -70,7 +76,7 @@ float SamplePointShadow(samplerCubeArray maps, float cube, vec3 fragToLight, vec
             shadow += height > standingSlope * reach ? 1.0 : ownShadow;
         }
     }
-    return shadow / 20.0;
+    return shadow / float(SAMPLE_COUNT);
 }
 )";
 
