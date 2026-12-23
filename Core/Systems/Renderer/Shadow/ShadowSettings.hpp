@@ -7,7 +7,7 @@ namespace CoreEngine
     enum class SoftShadowSpec
     {
         Hard, // One comparison per pixel: sharp, aliased edges
-        PCF   // Percentage-closer filtering (as in LearnOpenGL): the average of several comparisons around the pixel
+        PCF   // Percentage-closer filtering: the average of several comparisons around the pixel
     };
 
     // Scene-wide shadow settings, held by the LightManager (LightManager::SetShadowSettings) and read by the
@@ -17,7 +17,7 @@ namespace CoreEngine
         bool Enabled = true;
         SoftShadowSpec SoftShadow = SoftShadowSpec::PCF;
         int PcfKernelRadius = 1;          // PCF of the directional/spot shadows: (2r + 1)^2 samples, 0..3
-        float PointPcfDiskRadius = 0.01f; // PCF of the point shadows: radius (about radians) of the 20 samples around the direction
+        float PointPcfDiskRadius = 0.01f; // PCF of the point shadows: 20 samples, out to sqrt(3) * this (~radians)
         unsigned int AtlasSize = 4096;    // Directional/spot shadow atlas of up to 4 maps (2x2): 1024, 2048, 4096 or 8192. It grows for more lights, each map stays AtlasSize / 2
         unsigned int PointMapSize = 1024; // Each face of a point shadow cubemap: 256, 512, 1024 or 2048
         float DirectionalDistance = 1000.f; // Farthest view depth (meters) with directional shadows
