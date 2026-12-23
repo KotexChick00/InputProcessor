@@ -409,6 +409,37 @@ void TestSceneImportFbxSpotCone() {
     std::cout << "  -> FBX spot cone PASS!\n";
 }
 
+// Đèn lệch khỏi -Z của node dù chỉ một góc nhỏ vẫn giữ hướng của nó (trên một node con); chỉ nhiễu làm tròn mới được bỏ.
+void TestModelNodeBuilderTiltedLight()
+{
+    std::cout << "[RUN] Keeping the small tilt of a light...\n";
+    const auto build = [](const glm::vec3& direction) {
+        Model::ImportedScene scene;
+        Model::ImportedLight& light = scene.Nodes.emplace_back().Lights.emplace_back();
+        light.Name = "Lamp";
+        light.Type = Model::LightType::Spot;
+        light.OuterConeAngle = 0.5f;
+        light.Direction = direction;
+        const Unique<Node> root = Node::Create("Scene");
+        const Node* model = Model::ModelNodeBuilder::Build(scene, *root, "model");
+        assert(model);
+        const Node* holder = model->GetChildCount() == 0 ? model : model->FindChild("Lamp");
+        assert(holder && holder->HasComponent<SpotLightComponent>());
+        const glm::vec3 forward = holder->GetComponent<TransformComponent>()->GetForward();
+        assert(Vec3Equal(forward, glm::normalize(direction), 1e-5f));
+        return model->GetChildCount();
+    };
+    for (const float degrees : {0.8f, 0.1f, 0.01f})
+    {
+        const float angle = glm::radians(degrees);
+        assert(build({std::sin(angle), 0.0f, -std::cos(angle)}) == 1);
+    }
+    assert(build({0.0f, 0.0f, -1.0f}) == 0);
+    assert(build({1e-7f, -1e-7f, -2.0f}) == 0); // Nhiễu làm tròn, độ dài khác 1
+    ECS::Shutdown();
+    std::cout << "  -> Tilted light PASS!\n";
+}
+
 // Các giá trị mà file glTF xuất từ Editor mang theo: cường độ tách khỏi màu, đổ bóng, ambient.
 void TestModelNodeBuilderLightAndShadow() {
     std::cout << "[RUN] Building light intensity, shadow casting and ambient...\n";
@@ -601,6 +632,7 @@ std::vector<TestCase> GetSceneImportTests()
         {"SceneImportLightRange", TestSceneImportLightRange},
         {"SceneImportFbxSpotCone", TestSceneImportFbxSpotCone},
         {"ModelNodeBuilderLightAndShadow", TestModelNodeBuilderLightAndShadow},
+        {"ModelNodeBuilderTiltedLight", TestModelNodeBuilderTiltedLight},
         {"SceneImportWarnings", TestSceneImportWarnings},
         {"SceneImportShearScale", TestSceneImportShearScale},
     };

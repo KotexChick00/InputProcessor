@@ -34,11 +34,14 @@ Ngày 2026-12-23, ở commit `1047297`; số dòng đã tính cả các chỗ s�
 
 ### S2. Đèn lệch tới 0,81° được coi là thẳng hàng với node
 
-- **Chỗ:** [ImportedLight.hpp:43](Domain/Model/ImportedLight.hpp#L43), dùng ở `ModelNodeBuilder.cpp:122` và `GltfSceneExporter.cpp:520`.
-- **Phép so:** `dot(hướng, -Z) > 1 - 1e-4`.
-- **Vì sao sai:** gần 0° thì cos gần như phẳng, nên ngưỡng `1e-4` của tích vô hướng ứng với một góc lớn: acos(0,9999) = 0,81°. Đã đo: 0,810° còn được coi là thẳng.
-- **Hậu quả:** đèn lệch dưới 0,81° mất phần lệch đó. Cách 10 m, vệt sáng lệch 14 cm. Xảy ra với file ngoài glTF, và với glTF quá lớn bị gộp thành một node; bình thường đèn glTF luôn chiếu theo -Z của node.
-- **Hướng sửa:** so độ dài hiệu hai vector, ví dụ `length(hướng - (-Z)) < 1e-4` (0,006°).
+**Đã sửa.**
+
+- **Chỗ:** [ImportedLight.hpp:40](Domain/Model/ImportedLight.hpp#L40) (`IsAlignedWithNode`), dùng ở `ModelNodeBuilder.cpp:122` và `GltfSceneExporter.cpp:520`.
+- **Phép so cũ:** `dot(hướng, -Z) > 1 - 1e-4`.
+- **Nguyên nhân:** gần 0° thì cos gần như phẳng, nên ngưỡng `1e-4` của tích vô hướng ứng với một góc lớn: acos(0,9999) = 0,81°. Đã đo: 0,810° còn được coi là thẳng.
+- **Hậu quả:** đèn lệch dưới 0,81° mất phần lệch đó. Cách 10 m, vệt sáng lệch 14 cm.
+- **Cách sửa:** `length(hướng - (-Z)) < 1e-4` (0,006°).
+- **Test:** `ModelNodeBuilderTiltedLight`: đèn lệch 0,8°, 0,1° và 0,01° giữ hướng trên một node con; nhiễu làm tròn `1e-7` vẫn gắn vào node.
 
 ### S3. `SameRotation` trong test bỏ qua sai số tới 1,6°
 
@@ -64,7 +67,7 @@ Ngày 2026-12-23, ở commit `1047297`; số dòng đã tính cả các chỗ s�
 | `Core/.../EquirectangularLayoutHandler.cpp:31` | tỉ lệ ảnh 2:1 (số nguyên) | 2 px | ✔ |
 | `Core/.../HorizontalCrossLayoutHandler.cpp:16`, `VerticalCrossLayoutHandler.cpp:16` | tỉ lệ ảnh 4:3, 3:4 (số nguyên) | 4 px | ✔ |
 | `Domain/Model/ImportedLight.hpp:41` | đèn nằm ở gốc node | 0,1 mm | ✔ |
-| `Domain/Model/ImportedLight.hpp:43` | đèn chiếu theo -Z | 0,81° | ⚠ S2 |
+| `Domain/Model/ImportedLight.hpp:44` | đèn chiếu theo -Z | 1e-4 (0,006°) | ✔ Đã sửa (S2) |
 | `Domain/Model/ImportedScene.hpp:96` (`IsShearDropped`) | ma trận ghép lại với ma trận gốc | 1e-4 theo độ dài cột | ✔ Đã sửa (S1) |
 | `Domain/.../AssimpSceneImporter.cpp:393` | opacity có là 1 không | 0,999 | ✔ Một nấc màu 8 bit là 0,0039. `CLAUDE.md` ghi "opacity < 1" |
 | `Editor/History/ComponentRecorders.cpp:113` | phép quay của Transform | 1e-6 mỗi thành phần | ✔ Khoảng 0,0002°, nhỏ hơn nấc 0,001° của Inspector |

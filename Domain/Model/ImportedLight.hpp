@@ -40,7 +40,8 @@ namespace Model {
 		bool IsAlignedWithNode() const {
 			if (glm::dot(Position, Position) > 1e-8f) return false;
 			if (Type == LightType::Point) return true;
-			return glm::dot(glm::normalize(Direction), glm::vec3(0.0f, 0.0f, -1.0f)) > 1.0f - 1e-4f;
+			// So độ dài hiệu hai vector: tích vô hướng gần như phẳng quanh 0 độ, ngưỡng 1e-4 của nó đã là 0,8 độ.
+			return glm::length(glm::normalize(Direction) - glm::vec3(0.0f, 0.0f, -1.0f)) < 1e-4f;
 		}
 
 		// Phép xoay đưa -Z về Direction.
