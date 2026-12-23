@@ -284,9 +284,10 @@ namespace CoreEngine
             return;
         }
 
-        // Keep the current state and the parameter values whose name and type survived. The controller has already
-        // changed: the index of the current state may be another state now, only its id still finds it.
+        // Keep the current state, the crossfade and the parameter values whose name and type survived. The controller
+        // has already changed: the index of a state may be another state now, only its id still finds it.
         const size_t current = mBound ? mController->FindStateById(mCurrent.StateId) : NoIndex;
+        const size_t next = mBound && IsInTransition() ? mController->FindStateById(mNext.StateId) : NoIndex;
         const std::vector<std::string> oldNames = std::move(mParameterNames);
         const std::vector<AnimatorParameterValue> oldValues = std::move(mParameterValues);
         ResetParameters();
@@ -299,14 +300,30 @@ namespace CoreEngine
             }
         }
 
-        CancelTransition();
-        if (current != NoIndex)
+        if (next != NoIndex)
         {
-            mCurrent.State = current;
+            mNext.State = next;
+            if (current != NoIndex)
+            {
+                mCurrent.State = current;
+                RebindTransition();
+            }
+            else
+            {
+                FinishTransition(); // Only the state it leads to is left
+            }
         }
         else
         {
-            mCurrent = StartState(mController->GetDefaultState());
+            CancelTransition();
+            if (current != NoIndex)
+            {
+                mCurrent.State = current;
+            }
+            else
+            {
+                mCurrent = StartState(mController->GetDefaultState());
+            }
         }
 
         mBound = true;
@@ -441,8 +458,42 @@ namespace CoreEngine
         mBlendPairs.clear();
     }
 
+    void AnimatorComponent::RebindTransition()
+    {
+        // It started from the current state or from Any State. Its index may be another transition by now, or none: then
+        // the crossfade goes on like one of a CrossFade call.
+        if (mTransitionSource != NoIndex)
+        {
+            mTransitionSource = mCurrent.State;
+        }
+        const std::vector<AnimatorTransition>& transitions = *mController->GetTransitions(mTransitionSource);
+        if (mTransitionIndex >= transitions.size() || transitions[mTransitionIndex].TargetState != mNext.State)
+        {
+            mTransitionSource = NoIndex;
+            mTransitionIndex = NoIndex;
+        }
+        BuildBlendPairs(); // The clip of a state may be gone, with the tracks of its pairs
+    }
+
     void AnimatorComponent::BuildBlendPairs()
     {
+        // The snapshots of this transition stay: recorded again halfway, they would hold a value that is already mixed.
+        std::vector<Unique<IAnimationTrack>> snapshots;
+        for (TrackBlendPair& pair : mBlendPairs)
+        {
+            if (pair.Snapshot != nullptr)
+            {
+                snapshots.push_back(std::move(pair.Snapshot));
+            }
+        }
+        const auto takeSnapshot = [&snapshots](const IAnimationTrack& track) {
+            const auto found = std::ranges::find_if(snapshots, [&track](const Unique<IAnimationTrack>& snapshot) {
+                return snapshot != nullptr && snapshot->GetProperty() == track.GetProperty() &&
+                    snapshot->GetTargetPath() == track.GetTargetPath();
+            });
+            return found != snapshots.end() ? std::move(*found) : nullptr;
+        };
+
         mBlendPairs.clear();
         const AnimationClip* from = GetClip(mCurrent.State);
         const AnimationClip* to = GetClip(mNext.State);
@@ -459,14 +510,19 @@ namespace CoreEngine
                 pair.From = from != nullptr ? from->FindTrack(track->GetTargetPath(), track->GetProperty()) : nullptr;
                 if (pair.From == nullptr && root != nullptr)
                 {
-                    // Only the destination animates it: fade from the value it has now.
-                    const Node* target = AnimationClip::ResolveTarget(*root, track->GetTargetPath());
-                    Unique<IAnimationTrack> snapshot = track->GetProperty()->CreateTrack(track->GetTargetPath());
-                    if (target != nullptr && snapshot->RecordKey(*target, 0.f, KeyInterpolationSpec::Step))
+                    // Only the destination animates it: fade from the value it had at the start, which is now for a
+                    // new pair.
+                    pair.Snapshot = takeSnapshot(*track);
+                    if (pair.Snapshot == nullptr)
                     {
-                        pair.From = snapshot.get();
-                        pair.Snapshot = std::move(snapshot);
+                        const Node* target = AnimationClip::ResolveTarget(*root, track->GetTargetPath());
+                        Unique<IAnimationTrack> snapshot = track->GetProperty()->CreateTrack(track->GetTargetPath());
+                        if (target != nullptr && snapshot->RecordKey(*target, 0.f, KeyInterpolationSpec::Step))
+                        {
+                            pair.Snapshot = std::move(snapshot);
+                        }
                     }
+                    pair.From = pair.Snapshot.get();
                 }
                 mBlendPairs.push_back(std::move(pair));
             }

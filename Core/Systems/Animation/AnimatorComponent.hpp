@@ -132,6 +132,8 @@ namespace CoreEngine
         void StartTransition(size_t targetState, float duration, size_t source, size_t index);
         void FinishTransition();
         void CancelTransition();
+        // Finds the running transition again and pairs the tracks anew, after the controller changed.
+        void RebindTransition();
         void BuildBlendPairs();
 
     private:
