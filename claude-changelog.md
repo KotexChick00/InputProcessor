@@ -16,6 +16,7 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 
 | Luật (xếp theo lần thay đổi gần nhất, mới nhất trên cùng) | Thêm ở | Đổi ở |
 |---|---|---|
+| Bóng đèn Directional là cascaded shadow maps: mỗi đèn một ô atlas cho mỗi cascade, ô nhỏ lại khi atlas vượt 16384 texel; giữ `ShadowCascade*` và `CascadedShadowApplication` đạt (mục "Core architecture", Renderer) | commit này (hash chờ điền) | chưa có |
 | Xem animation không sửa cảnh: animator nhớ giá trị cũ và `Stop()` trả lại; Editor dừng animator trước khi xuất hoặc đổi cha của node (mục "Core architecture", Animation; mục "Build & test", "Editor") | commit này (`889c2ec`) | commit này (`44ac7ff`) (thêm: Undo và Redo cũng dừng animator; lần chốt tạm gỡ tư thế bằng `SwapSceneValues`), commit này (`56fbba4`) (thêm: nhiều animator dùng chung một giá trị nhớ) |
 | Undo và Redo là `Editor/History`: so cảnh với bản ghi, không giữ con trỏ node hay `EntityID` trần, không include wx, `Panels`, `Window`, `EditorApplication` (mục "Build & test", "Editor") | commit này (`44ac7ff`) | chưa có |
 | Loại component mới, hoặc trường mới của component, vật liệu, controller hay clip, phải có trong bản ghi của lịch sử (mục "Build & test", "Editor") | commit này (`44ac7ff`) | chưa có |
@@ -68,6 +69,21 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 | Phân tầng `Core/` ← `Domain/` ← `Editor/` | `ba81bb0` (khi đó chỉ có `Core/`, `Domain/`, Editor là tool trên `Core/`) | `013afc2`, commit này (`9471549`) (Editor được dùng `Domain/` ở thêm một chỗ: `ModelExport`; header chung cũng không được chứa RapidJSON) |
 
 ---
+
+## commit này (hash chờ điền): cascaded shadow maps cho đèn Directional
+
+Loại: **đổi thiết kế** và **thêm luật** (mục "Core architecture", Renderer).
+
+Commit gốc của mô tả bóng: `01c8307`; của luật "mọi đèn có chỗ cho bóng, ô luôn rộng `AtlasSize / 2`": `1064adc`. Commit code đi kèm (làm trước): `a3e8ede`.
+
+| | Trước | Sau (commit này (hash chờ điền)) |
+|---|---|---|
+| Ô atlas của đèn Directional | (`1064adc`) một ô mỗi đèn, `MAX_SHADOW_MAPS = 12` | một ô mỗi cascade (1 đến `MAX_SHADOW_CASCADES = 4`), `MAX_SHADOW_MAPS = 24` |
+| Cỡ ô | (`1064adc`) luôn rộng `AtlasSize / 2` | vẫn vậy, trừ khi `AtlasSize` 8192 cần hơn 16 ô: ô nhỏ lại để atlas không vượt 16384 texel |
+| Vùng bóng của đèn Directional | ô vuông `DirectionalDistance` quanh vị trí camera (mục T5 của `RA-SOAT-LOGIC.md`) | các lát của khung nhìn, tới độ sâu `DirectionalDistance`, thu theo hộp bao các mesh hiện bóng |
+| Test phải giữ đạt | chưa có | `ShadowCascade*`, `ShadowSliceSphere`, `ShadowDepthRange` (`test_core`), `CascadedShadowApplication` (`test_wx_integration`) |
+
+Đối chiếu: luật "material textures stay below units 14 and 15" và luật về giới hạn đèn viết ở `LightData.hpp` giữ nguyên. Không thêm system, không thêm chỗ chạm system. Không thấy luật nào khác mâu thuẫn.
 
 ## commit này (`56fbba4`): hai animator trên một thuộc tính dùng chung giá trị nhớ
 
