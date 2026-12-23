@@ -16,9 +16,12 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 
 | Luật (xếp theo lần thay đổi gần nhất, mới nhất trên cùng) | Thêm ở | Đổi ở |
 |---|---|---|
+| Xem animation không sửa cảnh: animator nhớ giá trị cũ và `Stop()` trả lại; Editor dừng animator trước khi xuất hoặc đổi cha của node (mục "Core architecture", Animation; mục "Build & test", "Editor") | commit này (hash chờ điền) | chưa có |
+| Node mới nằm ở gốc cảnh, preset có tỉ lệ 1 (mục "Build & test", "Editor") | commit này (hash chờ điền) | chưa có |
+| Chỗ sửa cảnh phải đánh dấu cảnh đã đổi; chỉ hỏi trước khi bỏ một cảnh đã đổi (mục "Build & test", "Editor") | commit này (hash chờ điền) | chưa có |
 | Ô của Inspector ghi vào node đã điền vào lưới, không ghi vào node đang chọn (mục "Build & test", "Editor") | commit này (`074f84a`) | chưa có |
 | Vệt sáng của vật liệu Phong lấy từ file, chỉ giữ mặc định khi file không có (mục "Design principle", "Phong and PBR materials") | commit này (`074f84a`) | chưa có |
-| Phần của cửa sổ Editor kiểm được tự động thì đặt trong `EditorWindowApplication` của `test_wx_integration` (mục "Build & test") | commit này (`074f84a`) | chưa có |
+| Phần của cửa sổ Editor kiểm được tự động thì đặt trong `EditorWindowApplication` hoặc `EditorSceneApplication` của `test_wx_integration` (mục "Build & test") | commit này (`074f84a`) | commit này (hash chờ điền) (thêm `EditorSceneApplication` cho những gì đổi hoặc không được đổi cảnh) |
 | Giới hạn số đèn chỉ viết ở `LightData.hpp`, shader nhận qua macro cùng tên (mục "Core architecture", Renderer) | commit này (`6020a0d`) | chưa có |
 | Ô của lưới property gắn với `PropertyEdit` khi tạo, không tìm lại theo tên; chỉ `PropertyGridRebuilder` hoãn việc dựng lại lưới (mục "Build & test", "Editor") | commit này (`5ba8329`) | chưa có |
 | Cách chạy từng nhóm test (`test_engine_logic` có bộ lọc tên) | có sẵn (comment tạm lời gọi trong `main()`) | commit này (`ec89b12`), commit này (`5ba8329`) (test của `test_engine_logic` nằm trong `tests/engine_logic/`, mỗi file có danh sách riêng) |
@@ -60,6 +63,23 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 | Phân tầng `Core/` ← `Domain/` ← `Editor/` | `ba81bb0` (khi đó chỉ có `Core/`, `Domain/`, Editor là tool trên `Core/`) | `013afc2`, commit này (`9471549`) (Editor được dùng `Domain/` ở thêm một chỗ: `ModelExport`; header chung cũng không được chứa RapidJSON) |
 
 ---
+
+## commit này (hash chờ điền): sửa N2, N3, N4 của đợt rà soát logic
+
+Loại: **thêm luật** (mục "Build & test", phần Editor), **đổi luật** (mục "Build & test") và **đổi thiết kế** (mục "Core architecture", Animation).
+
+Commit gốc của mô tả Animation: `b038bbf`; của mô tả Editor: `8456413`; của luật về `EditorWindowApplication`: `074f84a`. Commit code đi kèm (làm trước): `07240a7`.
+
+| | Trước | Sau (commit này (hash chờ điền)) |
+|---|---|---|
+| `AnimatorComponent::Stop()` | (`b038bbf`) về state mặc định và ghi tư thế đầu của nó thêm một lần | trả mọi thuộc tính đã ghi về giá trị trước đó (`AnimatedValueBackup`), kể cả sau `PreviewClip`; animator đã dừng không ghi gì |
+| Xem animation trong Editor | chưa có luật; Preview, Play và bấm vào key ghi đè cảnh, Export lưu cả tư thế đang xem | không phải là sửa cảnh: dừng animator trước khi xuất hoặc đổi cha của node, trả lại giá trị khi đổi clip, đổi animator hoặc ẩn panel |
+| Node mới | chưa có luật; thành con của node đang chọn, Plane mẫu có tỉ lệ (5, 1, 5) | nằm ở gốc cảnh, chỉ "Add Child" tạo node con; preset có tỉ lệ 1 |
+| Bỏ một cảnh | chưa có luật; New Scene luôn hỏi, Exit và nút đóng không bao giờ hỏi | cả ba chỉ hỏi khi `IsSceneChanged()`; chỗ sửa node hoặc clip phải đánh dấu cảnh đã đổi, chỗ chỉ cho xem giá trị thì gọi `RefreshInspector()` |
+| Kiểm cửa sổ và panel của Editor | (`074f84a`) đặt trong `EditorWindowApplication` | đặt trong đó (panel, camera) hoặc trong `EditorSceneApplication` (những gì đổi hoặc không được đổi cảnh) |
+| Test phải giữ đạt khi đổi cách animator ghi | chưa có | `AnimatorStop*`, `AnimationEditingStopAnimators`, `EditorSceneApplication` |
+
+Đối chiếu: luật "ai hủy node phải gọi `NodeRemoving` trước" giữ nguyên; `AnimatedValueBackup` không giữ con trỏ tới node mà giữ id và số thế hệ của entity, nên không cần được báo. Luật phân tầng giữ nguyên: phần nhớ giá trị nằm trong `Core/` và không biết gì về Editor. Không thấy luật nào khác mâu thuẫn.
 
 ## commit này (`074f84a`): sửa năm lỗi của đợt rà soát logic
 
