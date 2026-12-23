@@ -313,7 +313,7 @@ Giá trị của từng loại, ngoài `Enabled` mà loại nào cũng có:
 | `ComponentRecordersRotation` | `SetRotation(GetRotation())` và quaternion trái dấu → `Matches` đúng; quay thêm 0,01° → sai |
 
 - [ ] **Step 2: Hiện thực phần `Core/`,** chạy `test_core`, `test_animation`, `test_engine_logic` để chắc `MeshComponent` và material không đổi hành vi. Chưa ai chia sẻ thì `EditMeshData` không chép.
-- [ ] **Step 3: Hiện thực `ComponentRecorders`.** Mẫu `ComponentRecorder<TComponent, TData>` giữ phần chung, mỗi loại chỉ khai `TData` và hai hàm đọc, ghi. Phép quay bằng nhau khi mọi thành phần lệch dưới `1e-5f`, sau khi đồng dấu.
+- [ ] **Step 3: Hiện thực `ComponentRecorders`.** Mẫu `ComponentRecorder<TComponent, TData>` giữ phần chung, mỗi loại chỉ khai `TData` và hai hàm đọc, ghi. Phép quay bằng nhau khi mọi thành phần lệch không quá `1e-6f`, sau khi đồng dấu (chủ repo đã duyệt; bản đầu của kế hoạch ghi `1e-5f`).
 - [ ] **Step 4: Chặn sót loại mới.** `InspectorPanel::SetEditor`: `CORE_ASSERT(ComponentRecorders::Find(inspector->GetName()) != nullptr && "...")` cho từng inspector.
 - [ ] **Step 5: Chạy năm bộ test, format, tidy, hỏi commit.** `Feat: Chụp và ghi lại component của node`
 

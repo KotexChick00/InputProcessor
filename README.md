@@ -106,6 +106,7 @@ Cả hai chương trình đều không nhận đường dẫn model hay tuỳ ch
 | Mở model | Menu File → Open Model... hoặc Ctrl+O |
 | Xuất cảnh | Menu File → Export Scene... hoặc Ctrl+E |
 | Xuất riêng node đang chọn | Menu File → Export Selected Node... hoặc Ctrl+Shift+E |
+| Hoàn tác / làm lại | Menu Edit → Undo hoặc Ctrl+Z; Edit → Redo hoặc Ctrl+Y |
 | Nhìn quanh / bay | Giữ chuột phải kéo để nhìn, W/A/S/D di chuyển, Q/E xuống/lên, Shift nhanh hơn |
 | Xoay quanh điểm nhìn | Giữ chuột giữa và kéo |
 | Dịch chuyển (pan) | Shift + chuột giữa |

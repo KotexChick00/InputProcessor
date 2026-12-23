@@ -19,7 +19,7 @@ Tài liệu của Khronos nói trình xem muốn được chứng nhận cần h
 
 - Nộp hồ sơ chứng nhận thật. Việc đó cần công ty ký thỏa thuận với Khronos và trả phí hằng năm. Vì vậy chỉ được ghi "đạt bộ kiểm công khai khi tự kiểm", không được ghi "đã được Khronos chứng nhận".
 - Phần mở rộng ngoài `KHR_texture_transform`: Draco, KTX2, WebP, clearcoat, transmission, sheen và các phần khác.
-- Lưu cảnh, undo, Play mode, vật lý.
+- Lưu cảnh, Play mode, vật lý. Undo đã làm riêng, ngoài kế hoạch này ([tài liệu 02](docs/02-KIEN-TRUC-MA-NGUON.md#undo-và-redo)).
 
 ## 2. Tiêu chí của Khronos
 

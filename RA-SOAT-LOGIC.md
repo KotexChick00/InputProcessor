@@ -1,6 +1,6 @@
 # Rà soát logic nghiệp vụ
 
-Ngày 2026-12-23, ở commit `d7a66dc`. Phạm vi: đọc hết mã của `Core/`, `Domain/`, `Editor/` và `main.cpp`; không gồm `tests/`, `examples/` và thư viện ngoài. Đợt này chỉ ghi lại phát hiện. Sau đó tám lỗi đã được sửa, mỗi lỗi kèm test: năm lỗi ở mục "Sửa trước", rồi N2, N3, N4; phần mô tả bên dưới, số dòng và số liệu vẫn là của commit trên.
+Ngày 2026-12-23, ở commit `d7a66dc`. Phạm vi: đọc hết mã của `Core/`, `Domain/`, `Editor/` và `main.cpp`; không gồm `tests/`, `examples/` và thư viện ngoài. Đợt này chỉ ghi lại phát hiện. Sau đó mười lỗi đã được sửa, mỗi lỗi kèm test: năm lỗi ở mục "Sửa trước", rồi N2, N3, N4, rồi L7 và L8; phần mô tả bên dưới, số dòng và số liệu vẫn là của commit trên.
 
 - **T**: trái lý thuyết đồ họa hoặc animation.
 - **N**: trái với cách đa số người dùng làm, hoặc với các phần mềm quen thuộc như Unity và Blender.
@@ -21,7 +21,7 @@ Mức **Cao** là làm mất dữ liệu, ghi sai dữ liệu, hoặc cho kết 
 4. **T1**: OBJ, FBX, DAE mất màu specular và độ bóng mà không báo.
 5. **L3**: mở model đơn vị milimét thì không thấy gì.
 
-Editor chưa có undo, nên L1, L2, N1 và N3 đều không lấy lại được dữ liệu. Đợt sau đã sửa N2, N3 và N4; trong các lỗi mức Cao chỉ còn T2.
+Lúc rà soát Editor chưa có undo, nên L1, L2, N1 và N3 đều không lấy lại được dữ liệu. Đợt sau đã sửa N2, N3 và N4; trong các lỗi mức Cao chỉ còn T2. Giờ Editor đã có Undo và Redo ([tài liệu 02](docs/02-KIEN-TRUC-MA-NGUON.md#undo-và-redo)).
 
 ## Bảng tổng hợp
 
@@ -33,8 +33,8 @@ Editor chưa có undo, nên L1, L2, N1 và N3 đều không lấy lại được
 | L4 | Vừa | Cú nhấn thứ hai khi bấm nhanh bị mất | Chạy |
 | L5 | Vừa | `CheckIsSinglePressed` trong `OnFixedUpdate` bị sót hoặc bị đếm đôi | Chạy |
 | L6 | Vừa | Tỉ lệ bằng 0 sinh NaN và làm hỏng vị trí của node con | Chạy |
-| L7 | Vừa | `Actor` của vật đã hủy trỏ sang vật mới | Chạy |
-| L8 | Vừa | Đổi tên hoặc đổi cha của node làm track animation ngừng chạy | Chạy |
+| L7 | Vừa | (đã sửa) `Actor` của vật đã hủy trỏ sang vật mới | Chạy |
+| L8 | Vừa | (đã sửa) Đổi tên hoặc đổi cha của node làm track animation ngừng chạy | Chạy |
 | L9 | Vừa | Add Track cho chọn thuộc tính Phong trên vật liệu PBR | Chạy |
 | L10 | Vừa | `MeshConfigComponent` mặc định làm mesh vẽ đè lên mọi thứ | Chạy |
 | L11 | Vừa | Sau khi mất focus, độ dời chuột nhảy vọt | Chạy |
@@ -74,7 +74,7 @@ Editor chưa có undo, nên L1, L2, N1 và N3 đều không lấy lại được
 | N14 | Thấp | Các điểm nhỏ khác trong Editor | Đọc |
 | N15 | Thấp | Kéo chuột xoay camera của `DomainDemo` ngược chiều với Editor | Đọc |
 
-Tổng: 46 mục, gồm 9 Cao, 21 Vừa, 16 Thấp. Đã sửa 8 mục Cao; còn 38 mục: 1 Cao, 21 Vừa, 16 Thấp.
+Tổng: 46 mục, gồm 9 Cao, 21 Vừa, 16 Thấp. Đã sửa 8 mục Cao và 2 mục Vừa; còn 36 mục: 1 Cao, 19 Vừa, 16 Thấp.
 
 ## L. Dễ gây lỗi
 
@@ -135,6 +135,7 @@ Tổng: 46 mục, gồm 9 Cao, 21 Vừa, 16 Thấp. Đã sửa 8 mục Cao; còn
 - **Nguyên nhân:** id được dùng lại mà không có số thế hệ. Hàng đợi chỉ trì hoãn việc này khi có nhiều id rảnh. Chú thích "Other copies of this actor become invalid" vì vậy chỉ đúng tạm thời.
 - **Dẫn chứng:** `Core/ECS/EntityManager.cpp:17-20`, `Core/ECS/Actor.hpp:73`.
 - **Hướng sửa:** thêm số thế hệ vào `EntityID`.
+- **Đã sửa** (`8fb5e00`)**:** `Actor` giữ thêm số thế hệ của entity (`EntityManager::GetGeneration`, đã có sẵn từ lần sửa N3); `EntityID` giữ nguyên. Actor của entity đã hủy thì `IsValid()` sai mãi mãi và không có component nào, dù id đã thuộc về vật mới. `EntityManager::Clear()` cũng không dùng lại số thế hệ cũ. Test: `ActorOfDestroyedEntity` (`test_core`).
 
 ### L8. Đổi tên hoặc đổi cha làm track ngừng chạy (Vừa)
 
@@ -142,6 +143,7 @@ Tổng: 46 mục, gồm 9 Cao, 21 Vừa, 16 Thấp. Đã sửa 8 mục Cao; còn
 - **Nguyên nhân:** track tìm node theo đường dẫn tên, nên đổi cha cũng làm hỏng đường dẫn (chỉ đọc, chưa chạy). `RenameNode` và `ReparentNode` không cập nhật đường dẫn và không báo. Tài liệu (`docs/04-ANIMATION.md:80`) có nêu việc đổi tên, nhưng Editor không nhắc.
 - **Dẫn chứng:** `Editor/EditorApplication.cpp:384-390`, `Editor/Animation/AnimationEditing.cpp:23`. Hai node anh em trùng tên thì chỉ node đầu được animate.
 - **Hướng sửa:** cập nhật đường dẫn của track khi đổi tên hoặc đổi cha; cấm `/` và tên trùng ở node đang được animate.
+- **Đã sửa** (`65c19b6`)**:** `RenameNode` và `ReparentNode` đi qua `Editor/Animation/TrackTargets`: track đổi đường dẫn theo node của nó. Tên làm mất track (có `/`, hoặc trùng với một node anh em nên track sẽ trỏ nhầm node) thì bị từ chối. Đổi cha ra khỏi cây của animator thì vẫn được, thanh trạng thái báo số track mất node. Test: `TrackTargets*` (`test_editor`), `AnimationClipTrackPath` (`test_animation`).
 
 ### L9. Add Track cho chọn thuộc tính của loại vật liệu khác (Vừa)
 

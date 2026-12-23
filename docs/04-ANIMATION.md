@@ -77,7 +77,12 @@ Mỗi thuộc tính là một `ComponentProperty<TComponent, T>` giữ một c�
 
 ### Track tìm node bằng đường dẫn
 
-Một track trỏ tới node bằng tên các node con cách nhau bởi `/`, tính từ node mang `AnimatorComponent`: `"Body/Arm"` là con `Arm` của con `Body`; chuỗi rỗng là chính node đó. Node hoặc component không tồn tại thì track đó được bỏ qua, các track khác vẫn chạy. Hệ quả: **đổi tên node làm track trỏ tới nó mất tác dụng**.
+Một track trỏ tới node bằng tên các node con cách nhau bởi `/`, tính từ node mang `AnimatorComponent`: `"Body/Arm"` là con `Arm` của con `Body`; chuỗi rỗng là chính node đó. Node hoặc component không tồn tại thì track đó được bỏ qua, các track khác vẫn chạy. Hệ quả: trong code, **đổi tên hoặc đổi cha của node làm track trỏ tới nó mất tác dụng**, trừ khi đổi luôn đường dẫn bằng `AnimationClip::SetTrackPath`.
+
+Editor làm việc đó (`Editor/Animation/TrackTargets`): đổi tên hay đổi cha của node thì các track tự đổi đường dẫn theo. Khi không còn đường dẫn nào tới node:
+
+- **Đổi tên** bị từ chối (tên có `/`, hoặc trùng với một node anh em nên track sẽ trỏ nhầm node), thanh trạng thái báo lý do.
+- **Đổi cha** vẫn được làm, ví dụ kéo node ra khỏi cây của animator. Thanh trạng thái báo số track mất node.
 
 ### Giá trị giữa hai key
 
@@ -202,7 +207,9 @@ Animator đang tạm dừng **không ghi** vào component, nên các thuộc tí
 
 Trước lần đầu ghi vào một thuộc tính, animator nhớ giá trị đang có của nó (`AnimatedValueBackup`). `Stop()` trả lại mọi giá trị đã nhớ, kể cả của những thuộc tính chỉ có trong state đã rời đi hoặc do `PreviewClip` ghi; `IsPosing()` cho biết animator có đang giữ giá trị nào không. Vì vậy:
 
-- Sửa tay một thuộc tính đang được animate trong lúc chạy, tạm dừng hoặc xem thử thì chỗ sửa đó mất khi `Stop`.
+- Sửa tay một thuộc tính đang được animate trong lúc chạy, tạm dừng hoặc xem thử thì chỗ sửa đó mất khi `Stop`. Trong Editor nó cũng không thành một bước Undo.
+- `SwapSceneValues()` tạm tráo tư thế với các giá trị đã nhớ, gọi lần nữa thì tráo lại. Lịch sử của Editor dùng nó để đọc cảnh như khi không có animation.
+- Giá trị được nhớ và trả lại nguyên từng chữ số. Component giữ phép quay bằng quaternion, nên đọc `Transform.RotationEuler` rồi ghi lại thì lệch ở những chữ số cuối. Vì vậy khi track ghi góc Euler, animator nhớ `Transform.Rotation` (`AnimatablePropertyRegistry::SetStored`).
 - Node bị hủy giữa chừng thì được bỏ qua. Id của entity được dùng lại, nên node được nhận ra bằng id cùng số thế hệ (`EntityManager::GetGeneration`).
 - Hủy `AnimatorComponent` thì không trả lại gì; gọi `Stop()` trước nếu cần.
 
@@ -323,6 +330,8 @@ Bật khung dưới cùng bằng **View > Animation**. Khung có hai thẻ, cùn
 
 Xem animation không sửa cảnh. `Preview`, kéo thanh thời gian, bấm vào một key và `Play` chỉ cho thấy tư thế của clip; node trở về giá trị của cảnh khi bấm `Stop`, khi chuyển sang clip hoặc animator khác, và khi ẩn khung. Xuất cảnh hoặc kéo node sang cha khác cũng dừng mọi animator trước, nên file luôn nhận giá trị của cảnh. Ở bước 3, giá trị vừa chỉnh nằm lại trong key; không bấm `Add Key` thì nó mất khi `Stop`.
 
+Mọi chỗ sửa clip, track, key, state, transition, điều kiện và parameter đều hoàn tác được (`Ctrl+Z`). Undo dừng việc xem trước, và kéo một key từ lúc nhấn đến lúc thả là một bước ([tài liệu 02](02-KIEN-TRUC-MA-NGUON.md#undo-và-redo)).
+
 Transition mới tạo trong Editor **bật sẵn `Has Exit Time`**, nên nó tự chuyển khi clip chạy hết. Muốn chỉ chuyển theo điều kiện thì bỏ tick ô này sau khi thêm điều kiện.
 
 ## 9. Mở rộng
@@ -336,7 +345,7 @@ AnimatablePropertyRegistry::GetInstance().Register<FadeComponent, float>(
     [](FadeComponent& fade, float value) { fade.Amount = value; });
 ```
 
-Thuộc tính mới tự xuất hiện trong menu `Add Track` của Editor. Tên đã dùng thì `Register` trả `nullptr` và ghi cảnh báo.
+Thuộc tính mới tự xuất hiện trong menu `Add Track` của Editor. Tên đã dùng thì `Register` trả `nullptr` và ghi cảnh báo. Đọc rồi ghi lại phải giữ nguyên component. Nếu thuộc tính chỉ là một dạng khác của giá trị component đang giữ (như góc Euler của quaternion) thì đăng ký cả thuộc tính của giá trị gốc và gọi `SetStored(tên dạng khác, tên giá trị gốc)`; nếu không, `Stop` trả lại một giá trị hơi lệch.
 
 **Animate một kiểu giá trị mới**: thêm đặc tả `AnimationValueTraits<T>` có hàm `Lerp`. Thiếu nó thì **lỗi biên dịch** ngay tại chỗ dùng.
 
@@ -344,20 +353,21 @@ Thuộc tính mới tự xuất hiện trong menu `Add Track` của Editor. Tên
 
 **Thêm loại điều kiện**: tương tự với `AnimatorConditionSpec`, `IAnimatorCondition`, `AnimatorConditionFactory`, và hai hàm `GetConditionSpecNames`, `GetAllowedConditionSpecs` của `AnimationEditing`.
 
-Code của Editor mà hủy node phải gọi `WxEditorWindow::NodeRemoving(node)` **trước**, để hai panel không giữ node đã giải phóng.
+Code của Editor mà hủy node phải gọi `WxEditorWindow::NodeRemoving(node)` **trước**, để hai panel không giữ node đã giải phóng. Code sửa clip hoặc máy trạng thái thì sửa xong gọi `NotifyComponentsChanged(tên bước)`, để thành một bước Undo; dữ liệu mới của controller, state, transition hay clip phải có mặt trong `Editor/History/ControllerRecord`, của track thì trong `AnimationTrack::IsSameAs` (trường mới của `Keyframe` được so sẵn).
 
 ## 10. Test
 
 | Bộ test | Phần Animation |
 |---|---|
 | `test_animation` (không cần cửa sổ) | nội suy, track, registry, clip, điều kiện, máy trạng thái, parameter, chuyển mượt, thứ tự script trước animation, chuyển động khớp thời gian thật, `Stop` trả lại giá trị cũ |
-| `test_editor` (không cần cửa sổ) | nhóm `AnimationEditing`, `AnimatorSelection` |
+| `test_editor` (không cần cửa sổ) | nhóm `AnimationEditing`, `AnimatorSelection`, `TrackTargets`, `ControllerRecord`, `SceneHistory` |
+| `test_wx_integration` (cần màn hình và OpenGL 4.1) | `EditorSceneApplication`: xem animation không sửa cảnh; kéo key, sửa clip và máy trạng thái qua hai panel thật, rồi Undo và Redo |
 
 ```sh
 ctest --preset vcpkg-debug -R animation
 ```
 
-Đồ thị, thanh thời gian và hai panel không có test tự động: kiểm bằng cách chạy Editor.
+Hình vẽ của đồ thị và thanh thời gian không có test tự động: kiểm bằng cách chạy Editor.
 
 ## 11. Giới hạn đã biết
 
