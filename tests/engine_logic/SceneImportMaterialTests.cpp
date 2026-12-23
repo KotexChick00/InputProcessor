@@ -367,6 +367,113 @@ void TestSceneImportSkippedMaps()
     std::cout << "  -> Skipped maps PASS!\n";
 }
 
+// Vệt sáng của vật liệu Phong lấy từ file: vật nhám phải nhám. File không nêu thì giữ mặc định của ImportedPhong, kể cả
+// khi Assimp tự đặt một màu (trắng cho STL và PLY, xám cho vật liệu Lambert của COLLADA).
+void TestSceneImportPhongHighlight()
+{
+    std::cout << "[RUN] Importing the specular color and the shininess of a material...\n";
+    const std::string triangle = "\nf 1 2 3\n";
+    const std::string document = R"(<?xml version="1.0" encoding="utf-8"?>
+<COLLADA xmlns="http://www.collada.org/2005/11/COLLADASchema" version="1.4.1">
+<asset><up_axis>Y_UP</up_axis></asset>
+<library_effects>
+<effect id="fx1"><profile_COMMON><technique sid="common"><lambert><diffuse><color>0.2 0.4 0.6 1</color></diffuse></lambert></technique></profile_COMMON></effect>
+<effect id="fx2"><profile_COMMON><technique sid="common"><phong><diffuse><color>0.2 0.4 0.6 1</color></diffuse>
+<specular><color>0.1 0.2 0.3 1</color></specular><shininess><float>64</float></shininess></phong></technique></profile_COMMON></effect>
+</library_effects>
+<library_materials><material id="mat1"><instance_effect url="#fx1"/></material><material id="mat2"><instance_effect url="#fx2"/></material></library_materials>
+<library_geometries><geometry id="geo"><mesh>
+<source id="pos"><float_array id="pos-array" count="9">0 0 0 1 0 0 0 1 0</float_array>
+<technique_common><accessor source="#pos-array" count="3" stride="3"><param name="X" type="float"/><param name="Y" type="float"/><param name="Z" type="float"/></accessor></technique_common></source>
+<vertices id="vert"><input semantic="POSITION" source="#pos"/></vertices>
+<triangles count="1" material="m"><input semantic="VERTEX" source="#vert" offset="0"/><p>0 1 2</p></triangles>
+</mesh></geometry></library_geometries>
+<library_visual_scenes><visual_scene id="scene">
+<node id="lambert" name="lambert"><instance_geometry url="#geo"><bind_material><technique_common><instance_material symbol="m" target="#mat1"/></technique_common></bind_material></instance_geometry></node>
+<node id="phong" name="phong"><instance_geometry url="#geo"><bind_material><technique_common><instance_material symbol="m" target="#mat2"/></technique_common></bind_material></instance_geometry></node>
+</visual_scene></library_visual_scenes>
+<scene><instance_visual_scene url="#scene"/></scene>
+</COLLADA>
+)";
+    const auto root = WriteModelFiles(
+        "ip_phong_highlight",
+        {{"paint.obj",
+          "mtllib paint.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nvt 0 0\n"
+          "o matte\nusemtl matte" +
+              triangle + "o shiny\nusemtl shiny" + triangle + "o noExponent\nusemtl noExponent" + triangle +
+              "o onlyMap\nusemtl onlyMap\nf 1/1 2/1 3/1\n"},
+         {"paint.mtl",
+          "newmtl matte\nKs 0 0 0\nNs 200\n"
+          "newmtl shiny\nKs 1 0.5 0.25\nNs 500\nillum 2\n"
+          "newmtl noExponent\nKs 0.5 0.5 0.5\n"
+          "newmtl onlyMap\nmap_Ks texture.png\n"},
+         {"texture.png", "only its name matters"},
+         {"bare.obj", "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n"},
+         {"both.dae", document}}
+    );
+    TestResources resources;
+    // Vật liệu Phong của mesh đầu tiên trong node có tên này (rỗng: node nào cũng được). Model mẫu không cần ảnh.
+    const auto phongOf = [&](const std::filesystem::path& file, const std::string& name) {
+        Model::AssimpSceneImporter importer(file.parent_path() == root ? &resources : nullptr);
+        const auto scene = importer.ImportScene(file.string().c_str(), 1000);
+        assert(scene);
+        for (const Model::ImportedNode& node : scene->Nodes)
+        {
+            if (!node.Meshes.empty() && (name.empty() || node.Name == name))
+            {
+                return std::get<Model::ImportedPhong>(node.Meshes[0].Material.Shading);
+            }
+        }
+        assert(false && "mesh not found");
+        return Model::ImportedPhong();
+    };
+    const auto check = [](const Model::ImportedPhong& phong, const glm::vec3& specular, float shininess) {
+        assert(Vec3Equal(phong.Specular, specular) && FloatEqual(phong.Shininess, shininess, 0.01f));
+    };
+    const Model::ImportedPhong unset;
+    check(phongOf(root / "paint.obj", "matte"), glm::vec3(0), 200);
+    check(phongOf(root / "paint.obj", "shiny"), glm::vec3(1, 0.5f, 0.25f), 500);
+    check(phongOf(root / "paint.obj", "noExponent"), glm::vec3(0.5f), unset.Shininess); // Assimp cho số mũ 0
+    check(phongOf(root / "paint.obj", "onlyMap"), unset.Specular, unset.Shininess);     // Nhân với màu đen thì mất map
+    assert(phongOf(root / "paint.obj", "onlyMap").SpecularTexture != nullptr);
+    check(phongOf(root / "bare.obj", ""), unset.Specular, unset.Shininess);
+    check(phongOf(root / "both.dae", "phong"), glm::vec3(0.1f, 0.2f, 0.3f), 64);
+    assert(phongOf(root / "both.dae", "lambert").Specular == glm::vec3(0));
+
+    // FBX để hệ số của màu riêng (SpecularFactor): con sói có màu trắng nhân 0.
+    const std::filesystem::path models = std::filesystem::path(TEST_ASSET_DIR) / "models";
+    assert(phongOf(models / "fbx" / "Wolf_One_fbx7.4_binary.fbx", "").Specular == glm::vec3(0));
+    check(phongOf(models / "stl" / "Spider_binary.stl", ""), unset.Specular, unset.Shininess);
+    check(phongOf(models / "ply" / "cube_uv.ply", ""), unset.Specular, unset.Shininess);
+    std::filesystem::remove_all(root);
+    std::cout << "  -> Phong highlight PASS!\n";
+}
+
+// Vật liệu Phong không có chỗ cho màu phát sáng: một ngọn đèn mở ra sẽ tối, nên phải báo. Màu đen là không phát sáng.
+void TestSceneImportEmissiveColor()
+{
+    std::cout << "[RUN] An emissive color that the importer doesn't read is reported...\n";
+    const auto root = WriteModelFiles(
+        "ip_emissive_color",
+        {{"lamps.obj",
+          "mtllib lamps.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nvt 0 0\n"
+          "usemtl bulb\nf 1/1 2/1 3/1\nusemtl wall\nf 1/1 2/1 3/1\nusemtl screen\nf 1/1 2/1 3/1\n"},
+         {"lamps.mtl",
+          "newmtl bulb\nKe 1 0.5 0\n"
+          "newmtl wall\nKe 0 0 0\n"
+          "newmtl screen\nKe 1 1 1\nmap_Ke texture.png\n"},
+         {"texture.png", "only its name matters"}}
+    );
+    TestResources resources;
+    const std::string file = (root / "lamps.obj").string();
+    const auto scene = Model::AssimpSceneImporter(&resources).ImportScene(file.c_str(), 1000);
+    assert(scene && scene->Warnings.size() == 2); // Màu của "screen" chỉ nhân với map đã được báo
+    assert(HasWarning(*scene, "material 'bulb' has an emissive color"));
+    assert(HasWarning(*scene, "material 'screen' has an emissive map"));
+    std::filesystem::remove_all(root);
+    std::cout << "  -> Emissive color PASS!\n";
+}
+
 // COLLADA đánh số bộ UV bằng `set` của file, và Assimp giữ số đó: bộ duy nhất có thể nằm ở kênh 1. Mesh dùng kênh đầu
 // tiên có dữ liệu; chỉ báo khi file có đúng bộ mà vật liệu cần nhưng mesh lại được vẽ bằng bộ khác.
 void TestSceneImportCoordinateSets()
@@ -494,6 +601,8 @@ std::vector<TestCase> GetSceneImportMaterialTests()
         {"SceneImportDoubleSided", TestSceneImportDoubleSided},
         {"SceneImportColladaDiffuseAlpha", TestSceneImportColladaDiffuseAlpha},
         {"SceneImportSkippedMaps", TestSceneImportSkippedMaps},
+        {"SceneImportPhongHighlight", TestSceneImportPhongHighlight},
+        {"SceneImportEmissiveColor", TestSceneImportEmissiveColor},
         {"SceneImportCoordinateSets", TestSceneImportCoordinateSets},
         {"SceneImportTextureNameEncoding", TestSceneImportTextureNameEncoding},
     };

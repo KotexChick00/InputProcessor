@@ -70,6 +70,7 @@ namespace Editor
     void InspectorPanel::SetEditor(EditorApplication* editor)
     {
         mEditor = editor;
+        mShownNode = nullptr;
         mInspectors.clear();
         if (editor != nullptr)
         {
@@ -93,9 +94,18 @@ namespace Editor
         mRebuilder->Request();
     }
 
+    void InspectorPanel::NodeRemoving(const Node& node)
+    {
+        if (mShownNode == &node || node.IsAncestorOf(mShownNode))
+        {
+            mShownNode = nullptr;
+        }
+    }
+
     void InspectorPanel::FillGrid()
     {
-        Node* node = mEditor != nullptr ? mEditor->GetSelected() : nullptr;
+        mShownNode = mEditor != nullptr ? mEditor->GetSelected() : nullptr;
+        Node* node = mShownNode;
 
         mGrid->Freeze();
         mGrid->Clear();
@@ -126,7 +136,7 @@ namespace Editor
 
     void InspectorPanel::OnPropertyChanged(wxPropertyGridEvent& event)
     {
-        Node* node = mEditor != nullptr ? mEditor->GetSelected() : nullptr;
+        Node* node = mShownNode;
         wxPGProperty* property = event.GetProperty();
         if (node == nullptr || property == nullptr)
         {
@@ -161,22 +171,22 @@ namespace Editor
 
     void InspectorPanel::ApplyName()
     {
-        if (mEditor != nullptr && mEditor->GetSelected() != nullptr)
+        if (mShownNode != nullptr)
         {
             wxString name = mName->GetValue();
             name.Trim().Trim(false);
             if (name.empty())
             {
-                mName->ChangeValue(wxString::FromUTF8(mEditor->GetSelected()->GetName()));
+                mName->ChangeValue(wxString::FromUTF8(mShownNode->GetName()));
                 return;
             }
-            mEditor->RenameNode(mEditor->GetSelected(), name.utf8_string());
+            mEditor->RenameNode(mShownNode, name.utf8_string());
         }
     }
 
     void InspectorPanel::ShowComponentMenu(bool add)
     {
-        Node* node = mEditor != nullptr ? mEditor->GetSelected() : nullptr;
+        Node* node = mShownNode;
         if (node == nullptr)
         {
             return;
@@ -196,7 +206,7 @@ namespace Editor
         }
 
         const int id = GetPopupMenuSelectionFromUser(menu);
-        node = mEditor != nullptr ? mEditor->GetSelected() : nullptr;
+        node = mShownNode; // The scene may have changed while the menu was open
         if (node == nullptr || id < 1 || id > static_cast<int>(mInspectors.size()))
         {
             return;

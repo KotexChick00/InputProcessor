@@ -19,8 +19,13 @@ namespace Editor
         constexpr float MaxPitch = glm::radians(89.0f);
         constexpr float ZoomPerStep = 0.88f;
         constexpr float MinDistance = 0.05f;
-        constexpr float MaxDistance = 2000.0f;
+        constexpr float MaxDistance = 2000.0f;   // Farther for a bigger thing, see GetMaxDistance
         constexpr float MinFocusDistance = 0.1f; // Twice the near plane: a part of a few centimeters still fills the view
+        // The clip planes for a distance to the pivot. The near plane decides how precise the depth buffer is, the far
+        // one hardly matters: both move away together, so the depth is as precise for a big model as for a small one.
+        constexpr float NearClipPerDistance = 0.0005f;
+        constexpr float FarClipPerDistance = 10.0f;
+        constexpr float MaxDistancePerRadius = 10.0f;
     }
 
     EditorCameraScript::EditorCameraScript(const CoreEngine::InputState& input, const WxEditorWindow& window)
@@ -37,8 +42,9 @@ namespace Editor
     void EditorCameraScript::Focus(const glm::vec3& target, float radius)
     {
         mPivot = target;
-        mDistance = std::clamp(radius * 3.0f, MinFocusDistance, MaxDistance);
-        ApplyToTransform();
+        mDistance = std::max(radius * 3.0f, MinFocusDistance);
+        mLargestRadius = std::max(mLargestRadius, radius);
+        ApplyToActor();
     }
 
     void EditorCameraScript::Reset()
@@ -48,12 +54,12 @@ namespace Editor
         mYaw = glm::radians(35.0f);
         mPitch = glm::radians(-25.0f);
         mFlySpeed = 5.0f;
-        ApplyToTransform();
+        ApplyToActor();
     }
 
     void EditorCameraScript::OnCreate()
     {
-        ApplyToTransform();
+        ApplyToActor();
     }
 
     void EditorCameraScript::OnUpdate(float deltaTime)
@@ -114,11 +120,11 @@ namespace Editor
             }
             if (scroll != 0.0f)
             {
-                mDistance = std::clamp(mDistance * std::pow(ZoomPerStep, scroll), MinDistance, MaxDistance);
+                mDistance = std::clamp(mDistance * std::pow(ZoomPerStep, scroll), MinDistance, GetMaxDistance());
             }
         }
 
-        ApplyToTransform();
+        ApplyToActor();
     }
 
     glm::vec3 EditorCameraScript::GetForward() const
@@ -127,13 +133,18 @@ namespace Editor
         return glm::vec3(-std::sin(mYaw) * cosPitch, std::sin(mPitch), -std::cos(mYaw) * cosPitch);
     }
 
+    float EditorCameraScript::GetMaxDistance() const
+    {
+        return std::max(MaxDistance, mLargestRadius * MaxDistancePerRadius);
+    }
+
     void EditorCameraScript::Look(float deltaX, float deltaY)
     {
         mYaw -= deltaX * LookSensitivity;
         mPitch = std::clamp(mPitch - deltaY * LookSensitivity, -MaxPitch, MaxPitch);
     }
 
-    void EditorCameraScript::ApplyToTransform()
+    void EditorCameraScript::ApplyToActor()
     {
         CoreEngine::TransformComponent* transform = GetComponent<CoreEngine::TransformComponent>();
         if (transform == nullptr)
@@ -144,5 +155,12 @@ namespace Editor
         const glm::quat rotation = glm::angleAxis(mYaw, glm::vec3(0.0f, 1.0f, 0.0f)) * glm::angleAxis(mPitch, glm::vec3(1.0f, 0.0f, 0.0f));
         transform->SetPosition(GetPosition());
         transform->SetRotation(rotation);
+
+        if (CoreEngine::CameraComponent* camera = GetComponent<CoreEngine::CameraComponent>())
+        {
+            const float nearClip = std::max(MinNearClip, mDistance * NearClipPerDistance);
+            const float farClip = std::max(MinFarClip, std::max(mDistance, mLargestRadius) * FarClipPerDistance);
+            camera->SetPerspective(camera->GetFovY(), nearClip, farClip);
+        }
     }
 }

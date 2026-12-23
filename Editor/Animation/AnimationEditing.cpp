@@ -151,6 +151,13 @@ namespace Editor
         return transitions != nullptr && transition < transitions->size() ? &(*transitions)[transition] : nullptr;
     }
 
+    size_t AnimationEditing::MoveKey(CoreEngine::IAnimationTrack& track, size_t key, float time)
+    {
+        time = std::max(time, 0.0f);
+        const size_t existing = track.FindKey(time);
+        return existing == CoreEngine::IAnimationTrack::NoKey || existing == key ? track.SetKeyTime(key, time) : key;
+    }
+
     bool AnimationEditing::RenameState(
         CoreEngine::AnimatorController& controller, size_t state, const std::string& name
     )

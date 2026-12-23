@@ -145,8 +145,19 @@ tests = ['test_core', 'test_animation', 'test_engine_logic', 'test_wx_integratio
 # Every test is one file, plus the folder of its tests for test_engine_logic (same list as CMakeLists.txt).
 test_src = {t: [f'tests\\{t}.cpp'] for t in tests}
 test_src['test_engine_logic'] += g('tests/engine_logic/*.cpp')
+# test_wx_integration also runs the Editor with its real window, built from its sources without its main().
+test_src['test_wx_integration'] += [f for f in g('Editor/**/*.cpp') if f != 'Editor\\main.cpp']
+test_extras = {t: test_extra for t in tests}
+test_extras['test_wx_integration'] += '''  <ItemDefinitionGroup>
+    <ClCompile>
+      <!-- Editor headers are included as <Editor/...>. -->
+      <AdditionalIncludeDirectories>$(IPRoot);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>INPUTPROCESSOR_BUILD_EDITOR;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+  </ItemDefinitionGroup>
+'''
 for t in tests:
-    write(os.path.join(OUT, f'{t}.vcxproj'), project(t, 'Application', test_src[t], refs=['engine'], extra=test_extra))
+    write(os.path.join(OUT, f'{t}.vcxproj'), project(t, 'Application', test_src[t], refs=['engine'], extra=test_extras[t]))
 
 # test_editor: Editor logic without a window or GL, built from these Editor sources (same list as CMakeLists.txt).
 editor_test_src = ['tests\\test_editor.cpp'] + [

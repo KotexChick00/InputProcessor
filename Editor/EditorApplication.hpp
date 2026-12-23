@@ -52,7 +52,8 @@ namespace Editor
         bool ExportSelected(const std::string& path);
         // A new node under parent (null: the selected node, else the root), selected. Returns it.
         CoreEngine::Node* CreateNode(NodePreset preset, CoreEngine::Node* parent);
-        // Destroys the node and its subtree; the root can't be deleted.
+        // Destroys the node and its subtree; the root can't be deleted. Nothing is selected when the selected node was in
+        // it.
         void DeleteNode(CoreEngine::Node* node);
         void RenameNode(CoreEngine::Node* node, const std::string& name);
         // Moves node under newParent, keeping its world transform. False when not allowed (root, own subtree).

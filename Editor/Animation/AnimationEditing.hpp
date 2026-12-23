@@ -2,6 +2,7 @@
 #include <pch.h>
 #include <Scene/Node.hpp>
 #include <Systems/Animation/AnimatorComponent.hpp>
+#include <Systems/Animation/IAnimationTrack.hpp>
 #include <Systems/Animation/StateMachine/Condition/IAnimatorCondition.hpp>
 #include <string>
 #include <vector>
@@ -42,6 +43,9 @@ namespace Editor
         static CoreEngine::AnimatorTransition* FindTransition(
             CoreEngine::AnimatorController& controller, size_t fromState, size_t transition
         );
+        // Moves a key to a time (seconds, 0 at the least); returns its new index. A time where another key is changes
+        // nothing: a key dragged over the others passes them, and never takes the place of one.
+        static size_t MoveKey(CoreEngine::IAnimationTrack& track, size_t key, float time);
         // The names identify the states (Play(name), CrossFade): false when name is empty or another state has it.
         static bool RenameState(CoreEngine::AnimatorController& controller, size_t state, const std::string& name);
         // The state plays a new empty clip of the library, named after it.

@@ -96,6 +96,15 @@ endforeach()
 # The tests of test_engine_logic, one file per subject; tests/test_engine_logic.cpp only runs them.
 file(GLOB ENGINE_LOGIC_TEST_SOURCES CONFIGURE_DEPENDS tests/engine_logic/*.cpp)
 target_sources(test_engine_logic PRIVATE ${ENGINE_LOGIC_TEST_SOURCES})
+# test_wx_integration also runs the Editor with its real window and panels, built from its sources without its main().
+if(INPUTPROCESSOR_BUILD_EDITOR)
+    set(EDITOR_WINDOW_SOURCES ${EDITOR_SOURCES})
+    list(FILTER EDITOR_WINDOW_SOURCES EXCLUDE REGEX "/Editor/main\\.cpp$")
+    target_sources(test_wx_integration PRIVATE ${EDITOR_WINDOW_SOURCES})
+    target_include_directories(test_wx_integration PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    target_compile_definitions(test_wx_integration PRIVATE INPUTPROCESSOR_BUILD_EDITOR)
+    target_link_libraries(test_wx_integration PRIVATE ${EDITOR_WX_LIBRARIES})
+endif()
 # Editor logic that needs no window or GL (primitives, presets, picking, gizmo math), built from the Editor sources.
 add_executable(test_editor tests/test_editor.cpp
     Editor/Animation/AnimationEditing.cpp Editor/Animation/AnimatorGraphLayout.cpp Editor/Animation/AnimatorSelection.cpp Editor/Assets/TextureLibrary.cpp Editor/Gizmo/GizmoMeshes.cpp Editor/Gizmo/LightGizmo.cpp Editor/Gizmo/SelectionBoundsGizmo.cpp

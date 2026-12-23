@@ -12,7 +12,8 @@ namespace Editor
 {
     // The time ruler of the Animation panel: ticks in seconds, the playhead and the keys of the selected track
     // (diamonds). Dragging on the ruler or on empty space scrubs; clicking a key selects it, dragging it moves it
-    // (snapped to 0.01 s). It only draws what it is given: the panel applies the changes through the callbacks.
+    // (snapped to 0.01 s) past the other keys. It only draws what it is given: the panel applies the changes through
+    // the callbacks.
     class TimelineCtrl : public wxPanel
     {
     public:

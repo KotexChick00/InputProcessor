@@ -312,7 +312,7 @@ Bật khung dưới cùng bằng **View > Animation**. Khung có hai thẻ, cùn
 1. Chọn clip, hoặc tạo bằng `New`; đặt `Wrap` và `Length`.
 2. Chọn node cần animate trong Hierarchy, bấm `Add Track` và chọn thuộc tính. Key đầu tiên được ghi ngay bằng giá trị hiện tại.
 3. Kéo thanh thời gian tới chỗ khác, chỉnh node bằng gizmo hoặc Inspector, rồi bấm `Add Key`.
-4. Kéo hình thoi để dời key (làm tròn 0,01 giây), chọn `Interpolation` cho key.
+4. Kéo hình thoi để dời key (làm tròn 0,01 giây; kéo qua key khác được, thả đúng chỗ của key khác thì nó dừng ở vị trí ngay trước đó), chọn `Interpolation` cho key.
 5. `Preview` phát riêng clip này, không qua máy trạng thái.
 
 Transition mới tạo trong Editor **bật sẵn `Has Exit Time`**, nên nó tự chuyển khi clip chạy hết. Muốn chỉ chuyển theo điều kiện thì bỏ tick ô này sau khi thêm điều kiện.

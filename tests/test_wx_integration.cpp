@@ -10,6 +10,9 @@
 #include "wx_integration/NormalMapApplication.hpp"
 #include "wx_integration/PbrMaterialApplication.hpp"
 #include "wx_integration/SkyboxApplication.hpp"
+#ifdef INPUTPROCESSOR_BUILD_EDITOR
+    #include "wx_integration/EditorWindowApplication.hpp"
+#endif
 #include <cstdlib>
 #include <iostream>
 
@@ -111,6 +114,20 @@ int main() {
         app.Run();
         assert(app.checked);
     }
+#ifdef INPUTPROCESSOR_BUILD_EDITOR
+    {
+        CoreEngine::ApplicationConfiguration config{1100, 700, "wx editor window check"};
+        config.RendererConfig.DepthOptions.Enabled = true;
+        config.RendererConfig.DepthOptions.PassFunc = CoreEngine::DepthPassFunc::Less;
+        config.RendererConfig.DepthOptions.Operation = CoreEngine::DepthOperation::ReadAndWrite;
+        auto* window = new Editor::WxEditorWindow(); // The application takes ownership
+        config.WindowPlatformSpec = CoreEngine::WindowPlatformSpec::Injection;
+        config.InjectedWindow = window;
+        EditorWindowApplication app(config, *window);
+        app.Run();
+        assert(app.checked);
+    }
+#endif
     std::cout << "wx application/input/resize/embedded texture/close/shadow/light/glTF material/texture color space/"
-                 "texture sampler/normal map/PBR material/skybox integration PASS\n";
+                 "texture sampler/normal map/PBR material/skybox/editor window integration PASS\n";
 }

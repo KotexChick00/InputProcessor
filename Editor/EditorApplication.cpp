@@ -84,7 +84,9 @@ namespace Editor
     {
         mCameraActor = CoreEngine::ECS::CreateActor();
         mCameraActor.AddComponent<CoreEngine::TransformComponent>();
-        mCameraActor.AddComponent<CoreEngine::CameraComponent>()->SetPerspective(glm::radians(60.0f), 0.05f, 1000.0f);
+        mCameraActor.AddComponent<CoreEngine::CameraComponent>()->SetPerspective(
+            glm::radians(60.0f), EditorCameraScript::MinNearClip, EditorCameraScript::MinFarClip
+        ); // The script moves the clip planes
         mCameraScript = CoreEngine::ScriptComponent::AddTo<EditorCameraScript>(mCameraActor, GetInput(), *mWindow);
         CoreEngine::CameraManager::GetInstance().SetMainCamera(mCameraActor.GetID());
     }
@@ -369,14 +371,13 @@ namespace Editor
             return;
         }
 
-        Node* parent = node->GetParent();
         if (mSelected == node || node->IsAncestorOf(mSelected))
         {
-            mSelected = parent != mSceneRoot.get() ? parent : nullptr;
+            mSelected = nullptr; // Not the parent: pressing Delete once more would delete it too
         }
         const std::string name = node->GetName();
         mWindow->NodeRemoving(*node);
-        parent->DestroyChild(node);
+        node->GetParent()->DestroyChild(node);
         mWindow->RefreshScene();
         mWindow->SetStatusText(std::format("Deleted '{}'", name));
     }

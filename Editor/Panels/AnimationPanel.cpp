@@ -226,7 +226,7 @@ namespace Editor
             {
                 return key;
             }
-            mKeyIndex = track->SetKeyTime(key, time);
+            mKeyIndex = AnimationEditing::MoveKey(*track, key, time);
             UpdateTimeline();
             UpdateKeyControls();
             SetPreviewTime(track->GetKeyTime(mKeyIndex)); // The playhead follows the moved key

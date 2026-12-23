@@ -472,6 +472,58 @@ static void TestAnimationEditingConditions()
     CHECK(transition->GetConditions().size() == 1 && describe() == "Grounded If");
 }
 
+// Dragging a key on the timeline moves it a step at a time, over the keys in its way.
+static void TestAnimationEditingMoveKey()
+{
+    using CoreEngine::IAnimationTrack;
+    CoreEngine::AnimationClip clip("Move");
+    auto* track = clip.AddTrack<glm::vec3>("", "Transform.Position");
+    CHECK(track != nullptr);
+    if (track == nullptr)
+    {
+        return;
+    }
+    const auto valueAt = [track](float time) {
+        const size_t key = track->FindKey(time);
+        return key != IAnimationTrack::NoKey ? track->GetKey(key).Value.x : -1.0f;
+    };
+    const auto reset = [track]() {
+        while (track->GetKeyCount() > 0)
+        {
+            track->RemoveKey(0);
+        }
+        track->AddKey(0.0f, glm::vec3(1.0f), CoreEngine::KeyInterpolationSpec::EaseIn);
+        track->AddKey(0.5f, glm::vec3(2.0f));
+        track->AddKey(1.0f, glm::vec3(3.0f));
+    };
+    const auto drag = [track](size_t key, int from, int to) { // Hundredths of a second, as the timeline snaps
+        for (int step = from; step != to; step += to > from ? 1 : -1)
+        {
+            key = AnimationEditing::MoveKey(*track, key, static_cast<float>(step + (to > from ? 1 : -1)) / 100.0f);
+        }
+        return key;
+    };
+
+    // Past the key at 0.5 s, which stays as it was; the moved one keeps its value and interpolation
+    reset();
+    CHECK(drag(0, 0, 60) == 1);
+    CHECK(track->GetKeyCount() == 3 && valueAt(0.5f) == 2.0f && valueAt(0.6f) == 1.0f && valueAt(1.0f) == 3.0f);
+    CHECK(track->GetKeyInterpolation(1) == CoreEngine::KeyInterpolationSpec::EaseIn);
+    // And back again
+    CHECK(drag(1, 60, 20) == 0);
+    CHECK(track->GetKeyCount() == 3 && valueAt(0.5f) == 2.0f && valueAt(0.2f) == 1.0f);
+
+    // Left on the time of another key: it stays beside it, on the side it came from
+    reset();
+    CHECK(drag(0, 0, 50) == 0);
+    CHECK(track->GetKeyCount() == 3 && valueAt(0.49f) == 1.0f && valueAt(0.5f) == 2.0f);
+    reset();
+    CHECK(AnimationEditing::MoveKey(*track, 1, -0.3f) == 1); // Before the start is 0 s, where a key is
+    CHECK(track->GetKeyCount() == 3 && valueAt(0.0f) == 1.0f && valueAt(0.5f) == 2.0f);
+    CHECK(AnimationEditing::MoveKey(*track, 1, 0.5f) == 1); // Where it is already
+    CHECK(track->GetKeyCount() == 3 && valueAt(0.5f) == 2.0f);
+}
+
 static void TestAnimatorGraphLayout()
 {
     const auto controller = std::make_shared<AnimatorController>();
@@ -1558,6 +1610,7 @@ int main(int argc, char** argv)
         {"AnimationEditing", TestAnimationEditing},
         {"AnimationEditingStates", TestAnimationEditingStates},
         {"AnimationEditingConditions", TestAnimationEditingConditions},
+        {"AnimationEditingMoveKey", TestAnimationEditingMoveKey},
         {"AnimatorGraphLayout", TestAnimatorGraphLayout},
         {"AnimatorSelection", TestAnimatorSelection},
         {"NodeBounds", TestNodeBounds},

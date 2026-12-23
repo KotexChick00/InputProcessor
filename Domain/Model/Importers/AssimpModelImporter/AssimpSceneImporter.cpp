@@ -4,6 +4,7 @@
 #include <Model/Utf8Path.hpp>
 #include <Systems/Renderer/Components/MeshTangentGenerator.hpp>
 #include <assimp/GltfMaterial.h>
+#include <assimp/ObjMaterial.h>
 #include <assimp/commonMetaData.h>
 #include <algorithm>
 #include <cmath>
@@ -57,6 +58,36 @@ namespace Model {
 			aiString format;
 			const bool isFbx = scene->mMetaData && scene->mMetaData->Get(AI_METADATA_SOURCE_FORMAT, format) && std::string(format.C_Str()).find("FBX") != std::string::npos;
 			return isFbx ? 0.5f : 1.0f;
+		}
+
+		// Đọc màu và số mũ của vệt sáng vào phong (SpecularTexture đã có). File không nêu thì giữ mặc định: khi đó màu
+		// mà Assimp đưa ra là nó tự đặt (trắng cho STL và PLY), và nó không cho số mũ.
+		void ReadHighlight(const aiMaterial* material, ImportedPhong& phong) {
+			if (material->GetName() == aiString(AI_DEFAULT_MATERIAL_NAME))
+				return; // Assimp thêm cho mesh không có vật liệu
+			aiColor3D color;
+			float shininess = 0.0f;
+			if (material->Get(AI_MATKEY_COLOR_SPECULAR, color) != AI_SUCCESS
+				|| material->Get(AI_MATKEY_SHININESS, shininess) != AI_SUCCESS)
+				return;
+
+			// Vật liệu Lambert (COLLADA) không có vệt sáng, nhưng Assimp vẫn cho màu và số mũ mặc định của nó. File OBJ
+			// thì không dựa vào kiểu này được: Assimp coi mọi `illum` khác 0 và 2, kể cả khi file không ghi, là Gouraud.
+			int shading = aiShadingMode_Phong;
+			int objIllumination = 0;
+			material->Get(AI_MATKEY_SHADING_MODEL, shading);
+			const bool isObj = material->Get(AI_MATKEY_OBJ_ILLUM, objIllumination) == AI_SUCCESS;
+			if (!isObj && (shading == aiShadingMode_Gouraud || shading == aiShadingMode_NoShading)) {
+				phong.Specular = glm::vec3(0.0f);
+				return;
+			}
+
+			float strength = 1.0f;
+			material->Get(AI_MATKEY_SHININESS_STRENGTH, strength); // FBX và 3DS để hệ số của màu ở đây
+			// Màu đen mà có map: file OBJ chỉ ghi map_Ks. Nhân với màu đen thì map không còn tác dụng.
+			const bool isOnlyMap = phong.SpecularTexture && color == aiColor3D(0.0f, 0.0f, 0.0f);
+			if (!isOnlyMap) phong.Specular = glm::vec3(color.r, color.g, color.b) * strength;
+			if (shininess > 0.0f) phong.Shininess = shininess; // 0: file không ghi, hoặc vệt sáng rộng khắp mặt
 		}
 
 		// nullopt: loại đèn không hỗ trợ (ambient, area).
@@ -366,11 +397,19 @@ namespace Model {
 		result.BaseColorTexture = LoadTexture(mesh, aiTextureType_BASE_COLOR, scene, directory);
 		if (!result.BaseColorTexture)
 			result.BaseColorTexture = LoadTexture(mesh, aiTextureType_DIFFUSE, scene, directory);
-		result.Shading.emplace<ImportedPhong>().SpecularTexture =
-			LoadTexture(mesh, aiTextureType_SPECULAR, scene, directory);
+		ImportedPhong& phong = result.Shading.emplace<ImportedPhong>();
+		phong.SpecularTexture = LoadTexture(mesh, aiTextureType_SPECULAR, scene, directory);
+		ReadHighlight(material, phong);
 		result.NormalTexture = LoadTexture(mesh, aiTextureType_NORMALS, scene, directory);
 		material->Get(AI_MATKEY_GLTF_TEXTURE_SCALE(aiTextureType_NORMALS, 0), result.NormalScale); // không có thì giữ 1
 		if (mResourceManager) ReportSkippedMaps(material);
+		aiColor3D emissive;
+		if (material->Get(AI_MATKEY_COLOR_EMISSIVE, emissive) == AI_SUCCESS && !emissive.IsBlack()
+			&& material->GetTextureCount(aiTextureType_EMISSIVE) == 0) { // có map thì ReportSkippedMaps báo
+			mResult->Warn(
+				std::format("material '{}' has an emissive color, which is not read", material->GetName().C_Str())
+			);
+		}
 		return result;
 	}
 

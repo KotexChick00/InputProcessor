@@ -600,6 +600,10 @@ namespace Editor
 
     void WxEditorWindow::NodeRemoving(const CoreEngine::Node& node)
     {
+        if (mInspector != nullptr)
+        {
+            mInspector->NodeRemoving(node);
+        }
         if (mAnimator != nullptr)
         {
             mAnimator->NodeRemoving(node);
