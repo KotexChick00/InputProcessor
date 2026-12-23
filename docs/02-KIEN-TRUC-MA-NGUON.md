@@ -99,7 +99,7 @@ Ba nguyên tắc dựng nên toàn bộ thiết kế:
 | `Editor/Gizmo/`, `Editor/Viewport/` | tay cầm di chuyển/xoay/tỉ lệ, khung chọn, lưới, đèn; chọn bằng tia, `FrameStatistics` (FPS) | `Editor` |
 | `Editor/Scene/`, `Editor/Assets/`, `Editor/Camera/` | primitive, preset, nhập model, xuất cảnh, thư viện texture, camera editor | `Editor` |
 | `main.cpp` | `DomainDemo`: cảnh mẫu bằng component | |
-| `tests/` | 5 bộ test + `assets/` | |
+| `tests/` | 5 bộ test (`test_*.cpp`, `engine_logic/`, `wx_integration/`) + `assets/` | |
 | `msvc/` | project Visual Studio sinh bởi `msvc/generate.py` | |
 | `Library/Glad/` | loader OpenGL | |
 | `src/`, `examples/` | mã cũ ngoài build (`examples/gltf_viewer.cpp` không còn được build) | |
@@ -806,7 +806,9 @@ Cột phải của `AnimatorPanel` hiện thứ đang chọn trên đồ thị; 
 
 ## 12. Test
 
-Test **không dùng framework**: mỗi file có `main()` gọi các hàm `TestXxx()` bằng `assert` (`NDEBUG` bị tắt cưỡng bức). Có bộ lọc theo tên: `test_engine_logic.exe <Tên>`.
+Test **không dùng framework**: mỗi bộ có một `main()` gọi các hàm `TestXxx()` bằng `assert` (`NDEBUG` bị tắt cưỡng bức). Có bộ lọc theo tên: `test_engine_logic.exe <Tên>`.
+
+`tests/test_engine_logic.cpp` chỉ có `main()`; các test nằm trong `tests/engine_logic/`, mỗi file một chủ đề (`CameraAndInputTests`, `MaterialTests`, `SceneImportTests`, `SceneImportMaterialTests`, `NormalMapTests`, `GltfFileTests`, `GltfImportTests`, `GltfMaterialTests`, `GltfExportTests`, `NodeTreeTests`) và có danh sách test của nó ở cuối file. Phần dùng chung ở `TestHelpers.hpp`, `TestResources.hpp` (resource manager giả) và `GltfTestFiles.hpp` (dựng file glTF trong bộ nhớ). `tests/test_wx_integration.cpp` chạy lần lượt các ứng dụng trong `tests/wx_integration/`, mỗi lớp `*Application` một file.
 
 | Bộ test | Cần cửa sổ/GL? | Bao phủ |
 |---|---|---|

@@ -1,0 +1,351 @@
+#include "../ActiveAssert.hpp"
+#include "EngineLogicTests.hpp"
+#include "TestHelpers.hpp"
+#include "TestResources.hpp"
+#include <ECS/ECS.hpp>
+#include <Model/Importers/AssimpModelImporter/AssimpSceneImporter.hpp>
+#include <Model/ModelNodeBuilder.hpp>
+#include <Scene/Node.hpp>
+#include <Systems/Renderer/Components/MeshComponent.hpp>
+#include <Systems/Renderer/Components/MeshConfigComponent.hpp>
+#include <Systems/Renderer/Components/MeshMaterialComponent.hpp>
+#include <Systems/Renderer/Material/PbrMaterialData.hpp>
+#include <algorithm>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <iterator>
+#include <string>
+#include <utility>
+
+using namespace CoreEngine;
+using namespace Model;
+
+namespace
+{
+// UV của mesh theo quy ước Assimp (gốc dưới-trái, V hướng lên), khớp OpenglTexture lật ảnh khi nạp: file glTF
+// ghi V hướng xuống nên V trong MeshData phải là 1 - V của file. triangle.gltf có UV == (x, y) của đỉnh.
+void TestSceneImportTextureCoordinates() {
+    std::cout << "[RUN] Importing texture coordinates in the Assimp convention...\n";
+    TestResources resources;
+    FileSceneImporter importer(&resources);
+    const std::string file = (std::filesystem::path(TEST_ASSET_DIR) / "features/gltf/triangle.gltf").string();
+    auto scene = importer.ImportScene(file.c_str(), 1000);
+    assert(scene && scene->CountMeshes() == 1);
+
+    size_t checked = 0;
+    for (const auto& node : scene->Nodes) {
+        for (const auto& mesh : node.Meshes) {
+            const auto& data = mesh.Data;
+            assert(data.TextureCoordinates.size() == data.Positions.size() && data.Positions.size() == 3);
+            for (size_t i = 0; i < data.Positions.size(); ++i) {
+                assert(FloatEqual(data.TextureCoordinates[i].x, data.Positions[i].x));
+                assert(FloatEqual(data.TextureCoordinates[i].y, 1.0f - data.Positions[i].y));
+                ++checked;
+            }
+        }
+    }
+    assert(checked == 3);
+    std::cout << "  -> Texture coordinates PASS!\n";
+}
+
+// FBX hay ghi đường dẫn texture gãy (tuyệt đối trên máy tác giả): importer phải tìm lại theo tên file, cạnh model
+// hoặc trong thư mục "textures". Dựng bản sao textured.gltf có uri trỏ vào thư mục không tồn tại.
+void TestSceneImportTextureFallback() {
+    std::cout << "[RUN] Importing a model whose texture path is broken...\n";
+    namespace fs = std::filesystem;
+    const fs::path assets = TEST_ASSET_DIR;
+    const fs::path root = fs::temp_directory_path() / "ip_texture_fallback";
+    // Lần 1 texture nằm cạnh model, lần 2 nằm trong thư mục "textures" cạnh model.
+    for (const char* sub : { "", "textures" }) {
+        fs::remove_all(root);
+        fs::create_directories(root / sub);
+        fs::copy_file(assets / "features/gltf/triangle.bin", root / "triangle.bin");
+        fs::copy_file(assets / "features/textures/texture.png", root / sub / "texture.png");
+        std::ifstream in(assets / "features/gltf/textured.gltf");
+        std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        const std::string original = "\"../textures/texture.png\"";
+        const size_t at = text.find(original);
+        assert(at != std::string::npos);
+        text.replace(at, original.size(), "\"Nowhere/Deep/texture.png\"");
+        std::ofstream(root / "broken.gltf") << text;
+        TestResources resources;
+        FileSceneImporter importer(&resources);
+        const std::string file = (root / "broken.gltf").string();
+        auto scene = importer.ImportScene(file.c_str(), 1000);
+        assert(scene && resources.externalCount == 1);
+    }
+    fs::remove_all(root);
+    std::cout << "  -> Texture fallback PASS!\n";
+}
+
+// ImportedScene::Textures cho exporter biết texture từ đâu mà có: byte gốc của ảnh nhúng, và cách lấy mẫu (ITexture
+// không cho đọc lại).
+void TestSceneImportTextureOrigins() {
+    std::cout << "[RUN] Recording where the textures of a model came from...\n";
+    const std::filesystem::path assets = TEST_ASSET_DIR;
+    ConfiguredResources resources;
+    Model::AssimpSceneImporter importer(&resources);
+
+    const auto embedded = importer.ImportScene((assets / "features/glb/embedded.glb").string().c_str(), 1000);
+    assert(embedded && embedded->Textures.size() == 1);
+    const Model::ImportedTexture& image = embedded->Textures[0];
+    assert(
+        image.Source == "embedded image 0" && image.Texture == embedded->Nodes[0].Meshes[0].Material.BaseColorTexture
+    );
+    assert(image.EmbeddedBytes && image.EmbeddedBytes->size() > 8);
+    assert(std::equal(image.EmbeddedBytes->begin(), image.EmbeddedBytes->begin() + 4, std::vector<unsigned char>{ 0x89, 'P', 'N', 'G' }.begin()));
+
+    const auto wrapped = importer.ImportScene((assets / "features/gltf/texture_wrap.gltf").string().c_str(), 1000);
+    assert(wrapped && wrapped->Textures.size() == 6); // không còn texture của file trước
+    for (const Model::ImportedNode& node : wrapped->Nodes) {
+        if (node.Name != "file_clamp_s") continue;
+        const auto found = std::find_if(
+            wrapped->Textures.begin(), wrapped->Textures.end(), [&](const Model::ImportedTexture& texture) {
+                return texture.Texture == node.Meshes[0].Material.BaseColorTexture;
+            }
+        );
+        assert(found != wrapped->Textures.end() && !found->EmbeddedBytes);
+        assert(found->Sampler.WrapSMethod == WrapMethod::ClampToEdge && found->Sampler.WrapTMethod == WrapMethod::Repeat);
+        assert(std::filesystem::path(found->Source).filename() == "texture.png");
+        std::cout << "  -> Texture origins PASS!\n";
+        return;
+    }
+    assert(false && "file_clamp_s not found");
+}
+
+// wrapS/wrapT của sampler glTF được đặt cho texture. Trong texture_wrap.gltf một ảnh dùng nhiều sampler: mỗi cách wrap
+// là một texture riêng, cùng ảnh và cùng wrap thì dùng chung. Ảnh là file ngoài ("file_*") hoặc nhúng ("embedded_*").
+void TestSceneImportTextureWrap() {
+    std::cout << "[RUN] Importing the wrap modes of glTF samplers...\n";
+    ConfiguredResources resources;
+    FileSceneImporter importer(&resources);
+    const std::string file = (std::filesystem::path(TEST_ASSET_DIR) / "features/gltf/texture_wrap.gltf").string();
+    auto scene = importer.ImportScene(file.c_str(), 1000);
+    assert(scene && scene->CountMeshes() == 7);
+
+    auto materialOf = [&](const std::string& nodeName) {
+        for (const auto& node : scene->Nodes) {
+            if (node.Name == nodeName) return node.Meshes.at(0).Material;
+        }
+        assert(false && "node not found");
+        return Model::ImportedMaterial();
+    };
+    auto hasWrap = [&](const std::string& nodeName, WrapMethod wrapS, WrapMethod wrapT) {
+        const auto* texture = static_cast<const ConfiguredTexture*>(materialOf(nodeName).BaseColorTexture);
+        assert(texture);
+        return texture->Applied.WrapSMethod == wrapS && texture->Applied.WrapTMethod == wrapT;
+    };
+    for (const std::string image : { "file", "embedded" }) {
+        assert(hasWrap(image + "_repeat", WrapMethod::Repeat, WrapMethod::Repeat)); // không có sampler
+        assert(hasWrap(image + "_clamp_s", WrapMethod::ClampToEdge, WrapMethod::Repeat));
+        assert(hasWrap(image + "_mirror_t", WrapMethod::Repeat, WrapMethod::MirroedRepeat));
+    }
+    assert(materialOf("file_clamp_s").BaseColorTexture == materialOf("file_clamp_s_again").BaseColorTexture);
+    assert(resources.Created.size() == 6);
+    // Editor vẫn biết texture đến từ file nào, dù wrap khác nhau.
+    assert(!SourceOf(*scene, materialOf("file_repeat").BaseColorTexture).empty());
+    assert(
+        SourceOf(*scene, materialOf("file_clamp_s").BaseColorTexture) ==
+        SourceOf(*scene, materialOf("file_repeat").BaseColorTexture)
+    );
+    std::cout << "  -> Texture wrap PASS!\n";
+}
+
+// alphaMode của glTF được đọc vào ImportedMaterial: alpha_modes.gltf có 2 quad OPAQUE (mặc định) và 1 quad BLEND;
+// bản sao đổi BLEND thành MASK với alphaCutoff 0.3. Không cần texture nên importer chạy không có resource manager.
+void TestSceneImportAlphaMode() {
+    std::cout << "[RUN] Importing the glTF alphaMode of materials...\n";
+    namespace fs = std::filesystem;
+    const fs::path assets = TEST_ASSET_DIR;
+
+    auto alphaOf = [](const Model::ImportedScene& scene, const std::string& meshName) {
+        for (const auto& node : scene.Nodes)
+        {
+            for (const auto& mesh : node.Meshes)
+            {
+                if (mesh.Name == meshName) return mesh.Material;
+            }
+        }
+        assert(false && "mesh not found");
+        return Model::ImportedMaterial();
+    };
+
+    FileSceneImporter importer(nullptr);
+    const std::string blendFile = (assets / "features/gltf/alpha_modes.gltf").string();
+    auto blend = importer.ImportScene(blendFile.c_str(), 1000);
+    assert(blend && blend->CountMeshes() == 3);
+    assert(alphaOf(*blend, "orientation_quad").Alpha == Model::AlphaMode::Opaque);
+    assert(alphaOf(*blend, "backdrop_quad").Alpha == Model::AlphaMode::Opaque);
+    assert(alphaOf(*blend, "alpha_disc_quad").Alpha == Model::AlphaMode::Blend);
+
+    const fs::path root = fs::temp_directory_path() / "ip_alpha_mask";
+    fs::remove_all(root);
+    fs::create_directories(root);
+    fs::copy_file(assets / "features/gltf/alpha_modes.bin", root / "alpha_modes.bin");
+    std::ifstream in(assets / "features/gltf/alpha_modes.gltf");
+    std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    const std::string blendMode = "\"alphaMode\": \"BLEND\"";
+    const size_t at = text.find(blendMode);
+    assert(at != std::string::npos);
+    text.replace(at, blendMode.size(), "\"alphaMode\": \"MASK\", \"alphaCutoff\": 0.3");
+    std::ofstream(root / "alpha_modes.gltf") << text;
+    const std::string maskFile = (root / "alpha_modes.gltf").string();
+    auto mask = importer.ImportScene(maskFile.c_str(), 1000);
+    assert(mask && mask->CountMeshes() == 3);
+    const Model::ImportedMaterial masked = alphaOf(*mask, "alpha_disc_quad");
+    assert(masked.Alpha == Model::AlphaMode::Mask);
+    assert(FloatEqual(masked.AlphaCutoff, 0.3f));
+    fs::remove_all(root);
+    std::cout << "  -> Alpha mode PASS!\n";
+}
+
+// ModelNodeBuilder chỉ bật blending cho material Blend: alpha_disc_quad (BLEND) có MeshConfigComponent blending bật,
+// ghi depth tắt; hai quad Opaque không có; bản sao đổi sang MASK thì alpha_disc_quad cũng không blending.
+void TestSceneImportAlphaBlending() {
+    std::cout << "[RUN] Building Node tree with blending only for Blend materials...\n";
+    namespace fs = std::filesystem;
+    const fs::path assets = TEST_ASSET_DIR;
+    FileSceneImporter importer(nullptr);
+
+    auto blendingOf = [&](const std::string& file, const char* meshName) {
+        auto scene = importer.ImportScene(file.c_str(), 1000);
+        assert(scene && scene->CountMeshes() == 3);
+        Unique<Node> root = Node::Create("Scene");
+        Model::ModelNodeBuilder::Build(*scene, *root, "alpha");
+        Node* node = root->FindChild(meshName, true);
+        assert(node && node->HasComponent<MeshComponent>());
+        if (!node->HasComponent<MeshConfigComponent>()) return std::pair<bool, bool>(false, false);
+        const MeshConfigComponent* config = node->GetComponent<MeshConfigComponent>();
+        return std::pair<bool, bool>(config->BlendOptions.Enabled, config->DepthOptions.Operation == CoreEngine::DepthOperation::ReadAndWrite);
+    };
+
+    auto cutoffOf = [&](const std::string& file, const char* meshName) {
+        auto scene = importer.ImportScene(file.c_str(), 1000);
+        assert(scene && scene->CountMeshes() == 3);
+        Unique<Node> root = Node::Create("Scene");
+        Model::ModelNodeBuilder::Build(*scene, *root, "alpha");
+        Node* node = root->FindChild(meshName, true);
+        assert(node && node->HasComponent<MeshMaterialComponent>());
+        return node->GetComponent<MeshMaterialComponent>()->GetMaterialDataAs<PbrMaterialData>()->AlphaCutoff;
+    };
+
+    const std::string blendFile = (assets / "features/gltf/alpha_modes.gltf").string();
+    assert(cutoffOf(blendFile, "alpha_disc_quad") == 0.0f); // Blend không alpha test
+    const auto disc = blendingOf(blendFile, "alpha_disc_quad");
+    assert(disc.first && !disc.second); // blending bật, không ghi depth
+    assert(!blendingOf(blendFile, "orientation_quad").first);
+    assert(!blendingOf(blendFile, "backdrop_quad").first);
+
+    const fs::path root = fs::temp_directory_path() / "ip_alpha_blending_mask";
+    fs::remove_all(root);
+    fs::create_directories(root);
+    fs::copy_file(assets / "features/gltf/alpha_modes.bin", root / "alpha_modes.bin");
+    std::ifstream in(assets / "features/gltf/alpha_modes.gltf");
+    std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    const std::string blendMode = "\"alphaMode\": \"BLEND\"";
+    const size_t at = text.find(blendMode);
+    assert(at != std::string::npos);
+    text.replace(at, blendMode.size(), "\"alphaMode\": \"MASK\", \"alphaCutoff\": 0.3");
+    std::ofstream(root / "alpha_modes.gltf") << text;
+    const std::string maskFile = (root / "alpha_modes.gltf").string();
+    assert(!blendingOf(maskFile, "alpha_disc_quad").first);
+    assert(FloatEqual(cutoffOf(maskFile, "alpha_disc_quad"), 0.3f)); // Mask: alpha test theo alphaCutoff
+    assert(cutoffOf(maskFile, "backdrop_quad") == 0.0f);
+    fs::remove_all(root);
+    std::cout << "  -> Alpha blending PASS!\n";
+}
+
+// doubleSided của glTF: false (mặc định) thì bỏ mặt sau, vẫn đọc/ghi depth như mesh đặc; true thì vẽ cả hai mặt.
+// Định dạng khác không nêu mặt nào được vẽ: giữ như cũ, vẽ cả hai mặt.
+void TestSceneImportDoubleSided() {
+    std::cout << "[RUN] Building Node tree with culling only for single-sided glTF materials...\n";
+    const std::filesystem::path assets = TEST_ASSET_DIR;
+    FileSceneImporter importer(nullptr);
+    const std::string file = (assets / "features/gltf/double_sided.gltf").string();
+    {
+        auto scene = importer.ImportScene(file.c_str(), 1000);
+        assert(scene && scene->CountMeshes() == 3);
+        Unique<Node> root = Node::Create("Scene");
+        Model::ModelNodeBuilder::Build(*scene, *root, "sides");
+        for (const char* name : { "single_sided", "mirrored" }) {
+            const MeshConfigComponent* config = root->FindChild(name, true)->GetComponent<MeshConfigComponent>();
+            assert(config && config->CullFaceOptions.Enabled && config->CullFaceOptions.CullFaceMode == CullFaceMode::Back);
+            assert(!config->BlendOptions.Enabled && config->DepthOptions.Enabled);
+            assert(config->DepthOptions.Operation == DepthOperation::ReadAndWrite && config->DepthOptions.PassFunc == DepthPassFunc::Less);
+        }
+        const MeshConfigComponent* both = root->FindChild("double_sided", true)->GetComponent<MeshConfigComponent>();
+        assert(!both || !both->CullFaceOptions.Enabled);
+
+        auto obj = importer.ImportScene((assets / "models/obj/spider.obj").string().c_str(), 1000);
+        assert(obj);
+        Unique<Node> objRoot = Node::Create("Scene");
+        Model::ModelNodeBuilder::Build(*obj, *objRoot, "spider");
+        objRoot->Traverse([](Node& node) { assert(!node.HasComponent<MeshConfigComponent>()); });
+    }
+    ECS::Shutdown();
+    std::cout << "  -> Double-sided materials PASS!\n";
+}
+
+// COLLADA khai báo độ trong suốt bằng <transparent>/<transparency>, không bằng alpha của màu diffuse: file có diffuse
+// alpha 0 mà không có <transparent> là vật liệu đục.
+void TestSceneImportColladaDiffuseAlpha() {
+    std::cout << "[RUN] Importing COLLADA materials takes the opacity from <transparent>, not the diffuse alpha...\n";
+    const auto document = [](const std::string& transparency) {
+        return R"(<?xml version="1.0" encoding="utf-8"?>
+<COLLADA xmlns="http://www.collada.org/2005/11/COLLADASchema" version="1.4.1">
+<asset><up_axis>Y_UP</up_axis></asset>
+<library_effects><effect id="fx"><profile_COMMON><technique sid="common"><phong>
+<diffuse><color>0.2 0.4 0.6 0</color></diffuse>)" + transparency + R"(
+</phong></technique></profile_COMMON></effect></library_effects>
+<library_materials><material id="mat"><instance_effect url="#fx"/></material></library_materials>
+<library_geometries><geometry id="geo"><mesh>
+<source id="pos"><float_array id="pos-array" count="9">0 0 0 1 0 0 0 1 0</float_array>
+<technique_common><accessor source="#pos-array" count="3" stride="3"><param name="X" type="float"/><param name="Y" type="float"/><param name="Z" type="float"/></accessor></technique_common></source>
+<vertices id="vert"><input semantic="POSITION" source="#pos"/></vertices>
+<triangles count="1" material="m"><input semantic="VERTEX" source="#vert" offset="0"/><p>0 1 2</p></triangles>
+</mesh></geometry></library_geometries>
+<library_visual_scenes><visual_scene id="scene"><node id="node"><instance_geometry url="#geo"><bind_material><technique_common>
+<instance_material symbol="m" target="#mat"/></technique_common></bind_material></instance_geometry></node></visual_scene></library_visual_scenes>
+<scene><instance_visual_scene url="#scene"/></scene>
+</COLLADA>
+)";
+    };
+    const auto root = WriteModelFiles("ip_collada_alpha", {
+        { "opaque.dae", document("") },
+        { "blend.dae", document("<transparent><color>1 1 1 1</color></transparent><transparency><float>0.5</float></transparency>") } });
+
+    Model::AssimpSceneImporter importer(nullptr);
+    const auto materialOf = [&](const char* name) {
+        const std::string file = (root / name).string();
+        auto scene = importer.ImportScene(file.c_str(), 1000);
+        assert(scene && scene->CountMeshes() == 1);
+        for (const auto& node : scene->Nodes) {
+            if (!node.Meshes.empty()) return node.Meshes[0].Material;
+        }
+        assert(false && "mesh not found");
+        return Model::ImportedMaterial();
+    };
+    const Model::ImportedMaterial blend = materialOf("blend.dae");
+    assert(blend.Alpha == Model::AlphaMode::Blend && FloatEqual(blend.BaseColor.a, 0.5f));
+    const Model::ImportedMaterial opaque = materialOf("opaque.dae");
+    assert(FloatEqual(opaque.BaseColor.r, 0.2f) && FloatEqual(opaque.BaseColor.g, 0.4f) && FloatEqual(opaque.BaseColor.b, 0.6f));
+    assert(opaque.Alpha == Model::AlphaMode::Opaque && FloatEqual(opaque.BaseColor.a, 1.0f));
+    std::filesystem::remove_all(root);
+    std::cout << "  -> COLLADA diffuse alpha PASS!\n";
+}
+}
+
+std::vector<TestCase> GetSceneImportMaterialTests()
+{
+    return {
+        {"SceneImportTextureCoordinates", TestSceneImportTextureCoordinates},
+        {"SceneImportTextureFallback", TestSceneImportTextureFallback},
+        {"SceneImportTextureOrigins", TestSceneImportTextureOrigins},
+        {"SceneImportTextureWrap", TestSceneImportTextureWrap},
+        {"SceneImportAlphaMode", TestSceneImportAlphaMode},
+        {"SceneImportAlphaBlending", TestSceneImportAlphaBlending},
+        {"SceneImportDoubleSided", TestSceneImportDoubleSided},
+        {"SceneImportColladaDiffuseAlpha", TestSceneImportColladaDiffuseAlpha},
+    };
+}

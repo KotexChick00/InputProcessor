@@ -142,8 +142,11 @@ test_extra = demo_extra + '''  <ItemDefinitionGroup>
   </ItemDefinitionGroup>
 '''
 tests = ['test_core', 'test_animation', 'test_engine_logic', 'test_wx_integration']
+# Every test is one file, plus the folder of its tests for test_engine_logic (same list as CMakeLists.txt).
+test_src = {t: [f'tests\\{t}.cpp'] for t in tests}
+test_src['test_engine_logic'] += g('tests/engine_logic/*.cpp')
 for t in tests:
-    write(os.path.join(OUT, f'{t}.vcxproj'), project(t, 'Application', [f'tests\\{t}.cpp'], refs=['engine'], extra=test_extra))
+    write(os.path.join(OUT, f'{t}.vcxproj'), project(t, 'Application', test_src[t], refs=['engine'], extra=test_extra))
 
 # test_editor: Editor logic without a window or GL, built from these Editor sources (same list as CMakeLists.txt).
 editor_test_src = ['tests\\test_editor.cpp'] + [
