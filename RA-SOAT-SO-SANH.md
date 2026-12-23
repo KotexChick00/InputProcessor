@@ -55,18 +55,21 @@ Ngày 2026-12-23, ở commit `1047297`; số dòng đã tính cả các chỗ s�
 
 ### S4. Điều kiện `Equals`, `NotEqual` của animator dùng ngưỡng cố định 1e-5
 
+**Đã sửa phần `Int`, cả `Greater` và `Less`.**
+
 - **Chỗ:** [EqualsCondition.cpp:8](Core/Systems/Animation/StateMachine/Condition/EqualsCondition.cpp#L8), [NotEqualCondition.cpp:8](Core/Systems/Animation/StateMachine/Condition/NotEqualCondition.cpp#L8).
-- **Với Float:** từ 128 trở lên, hai số `float` liền nhau đã cách nhau 1,5e-5, nên phép so thành so tuyệt đối. Cộng 0,1 một nghìn lần được 99,99905, không bằng 100.
-- **Với Int:** giá trị được đổi sang `float` trước khi so (`AnimatorParameterValue::AsNumber`), nên 16 777 217 bằng 16 777 216.
-- **Hậu quả:** nhẹ, vì parameter thường là số nhỏ.
-- **Hướng sửa:** `Int` so bằng số nguyên. `Float` giữ nguyên, hoặc dùng ngưỡng theo độ lớn.
+- **Với Float:** từ 128 trở lên, hai số `float` liền nhau đã cách nhau 1,5e-5, nên phép so thành so tuyệt đối. Cộng 0,1 một nghìn lần được 99,99905, không bằng 100. Giữ nguyên, vì parameter thường là số nhỏ.
+- **Nguyên nhân với Int:** giá trị được đổi sang `float` trước khi so (`AnimatorParameterValue::AsNumber`), nên 16 777 217 bằng 16 777 216.
+- **`Greater`, `Less`:** cùng nguyên nhân (16 777 217 không lớn hơn 16 777 216), lần rà đầu không nêu.
+- **Cách sửa:** `AsNumber()` trả `double`, giữ đủ mọi `int` và `float`, nên cả bốn phép so dùng đúng giá trị; `Equals`, `NotEqual` so `Int` không có ngưỡng (ngưỡng không nguyên thì không `Int` nào bằng).
+- **Test:** `AnimatorIntComparisons` (`test_animation`).
 
 ## So sánh xấp xỉ: hai giá trị có bằng nhau không
 
 | Chỗ | Phép so | Ngưỡng | Đánh giá |
 |---|---|---|---|
 | `Core/.../AnimationTrack.hpp:108` (`FindKey`, `AddKey`) | thời điểm của key | 0,0001 s | ✔ Khoảng cách key khi nhập và xuất (0,0002 s, `AnimationTrackReader.cpp:19`, `ModelNodeBuilder.cpp:201`) lớn hơn ngưỡng này |
-| `Core/.../EqualsCondition.cpp:8`, `NotEqualCondition.cpp:8` | parameter với mốc | 1e-5 | ⚠ S4 |
+| `Core/.../EqualsCondition.cpp`, `NotEqualCondition.cpp` | parameter `Float` với mốc (`Int` so đúng bằng) | 1e-5 | ○ Đã sửa phần `Int` (S4); `Float` giữ nguyên |
 | `Core/.../EquirectangularLayoutHandler.cpp:31` | tỉ lệ ảnh 2:1 (số nguyên) | 2 px | ✔ |
 | `Core/.../HorizontalCrossLayoutHandler.cpp:16`, `VerticalCrossLayoutHandler.cpp:16` | tỉ lệ ảnh 4:3, 3:4 (số nguyên) | 4 px | ✔ |
 | `Domain/Model/ImportedLight.hpp:41` | đèn nằm ở gốc node | 0,1 mm | ✔ |

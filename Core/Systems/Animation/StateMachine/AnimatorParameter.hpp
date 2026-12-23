@@ -51,20 +51,19 @@ namespace CoreEngine
             return result;
         }
 
-        // The value as a number, for the comparisons: a Bool or Trigger is 0 or 1.
-        float AsNumber() const
+        // The value as a number, for the comparisons: a Bool or Trigger is 0 or 1. A double holds every int and float
+        // exactly (as a float, 16777217 would be 16777216).
+        double AsNumber() const
         {
             switch (Type)
             {
             case AnimatorParameterSpec::Float:
                 return Float;
-            case AnimatorParameterSpec::Int:
-                return static_cast<float>(Int);
+            case AnimatorParameterSpec::Int:     return Int;
             case AnimatorParameterSpec::Bool:
-            case AnimatorParameterSpec::Trigger:
-                return Bool ? 1.f : 0.f;
+            case AnimatorParameterSpec::Trigger: return Bool ? 1.0 : 0.0;
             }
-            return 0.f;
+            return 0.0;
         }
     };
 

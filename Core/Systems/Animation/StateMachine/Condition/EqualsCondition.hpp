@@ -3,7 +3,8 @@
 
 namespace CoreEngine
 {
-    // AnimatorConditionSpec::Equals: the Float/Int parameter equals the threshold (within 1e-5).
+    // AnimatorConditionSpec::Equals: the Float/Int parameter equals the threshold (an Int exactly, a
+    // Float within 1e-5).
     class CORE_API EqualsCondition : public IAnimatorCondition
     {
     public:

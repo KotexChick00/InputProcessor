@@ -448,6 +448,32 @@ static void TestAnimationClipSetTracks()
     CHECK(clip.GetTracks().empty() && clip.GetDuration() == 0.f);
 }
 
+// An Int is compared as an integer: as a float, 16777217 is 16777216.
+static void TestAnimatorIntComparisons()
+{
+    const Unique<IAnimatorCondition> equals =
+        AnimatorConditionFactory::Create(AnimatorConditionSpec::Equals, "Score", 16777216.f);
+    const Unique<IAnimatorCondition> notEqual =
+        AnimatorConditionFactory::Create(AnimatorConditionSpec::NotEqual, "Score", 16777216.f);
+    CHECK(equals->Evaluate(AnimatorParameterValue::MakeInt(16777216)));
+    CHECK(!notEqual->Evaluate(AnimatorParameterValue::MakeInt(16777216)));
+    CHECK(!equals->Evaluate(AnimatorParameterValue::MakeInt(16777217)));
+    CHECK(notEqual->Evaluate(AnimatorParameterValue::MakeInt(16777217)));
+    const Unique<IAnimatorCondition> greater =
+        AnimatorConditionFactory::Create(AnimatorConditionSpec::Greater, "Score", 16777216.f);
+    CHECK(!greater->Evaluate(AnimatorParameterValue::MakeInt(16777216)));
+    CHECK(greater->Evaluate(AnimatorParameterValue::MakeInt(16777217)));
+    const Unique<IAnimatorCondition> less =
+        AnimatorConditionFactory::Create(AnimatorConditionSpec::Less, "Score", -16777216.f);
+    CHECK(!less->Evaluate(AnimatorParameterValue::MakeInt(-16777216)));
+    CHECK(less->Evaluate(AnimatorParameterValue::MakeInt(-16777217)));
+    // A threshold that is no integer equals no Int.
+    equals->SetThreshold(2.5f);
+    CHECK(
+        !equals->Evaluate(AnimatorParameterValue::MakeInt(2)) && !equals->Evaluate(AnimatorParameterValue::MakeInt(3))
+    );
+}
+
 static void TestAnimatorConditions()
 {
     const Unique<IAnimatorCondition> greater = AnimatorConditionFactory::Create(AnimatorConditionSpec::Greater, "Speed", 0.1f);
@@ -1298,6 +1324,7 @@ int main(int argc, char** argv)
         {"AnimationTrackClone", TestAnimationTrackClone},
         {"AnimationClipSetTracks", TestAnimationClipSetTracks},
         {"AnimatorConditions", TestAnimatorConditions},
+        {"AnimatorIntComparisons", TestAnimatorIntComparisons},
         {"AnimatorStateMachine", TestAnimatorStateMachine},
         {"AnimatorStopGivesValuesBack", TestAnimatorStopGivesValuesBack},
         {"AnimatorStoppedWritesNothing", TestAnimatorStoppedWritesNothing},
