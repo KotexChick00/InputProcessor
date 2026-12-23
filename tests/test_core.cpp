@@ -1155,6 +1155,67 @@ static void TestTransformZeroScale()
     ECS::Shutdown();
 }
 
+// Lights shine and cameras look along the axes of the model matrix, as the meshes beside them are drawn: also under a
+// parent with a mirroring or non-uniform scale.
+static void TestTransformDirections()
+{
+    const auto axis = [](const TransformComponent& transform, const glm::vec3& local) {
+        return glm::normalize(glm::mat3(transform.GetModelMatrix()) * local);
+    };
+    {
+        const Unique<Node> root = Node::Create("Root");
+        Node* parent = root->CreateChild("Parent");
+        TransformComponent* parentTransform = parent->AddComponent<TransformComponent>();
+        TransformComponent* child = parent->CreateChild("Child")->AddComponent<TransformComponent>();
+
+        parentTransform->SetScale({1.f, 1.f, -1.f});
+        CHECK(Vec3Near(child->GetForward(), {0.f, 0.f, 1.f}));
+
+        parentTransform->SetScale({4.f, 1.f, 1.f});
+        child->SetRotationEuler({0.f, glm::radians(45.f), 0.f});
+        CHECK(Vec3Near(child->GetForward(), axis(*child, {0.f, 0.f, -1.f})));
+        CHECK(Vec3Near(child->GetRight(), axis(*child, {1.f, 0.f, 0.f})));
+        CHECK(Vec3Near(child->GetUp(), axis(*child, {0.f, 1.f, 0.f})));
+
+        // What is set is what is read back.
+        const glm::vec3 wanted = glm::normalize(glm::vec3(1.f, 0.f, -1.f));
+        child->SetForward(wanted);
+        CHECK(Vec3Near(child->GetForward(), wanted));
+        CHECK(Vec3Near(child->GetUp(), {0.f, 1.f, 0.f}));
+
+        // A turned, mirrored and stretched parent, and a child with negative scales of its own.
+        parentTransform->SetRotationEuler({0.3f, 0.5f, 0.7f});
+        parentTransform->SetScale({-2.f, 3.f, 0.5f});
+        child->SetPosition({1.f, 2.f, 3.f});
+        child->SetScale({1.f, -1.f, -2.f});
+        const glm::vec3 target(4.f, -5.f, 6.f);
+        child->LookAt(target);
+        const glm::vec3 toTarget = glm::normalize(target - child->GetWorldPosition());
+        CHECK(Vec3Near(child->GetForward(), toTarget));
+        // Up stays in the plane of the forward and the wanted up, on the side of the latter.
+        CHECK(NearlyEqual(glm::dot(child->GetUp(), glm::cross(toTarget, glm::vec3(0.f, 1.f, 0.f))), 0.f));
+        CHECK(child->GetUp().y > 0.f);
+
+        // A huge parent scale doesn't lose the up.
+        parentTransform->SetRotation(glm::quat(1.f, 0.f, 0.f, 0.f));
+        parentTransform->SetScale(glm::vec3(1e5f));
+        child->SetScale(glm::vec3(1.f));
+        child->SetForward({1.f, 0.f, 0.f});
+        CHECK(Vec3Near(child->GetForward(), {1.f, 0.f, 0.f}));
+        CHECK(Vec3Near(child->GetUp(), {0.f, 1.f, 0.f}));
+
+        // Flattened by a scale of 0, the matrix gives no directions: the rotations do, as before, and a camera still
+        // gets a forward and an up that aren't parallel.
+        parentTransform->SetScale({1.f, 0.f, 1.f});
+        child->SetRotationEuler({glm::radians(45.f), 0.f, 0.f});
+        CHECK(Vec3Near(child->GetForward(), child->GetWorldRotation() * glm::vec3(0.f, 0.f, -1.f)));
+        CHECK(NearlyEqual(glm::dot(child->GetForward(), child->GetUp()), 0.f));
+        child->SetForward(wanted);
+        CHECK(Vec3Near(child->GetForward(), wanted));
+    }
+    ECS::Shutdown();
+}
+
 // -----------------------------------------------------------------------------
 // Entry point
 // -----------------------------------------------------------------------------
@@ -1805,6 +1866,7 @@ int main(int argc, char** argv)
         {"NodeHierarchy", TestNodeHierarchy},
         {"NodeTransform", TestNodeTransform},
         {"TransformZeroScale", TestTransformZeroScale},
+        {"TransformDirections", TestTransformDirections},
         {"Scripts", TestScripts},
         {"SystemManagerLifecycle", TestSystemManagerLifecycle},
         {"CubeMapLayoutChain", TestCubeMapLayoutChain},

@@ -1,6 +1,6 @@
 # Rà soát logic nghiệp vụ
 
-Ngày 2026-12-23, ở commit `d7a66dc`. Phạm vi: đọc hết mã của `Core/`, `Domain/`, `Editor/` và `main.cpp`; không gồm `tests/`, `examples/` và thư viện ngoài. Đợt này chỉ ghi lại phát hiện. Sau đó mười một lỗi đã được sửa, mỗi lỗi kèm test: năm lỗi ở mục "Sửa trước", rồi N2, N3, N4, rồi L7 và L8, rồi L6 và L14; phần mô tả bên dưới, số dòng và số liệu vẫn là của commit trên.
+Ngày 2026-12-23, ở commit `d7a66dc`. Phạm vi: đọc hết mã của `Core/`, `Domain/`, `Editor/` và `main.cpp`; không gồm `tests/`, `examples/` và thư viện ngoài. Đợt này chỉ ghi lại phát hiện. Sau đó mười một lỗi đã được sửa, mỗi lỗi kèm test: năm lỗi ở mục "Sửa trước", rồi N2, N3, N4, rồi L7 và L8, rồi L6, L14 và T6; phần mô tả bên dưới, số dòng và số liệu vẫn là của commit trên.
 
 - **T**: trái lý thuyết đồ họa hoặc animation.
 - **N**: trái với cách đa số người dùng làm, hoặc với các phần mềm quen thuộc như Unity và Blender.
@@ -51,7 +51,7 @@ Lúc rà soát Editor chưa có undo, nên L1, L2, N1 và N3 đều không lấy
 | T3 | Vừa | Vệt sáng sai chỗ với camera trực giao | Chạy |
 | T4 | Vừa | Key góc Euler làm vật lộn nhào thay vì xoay một trục | Chạy |
 | T5 | Vừa | Bóng của đèn Directional biến mất khi camera lùi xa | Chạy |
-| T6 | Vừa | Hướng của đèn và camera sai khi node cha có tỉ lệ âm hoặc không đều | Chạy |
+| T6 | Vừa | (đã sửa) Hướng của đèn và camera sai khi node cha có tỉ lệ âm hoặc không đều | Chạy |
 | T7 | Vừa | `CrossFade` giữa lúc đang chuyển làm tư thế nhảy | Chạy |
 | T8 | Vừa | Đổi cha của node không có transform làm node con dịch chỗ | Chạy |
 | T9 | Thấp | Exit Time bằng 0 trên clip lặp phải chờ hết một vòng | Chạy |
@@ -74,7 +74,7 @@ Lúc rà soát Editor chưa có undo, nên L1, L2, N1 và N3 đều không lấy
 | N14 | Thấp | Các điểm nhỏ khác trong Editor | Đọc |
 | N15 | Thấp | Kéo chuột xoay camera của `DomainDemo` ngược chiều với Editor | Đọc |
 
-Tổng: 46 mục, gồm 9 Cao, 21 Vừa, 16 Thấp. Đã sửa 8 mục Cao, 3 mục Vừa và 1 mục Thấp; còn 34 mục: 1 Cao, 18 Vừa, 15 Thấp.
+Tổng: 46 mục, gồm 9 Cao, 21 Vừa, 16 Thấp. Đã sửa 8 mục Cao, 4 mục Vừa và 1 mục Thấp; còn 33 mục: 1 Cao, 17 Vừa, 15 Thấp.
 
 ## L. Dễ gây lỗi
 
@@ -241,6 +241,8 @@ Tổng: 46 mục, gồm 9 Cao, 21 Vừa, 16 Thấp. Đã sửa 8 mục Cao, 3 m�
 - **Hệ quả:** đèn và camera nằm dưới node như vậy chiếu và nhìn sai hướng so với mesh cạnh nó.
 - **Dẫn chứng:** `TransformComponent.cpp:104-108` và `:141-144`. Header có ghi "their scale is ignored", nên đây là lựa chọn có chủ ý, nhưng khác cách glTF biến đổi hướng của đèn và camera.
 - **Hướng sửa:** lấy hướng từ ma trận model đã chuẩn hóa.
+- **Kiểm lại ở `16364b5`:** lỗi còn nguyên: lệch 180° (cha z = −1) và 31° (cha x = 4, con xoay 45°). "Khác glTF" chỉ đúng với đèn: `KHR_lights_punctual` bỏ qua tỉ lệ, trừ phần nó làm đổi hướng của node. Với camera bị lật gương hoặc bị xiên, glTF 2.0 nói view matrix không xác định.
+- **Đã sửa** (chủ repo đồng ý)**:** `GetForward`, `GetRight`, `GetUp` lấy từ các trục của ma trận model; ma trận không có nghịch đảo thì dùng phép quay như trước, để không sinh NaN và để forward không song song up. `SetForward` và `LookAt` đưa hướng qua nghịch đảo phần tuyến tính của node cha và dấu tỉ lệ của node, nên đặt xong đọc lại đúng. `LightGizmo` vẽ tia theo `GetForward`. `GetWorldRotation` không đổi. Đèn và camera tự có tỉ lệ âm cũng đổi hướng theo; ảnh của camera không bị lật gương. Test: `TransformDirections` (`test_core`), `LightGizmo` (`test_editor`).
 
 ### T7. `CrossFade` giữa lúc đang chuyển (Vừa)
 

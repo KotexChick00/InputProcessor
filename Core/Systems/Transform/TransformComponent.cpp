@@ -82,9 +82,28 @@ namespace CoreEngine
             return;
         }
 
-        const glm::vec3 back = -glm::normalize(forward);
+        // The forward is read from the model matrix (parent * rotation * scale), so the rotation to set is found before
+        // the parent's linear part and this scale: take both directions back through them. The up stays in the plane of
+        // forward and up, on the same side, whatever they stretch or mirror.
+        const TransformComponent* parent = GetParentTransform();
+        const glm::mat3 parentLinear = parent != nullptr ? glm::mat3(parent->GetModelMatrix()) : glm::mat3(1.f);
+        const bool isFlattened = !HasInverse(parentLinear) || mScale.x == 0.f || mScale.y == 0.f || mScale.z == 0.f;
+        glm::vec3 wantedForward = forward;
+        glm::vec3 wantedUp = up;
+        if (!isFlattened)
+        {
+            const glm::mat3 toParent = glm::inverse(parentLinear);
+            wantedForward = toParent * forward * (mScale.z < 0.f ? -1.f : 1.f);
+            wantedUp = toParent * up * (mScale.y < 0.f ? -1.f : 1.f);
+        }
+        if (glm::dot(wantedUp, wantedUp) > 0.f)
+        {
+            wantedUp = glm::normalize(wantedUp);
+        }
+
+        const glm::vec3 back = -glm::normalize(wantedForward);
         // An up parallel to the forward gives no right axis: use another one.
-        glm::vec3 right = glm::cross(up, back);
+        glm::vec3 right = glm::cross(wantedUp, back);
         if (glm::dot(right, right) < 1e-8f)
         {
             right = glm::cross(glm::abs(back.y) < 0.99f ? glm::vec3(0.f, 1.f, 0.f) : glm::vec3(1.f, 0.f, 0.f), back);
@@ -93,7 +112,16 @@ namespace CoreEngine
         const glm::vec3 realUp = glm::cross(back, right);
 
         // The columns are where the local X, Y and Z axes end up.
-        SetWorldRotation(glm::quat_cast(glm::mat3(right, realUp, back)));
+        const glm::quat rotation = glm::quat_cast(glm::mat3(right, realUp, back));
+        if (isFlattened)
+        {
+            // GetForward() then reads the rotations alone.
+            SetWorldRotation(rotation);
+        }
+        else
+        {
+            SetRotation(rotation);
+        }
     }
 
     void TransformComponent::LookAt(const glm::vec3& target, const glm::vec3& up)
@@ -165,17 +193,24 @@ namespace CoreEngine
 
     glm::vec3 TransformComponent::GetForward() const
     {
-        return glm::normalize(GetWorldRotation() * glm::vec3(0.f, 0.f, -1.f));
+        return GetDirection({0.f, 0.f, -1.f});
     }
 
     glm::vec3 TransformComponent::GetRight() const
     {
-        return glm::normalize(GetWorldRotation() * glm::vec3(1.f, 0.f, 0.f));
+        return GetDirection({1.f, 0.f, 0.f});
     }
 
     glm::vec3 TransformComponent::GetUp() const
     {
-        return glm::normalize(GetWorldRotation() * glm::vec3(0.f, 1.f, 0.f));
+        return GetDirection({0.f, 1.f, 0.f});
+    }
+
+    glm::vec3 TransformComponent::GetDirection(const glm::vec3& localAxis) const
+    {
+        // A flattened matrix can give no axis, or a forward parallel to the up (no view matrix): the rotations do then.
+        const glm::mat3 linear(GetModelMatrix());
+        return glm::normalize(HasInverse(linear) ? linear * localAxis : GetWorldRotation() * localAxis);
     }
 
     const glm::mat4& TransformComponent::GetLocalMatrix() const

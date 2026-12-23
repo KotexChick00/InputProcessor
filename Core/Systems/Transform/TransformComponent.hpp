@@ -32,7 +32,7 @@ namespace CoreEngine
         glm::vec3 GetRotationEuler() const;
         // Rotates by angleRadians around an axis of the entity's local space.
         void Rotate(float angleRadians, const glm::vec3& localAxis);
-        // Turns the entity so its forward (-Z) points along forward (world space), keeping its up close to up.
+        // Turns the entity so GetForward() is forward (world space), keeping its up close to up.
         // Cameras look and lights shine along the forward. A zero forward is ignored.
         void SetForward(const glm::vec3& forward, const glm::vec3& up = glm::vec3(0.f, 1.f, 0.f));
         // Turns the entity to look at target (world space) from its world position.
@@ -54,6 +54,9 @@ namespace CoreEngine
         void SetWorldMatrix(const glm::mat4& world);
 
         // --- Directions (world space, normalized) ---
+        // The local axes as the model matrix places them, with the parents' and this scale: a light shines the way the
+        // meshes beside it are turned, also under a mirroring or non-uniform scale (the three need not be at right
+        // angles then). From the rotations alone when the matrix has no inverse (a scale of 0).
         glm::vec3 GetForward() const; // -Z of the local space
         glm::vec3 GetRight() const;   // +X
         glm::vec3 GetUp() const;      // +Y
@@ -74,6 +77,7 @@ namespace CoreEngine
 
     private:
         CORE_FORCE_INLINE void MarkDirty() { mDirty = true; }
+        glm::vec3 GetDirection(const glm::vec3& localAxis) const;
         // Recomputes the cached matrices when this transform, its parent or the parent's matrices changed.
         void UpdateMatrices() const;
 

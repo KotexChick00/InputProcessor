@@ -2727,6 +2727,13 @@ static void TestLightGizmo()
         gizmo.Update(spot, camera);
         CHECK(rays.IsEnabled() && NearlyEqual(gizmoTransform->GetForward(), glm::vec3(0.0f, -1.0f, 0.0f)));
 
+        // Under a mirrored parent the rays follow the light, not only its rotation.
+        Node* mirrored = root->CreateChild("Mirrored");
+        mirrored->AddComponent<TransformComponent>()->SetScale(glm::vec3(1.0f, -1.0f, 1.0f));
+        CHECK(spot->SetParent(mirrored, false));
+        gizmo.Update(spot, camera);
+        CHECK(NearlyEqual(gizmoTransform->GetForward(), glm::vec3(0.0f, 1.0f, 0.0f)));
+
         // A point light has no direction, other nodes are no light, a disabled light shows nothing.
         gizmo.Update(bulb, camera);
         CHECK(!rays.IsEnabled());

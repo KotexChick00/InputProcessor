@@ -155,6 +155,8 @@ Cần chuẩn hóa lại sau đó (shader làm điều này). Tỉ lệ bằng 0
 
 Quy ước: **−Z là phía trước**, +X là bên phải, +Y là phía trên (`GetForward/GetRight/GetUp`). Camera nhìn dọc −Z cục bộ, đèn chiếu dọc −Z cục bộ. `LookAt` và `SetForward` đặt hướng theo thế giới.
 
+Ba hướng này là các trục cục bộ sau khi đi qua ma trận model, rồi chuẩn hóa. Nhờ vậy đèn và camera dưới node cha có tỉ lệ âm hoặc không đều quay đúng theo mesh bên cạnh, như glTF quy định cho hướng đèn; khi đó ba hướng không nhất thiết vuông góc nhau. Ma trận không có nghịch đảo (tỉ lệ 0) thì chỉ dùng các phép quay. `GetWorldRotation` vẫn chỉ ghép các phép quay.
+
 ## 5. Đường ống đồ họa: từ đỉnh đến điểm ảnh
 
 Một đỉnh đi qua các không gian sau (vertex shader trong `Core/Systems/Renderer/Opengl/OpenglDefaultShaders.hpp`):
