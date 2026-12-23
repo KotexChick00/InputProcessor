@@ -45,10 +45,13 @@ Ngày 2026-12-23, ở commit `1047297`; số dòng đã tính cả các chỗ s�
 
 ### S3. `SameRotation` trong test bỏ qua sai số tới 1,6°
 
-- **Chỗ:** [test_editor.cpp:116](tests/test_editor.cpp#L116) (`|dot| > 0.9999`, dùng cho gizmo xoay ở dòng 2545, 2548, 2550); cùng ngưỡng ở [test_animation.cpp:775](tests/test_animation.cpp#L775).
-- **Vì sao sai:** như S2, nhưng góc xoay gấp đôi góc của quaternion: 2·acos(0,9999) = 1,62°.
+**Đã sửa.**
+
+- **Chỗ cũ:** `test_editor.cpp:116` (`|dot| > 0.9999`, dùng cho gizmo xoay), cùng ngưỡng ở `test_animation.cpp:775`.
+- **Nguyên nhân:** như S2, nhưng góc xoay gấp đôi góc của quaternion: 2·acos(0,9999) = 1,62°.
 - **Hậu quả:** gizmo xoay lệch 1,5° thì test vẫn đạt.
-- **Hướng sửa:** dùng `IsSameTurn` (so từng thành phần, đã có trong hai file) với ngưỡng cỡ `1e-4`.
+- **Cách sửa:** `SameRotation` so từng thành phần, ngưỡng `1e-4` (khoảng 0,01°), coi `q` và `-q` là một; `test_animation` dùng `IsSameTurn`.
+- **Test:** `SameRotation` (`test_editor`): lệch 0,5° và 1,5° không được coi là một phép xoay. Gizmo xoay vẫn đạt với ngưỡng mới, không lộ lỗi.
 
 ### S4. Điều kiện `Equals`, `NotEqual` của animator dùng ngưỡng cố định 1e-5
 
@@ -122,7 +125,7 @@ Ngày 2026-12-23, ở commit `1047297`; số dòng đã tính cả các chỗ s�
 | `NearlyEqual`, `Vec3Near` (`test_core`, `test_animation`), `FloatEqual` (`TestHelpers.hpp:22`) | 1e-4 | ✔ |
 | `NearlyEqual` (`test_editor.cpp:103`, `:108`), `Vec3Equal` (`TestHelpers.hpp:27`) | 1e-3 | ○ Rộng gấp 10 lần các hàm cùng tên ở bộ test khác |
 | `IsSameTurn` (`test_animation.cpp:65`, `test_editor.cpp:1120`) | 1e-6 mỗi thành phần | ✔ Hai bản giống nhau |
-| `SameRotation` (`test_editor.cpp:114`), `test_animation.cpp:775` | `dot > 0.9999`: 1,6° | ⚠ S3 |
+| `SameRotation` (`test_editor.cpp`) | 1e-4 mỗi thành phần | ✔ Đã sửa (S3) |
 | `NodeTreeTests.cpp:453` | `dot > 0.99999`: 0,5° | ○ So hai clip đã lấy mẫu lại |
 | `GltfImportTests.cpp:208`, `GltfExportTests.cpp:42` | `dot > 0.999999`: 0,16° | ✔ |
 | `NormalMapTests.cpp:52`, `:64`, `:167`; `SceneImportTests.cpp:218`, `:283` | 1e-3, hai chỗ sau nhân với cỡ model | ✔ |

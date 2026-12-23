@@ -9,7 +9,7 @@ Cập nhật: 2026-12-23. Code và số dòng được đối chiếu ở commit
 - **Tính năng đã xong:** Edit > Undo (`Ctrl+Z`) và Redo (`Ctrl+Y`) cho node, component và animation. L7 và L8 của [RA-SOAT-LOGIC.md](RA-SOAT-LOGIC.md) đã sửa.
 - **Chưa push, chưa có PR, chưa vào `master`.** Nhánh cắt từ `238d392` và hơn `origin/master` 14 commit (theo lần fetch gần nhất trên máy). Chủ repo dặn: hỏi trước mỗi commit, không push.
 - **Đã kiểm độc lập cả nhánh** (`238d392..1047297`): 0 lỗi Critical, 2 Important, 6 nhỏ. Bốn lỗi đã sửa ở `6c5d40c`, bốn lỗi nhỏ còn lại ở mục 4.
-- **Đã rà các phép so sánh số thực** theo yêu cầu của chủ repo: [RA-SOAT-SO-SANH.md](RA-SOAT-SO-SANH.md). S1 và S2 đã sửa (nhánh `claude/float-comparison-undo-redo-cf286b`); S3, S4 đang làm lần lượt.
+- **Đã rà các phép so sánh số thực** theo yêu cầu của chủ repo: [RA-SOAT-SO-SANH.md](RA-SOAT-SO-SANH.md). S1, S2 và S3 đã sửa (nhánh `claude/float-comparison-undo-redo-cf286b`); S4 đang làm.
 
 ## 2. Các commit
 

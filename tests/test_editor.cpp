@@ -110,10 +110,13 @@ static bool NearlyEqual(const glm::vec3& a, const glm::vec3& b, float epsilon = 
     return glm::length(a - b) <= epsilon;
 }
 
-// Same rotation (a quaternion and its negative are the same rotation).
+// Same rotation, component by component (a quaternion and its negative are the same rotation). Not by the dot product,
+// which is all but flat for close rotations: above 0.9999 are rotations up to 1.6 degrees apart.
 static bool SameRotation(const glm::quat& a, const glm::quat& b)
 {
-    return std::fabs(glm::dot(a, b)) > 0.9999f;
+    const float sign = glm::dot(a, b) < 0.0f ? -1.0f : 1.0f;
+    const glm::vec4 difference(a.x - sign * b.x, a.y - sign * b.y, a.z - sign * b.z, a.w - sign * b.w);
+    return glm::all(glm::lessThan(glm::abs(difference), glm::vec4(1e-4f)));
 }
 
 // -----------------------------------------------------------------------------
@@ -2466,6 +2469,17 @@ static void TestViewportPicker()
 // TransformGizmo
 // -----------------------------------------------------------------------------
 
+// What the gizmo tests below rely on: a rotation half a degree off is not the same rotation.
+static void TestSameRotation()
+{
+    const glm::vec3 axis(0.0f, 0.0f, 1.0f);
+    const glm::quat turn = glm::angleAxis(glm::radians(40.0f), axis);
+    CHECK(SameRotation(turn, turn));
+    CHECK(SameRotation(turn, -turn)); // The same rotation
+    CHECK(!SameRotation(turn, glm::angleAxis(glm::radians(40.5f), axis)));
+    CHECK(!SameRotation(turn, glm::angleAxis(glm::radians(41.5f), axis)));
+}
+
 static void TestTransformGizmo()
 {
     const glm::vec2 viewport(800.0f, 800.0f);
@@ -3298,6 +3312,7 @@ int main(int argc, char** argv)
         {"ModelImportFormats", TestModelImportFormats},
         {"FrameStatistics", TestFrameStatistics},
         {"ViewportPicker", TestViewportPicker},
+        {"SameRotation", TestSameRotation},
         {"TransformGizmo", TestTransformGizmo},
         {"SelectionBoundsGizmo", TestSelectionBoundsGizmo},
         {"LightGizmo", TestLightGizmo},

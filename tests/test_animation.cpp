@@ -772,7 +772,7 @@ static void TestAnimatorStopSharedRotation()
         animator->PreviewClip(*quaternion, 0.f);
         CHECK(std::fabs(glm::dot(transform->GetRotation(), before)) < 0.99f);
         animator->Stop();
-        CHECK(std::fabs(glm::dot(transform->GetRotation(), before)) > 0.9999f);
+        CHECK(IsSameTurn(transform->GetRotation(), before));
     }
     ECS::Shutdown();
 }
