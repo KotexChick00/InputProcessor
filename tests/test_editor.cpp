@@ -1396,6 +1396,26 @@ static void TestSceneHistoryPose()
     CHECK(scene.Undo() && scene.GetX("Other") == 1 && scene.GetX("Arm") == 100 && !scene.Commit());
 }
 
+// The same with two animators on one property: the scene holds the value from before both.
+static void TestSceneHistoryPoseOfTwoAnimators()
+{
+    RecordedScene scene;
+    Node* hero = scene.Add("Hero", {});
+    Node* arm = scene.Add("Arm", {100, 0, 0}, hero);
+    AnimatorComponent* outer = AnimationEditing::AddDefaultAnimator(*hero);
+    AnimatorComponent* inner = AnimationEditing::AddDefaultAnimator(*arm);
+    AnimationClip& outerClip = *outer->GetController()->GetClips().front();
+    AnimationClip& innerClip = *inner->GetController()->GetClips().front();
+    outerClip.AddTrack<glm::vec3>("Arm", "Transform.Position")->AddKey(0, {3, 0, 0});
+    innerClip.AddTrack<glm::vec3>("", "Transform.Position")->AddKey(0, {4, 0, 0});
+    CHECK(scene.Commit());
+
+    outer->PreviewClip(outerClip, 0);
+    inner->PreviewClip(innerClip, 0);
+    CHECK(!scene.Commit("Preview"));
+    CHECK(scene.GetX("Arm") == 4); // The pose is still on
+}
+
 // An added animator waits for Play. Undo gives that one back, not one that starts by itself.
 static void TestSceneHistoryRestoredAnimatorWaits()
 {
@@ -3279,6 +3299,7 @@ int main(int argc, char** argv)
         {"SceneHistoryKeepsLiveNodes", TestSceneHistoryKeepsLiveNodes},
         {"SceneHistoryNothingChanged", TestSceneHistoryNothingChanged},
         {"SceneHistoryPose", TestSceneHistoryPose},
+        {"SceneHistoryPoseOfTwoAnimators", TestSceneHistoryPoseOfTwoAnimators},
         {"SceneHistoryRestoredAnimatorWaits", TestSceneHistoryRestoredAnimatorWaits},
         {"SceneHistoryUncommitted", TestSceneHistoryUncommitted},
         {"SceneHistorySharesRecords", TestSceneHistorySharesRecords},

@@ -27,6 +27,13 @@ Cập nhật: 2026-12-23. Code và số dòng được đối chiếu ở commit
 | `3178c65`, `44ac7ff`, `1047297` | Tài liệu, luật, hash trong changelog |
 | `6c5d40c` | Bốn lỗi do lần kiểm cuối tìm ra |
 | `3b4eee4` | Rà soát phép so sánh |
+| `a0c8606`, `5185118`, `1ed4363`, `73b97f7` | So sánh số thực: ngưỡng shear, hướng đèn, phép quay trong test, parameter Int |
+| `da3ac2c` | Ô lựa chọn không gộp bước Undo |
+| `47db090` | So phép quay theo từng thành phần ở test glTF và cây Node |
+| `09aa584` | Undo giữ đúng track, transition đang chọn |
+| `20947d1` | Undo, Redo rỗng không dừng animation |
+| `6f4482e` | Enter chốt giá trị ở ô Length và Time |
+| `33a5a83` | Kết quả thử lỗi tên state bị từ chối |
 
 ## 3. Việc tiếp theo
 
@@ -44,7 +51,7 @@ Cập nhật: 2026-12-23. Code và số dòng được đối chiếu ở commit
 | ~~Undo việc xóa transition có thể làm vùng chọn sang transition bên cạnh~~ | `Editor/Panels/AnimatorGraphCtrl.cpp` | **Đã sửa:** `AnimatorTransition::Id`, giữ trong `ControllerRecord`; test `CheckSelectionFollowsTransition` |
 | Tên state bị từ chối, rồi Undo | `Editor/Inspectors/AnimatorStateInspector.cpp:37` | Đã thử bằng test tạm. Ô mất focus: cảnh báo hiện ngay lúc đó, Undo sau đó hoàn tác bước trước như thường (tên bị từ chối không thành bước), không phải lỗi. Còn đang ở trong ô mà bấm Edit > Undo: cảnh báo hiện rồi bước trước vẫn bị hoàn tác trong cùng một lần bấm; chưa sửa |
 | ~~`Ctrl+Z` khi không còn gì để hoàn tác vẫn dừng animation~~ | `Editor/EditorApplication.cpp:554` | **Đã sửa:** chốt sửa đổi còn treo, không còn bước nào thì trả về trước `StopAnimations()`; test `CheckUndoWithNothingKeepsPreview` |
-| Hai animator cùng chạy trên **một** thuộc tính của **một** node: Stop để lại tư thế trong cảnh | `Core/Systems/Animation/AnimatedValueBackup.cpp:25` | Có từ trước nhánh. Hướng sửa: bản lưu đầu tiên thắng, tính chung mọi animator |
+| ~~Hai animator cùng chạy trên **một** thuộc tính của **một** node: Stop để lại tư thế trong cảnh~~ | `Core/Systems/Animation/AnimatedValueBackup.cpp` | Đã sửa: mỗi animator có bản lưu riêng nên animator ghi sau lưu tư thế của animator ghi trước. Giờ các bản lưu dùng chung giá trị, animator cuối cùng còn giữ mới trả lại; lần chốt lịch sử đổi mỗi giá trị một lần (trước đó ghi tư thế vào cảnh) |
 | Hai animator dùng chung một controller: đổi tên node làm mất track của animator kia | `Editor/Animation/TrackTargets.cpp` | Editor không tạo ra được trường hợp này |
 | ~~Enter ở ô Length và Time của tab Animation không chốt giá trị~~ | `Editor/Panels/AnimationPanel.cpp:61`, `:78` | **Đã sửa:** ô có `wxTE_PROCESS_ENTER` và đọc chữ đã gõ khi nhận `wxEVT_TEXT_ENTER`; test `CheckEnterInSpinFields` (chỉ Windows) |
 | `CameraManager` giữ id trần của camera chính | `Core/Systems/Renderer/CameraManager.hpp:39` | Có từ trước nhánh, `CLAUDE.md` nêu là ngoại lệ |

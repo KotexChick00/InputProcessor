@@ -803,6 +803,57 @@ static void TestAnimatorStopSharedRotation()
     ECS::Shutdown();
 }
 
+// A clip that holds the node at the given x, on the path from the animator's node.
+static Shared<AnimatorController> MakeHoldController(const std::string& path, float x)
+{
+    Shared<AnimatorController> controller = std::make_shared<AnimatorController>("Hold");
+    const Shared<AnimationClip> clip = controller->CreateClip("Hold", AnimationWrapMode::Loop);
+    clip->AddTrack<glm::vec3>(path, "Transform.Position")->AddKey(0.f, {x, 0.f, 0.f});
+    controller->AddState("Hold", clip);
+    return controller;
+}
+
+// Two animators drive one property: it gets back the value from before both, once neither holds it, whichever stops
+// first.
+static void TestAnimatorStopTwoAnimators()
+{
+    {
+        const Unique<Node> root = Node::Create("Hero");
+        root->AddComponent<TransformComponent>();
+        Node* arm = root->CreateChild("Arm");
+        TransformComponent* transform = arm->AddComponent<TransformComponent>();
+        AnimatorComponent* outer = root->AddComponent<AnimatorComponent>(MakeHoldController("Arm", 3.f));
+        AnimatorComponent* inner = arm->AddComponent<AnimatorComponent>(MakeHoldController("", 4.f));
+        const auto preview = [](AnimatorComponent& animator) {
+            animator.PreviewClip(*animator.GetController()->FindClip("Hold"), 0.f);
+        };
+        for (const bool outerFirst : {true, false})
+        {
+            transform->SetPosition({100.f, 0.f, 0.f});
+            preview(*outer);
+            preview(*inner);
+            (outerFirst ? outer : inner)->Stop();
+            CHECK(transform->GetPosition().x == 4.f); // The other one still holds it
+            (outerFirst ? inner : outer)->Stop();
+            CHECK(transform->GetPosition().x == 100.f);
+        }
+
+        // One that goes without Stop doesn't keep the value from coming back.
+        preview(*outer);
+        preview(*inner);
+        root->RemoveComponent<AnimatorComponent>();
+        inner->Stop();
+        CHECK(transform->GetPosition().x == 100.f);
+
+        // Once nobody holds it, the next value is read again.
+        transform->SetPosition({50.f, 0.f, 0.f});
+        preview(*inner);
+        inner->Stop();
+        CHECK(transform->GetPosition().x == 50.f);
+    }
+    ECS::Shutdown();
+}
+
 // Euler angles lose digits near a yaw of 90 degrees: what Stop gives back must not come from them.
 static void TestAnimatorStopExactRotation()
 {
@@ -1330,6 +1381,7 @@ int main(int argc, char** argv)
         {"AnimatorStoppedWritesNothing", TestAnimatorStoppedWritesNothing},
         {"AnimatorStopAfterPreview", TestAnimatorStopAfterPreview},
         {"AnimatorStopSharedRotation", TestAnimatorStopSharedRotation},
+        {"AnimatorStopTwoAnimators", TestAnimatorStopTwoAnimators},
         {"AnimatorStopExactRotation", TestAnimatorStopExactRotation},
         {"AnimatorStopWithoutTarget", TestAnimatorStopWithoutTarget},
         {"AnimatorSwapSceneValues", TestAnimatorSwapSceneValues},

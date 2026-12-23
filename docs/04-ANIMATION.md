@@ -205,7 +205,7 @@ Tách làm hai có lý do: **logic** (đổi state, dùng trigger) chạy ở b�
 
 Animator đang tạm dừng **không ghi** vào component, nên các thuộc tính đó sửa tay được. Ngoại lệ: nó ghi đúng một lần sau `SetTime`, đổi state hoặc gắn lại controller. `PreviewClip` ghi ngay khi được gọi. Animator đã dừng, hoặc chưa chạy lần nào, không ghi gì.
 
-Trước lần đầu ghi vào một thuộc tính, animator nhớ giá trị đang có của nó (`AnimatedValueBackup`). `Stop()` trả lại mọi giá trị đã nhớ, kể cả của những thuộc tính chỉ có trong state đã rời đi hoặc do `PreviewClip` ghi; `IsPosing()` cho biết animator có đang giữ giá trị nào không. Vì vậy:
+Trước lần đầu ghi vào một thuộc tính, animator nhớ giá trị đang có của nó (`AnimatedValueBackup`). `Stop()` trả lại mọi giá trị đã nhớ, kể cả của những thuộc tính chỉ có trong state đã rời đi hoặc do `PreviewClip` ghi; `IsPosing()` cho biết animator có đang giữ giá trị nào không. Nhiều animator cùng ghi một thuộc tính của một node thì dùng chung một giá trị nhớ, là giá trị trước khi bất kỳ animator nào ghi; nó chỉ được trả lại khi animator cuối cùng còn giữ nó dừng. Vì vậy:
 
 - Sửa tay một thuộc tính đang được animate trong lúc chạy, tạm dừng hoặc xem thử thì chỗ sửa đó mất khi `Stop`. Trong Editor nó cũng không thành một bước Undo.
 - `SwapSceneValues()` tạm tráo tư thế với các giá trị đã nhớ, gọi lần nữa thì tráo lại. Lịch sử của Editor dùng nó để đọc cảnh như khi không có animation.

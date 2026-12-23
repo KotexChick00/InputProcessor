@@ -19,6 +19,7 @@ namespace CoreEngine
     // Play(state)/CrossFade take over from PlayOnStart. A paused animator doesn't write the properties (so they can be
     // edited by hand), except once after SetTime, a state change or a structural change of its controller. A stopped
     // one writes nothing: Stop gives the properties back the values they had before the animator first wrote to them.
+    // A property that another animator holds too gets its value back when the last of them stops.
     class CORE_API AnimatorComponent : public ECS::IComponent
     {
     public:
