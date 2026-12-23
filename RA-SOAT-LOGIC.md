@@ -1,6 +1,6 @@
 # Rà soát logic nghiệp vụ
 
-Ngày 2026-12-23, ở commit `d7a66dc`. Phạm vi: đọc hết mã của `Core/`, `Domain/`, `Editor/` và `main.cpp`; không gồm `tests/`, `examples/` và thư viện ngoài. Đợt này chỉ ghi lại phát hiện. Sau đó mười một lỗi đã được sửa, mỗi lỗi kèm test: năm lỗi ở mục "Sửa trước", rồi N2, N3, N4, rồi L7 và L8, rồi L6, L14, T6 và T2; phần mô tả bên dưới, số dòng và số liệu vẫn là của commit trên.
+Ngày 2026-12-23, ở commit `d7a66dc`. Phạm vi: đọc hết mã của `Core/`, `Domain/`, `Editor/` và `main.cpp`; không gồm `tests/`, `examples/` và thư viện ngoài. Đợt này chỉ ghi lại phát hiện. Sau đó mười một lỗi đã được sửa, mỗi lỗi kèm test: năm lỗi ở mục "Sửa trước", rồi N2, N3, N4, rồi L7 và L8, rồi L6, L14, T6, T2 và T3; phần mô tả bên dưới, số dòng và số liệu vẫn là của commit trên.
 
 - **T**: trái lý thuyết đồ họa hoặc animation.
 - **N**: trái với cách đa số người dùng làm, hoặc với các phần mềm quen thuộc như Unity và Blender.
@@ -48,7 +48,7 @@ Lúc rà soát Editor chưa có undo, nên L1, L2, N1 và N3 đều không lấy
 | L19 | Thấp | Hai transition cùng cặp state vẽ chồng nhau, chỉ chọn được cái đầu | Đọc |
 | T1 | Cao | (đã sửa) Bỏ qua `Ks`, `Ns`, `Ke` của OBJ, FBX, DAE | Chạy |
 | T2 | Cao | (đã sửa) Skybox co thành ô nhỏ với camera trực giao | Chạy |
-| T3 | Vừa | Vệt sáng sai chỗ với camera trực giao | Chạy |
+| T3 | Vừa | (đã sửa) Vệt sáng sai chỗ với camera trực giao | Chạy |
 | T4 | Vừa | Key góc Euler làm vật lộn nhào thay vì xoay một trục | Chạy |
 | T5 | Vừa | Bóng của đèn Directional biến mất khi camera lùi xa | Chạy |
 | T6 | Vừa | (đã sửa) Hướng của đèn và camera sai khi node cha có tỉ lệ âm hoặc không đều | Chạy |
@@ -74,7 +74,7 @@ Lúc rà soát Editor chưa có undo, nên L1, L2, N1 và N3 đều không lấy
 | N14 | Thấp | Các điểm nhỏ khác trong Editor | Đọc |
 | N15 | Thấp | Kéo chuột xoay camera của `DomainDemo` ngược chiều với Editor | Đọc |
 
-Tổng: 46 mục, gồm 9 Cao, 21 Vừa, 16 Thấp. Đã sửa cả 9 mục Cao, 4 mục Vừa và 1 mục Thấp; còn 32 mục: 17 Vừa, 15 Thấp.
+Tổng: 46 mục, gồm 9 Cao, 21 Vừa, 16 Thấp. Đã sửa cả 9 mục Cao, 5 mục Vừa và 1 mục Thấp; còn 31 mục: 16 Vừa, 15 Thấp.
 
 ## L. Dễ gây lỗi
 
@@ -222,6 +222,8 @@ Tổng: 46 mục, gồm 9 Cao, 21 Vừa, 16 Thấp. Đã sửa cả 9 mục Cao,
 - **Đã thử:** mặt phẳng, một đèn Directional, camera trực giao nhìn thẳng xuống. Mọi điểm phải sáng như nhau, nhưng đo được 765 ở giữa, 3 ở một phần tư khung hình và 0 ở góc.
 - **Lý thuyết:** tia nhìn của phép chiếu trực giao song song, nên hướng nhìn là hằng số. Shader lại tính hướng tới vị trí camera.
 - **Dẫn chứng:** `OpenglDefaultShaders.hpp:426` (Phong) và `:590` (PBR). Thứ tự vẽ vật trong suốt cũng dùng khoảng cách tới điểm đặt camera thay vì độ sâu: `Core/Systems/Renderer/RendererSystem.cpp:302-311` (chỉ đọc).
+- **Kiểm lại ở `baeeddf`:** cả hai lỗi còn nguyên. Camera trực giao cách mặt phẳng 1 m: điểm sáng bóng là 64 ở giữa, 0 ở hai điểm bên. Thứ tự trong suốt (chỉ đọc lúc rà soát) nay đã đo: hai tấm chồng nhau cho 64 thay vì 128, vì tấm gần bị vẽ trước.
+- **Đã sửa:** `RendererSystem::ApplyCamera` đặt `uViewDirection` (trục lùi của camera trực giao, hoặc 0), shader Phong và PBR dùng nó qua `ViewDirection`; `GetSortDistance` sắp theo độ sâu khi camera trực giao. Shader riêng của client chỉ đọc `uViewPosition` thì vẫn tính kiểu phối cảnh. Test: `LightApplication::CheckOrthographicViewDirection` và `CheckOrthographicTransparentOrder` (`test_wx_integration`).
 
 ### T4. Key góc Euler (Vừa)
 

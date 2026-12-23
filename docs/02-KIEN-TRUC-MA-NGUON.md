@@ -432,7 +432,7 @@ flowchart TD
     Sky --> Loop["Duyệt từng MeshComponent"]
     Loop --> Cfg{"Có MeshConfig<br/>bật blending?"}
     Cfg -- không --> Draw["DrawMesh ngay"]
-    Cfg -- có --> Hold["Để sang bên kèm khoảng cách²"]
+    Cfg -- có --> Hold["Để sang bên kèm khoảng cách tới camera<br/>(camera trực giao: độ sâu)"]
     Draw --> Loop
     Hold --> Loop
     Loop -->|"hết mesh"| Sort["Sắp xếp phần để sang bên:<br/>RenderOrder tăng, rồi xa → gần"]

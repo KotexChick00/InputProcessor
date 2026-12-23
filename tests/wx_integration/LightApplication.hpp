@@ -7,8 +7,10 @@
 #include <ECS/SystemManager.hpp>
 #include <Systems/Renderer/Components/CameraComponent.hpp>
 #include <Systems/Renderer/Components/MeshComponent.hpp>
+#include <Systems/Renderer/Components/MeshConfigComponent.hpp>
 #include <Systems/Renderer/Components/MeshMaterialComponent.hpp>
 #include <Systems/Renderer/LightManager.hpp>
+#include <Systems/Renderer/Material/PbrMaterialData.hpp>
 #include <Systems/Renderer/Material/PhongMaterialData.hpp>
 #include <Systems/Renderer/RendererSystem.hpp>
 #include <Systems/Transform/TransformComponent.hpp>
@@ -33,6 +35,7 @@ public:
         auto* viewerTransform = viewer.AddComponent<CoreEngine::TransformComponent>();
         viewerTransform->SetPosition(glm::vec3(0, 12, 0));
         viewerTransform->LookAt(glm::vec3(0), glm::vec3(0, 0, -1));
+        mViewerTransform = viewerTransform;
         camera = viewer.AddComponent<CoreEngine::CameraComponent>();
         camera->SetOrthographic(4.0f, 0.1f, 100.0f);
 
@@ -366,8 +369,87 @@ public:
         light->SetEnabled(false);
     }
 
+    // An orthographic camera looks along parallel lines: under a light from straight above, a plane seen from straight
+    // above has the same highlight everywhere, however near the camera is.
+    void CheckOrthographicViewDirection()
+    {
+        CoreEngine::ECS::Actor sun = CoreEngine::ECS::CreateActor();
+        sun.AddComponent<CoreEngine::TransformComponent>()->SetForward(glm::vec3(0, -1, 0), glm::vec3(0, 0, 1));
+        auto* light = sun.AddComponent<CoreEngine::DirectionalLightComponent>();
+        const glm::vec3 viewerPosition = mViewerTransform->GetPosition();
+        mViewerTransform->SetPosition(glm::vec3(0, 1, 0));
+        auto* material = mPlane.GetComponent<CoreEngine::MeshMaterialComponent>();
+
+        const auto check = [this](const char* name) {
+            Render();
+            const int center = Read(glm::vec3(0));
+            const int side = Read(glm::vec3(1, 0, 0));
+            const int corner = Read(glm::vec3(1.5f, 0, 1.5f));
+            std::cout << "  orthographic highlight, " << name << ": " << center << ", " << side << ", " << corner
+                      << ", expected three times the same\n"
+                      << std::flush;
+            assert(center > 50);
+            assert(std::abs(side - center) <= 2);
+            assert(std::abs(corner - center) <= 2);
+        };
+
+        light->Intensity = 0.5f;
+        auto& phong = material->EmplaceMaterialData<CoreEngine::PhongMaterialData>();
+        phong.Diffuse = CoreEngine::ColorRGBA(0, 0, 0);
+        check("Phong");
+        light->Intensity = 0.1f;
+        auto& pbr = material->EmplaceMaterialData<CoreEngine::PbrMaterialData>();
+        pbr.Metallic = 1.0f;
+        pbr.Roughness = 0.5f;
+        check("PBR");
+
+        auto& plain = material->EmplaceMaterialData<CoreEngine::PhongMaterialData>();
+        plain.Specular = CoreEngine::ColorRGBA(0, 0, 0);
+        mViewerTransform->SetPosition(viewerPosition);
+        light->SetEnabled(false);
+    }
+
+    // Blending meshes are drawn from the farthest to the nearest. For an orthographic camera that is by depth: a mesh
+    // above another one is nearer, even when its bounds center is far to the side.
+    void CheckOrthographicTransparentOrder()
+    {
+        const glm::vec3 viewerPosition = mViewerTransform->GetPosition();
+        mViewerTransform->SetPosition(glm::vec3(0, 3, 0));
+        auto* planeMesh = mPlane.GetComponent<CoreEngine::MeshComponent>();
+        planeMesh->SetEnabled(false);
+
+        const auto createBlended = [](const glm::vec3& position, const CoreEngine::ColorRGBA& color) {
+            CoreEngine::MeshData data = ShadowApplication::CreatePlane(4);
+            data.Colors.assign(data.Positions.size(), color);
+            CoreEngine::ECS::Actor actor = CoreEngine::ECS::CreateActor();
+            actor.AddComponent<CoreEngine::TransformComponent>()->SetPosition(position);
+            actor.AddComponent<CoreEngine::MeshComponent>(std::move(data));
+            auto* config = actor.AddComponent<CoreEngine::MeshConfigComponent>(GetRenderer()->GetConfig());
+            config->BlendOptions.Enabled = true;
+            config->BlendOptions.SourceFactorRGBFunc = CoreEngine::BlendRGBFactorFunc::SourceAlpha;
+            config->BlendOptions.DestinationFactorRGBFunc = CoreEngine::BlendRGBFactorFunc::OneMinusSourceAlpha;
+            return actor;
+        };
+        Render();
+        const int background = Read(glm::vec3(0));
+        const CoreEngine::ECS::Actor upper = createBlended(glm::vec3(3.5f, 1, 0), CoreEngine::ColorRGBA(1, 0, 0, 0.5f));
+        const CoreEngine::ECS::Actor lower = createBlended(glm::vec3(0), CoreEngine::ColorRGBA(0, 0, 0, 0.5f));
+        Render();
+        const int red = Read(glm::vec3(0));
+        const int expected = 128 + background / 4;
+        std::cout << "  orthographic transparent order: " << red << ", expected " << expected << "\n" << std::flush;
+        assert(std::abs(red - expected) <= 3);
+
+        upper.GetComponent<CoreEngine::MeshComponent>()->SetEnabled(false);
+        lower.GetComponent<CoreEngine::MeshComponent>()->SetEnabled(false);
+        planeMesh->SetEnabled(true);
+        mViewerTransform->SetPosition(viewerPosition);
+    }
+
     void OnLoopClient() override {
         if (checked) return;
+        CheckOrthographicTransparentOrder();
+        CheckOrthographicViewDirection();
         CheckMirroredCulling();
         CheckInverseSquareFalloff();
         CheckLightUnits();
@@ -383,4 +465,5 @@ public:
 private:
     CoreEngine::CameraComponent* camera = nullptr;
     CoreEngine::ECS::Actor mPlane;
+    CoreEngine::TransformComponent* mViewerTransform = nullptr;
 };

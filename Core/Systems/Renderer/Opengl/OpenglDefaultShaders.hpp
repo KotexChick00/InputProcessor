@@ -81,6 +81,7 @@ void main()
     //   4. Its own main().
     inline constexpr const char* LIT_FRAGMENT_INPUTS = R"(
 uniform vec3 uViewPosition = vec3(0.0, 0.0, 1.0);
+uniform vec3 uViewDirection = vec3(0.0); // Toward an orthographic camera, zero for a perspective one
 uniform float uExposure = 1.0; // Factor, from the camera's EV
 uniform int uToneMapping = 0;  // ToneMappingSpec: 0 none, 1 Reinhard
 
@@ -136,6 +137,12 @@ in vec2 vTextureCoordinate;
 in vec4 vColor;
 
 out vec4 FragColor;
+
+// Unit direction from a point of the scene to the viewer. An orthographic camera's view lines are parallel.
+vec3 ViewDirection(vec3 position)
+{
+    return dot(uViewDirection, uViewDirection) > 0.0 ? uViewDirection : normalize(uViewPosition - position);
+}
 
 // Depth stored at uv (0..1 in the light's map) of the atlas tile (xy offset, zw scale), clamped half a texel inside
 // the tile so the filtering never reads a neighbor tile.
@@ -423,7 +430,7 @@ void main()
         specularColor *= texture(uMaterial.SpecularTexture, vTextureCoordinate).rgb;
     }
 
-    Surface surface = Surface(normals.Shading, normalize(uViewPosition - vFragPosition), baseColor.rgb, specularColor);
+    Surface surface = Surface(normals.Shading, ViewDirection(vFragPosition), baseColor.rgb, specularColor);
     vec3 color = uAmbient.rgb * uMaterial.Ambient.rgb * baseColor.rgb;
     color += ShadeLights(surface, normals.Mesh);
     FragColor = vec4(ToDisplay(color), baseColor.a);
@@ -587,7 +594,7 @@ void main()
         return;
     }
 
-    Surface surface = Surface(normals.Shading, normalize(uViewPosition - vFragPosition), baseColor.rgb,
+    Surface surface = Surface(normals.Shading, ViewDirection(vFragPosition), baseColor.rgb,
         clamp(metallic, 0.0, 1.0), clamp(roughness, MIN_ROUGHNESS, 1.0));
     // The scene's ambient is a displayed color, unlike the lights
     vec3 light = occlusion * ShadeAmbient(Decode(uAmbient.rgb), surface);

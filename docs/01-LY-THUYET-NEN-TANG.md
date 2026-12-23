@@ -173,7 +173,7 @@ gl_Position = uProjection · uView · uModel · vec4(aPosition, 1.0)
 | Chia phối cảnh | `/ w` | clip → NDC (−1..1) | phần cứng |
 | Viewport | | NDC → pixel | `RendererConfiguration::ViewPortOptions` |
 
-**Phép chiếu phối cảnh** nhận `fovY`, tỉ lệ khung hình, mặt phẳng gần/xa. Vật xa nhỏ hơn vì chia cho `w` (tỉ lệ với khoảng cách). **Phép chiếu trực giao** giữ kích thước không đổi theo khoảng cách (`SetOrthographic(height, near, far)`, bề rộng = `height × aspect`).
+**Phép chiếu phối cảnh** nhận `fovY`, tỉ lệ khung hình, mặt phẳng gần/xa. Vật xa nhỏ hơn vì chia cho `w` (tỉ lệ với khoảng cách). **Phép chiếu trực giao** giữ kích thước không đổi theo khoảng cách (`SetOrthographic(height, near, far)`, bề rộng = `height × aspect`). Tia nhìn của nó song song, nên hướng từ điểm tới người nhìn là một hằng số (`uViewDirection` trong shader lit), không tính từ vị trí camera.
 
 **Tỉ lệ khung hình** lấy từ viewport trước mỗi frame (`RendererSystem::OnUpdate` gọi `SetViewportSize` nếu camera chưa từ chối), nên đổi kích thước cửa sổ không làm méo hình.
 
@@ -264,7 +264,7 @@ Phép này **không giao hoán**: vẽ A rồi B khác vẽ B rồi A. Do đó v
 1. Nhóm 1: duyệt mọi mesh; mesh có `MeshConfigComponent` bật blending thì để sang bên (kèm khoảng cách bình phương tới camera), còn lại vẽ ngay.
 2. Nhóm 2: sắp xếp phần để sang bên theo `RenderOrder` tăng dần, **rồi** khoảng cách giảm dần (xa trước). Vẽ theo thứ tự đó.
 
-Khoảng cách tính từ **tâm hộp bao** của mesh (`MeshComponent::GetBoundsCenter`, đưa sang thế giới bằng ma trận model) tới camera, dùng **bình phương** để khỏi phải khai căn. `RenderOrder` cho phép ép thứ tự bất chấp khoảng cách: lưới nền của Editor dùng `−1` để luôn nằm dưới các gizmo.
+Khoảng cách tính từ **tâm hộp bao** của mesh (`MeshComponent::GetBoundsCenter`, đưa sang thế giới bằng ma trận model) tới camera, dùng **bình phương** để khỏi phải khai căn. `RenderOrder` cho phép ép thứ tự bất chấp khoảng cách: lưới nền của Editor dùng `−1` để luôn nằm dưới các gizmo. Với camera trực giao, "xa trước" là **độ sâu** dọc hướng nhìn (các tia nhìn song song), không phải khoảng cách tới điểm đặt camera.
 
 Danh sách tạm này nằm trong bộ nhớ **per-frame** (xem [mục 9](#9-quản-lý-bộ-nhớ)), không `new` mỗi frame.
 

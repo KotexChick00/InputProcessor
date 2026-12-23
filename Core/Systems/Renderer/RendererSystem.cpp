@@ -83,7 +83,6 @@ namespace CoreEngine
 
         // Group 1: the opaque meshes, drawn right away. The transparent ones (at most one per MeshConfigComponent)
         // are put aside with their distance to the camera.
-        const glm::vec3 viewPosition = state.Camera != nullptr ? state.Camera->GetPosition() : DEFAULT_VIEW_POSITION;
         TransparentDraw* transparentDraws = AllocateTransparentDraws(components.GetComponentCount<MeshConfigComponent>());
         size_t transparentCount = 0;
         for (MeshComponent& mesh : meshes)
@@ -91,7 +90,7 @@ namespace CoreEngine
             const MeshConfigComponent* config = GetEnabledComponent<MeshConfigComponent>(mesh.GetOwner());
             if (config != nullptr && config->BlendOptions.Enabled && transparentDraws != nullptr)
             {
-                transparentDraws[transparentCount++] = {&mesh, config, GetDistanceSquared(mesh, viewPosition)};
+                transparentDraws[transparentCount++] = {&mesh, config, GetSortDistance(mesh, state.Camera)};
                 continue;
             }
             DrawMesh(mesh, config, state);
@@ -104,7 +103,7 @@ namespace CoreEngine
             {
                 return first.Config->RenderOrder < second.Config->RenderOrder;
             }
-            return first.DistanceSquared > second.DistanceSquared;
+            return first.Distance > second.Distance;
         });
         for (size_t index = 0; index < transparentCount; ++index)
         {
@@ -260,6 +259,13 @@ namespace CoreEngine
         {
             shader->SetUniform3f(SHADER_UNIFORM_VIEW_POSITION, viewPosition.x, viewPosition.y, viewPosition.z);
         }
+        if (shader->HasUniform(SHADER_UNIFORM_VIEW_DIRECTION))
+        {
+            // The third row of the view matrix is the camera's back axis in world space.
+            const bool isOrthographic = camera != nullptr && camera->GetProjection() == CameraProjection::Orthographic;
+            const glm::vec3 toViewer = isOrthographic ? glm::vec3(view[0][2], view[1][2], view[2][2]) : glm::vec3(0.f);
+            shader->SetUniform3f(SHADER_UNIFORM_VIEW_DIRECTION, toViewer.x, toViewer.y, toViewer.z);
+        }
     }
 
     void RendererSystem::ApplyToneMapping(IShader* shader, const CameraComponent* camera)
@@ -320,14 +326,19 @@ namespace CoreEngine
         return mTransparentFallback.data();
     }
 
-    float RendererSystem::GetDistanceSquared(const MeshComponent& mesh, const glm::vec3& viewPosition)
+    float RendererSystem::GetSortDistance(const MeshComponent& mesh, const CameraComponent* camera)
     {
         glm::vec3 center = mesh.GetBoundsCenter();
         if (const TransformComponent* transform = GetEnabledComponent<TransformComponent>(mesh.GetOwner()))
         {
             center = glm::vec3(transform->GetModelMatrix() * glm::vec4(center, 1.f));
         }
-        const glm::vec3 offset = center - viewPosition;
+        // Along the parallel view lines of an orthographic camera only the depth says what is in front.
+        if (camera != nullptr && camera->GetProjection() == CameraProjection::Orthographic)
+        {
+            return -(camera->GetViewMatrix() * glm::vec4(center, 1.f)).z;
+        }
+        const glm::vec3 offset = center - (camera != nullptr ? camera->GetPosition() : DEFAULT_VIEW_POSITION);
         return glm::dot(offset, offset);
     }
 
