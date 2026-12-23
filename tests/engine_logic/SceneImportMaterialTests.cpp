@@ -437,6 +437,49 @@ void TestSceneImportCoordinateSets()
     std::filesystem::remove_all(root);
     std::cout << "  -> Coordinate sets PASS!\n";
 }
+
+// File MTL cũ ghi tên ảnh bằng bảng mã ANSI, không phải UTF-8: ảnh vẫn phải tìm được, và khi không có ảnh thì chỉ là một
+// cảnh báo chứ không làm hỏng cả model.
+void TestSceneImportTextureNameEncoding()
+{
+    std::cout << "[RUN] Importing a model whose texture name isn't UTF-8...\n";
+    const std::string triangle = "v 0 0 0\nv 1 0 0\nv 0 1 0\nvt 0 0\nusemtl paint\nf 1/1 2/1 3/1\n";
+    const auto root = WriteModelFiles(
+        "ip_texture_name_encoding",
+        {{"found.obj", "mtllib found.mtl\n" + triangle},
+         {"found.mtl", "newmtl paint\nmap_Kd maps\\caf\xE9.png\n"},
+         {"missing.obj", "mtllib missing.mtl\n" + triangle},
+         {"missing.mtl", "newmtl paint\nmap_Kd th\xE9.png\n"}}
+    );
+    std::filesystem::create_directories(root / "textures");
+    std::ofstream(root / "textures" / u8"café.png") << "only its name matters";
+
+    // Như resource manager thật: đường dẫn là UTF-8, ảnh không có thì trả về nullptr.
+    class ExistingImages : public ConfiguredResources
+    {
+    public:
+        CoreEngine::ITexture* CreateTexture(
+            const std::string& path,
+            CoreEngine::TextureColorSpace colorSpace,
+            const CoreEngine::TextureConfiguration& sampler
+        ) override
+        {
+            const bool exists = std::filesystem::exists(std::u8string(path.begin(), path.end()));
+            return exists ? FromFile(path, colorSpace, sampler) : nullptr;
+        }
+    };
+    ExistingImages resources;
+    Model::AssimpSceneImporter importer(&resources);
+    const auto found = importer.ImportScene((root / "found.obj").string().c_str(), 1000);
+    assert(found && found->Warnings.empty() && found->Textures.size() == 1);
+    assert(found->Textures[0].Source.ends_with("textures/caf\xC3\xA9.png"));
+
+    const auto missing = importer.ImportScene((root / "missing.obj").string().c_str(), 1000);
+    assert(missing && missing->CountMeshes() == 1 && missing->Textures.empty());
+    assert(missing->Warnings.size() == 1 && HasWarning(*missing, "th\xC3\xA9.png' can't be read"));
+    std::filesystem::remove_all(root);
+    std::cout << "  -> Texture name encoding PASS!\n";
+}
 }
 
 std::vector<TestCase> GetSceneImportMaterialTests()
@@ -452,5 +495,6 @@ std::vector<TestCase> GetSceneImportMaterialTests()
         {"SceneImportColladaDiffuseAlpha", TestSceneImportColladaDiffuseAlpha},
         {"SceneImportSkippedMaps", TestSceneImportSkippedMaps},
         {"SceneImportCoordinateSets", TestSceneImportCoordinateSets},
+        {"SceneImportTextureNameEncoding", TestSceneImportTextureNameEncoding},
     };
 }

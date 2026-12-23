@@ -285,7 +285,7 @@ Hai chỗ lật có sẵn trong pipeline: importer (`GltfMeshReader` cho glTF; A
 
 ### Tìm file texture
 
-File FBX thường ghi **đường dẫn tuyệt đối trên máy tác giả**, không tồn tại trên máy khác. `TexturePathResolver::Resolve` thử lần lượt: đường dẫn gốc (tương đối so với thư mục model) → chỉ tên file cạnh model → tên file trong thư mục `textures` cạnh model. `SceneImportTextureFallback` kiểm tra.
+File FBX thường ghi **đường dẫn tuyệt đối trên máy tác giả**, không tồn tại trên máy khác. `TexturePathResolver::Resolve` thử lần lượt: đường dẫn gốc (tương đối so với thư mục model) → chỉ tên file cạnh model → tên file trong thư mục `textures` cạnh model. `SceneImportTextureFallback` kiểm tra. Tên không phải UTF-8 (file MTL, 3DS cũ) được đọc theo Latin-1.
 
 Resource manager còn lưu **một texture cho mỗi đường dẫn** (`mTexturePathCache`), nên nhiều mesh dùng chung ảnh không nạp lại.
 
