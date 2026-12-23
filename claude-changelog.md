@@ -16,7 +16,7 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 
 | Luật (xếp theo lần thay đổi gần nhất, mới nhất trên cùng) | Thêm ở | Đổi ở |
 |---|---|---|
-| Thuộc tính chỉ là dạng khác của giá trị component đang giữ thì nối bằng `SetStored`; phần component giữ mà giá trị đó không nói được thì nối bằng `SetCompanion` (mục "Core architecture", Animation, Properties) | commit này (`44ac7ff`) | commit này (hash chờ điền) (thêm: `SetCompanion`) |
+| Thuộc tính chỉ là dạng khác của giá trị component đang giữ thì nối bằng `SetStored`; phần component giữ mà giá trị đó không nói được thì nối bằng `SetCompanion` (mục "Core architecture", Animation, Properties) | commit này (`44ac7ff`) | commit này (`3562788`) (thêm: `SetCompanion`) |
 | Bóng đèn Directional là cascaded shadow maps: mỗi đèn một ô atlas cho mỗi cascade, ô nhỏ lại khi atlas vượt 16384 texel; giữ `ShadowCascade*` và `CascadedShadowApplication` đạt (mục "Core architecture", Renderer) | commit này (`7e8a5c3`) | chưa có |
 | Xem animation không sửa cảnh: animator nhớ giá trị cũ và `Stop()` trả lại; Editor dừng animator trước khi xuất hoặc đổi cha của node (mục "Core architecture", Animation; mục "Build & test", "Editor") | commit này (`889c2ec`) | commit này (`44ac7ff`) (thêm: Undo và Redo cũng dừng animator; lần chốt tạm gỡ tư thế bằng `SwapSceneValues`), commit này (`56fbba4`) (thêm: nhiều animator dùng chung một giá trị nhớ) |
 | Undo và Redo là `Editor/History`: so cảnh với bản ghi, không giữ con trỏ node hay `EntityID` trần, không include wx, `Panels`, `Window`, `EditorApplication` (mục "Build & test", "Editor") | commit này (`44ac7ff`) | chưa có |
@@ -70,13 +70,13 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 
 ---
 
-## commit này (hash chờ điền): góc Euler nhớ cạnh quaternion được trả lại khi Stop
+## commit này (`3562788`): góc Euler nhớ cạnh quaternion được trả lại khi Stop
 
 Loại: **thêm luật** (mục "Core architecture", Animation, Properties).
 
 Commit gốc của luật nối bằng `SetStored`: `44ac7ff`. Commit code đi kèm (làm trước): `2a882b3`.
 
-| | Trước | Sau (commit này (hash chờ điền)) |
+| | Trước | Sau (commit này (`3562788`)) |
 |---|---|---|
 | Component giữ nhiều hơn giá trị được nhớ | (`44ac7ff`) chỉ có `SetStored`: animator nhớ quaternion, góc Euler component nhớ cạnh nó không được trả lại | thuộc tính giữ phần còn lại được nối bằng `SetCompanion`, `Stop()` trả lại cả hai |
 | Test phải giữ đạt | `AnimatorStopExactRotation` | thêm `AnimatorStopKeepsEulerAngles` |
