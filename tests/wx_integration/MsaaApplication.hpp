@@ -5,6 +5,8 @@
 #include <ECS/ECS.hpp>
 #include <ECS/SystemManager.hpp>
 #include <Systems/Renderer/Components/MeshComponent.hpp>
+#include <Systems/Renderer/Components/MeshMaterialComponent.hpp>
+#include <Systems/Renderer/Material/PbrMaterialData.hpp>
 #include <Systems/Renderer/RendererSystem.hpp>
 #include <iostream>
 #include <vector>
@@ -29,7 +31,8 @@ public:
         CoreEngine::MeshData triangle;
         triangle.Positions = {{-0.8f, -0.8f, 0.f}, {0.8f, -0.6f, 0.f}, {-0.6f, 0.8f, 0.f}};
         triangle.Colors.assign(3, CoreEngine::ColorRGBA(1.f, 1.f, 1.f));
-        CoreEngine::ECS::CreateActor().AddComponent<CoreEngine::MeshComponent>(std::move(triangle));
+        mTriangle = CoreEngine::ECS::CreateActor();
+        mTriangle.AddComponent<CoreEngine::MeshComponent>(std::move(triangle));
     }
 
     void OnLoopClient() override
@@ -50,11 +53,52 @@ public:
         SetTarget(1024, full.Width, full.Height);
         CheckEdges("1024 samples", true);
 
+        SetTarget(4, full.Width, full.Height);
+        mTriangle.GetComponent<CoreEngine::MeshComponent>()->SetEnabled(false);
+        CheckCutout();
+
         checked = true;
         RequestClose();
     }
 
 private:
+    CoreEngine::ECS::Actor mTriangle;
+
+    // The edge an alpha cutoff cuts inside a mesh: a quad over the whole window whose vertex alpha falls below the
+    // cutoff along a slanted line. Each pixel runs the shader once, so the discard alone leaves the edge jagged.
+    void CheckCutout() const
+    {
+        CoreEngine::MeshData quad;
+        quad.Positions = {{-1.f, -1.f, 0.f}, {1.f, -1.f, 0.f}, {1.f, 1.f, 0.f}, {-1.f, 1.f, 0.f}};
+        for (const auto& position : quad.Positions)
+        {
+            quad.Colors.emplace_back(1.f, 1.f, 1.f, 0.5f + 0.3f * position.x + 0.15f * position.y);
+        }
+        quad.Indices = {0, 1, 2, 0, 2, 3};
+        CoreEngine::ECS::Actor actor = CoreEngine::ECS::CreateActor();
+        actor.AddComponent<CoreEngine::MeshComponent>(std::move(quad));
+        auto* material = actor.AddComponent<CoreEngine::MeshMaterialComponent>();
+
+        const auto full = GetRenderer()->GetConfig().ViewPortOptions;
+        const auto check = [&](CoreEngine::BaseLitMaterialData& data, const char* kind) {
+            data.UseVertexColor = true;
+            data.AlphaCutoff = 0.5f;
+            const std::string name = std::string(kind) + " cutout";
+            // Only the edge is partly covered: about a pixel per row
+            assert(CheckEdges((name + ", 4 samples").c_str(), true) < 3 * static_cast<int>(full.Height));
+            SetTarget(1, full.Width, full.Height);
+            CheckEdges((name + ", 1 sample").c_str(), false);
+            SetTarget(4, full.Width, full.Height);
+            // Without a cutoff the alpha of an opaque material is ignored
+            data.AlphaCutoff = 0.f;
+            CheckEdges((std::string(kind) + " without cutoff").c_str(), false);
+        };
+        auto& phong = material->template EmplaceMaterialData<CoreEngine::PhongMaterialData>();
+        phong.Diffuse = {1.f, 1.f, 1.f, 1.f};
+        check(phong, "Phong");
+        check(material->template EmplaceMaterialData<CoreEngine::PbrMaterialData>(), "PBR");
+    }
+
     void SetTarget(unsigned int sampleCount, unsigned int width, unsigned int height) const
     {
         CoreEngine::RendererConfiguration config = GetRenderer()->GetConfig();
@@ -64,7 +108,8 @@ private:
         GetRenderer()->Config(config);
     }
 
-    void CheckEdges(const char* what, bool smooth) const
+    // Returns the number of partly covered pixels.
+    int CheckEdges(const char* what, bool smooth) const
     {
         GetRenderer()->OnUpdate(0.f);
 
@@ -99,5 +144,6 @@ private:
                   << std::flush;
         assert(white > 1000); // The triangle is drawn
         assert(smooth ? partly > 50 : partly == 0);
+        return partly;
     }
 };

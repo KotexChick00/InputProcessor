@@ -5,7 +5,7 @@
 - [KotexChick00/InputProcessor#27](https://github.com/KotexChick00/InputProcessor/pull/27) đã gộp vào `master` (`181df27`). Các sửa lỗi nền và cascaded shadow maps đã gộp qua PR #28 và #29. MSAA làm trên nhánh `claude/busy-blackwell-f6db3f`, chưa push.
 - PR #28 và #29 đã sửa L6 (tỉ lệ bằng 0), L14 (cắt mặt của mesh lật gương), T6 (hướng đèn, camera), T2 và T3 (skybox và hướng nhìn với camera trực giao), T4 và N8 (góc Euler), xem `RA-SOAT-LOGIC.md`.
 - Đã thêm cascaded shadow maps cho đèn Directional (sửa T5): [tài liệu 02](docs/02-KIEN-TRUC-MA-NGUON.md), mục Bóng. Chủ repo đã xem trong Editor: bóng không rung.
-- Đã thêm MSAA 4x (mục 5.4): [tài liệu 02](docs/02-KIEN-TRUC-MA-NGUON.md), mục MSAA. Còn lại: mép của vật liệu MASK vẫn răng cưa (chưa làm alpha-to-coverage), mới chạy trên Windows.
+- Đã thêm MSAA 4x (mục 5.4): [tài liệu 02](docs/02-KIEN-TRUC-MA-NGUON.md), mục MSAA. Mép của vật liệu MASK được làm mịn bằng alpha-to-coverage. Còn lại: mới chạy trên Windows, resolve sang cửa sổ khác `RGBA8` chưa thử được.
 - PR #27 gồm Undo/Redo của Editor, việc sửa phép so sánh số thực (S1 đến S4) và các lỗi nhỏ của Undo/Redo. Chi tiết ở [BAN-GIAO-UNDO-REDO.md](BAN-GIAO-UNDO-REDO.md) và [RA-SOAT-SO-SANH.md](RA-SOAT-SO-SANH.md).
 - Năm bộ test đạt trên Windows (bản Debug), `tools/tidy.ps1` không còn lỗi trên các dòng đã đổi. Repo không có CI.
 - `master` cục bộ có thể cũ hơn `origin/master`: so với `origin/master`.

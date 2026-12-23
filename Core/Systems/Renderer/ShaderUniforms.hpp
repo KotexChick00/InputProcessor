@@ -29,6 +29,10 @@ namespace CoreEngine
     inline constexpr const char* SHADER_UNIFORM_SKYBOX = "uSkybox";
     inline constexpr unsigned int SKYBOX_TEXTURE_UNIT = 0;
 
+    // Set for every mesh whose shader declares it: the output alpha then covers the samples of a cutout's edge
+    // (lit shaders, BaseRendererCommand::SetAlphaToCoverage).
+    inline constexpr const char* SHADER_UNIFORM_ALPHA_TO_COVERAGE = "uAlphaToCoverage"; // bool
+
     // Shadows (Shadow/ShadowRenderer). Depth pass shaders: uModel, the light's uLightSpace (mat4, world to its clip
     // space), and for a point light uLightPosition (vec3) and uFarPlane (float, its range).
     inline constexpr const char* SHADER_UNIFORM_LIGHT_SPACE = "uLightSpace";

@@ -15,6 +15,7 @@ namespace CoreEngine
         void Draw(RenderMode renderMode, unsigned int count, unsigned int start = 0) override;
         void DrawIndex(RenderMode renderMode, unsigned int count, unsigned int start = 0) override;
         void SetViewport(unsigned int x, unsigned int y, unsigned int width, unsigned int height) override;
+        void SetAlphaToCoverage(bool enabled) override;
 
     private:
         OpenglRendererCommand() = default;

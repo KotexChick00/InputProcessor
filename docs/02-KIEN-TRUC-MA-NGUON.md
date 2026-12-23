@@ -484,11 +484,11 @@ Mesh lật gương (định thức của ma trận model âm) đảo chiều cá
 
 Cảnh được vẽ với `RendererConfiguration::SampleCount` mẫu mỗi pixel (mặc định 4, đặt 1 là tắt, quá `GL_MAX_SAMPLES` thì lấy tối đa của GPU). Fragment shader vẫn chạy một lần mỗi pixel; độ phủ và độ sâu lưu theo từng mẫu (*Real-Time Rendering* ấn bản 4, mục 5.4.2).
 
-- `RendererSystem` vẽ vào một `IFrameMultisampleBuffer` (renderbuffer `RGBA8` và `DEPTH24_STENCIL8` đa mẫu) rồi `Resolve()` (`glBlitFramebuffer`) ra framebuffer cửa sổ ở cuối `OnUpdate`. Cửa sổ vẫn một mẫu mỗi pixel, kể cả cửa sổ được inject.
+- `RendererSystem` vẽ vào một `IFrameMultisampleBuffer` (renderbuffer `RGBA8` và `DEPTH24_STENCIL8` đa mẫu) rồi `Resolve()` ra framebuffer cửa sổ ở cuối `OnUpdate`. Resolve đi hai bước `glBlitFramebuffer`: lấy trung bình vào một renderbuffer `RGBA8` một mẫu, rồi chép sang cửa sổ. OpenGL chỉ cho resolve giữa hai framebuffer cùng định dạng, còn cửa sổ có thể dùng định dạng khác (ví dụ 10 bit mỗi kênh). Cửa sổ vẫn một mẫu mỗi pixel, kể cả cửa sổ được inject.
 - Framebuffer này được bind sau lượt vẽ bóng, và được tạo lại khi viewport hoặc số mẫu đổi. Không tạo được thì vẽ thẳng ra cửa sổ, ghi cảnh báo, không thử lại cho tới lần đổi kế.
 - Tone mapping và mã hóa gamma nằm cuối shader lit nên chạy trước khi resolve. Resolve lấy trung bình màu đã mã hóa, nên pixel ở mép hơi tối hơn so với trung bình trong không gian tuyến tính.
-- Mép cắt bởi alpha cutoff (vật liệu MASK) vẫn răng cưa: `discard` bỏ cả pixel. Muốn khử cần alpha-to-coverage (chưa làm).
-- Mới chạy trên Windows. Trên driver đòi định dạng màu của hai framebuffer giống hệt nhau khi resolve (cửa sổ không phải `RGBA8`) thì blit sẽ lỗi.
+- Mép cắt bởi alpha cutoff (vật liệu MASK): `discard` bỏ cả pixel nên MSAA không tự làm mịn. Khi vẽ đa mẫu, `RendererSystem` bật alpha-to-coverage (`BaseRendererCommand::SetAlphaToCoverage`) và `uAlphaToCoverage` cho mesh có `IMaterialData::HasAlphaTest()`, không blend; hai shader lit đổi alpha ra thành phần pixel nằm trên ngưỡng (`AlphaTest` trong `OpenglDefaultShaders.hpp`: `(alpha - cutoff) / fwidth(alpha) + 0.5`), GPU đổi nó thành số mẫu được phủ. Tắt MSAA thì `discard` như cũ. Shader riêng muốn có phải khai `uAlphaToCoverage`.
+- Mới chạy trên Windows, và máy đó không có cửa sổ 10 bit để thử riêng bước resolve sang định dạng khác.
 - Kiểm bằng `MsaaApplication` và `ShadowMapFailureApplication` (`test_wx_integration`). Cài đặt tham khảo (MIT, không chép mã): three.js `WebGLTextures.js`, Godot `render_scene_buffers_gles3.cpp`.
 
 ### Bóng

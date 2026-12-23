@@ -80,6 +80,7 @@ namespace CoreEngine
         {
             sceneTarget->Bind();
         }
+        state.IsMultisampled = sceneTarget != nullptr;
         GetRendererCommand()->ClearBuffers(ClearBufferMasks::Color | ClearBufferMasks::Depth);
 
         // The sky first, behind everything drawn after it
@@ -213,12 +214,29 @@ namespace CoreEngine
             );
         }
 
+        // A cutout's edge: the alpha its shader outputs covers samples. A blending mesh uses that alpha to blend instead.
+        const bool alphaToCoverage = state.IsMultisampled && state.BoundHasAlphaToCoverage && material != nullptr &&
+            material->GetMaterialData() != nullptr && material->GetMaterialData()->HasAlphaTest() &&
+            !(config != nullptr ? config->BlendOptions : mConfiguration.BlendOptions).Enabled;
+        if (state.BoundHasAlphaToCoverage)
+        {
+            shader->SetUniform1i(SHADER_UNIFORM_ALPHA_TO_COVERAGE, alphaToCoverage ? 1 : 0);
+        }
+        if (alphaToCoverage)
+        {
+            GetRendererCommand()->SetAlphaToCoverage(true);
+        }
+
         mesh.GetVertexBuffer()->Bind();
         mesh.GetIndexBuffer()->Bind();
         GetRendererCommand()->DrawIndex(RenderMode::Triangles, static_cast<unsigned int>(mesh.GetIndexCount()));
         mesh.GetIndexBuffer()->UnBind();
         mesh.GetVertexBuffer()->UnBind();
 
+        if (alphaToCoverage)
+        {
+            GetRendererCommand()->SetAlphaToCoverage(false);
+        }
         if (hasOwnStates)
         {
             ApplyDefaultRenderStates(); // Only this draw uses these states
@@ -265,6 +283,7 @@ namespace CoreEngine
         state.BoundShader = shader;
         state.BoundHasModel = shader->HasUniform(SHADER_UNIFORM_MODEL);
         state.BoundHasNormalMatrix = shader->HasUniform(SHADER_UNIFORM_NORMAL_MATRIX);
+        state.BoundHasAlphaToCoverage = shader->HasUniform(SHADER_UNIFORM_ALPHA_TO_COVERAGE);
 
         // A program keeps its uniforms: the camera and the LightBlock binding are set once per frame per shader.
         if (std::find(mFrameUniformShaders.begin(), mFrameUniformShaders.end(), shader) == mFrameUniformShaders.end())

@@ -82,6 +82,8 @@ namespace CoreEngine
             CameraComponent* Camera = nullptr; // CameraManager's main camera, null = identity View/Projection
             bool BoundHasModel = false;        // The bound shader declares uModel
             bool BoundHasNormalMatrix = false; // The bound shader declares uNormalMatrix
+            bool BoundHasAlphaToCoverage = false; // The bound shader declares uAlphaToCoverage
+            bool IsMultisampled = false;          // The scene is drawn with several samples per pixel
         };
 
         // A transparent mesh waiting for the second group (sorted by Config->RenderOrder, then distance), with its
