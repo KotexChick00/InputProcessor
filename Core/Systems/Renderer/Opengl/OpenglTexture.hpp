@@ -12,7 +12,7 @@ namespace CoreEngine
         static void* operator new(size_t size);
         static void operator delete(void* memory);
 
-        OpenglTexture(GLuint textId);
+        OpenglTexture(GLuint textId, const TextureConfiguration& sampler);
         ~OpenglTexture();
 
         // Return the native OpenGL texture id
@@ -26,10 +26,24 @@ namespace CoreEngine
         GLuint mTextureIdx;
 
     public:
-        static OpenglTexture* FromFile(const std::string& file, TextureColorSpace colorSpace);
-        static OpenglTexture* FromMemory(const unsigned char* data, unsigned int size, TextureColorSpace colorSpace);
+        // file: a UTF-8 path
+        static OpenglTexture* FromFile(
+            const std::string& file, TextureColorSpace colorSpace, const TextureConfiguration& sampler
+        );
+        static OpenglTexture* FromMemory(
+            const unsigned char* data,
+            unsigned int size,
+            TextureColorSpace colorSpace,
+            const TextureConfiguration& sampler
+        );
 
     private:
-        static OpenglTexture* Upload(unsigned char* pixels, int width, int height, TextureColorSpace colorSpace);
+        static OpenglTexture* Upload(
+            unsigned char* pixels,
+            int width,
+            int height,
+            TextureColorSpace colorSpace,
+            const TextureConfiguration& sampler
+        );
     };
 }

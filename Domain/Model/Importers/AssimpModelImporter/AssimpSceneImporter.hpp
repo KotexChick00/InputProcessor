@@ -7,7 +7,7 @@
 
 #include <map>
 #include <string>
-#include <tuple>
+#include <utility>
 #include <vector>
 
 namespace Model {
@@ -38,10 +38,10 @@ namespace Model {
 
 	private:
 		CoreEngine::BaseResourceManager* mResourceManager;
-		// Texture tạo từ bộ nhớ trong lần đọc này: ảnh nhúng, và ảnh ngoài (theo đường dẫn) có wrap khác Repeat.
-		// Wrap thuộc về texture chứ không thuộc ảnh: một ảnh dùng với hai cách wrap cần hai texture.
-		using TextureKey = std::tuple<const aiTexture*, std::string, CoreEngine::WrapMethod, CoreEngine::WrapMethod>;
-		std::map<TextureKey, CoreEngine::ITexture*> mSampledTextures;
+		// Texture của các ảnh nhúng trong lần đọc này. Cách lấy mẫu thuộc về texture chứ không thuộc ảnh: một ảnh dùng với hai
+		// cách cần hai texture. Ảnh ngoài không cần nhớ: CreateTexture đã dùng chung.
+		std::map<std::pair<const aiTexture*, CoreEngine::TextureConfiguration>, CoreEngine::ITexture*>
+			mEmbeddedTextures;
 		std::unique_ptr<ImportedScene> mResult; // của lần đọc này
 	};
 }

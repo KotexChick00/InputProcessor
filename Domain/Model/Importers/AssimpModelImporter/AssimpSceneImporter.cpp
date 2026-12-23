@@ -9,8 +9,6 @@
 #include <cmath>
 #include <filesystem>
 #include <format>
-#include <fstream>
-#include <iterator>
 #include <optional>
 #include <vector>
 
@@ -37,12 +35,6 @@ namespace Model {
 		bool IsIdentity(const aiUVTransform& transform) {
 			return transform.mTranslation == aiVector2D(0.0f, 0.0f) && transform.mScaling == aiVector2D(1.0f, 1.0f)
 				&& transform.mRotation == 0.0f;
-		}
-
-		// Rỗng nếu không đọc được.
-		std::vector<unsigned char> ReadFileBytes(const std::string& path) {
-			std::ifstream file(PathFromUtf8(path), std::ios::binary);
-			return std::vector<unsigned char>(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
 		}
 
 		size_t CountNodes(const aiNode* node) {
@@ -106,7 +98,7 @@ namespace Model {
 		: mResourceManager(resourceManager) {}
 
 	std::unique_ptr<ImportedScene> AssimpSceneImporter::ImportScene(const char* file, size_t maxEntities) {
-		mSampledTextures.clear(); // Con trỏ texture của Assimp thuộc scene của lần đọc này.
+		mEmbeddedTextures.clear(); // Con trỏ texture của Assimp thuộc scene của lần đọc này.
 		if (!file || !*file) return nullptr;
 
 		Assimp::Importer importer;
@@ -404,16 +396,6 @@ namespace Model {
 		CoreEngine::TextureConfiguration configuration;
 		configuration.WrapSMethod = ToWrapMethod(wrap[0]);
 		configuration.WrapTMethod = ToWrapMethod(wrap[1]);
-		// create chỉ được gọi khi cặp (ảnh, wrap) này chưa có texture.
-		const auto getSampled = [&](const aiTexture* embedded, const std::string& path, const auto& create) {
-			auto [entry, inserted] = mSampledTextures.try_emplace({ embedded, path, configuration.WrapSMethod, configuration.WrapTMethod }, nullptr);
-			if (inserted) {
-				entry->second = create();
-				if (entry->second) entry->second->Config(configuration);
-			}
-			return entry->second;
-		};
-
 		CoreEngine::ITexture* texture = nullptr;
 		std::string texturePath;
 		std::string embeddedSource; // chỉ với ảnh nhúng
@@ -430,21 +412,21 @@ namespace Model {
 				return nullptr;
 			}
 			texturePath = name.C_Str();
-			texture = getSampled(embedded, std::string(), [&] {
-				return mResourceManager->CreateTextureFromMemory(reinterpret_cast<const unsigned char*>(embedded->pcData), embedded->mWidth);
-			});
+			auto [entry, isNew] = mEmbeddedTextures.try_emplace({ embedded, configuration }, nullptr);
+			if (isNew) {
+				entry->second = mResourceManager->CreateTextureFromMemory(
+					reinterpret_cast<const unsigned char*>(embedded->pcData),
+					embedded->mWidth,
+					CoreEngine::TextureColorSpace::Linear,
+					configuration
+				);
+			}
+			texture = entry->second;
 			embeddedSource = EmbeddedTextureSource(name.C_Str());
 		} else {
 			texturePath = TexturePathResolver::Resolve(PathFromUtf8(directory), name.C_Str());
-			if (configuration.WrapSMethod == CoreEngine::WrapMethod::Repeat && configuration.WrapTMethod == CoreEngine::WrapMethod::Repeat) {
-				texture = mResourceManager->CreateTexture(texturePath);
-			} else {
-				// CreateTexture dùng chung một texture cho mỗi đường dẫn (cả với Editor): đổi wrap của nó sẽ đổi mọi nơi khác.
-				texture = getSampled(nullptr, texturePath, [&] {
-					const std::vector<unsigned char> bytes = ReadFileBytes(texturePath);
-					return mResourceManager->CreateTextureFromMemory(bytes.data(), static_cast<unsigned int>(bytes.size()));
-				});
-			}
+			texture =
+				mResourceManager->CreateTexture(texturePath, CoreEngine::TextureColorSpace::Linear, configuration);
 		}
 		if (!texture) {
 			mResult->Warn(std::format("material '{}': the image '{}' can't be read", materialName, texturePath));

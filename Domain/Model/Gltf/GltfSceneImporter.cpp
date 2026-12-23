@@ -16,8 +16,6 @@
 #include <cmath>
 #include <exception>
 #include <format>
-#include <fstream>
-#include <iterator>
 #include <limits>
 #include <map>
 #include <optional>
@@ -76,11 +74,6 @@ namespace Model {
 			case GltfAnimationWrap::PingPong: return AnimationWrap::PingPong;
 			default:                          return AnimationWrap::Loop;
 			}
-		}
-
-		using SamplerKey = std::tuple<WrapMethod, WrapMethod, MinFilterMethod, MagFilterMethod>;
-		SamplerKey ToKey(const TextureConfiguration& sampler) {
-			return { sampler.WrapSMethod, sampler.WrapTMethod, sampler.MinFilter, sampler.MagFilter };
 		}
 
 		glm::mat4 Compose(const glm::vec3& position, const glm::quat& rotation, const glm::vec3& scale) {
@@ -483,7 +476,7 @@ namespace Model {
 				}
 				const TextureConfiguration sampler = texture.Sampler >= 0 ? ToTextureConfiguration(mDocument.Samplers[static_cast<size_t>(texture.Sampler)]) : TextureConfiguration();
 				// Một ảnh có thể vừa là màu vừa là số đo: mỗi không gian màu là một texture riêng.
-				auto [entry, isNew] = mTextures.try_emplace({ texture.Source, ToKey(sampler), colorSpace });
+				auto [entry, isNew] = mTextures.try_emplace({ texture.Source, sampler, colorSpace });
 				if (isNew) {
 					try {
 						entry->second = CreateTexture(texture.Source, sampler, colorSpace);
@@ -506,42 +499,21 @@ namespace Model {
 				if (image.BufferView >= 0 || GltfUri::IsDataUri(image.Uri)) {
 					result.Source = std::format("embedded image {}", imageIndex);
 					result.EmbeddedBytes = GetEmbeddedBytes(imageIndex);
-					result.Texture = CreateFromBytes(*result.EmbeddedBytes, sampler, colorSpace, result.Source);
-					return result;
+					const std::vector<unsigned char>& bytes = *result.EmbeddedBytes;
+					if (!bytes.empty() && bytes.size() <= static_cast<size_t>(std::numeric_limits<int>::max())) {
+						result.Texture = mResourceManager->CreateTextureFromMemory(
+							bytes.data(), static_cast<unsigned int>(bytes.size()), colorSpace, sampler
+						);
+					}
+				} else {
+					result.Source = FindImageFile(image.Uri);
+					std::error_code error;
+					if (!std::filesystem::is_regular_file(PathFromUtf8(result.Source), error))
+						throw GltfError("the image '" + result.Source + "' does not exist");
+					result.Texture = mResourceManager->CreateTexture(result.Source, colorSpace, sampler);
 				}
-				result.Source = FindImageFile(image.Uri);
-				std::error_code error;
-				if (!std::filesystem::is_regular_file(PathFromUtf8(result.Source), error)) throw GltfError("the image '" + result.Source + "' does not exist");
-				// OpenglTexture::FromFile mở file bằng bảng mã ANSI của Windows, nên không thấy file có chữ ngoài ASCII trong đường dẫn.
-				const bool isAscii = std::all_of(result.Source.begin(), result.Source.end(), [](char character) { return static_cast<unsigned char>(character) < 0x80; });
-				if (isAscii && ToKey(sampler) == ToKey(TextureConfiguration())) {
-					result.Texture = mResourceManager->CreateTexture(result.Source, colorSpace);
-					if (!result.Texture) throw GltfError("the image '" + result.Source + "' can't be read");
-					return result;
-				}
-				// CreateTexture dùng chung một texture cho mỗi đường dẫn và không gian màu (cả với Editor): đổi cách lấy mẫu của nó
-				// sẽ đổi mọi nơi khác.
-				std::ifstream stream(PathFromUtf8(result.Source), std::ios::binary);
-				const std::vector<unsigned char> bytes{ std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>() };
-				result.Texture = CreateFromBytes(bytes, sampler, colorSpace, result.Source);
+				if (!result.Texture) throw GltfError("the image '" + result.Source + "' can't be read");
 				return result;
-			}
-
-			CoreEngine::ITexture* CreateFromBytes(
-				const std::vector<unsigned char>& bytes,
-				const TextureConfiguration& sampler,
-				TextureColorSpace colorSpace,
-				const std::string& name
-			) {
-				CoreEngine::ITexture* texture = nullptr;
-				if (!bytes.empty() && bytes.size() <= static_cast<size_t>(std::numeric_limits<int>::max())) {
-					texture = mResourceManager->CreateTextureFromMemory(
-						bytes.data(), static_cast<unsigned int>(bytes.size()), colorSpace
-					);
-				}
-				if (!texture) throw GltfError("the image '" + name + "' can't be read");
-				texture->Config(sampler);
-				return texture;
 			}
 
 			std::shared_ptr<const std::vector<unsigned char>> GetEmbeddedBytes(int imageIndex) {
@@ -581,7 +553,7 @@ namespace Model {
 			// Những gì đã đọc, để vật liệu và ảnh dùng chung chỉ được tạo một lần. Ảnh nạp lỗi cũng được nhớ (Texture là nullptr).
 			std::vector<std::optional<ImportedMaterial>> mMaterials;
 			std::optional<ImportedMaterial> mDefaultMaterial;
-			std::map<std::tuple<int, SamplerKey, TextureColorSpace>, ImportedTexture> mTextures;
+			std::map<std::tuple<int, TextureConfiguration, TextureColorSpace>, ImportedTexture> mTextures;
 			std::map<int, std::shared_ptr<const std::vector<unsigned char>>> mEmbeddedImages;
 		};
 	}

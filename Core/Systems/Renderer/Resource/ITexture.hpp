@@ -1,6 +1,7 @@
 #pragma once
 #include <pch.h>
 #include <Systems/Renderer/Resource/IShader.hpp>
+#include <compare>
 
 namespace CoreEngine
 {
@@ -54,6 +55,8 @@ namespace CoreEngine
             , MagFilter(MagFilterMethod::BiLinear)
         {
         }
+
+        auto operator<=>(const TextureConfiguration&) const = default; // Part of the key of the texture caches
     };
 
     // What the shader reads from a texture. An image of colors (sRGB encoded, as nearly all are) can be read either way;
@@ -71,6 +74,8 @@ namespace CoreEngine
     public:
         virtual ~ITexture() = default;
 
+        // Changes how the texture is sampled for everyone who uses it. A texture from BaseResourceManager::CreateTexture
+        // may be shared: ask that function for one with the other sampler instead.
         virtual void Config(const TextureConfiguration& config) = 0;
 
         virtual TextureID GetTextureId() const = 0;

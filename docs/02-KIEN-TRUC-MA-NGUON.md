@@ -335,7 +335,7 @@ classDiagram
     class BaseResourceManager {
         <<abstract>>
         +CreateShader()
-        +CreateTexture(file)
+        +CreateTexture(file, colorSpace, sampler)
         +CreateCubeMapFromFile(file)
         +CreateVertexBuffer()
         +CreateUniformBuffer()
@@ -399,7 +399,7 @@ Vai trò:
 |---|---|
 | `RendererSystem` | mặt tiền độc lập API: duyệt `MeshComponent`, kết hợp transform/material/config/camera/đèn, vẽ |
 | `IRendererPlatform` | mọi thứ phụ thuộc API: trạng thái render, clear/viewport, mã nguồn shader dựng sẵn, các manager |
-| `BaseResourceManager` | tạo và **sở hữu** buffer/shader/texture/cubemap; tra theo id; chia sẻ texture theo đường dẫn **và không gian màu** |
+| `BaseResourceManager` | tạo và **sở hữu** buffer/shader/texture/cubemap; tra theo id; chia sẻ texture theo đường dẫn, **không gian màu và cách lấy mẫu** (`TextureConfiguration`) |
 | `CameraManager` | camera chính (đặt tường minh, hoặc camera bật đầu tiên) |
 | `LightManager` | gom đèn thành `LightBlockData`; đèn mặc định nếu cảnh không có đèn; cấp ô bóng; giữ ambient và `ShadowSettings` (cấu hình **chung cho cả cảnh**) |
 | `BaseFrameBufferManager` | tạo framebuffer: `IFrameColorBuffer` (texture màu), `IFrameDepthBuffer` (texture độ sâu, **mặc định không stencil**: atlas bóng; `CreateDepthFrameBuffer(w, h, true)` tạo một texture `DEPTH24_STENCIL8` gộp cả hai, `HasStencil()` báo có hay không), `IFrameDepthCubeBuffer` (mảng cubemap độ sâu, vẽ từng mặt: bóng đèn Point) |
@@ -649,7 +649,7 @@ flowchart LR
 - **Ảnh.** URI tương đối (kể cả bắt đầu bằng `../`) được tìm bằng `TexturePathResolver`. URI là đường dẫn mạng, đường dẫn tuyệt đối hay `http:` không được mở; importer chỉ tìm tên file của nó cạnh model. Ảnh không đọc được chỉ làm mất texture đó, kèm cảnh báo.
 - **Cường độ đèn** nằm riêng ở `ImportedLight::Intensity`. Assimp thì nhân sẵn vào `Color`.
 - `ImportedScene::Textures` ghi nguồn, byte gốc của ảnh nhúng và cách lấy mẫu của mỗi texture, đủ để xuất lại. Cả hai importer đều điền.
-- **Đường dẫn ảnh có chữ ngoài ASCII** (`ảnh gỗ.png`): importer tự đọc byte rồi gọi `CreateTextureFromMemory`, vì `OpenglTexture::FromFile` mở file bằng bảng mã ANSI của Windows nên không thấy nó.
+- **Ảnh ngoài luôn đi qua `CreateTexture`**, kèm không gian màu và cách lấy mẫu: resource manager giữ một texture cho mỗi bộ ba đó, nên importer không tự đọc file và không đổi cách lấy mẫu của texture mà Editor đang dùng. Đường dẫn là UTF-8; `OpenglTexture.cpp` bật `STBI_WINDOWS_UTF8` để `ảnh gỗ.png` mở được cả khi bảng mã của máy không phải UTF-8.
 
 ### Exporter glTF
 

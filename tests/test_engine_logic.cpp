@@ -27,6 +27,7 @@
 #include <fstream>
 #include <iterator>
 #include <stdexcept>
+#include <tuple>
 #include <variant>
 #include <wx/defs.h>
 #include <Model/Importers/AssimpModelImporter/AssimpModelImporter.hpp>
@@ -374,7 +375,9 @@ public:
     CoreEngine::ICubeMap* CreateCubeMapFromFaces(const CoreEngine::CubeMapFaceImages&) override { return nullptr; }
     CoreEngine::IUniformBuffer* CreateUniformBuffer() override { return nullptr; }
     CoreEngine::ITexture* CreateTexture(
-        const std::string& path, CoreEngine::TextureColorSpace = CoreEngine::TextureColorSpace::Linear
+        const std::string& path,
+        CoreEngine::TextureColorSpace = CoreEngine::TextureColorSpace::Linear,
+        const CoreEngine::TextureConfiguration& = {}
     ) override
     {
         assert(std::filesystem::exists(path));
@@ -385,7 +388,8 @@ public:
     CoreEngine::ITexture* CreateTextureFromMemory(
         const unsigned char* data,
         unsigned int size,
-        CoreEngine::TextureColorSpace = CoreEngine::TextureColorSpace::Linear
+        CoreEngine::TextureColorSpace = CoreEngine::TextureColorSpace::Linear,
+        const CoreEngine::TextureConfiguration& = {}
     ) override
     {
         assert(size > 8 && data[0] == 0x89 && data[1] == 'P' && data[2] == 'N' && data[3] == 'G');
@@ -969,7 +973,7 @@ void TestSceneImportAlphaBlending() {
     std::cout << "  -> Alpha blending PASS!\n";
 }
 
-// Texture nhớ cấu hình được đặt, mỗi lần nạp trả về một texture riêng: để biết importer đặt wrap nào cho texture nào.
+// Texture nhớ cách lấy mẫu của nó.
 class ConfiguredTexture : public CoreEngine::ITexture {
 public:
     CoreEngine::TextureConfiguration Applied;
@@ -978,33 +982,55 @@ public:
     CoreEngine::TextureID GetTextureId() const override { return 1; }
 };
 
+// Mỗi texture nhớ cách lấy mẫu và không gian màu được yêu cầu, để biết importer xin gì cho ảnh nào. Như resource manager
+// thật: một texture cho mỗi (file, không gian màu, cách lấy mẫu), và một texture mới cho mỗi lần tạo từ bộ nhớ.
 class ConfiguredResources : public TestResources {
 public:
     std::vector<std::unique_ptr<ConfiguredTexture>> Created;
     CoreEngine::ITexture* CreateTexture(
-        const std::string& path, CoreEngine::TextureColorSpace colorSpace = CoreEngine::TextureColorSpace::Linear
+        const std::string& path,
+        CoreEngine::TextureColorSpace colorSpace = CoreEngine::TextureColorSpace::Linear,
+        const CoreEngine::TextureConfiguration& sampler = {}
     ) override
     {
         TestResources::CreateTexture(path);
-        return Add(colorSpace);
+        return FromFile(path, colorSpace, sampler);
     }
     CoreEngine::ITexture* CreateTextureFromMemory(
         const unsigned char* data,
         unsigned int size,
-        CoreEngine::TextureColorSpace colorSpace = CoreEngine::TextureColorSpace::Linear
+        CoreEngine::TextureColorSpace colorSpace = CoreEngine::TextureColorSpace::Linear,
+        const CoreEngine::TextureConfiguration& sampler = {}
     ) override
     {
         TestResources::CreateTextureFromMemory(data, size);
-        return Add(colorSpace);
+        return Add(colorSpace, sampler);
     }
 
 protected:
-    CoreEngine::ITexture* Add(CoreEngine::TextureColorSpace colorSpace)
+    CoreEngine::ITexture* FromFile(
+        const std::string& path,
+        CoreEngine::TextureColorSpace colorSpace,
+        const CoreEngine::TextureConfiguration& sampler
+    )
+    {
+        auto [entry, isNew] = mFiles.try_emplace({path, colorSpace, sampler}, nullptr);
+        if (isNew) entry->second = Add(colorSpace, sampler);
+        return entry->second;
+    }
+    CoreEngine::ITexture* Add(CoreEngine::TextureColorSpace colorSpace, const CoreEngine::TextureConfiguration& sampler)
     {
         ConfiguredTexture* texture = Created.emplace_back(std::make_unique<ConfiguredTexture>()).get();
         texture->ColorSpace = colorSpace;
+        texture->Applied = sampler;
         return texture;
     }
+
+private:
+    std::map<
+        std::tuple<std::string, CoreEngine::TextureColorSpace, CoreEngine::TextureConfiguration>,
+        CoreEngine::ITexture*>
+        mFiles;
 };
 
 // wrapS/wrapT của sampler glTF được đặt cho texture. Trong texture_wrap.gltf một ảnh dùng nhiều sampler: mỗi cách wrap
@@ -1242,7 +1268,9 @@ void TestSceneImportWarnings()
     class NoImages : public TestResources
     {
     public:
-        CoreEngine::ITexture* CreateTexture(const std::string&, CoreEngine::TextureColorSpace) override
+        CoreEngine::ITexture* CreateTexture(
+            const std::string&, CoreEngine::TextureColorSpace, const CoreEngine::TextureConfiguration&
+        ) override
         {
             return nullptr;
         }
@@ -1387,7 +1415,9 @@ class NormalMapResources : public TestResources {
 public:
     std::vector<std::string> Files;
     CoreEngine::ITexture* CreateTexture(
-        const std::string& path, CoreEngine::TextureColorSpace = CoreEngine::TextureColorSpace::Linear
+        const std::string& path,
+        CoreEngine::TextureColorSpace = CoreEngine::TextureColorSpace::Linear,
+        const CoreEngine::TextureConfiguration& = {}
     ) override
     {
         Files.push_back(path);
@@ -2432,13 +2462,13 @@ void TestGltfImportTextures() {
     {
         ConfiguredResources resources;
         const auto scene = load(baseColor + R"("samplers":[{"minFilter":9728,"magFilter":9728}],"images":[{"uri":"texture.png"}])", resources);
-        assert(scene && scene->Textures.size() == 1 && resources.externalCount == 0 && resources.embeddedCount == 1);
+        assert(scene && scene->Textures.size() == 1 && resources.externalCount == 1 && resources.embeddedCount == 0);
         const auto& applied = resources.Created[0]->Applied;
         assert(applied.MinFilter == MinFilterMethod::Nearest && applied.MagFilter == MagFilterMethod::Nearest && applied.WrapSMethod == WrapMethod::Repeat);
         assert(scene->Textures[0].Sampler.MinFilter == MinFilterMethod::Nearest && !scene->Textures[0].EmbeddedBytes);
     }
     {
-        // Sampler nêu đúng các giá trị mặc định: dùng chung texture theo đường dẫn với Editor.
+        // Sampler nêu đúng các giá trị mặc định: dùng chung texture với Editor, vốn không nêu sampler.
         ConfiguredResources resources;
         const auto scene = load(baseColor + R"("samplers":[{"minFilter":9987,"magFilter":9729,"wrapS":10497}],"images":[{"uri":"texture.png"}])", resources);
         assert(scene && resources.externalCount == 1 && resources.embeddedCount == 0);
@@ -2491,13 +2521,18 @@ void TestGltfImportTextures() {
 class AcceptingResources : public ConfiguredResources {
 public:
     CoreEngine::ITexture* CreateTexture(
-        const std::string&, CoreEngine::TextureColorSpace = CoreEngine::TextureColorSpace::Linear
+        const std::string&,
+        CoreEngine::TextureColorSpace = CoreEngine::TextureColorSpace::Linear,
+        const CoreEngine::TextureConfiguration& = {}
     ) override
     {
         return &texture;
     }
     CoreEngine::ITexture* CreateTextureFromMemory(
-        const unsigned char*, unsigned int, CoreEngine::TextureColorSpace = CoreEngine::TextureColorSpace::Linear
+        const unsigned char*,
+        unsigned int,
+        CoreEngine::TextureColorSpace = CoreEngine::TextureColorSpace::Linear,
+        const CoreEngine::TextureConfiguration& = {}
     ) override
     {
         return &texture;
@@ -2685,24 +2720,25 @@ void TestGltfWriterRoundTrip() {
     std::cout << "  -> glTF writer PASS!\n";
 }
 
-// Resource manager nhận ảnh bất kỳ, trừ đường dẫn có chữ ngoài ASCII: OpenglTexture::FromFile mở file bằng bảng mã ANSI nên
-// không nạp được chúng.
+// Resource manager nhận ảnh bất kỳ.
 class ExportResources : public ConfiguredResources {
 public:
     CoreEngine::ITexture* CreateTexture(
-        const std::string& path, CoreEngine::TextureColorSpace colorSpace = CoreEngine::TextureColorSpace::Linear
+        const std::string& path,
+        CoreEngine::TextureColorSpace colorSpace = CoreEngine::TextureColorSpace::Linear,
+        const CoreEngine::TextureConfiguration& sampler = {}
     ) override
     {
-        const bool isAscii = std::all_of(path.begin(), path.end(), [](unsigned char character) { return character < 0x80; });
-        return isAscii ? Add(colorSpace) : nullptr;
+        return FromFile(path, colorSpace, sampler);
     }
     CoreEngine::ITexture* CreateTextureFromMemory(
         const unsigned char*,
         unsigned int,
-        CoreEngine::TextureColorSpace colorSpace = CoreEngine::TextureColorSpace::Linear
+        CoreEngine::TextureColorSpace colorSpace = CoreEngine::TextureColorSpace::Linear,
+        const CoreEngine::TextureConfiguration& sampler = {}
     ) override
     {
-        return Add(colorSpace);
+        return Add(colorSpace, sampler);
     }
 };
 
