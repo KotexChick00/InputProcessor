@@ -27,12 +27,14 @@ namespace CoreEngine
         // --- Local rotation ---
         CORE_FORCE_INLINE const glm::quat& GetRotation() const { return mRotation; }
         void SetRotation(const glm::quat& rotation);
-        // Euler angles in radians (pitch around X, yaw around Y, roll around Z).
+        // Euler angles in radians (pitch around X, yaw around Y, roll around Z). Many angles give one rotation: the getter
+        // gives the ones set here as long as the rotation stays theirs (120 or 360 degrees of yaw stay). A rotation set
+        // another way moves them to the angles of it nearest to the ones before, so many small turns add up.
         void SetRotationEuler(const glm::vec3& eulerRadians);
         glm::vec3 GetRotationEuler() const;
         // Rotates by angleRadians around an axis of the entity's local space.
         void Rotate(float angleRadians, const glm::vec3& localAxis);
-        // Turns the entity so its forward (-Z) points along forward (world space), keeping its up close to up.
+        // Turns the entity so GetForward() is forward (world space), keeping its up close to up.
         // Cameras look and lights shine along the forward. A zero forward is ignored.
         void SetForward(const glm::vec3& forward, const glm::vec3& up = glm::vec3(0.f, 1.f, 0.f));
         // Turns the entity to look at target (world space) from its world position.
@@ -45,6 +47,7 @@ namespace CoreEngine
 
         // --- World space ---
         glm::vec3 GetWorldPosition() const;
+        // This and SetWorldMatrix change nothing under a parent whose matrix has no inverse (a scale of 0).
         void SetWorldPosition(const glm::vec3& position);
         // The parents' rotations combined with this one (their scale is ignored).
         glm::quat GetWorldRotation() const;
@@ -53,6 +56,9 @@ namespace CoreEngine
         void SetWorldMatrix(const glm::mat4& world);
 
         // --- Directions (world space, normalized) ---
+        // The local axes as the model matrix places them, with the parents' and this scale: a light shines the way the
+        // meshes beside it are turned, also under a mirroring or non-uniform scale (the three need not be at right
+        // angles then). From the rotations alone when the matrix has no inverse (a scale of 0).
         glm::vec3 GetForward() const; // -Z of the local space
         glm::vec3 GetRight() const;   // +X
         glm::vec3 GetUp() const;      // +Y
@@ -62,21 +68,28 @@ namespace CoreEngine
         const glm::mat4& GetLocalMatrix() const;
         // World matrix: the parent's model matrix * GetLocalMatrix().
         const glm::mat4& GetModelMatrix() const;
-        // transpose(inverse(mat3(Model))): transforms the normals, also with a non-uniform scale.
+        // transpose(inverse(mat3(Model))): transforms the normals, also with a non-uniform scale. Without an inverse
+        // (a scale of 0) the transpose of the adjugate, so a flattened surface keeps its normal.
         const glm::mat3& GetNormalMatrix() const;
+        // False for a matrix that flattens space (a scale of 0): don't invert it.
+        static bool HasInverse(const glm::mat3& matrix);
 
         // The enabled TransformComponent of the nearest ancestor node, nullptr when none.
         const TransformComponent* GetParentTransform() const;
 
     private:
         CORE_FORCE_INLINE void MarkDirty() { mDirty = true; }
+        glm::vec3 GetDirection(const glm::vec3& localAxis) const;
         // Recomputes the cached matrices when this transform, its parent or the parent's matrices changed.
         void UpdateMatrices() const;
+        // Brings mRotationEuler along after mRotation was set another way.
+        void FollowRotationEuler() { mRotationEuler = GetRotationEuler(); }
 
     private:
         glm::vec3 mPosition = glm::vec3(0.f);
         glm::quat mRotation = glm::quat(1.f, 0.f, 0.f, 0.f);
         glm::vec3 mScale = glm::vec3(1.f);
+        glm::vec3 mRotationEuler = glm::vec3(0.f); // Angles of mRotation, the ones it was reached with
 
         // Cache, updated by UpdateMatrices() (mutable: written by the const getters)
         mutable glm::mat4 mLocalMatrix = glm::mat4(1.f);

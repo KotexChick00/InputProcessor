@@ -39,6 +39,7 @@
 #include <Systems/Renderer/Components/CameraComponent.hpp>
 #include <Systems/Renderer/Components/PointLightComponent.hpp>
 #include <Systems/Renderer/Shadow/LightFrustum.hpp>
+#include <Systems/Renderer/Shadow/ShadowCascades.hpp>
 #include <Systems/Renderer/Components/MeshMaterialComponent.hpp>
 #include <algorithm>
 #include <functional>
@@ -1106,6 +1107,177 @@ static void TestNodeTransform()
     ECS::Shutdown();
 }
 
+// A scale of 0 makes a matrix without an inverse: nothing may turn into NaN.
+static void TestTransformZeroScale()
+{
+    const auto isFinite = [](const glm::vec3& v) {
+        return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z);
+    };
+    {
+        const Unique<Node> root = Node::Create("Root");
+        Node* flat = root->CreateChild("Flat");
+        TransformComponent* flatTransform = flat->AddComponent<TransformComponent>();
+        flatTransform->SetScale({1.f, 0.f, 1.f});
+
+        // The flattened surface still has its normal, of length 1 (the lit shaders take a tiny one for "no normals").
+        CHECK(Vec3Near(flatTransform->GetNormalMatrix() * glm::vec3(0.f, 1.f, 0.f), {0.f, 1.f, 0.f}));
+        flatTransform->SetScale({0.001f, 0.f, 0.001f});
+        CHECK(Vec3Near(flatTransform->GetNormalMatrix() * glm::vec3(0.f, 1.f, 0.f), {0.f, 1.f, 0.f}));
+        flatTransform->SetScale(glm::vec3(0.f));
+        CHECK(isFinite(flatTransform->GetNormalMatrix() * glm::vec3(0.f, 1.f, 0.f)));
+        flatTransform->SetScale({1.f, 0.f, 1.f});
+
+        // No local values give a wanted world position under a flattened parent: they stay as they are.
+        Node* child = root->CreateChild("Child");
+        TransformComponent* childTransform = child->AddComponent<TransformComponent>(glm::vec3(2.f, 3.f, 4.f));
+        CHECK(child->SetParent(flat, true));
+        CHECK(Vec3Near(childTransform->GetPosition(), {2.f, 3.f, 4.f}));
+        CHECK(Vec3Near(childTransform->GetScale(), glm::vec3(1.f)));
+        childTransform->SetWorldPosition({9.f, 9.f, 9.f});
+        CHECK(Vec3Near(childTransform->GetPosition(), {2.f, 3.f, 4.f}));
+
+        // The same under a turned node of a flattened parent: the determinant is only nearly 0 there.
+        childTransform->SetRotationEuler({0.3f, 0.5f, 0.7f});
+        childTransform->SetScale({1.f, 2.f, 3.f});
+        Node* grandchild = child->CreateChild("Grandchild");
+        TransformComponent* grandTransform = grandchild->AddComponent<TransformComponent>(glm::vec3(1.f, 0.f, 0.f));
+        grandTransform->SetWorldPosition({9.f, 9.f, 9.f});
+        CHECK(Vec3Near(grandTransform->GetPosition(), {1.f, 0.f, 0.f}));
+
+        flatTransform->SetScale(1.f);
+        CHECK(isFinite(childTransform->GetWorldPosition()) && isFinite(grandTransform->GetWorldPosition()));
+        CHECK(Vec3Near(childTransform->GetWorldPosition(), {2.f, 3.f, 4.f}));
+
+        // A zero axis gives no rotation.
+        const glm::quat rotation = childTransform->GetRotation();
+        childTransform->Rotate(1.f, glm::vec3(0.f));
+        CHECK(Vec3Near(childTransform->GetRotation() * glm::vec3(1.f, 0.f, 0.f), rotation * glm::vec3(1.f, 0.f, 0.f)));
+    }
+    ECS::Shutdown();
+}
+
+// Lights shine and cameras look along the axes of the model matrix, as the meshes beside them are drawn: also under a
+// parent with a mirroring or non-uniform scale.
+// The Euler angles written are read back, also where the quaternion alone gives others (a yaw beyond 90 degrees).
+static void TestTransformRotationEuler()
+{
+    TransformComponent transform;
+    const auto shows = [&transform](const glm::vec3& degrees) {
+        const glm::vec3 difference = glm::degrees(transform.GetRotationEuler()) - degrees;
+        return glm::all(glm::lessThan(glm::abs(difference), glm::vec3(0.01f)));
+    };
+    for (const glm::vec3& degrees : {
+             glm::vec3(0.f, 120.f, 0.f),
+             glm::vec3(0.f, 270.f, 0.f),
+             glm::vec3(0.f, 360.f, 0.f),
+             glm::vec3(-200.f, 95.f, 450.f),
+         })
+    {
+        transform.SetRotationEuler(glm::radians(degrees));
+        CHECK(shows(degrees));
+    }
+
+    // A rotation set another way reads as the angles nearest to the last written ones
+    transform.SetRotationEuler(glm::radians(glm::vec3(0.f, 120.f, 0.f)));
+    transform.SetRotation(glm::angleAxis(glm::radians(130.f), glm::vec3(0.f, 1.f, 0.f)));
+    CHECK(shows({0.f, 130.f, 0.f}));
+    // and going back to the written rotation gives the written angles again
+    transform.SetRotationEuler(glm::radians(glm::vec3(0.f, 270.f, 0.f)));
+    const glm::quat written = transform.GetRotation();
+    transform.SetRotation(glm::angleAxis(glm::radians(10.f), glm::vec3(1.f, 0.f, 0.f)));
+    transform.SetRotation(written);
+    CHECK(shows({0.f, 270.f, 0.f}));
+}
+
+// A rotation turned little by little (a gizmo drag, Rotate in a script) adds up in the angles, past half a turn and
+// through a yaw of 90 degrees, where x and z turn around one axis.
+static void TestTransformRotationEulerFollows()
+{
+    for (const float tilt : {0.f, 30.f})
+    {
+        TransformComponent transform;
+        const glm::quat tilted = glm::angleAxis(glm::radians(tilt), glm::vec3(1.f, 0.f, 0.f));
+        transform.SetRotation(tilted);
+        float largestError = 0.f;
+        for (int step = 1; step <= 720; ++step)
+        {
+            const float yaw = static_cast<float>(step);
+            transform.SetRotation(glm::angleAxis(glm::radians(yaw), glm::vec3(0.f, 1.f, 0.f)) * tilted);
+            const glm::vec3 difference = glm::degrees(transform.GetRotationEuler()) - glm::vec3(tilt, yaw, 0.f);
+            largestError =
+                std::max({largestError, std::abs(difference.x), std::abs(difference.y), std::abs(difference.z)});
+        }
+        std::cout << "    tilt " << tilt << ": largest error " << largestError << " degrees\n";
+        CHECK(largestError < 0.1f);
+    }
+
+    TransformComponent transform;
+    for (int step = 0; step < 100; ++step)
+    {
+        transform.Rotate(glm::radians(-2.f), {0.f, 1.f, 0.f});
+    }
+    CHECK(std::abs(glm::degrees(transform.GetRotationEuler().y) + 200.f) < 0.1f);
+}
+
+static void TestTransformDirections()
+{
+    const auto axis = [](const TransformComponent& transform, const glm::vec3& local) {
+        return glm::normalize(glm::mat3(transform.GetModelMatrix()) * local);
+    };
+    {
+        const Unique<Node> root = Node::Create("Root");
+        Node* parent = root->CreateChild("Parent");
+        TransformComponent* parentTransform = parent->AddComponent<TransformComponent>();
+        TransformComponent* child = parent->CreateChild("Child")->AddComponent<TransformComponent>();
+
+        parentTransform->SetScale({1.f, 1.f, -1.f});
+        CHECK(Vec3Near(child->GetForward(), {0.f, 0.f, 1.f}));
+
+        parentTransform->SetScale({4.f, 1.f, 1.f});
+        child->SetRotationEuler({0.f, glm::radians(45.f), 0.f});
+        CHECK(Vec3Near(child->GetForward(), axis(*child, {0.f, 0.f, -1.f})));
+        CHECK(Vec3Near(child->GetRight(), axis(*child, {1.f, 0.f, 0.f})));
+        CHECK(Vec3Near(child->GetUp(), axis(*child, {0.f, 1.f, 0.f})));
+
+        // What is set is what is read back.
+        const glm::vec3 wanted = glm::normalize(glm::vec3(1.f, 0.f, -1.f));
+        child->SetForward(wanted);
+        CHECK(Vec3Near(child->GetForward(), wanted));
+        CHECK(Vec3Near(child->GetUp(), {0.f, 1.f, 0.f}));
+
+        // A turned, mirrored and stretched parent, and a child with negative scales of its own.
+        parentTransform->SetRotationEuler({0.3f, 0.5f, 0.7f});
+        parentTransform->SetScale({-2.f, 3.f, 0.5f});
+        child->SetPosition({1.f, 2.f, 3.f});
+        child->SetScale({1.f, -1.f, -2.f});
+        const glm::vec3 target(4.f, -5.f, 6.f);
+        child->LookAt(target);
+        const glm::vec3 toTarget = glm::normalize(target - child->GetWorldPosition());
+        CHECK(Vec3Near(child->GetForward(), toTarget));
+        // Up stays in the plane of the forward and the wanted up, on the side of the latter.
+        CHECK(NearlyEqual(glm::dot(child->GetUp(), glm::cross(toTarget, glm::vec3(0.f, 1.f, 0.f))), 0.f));
+        CHECK(child->GetUp().y > 0.f);
+
+        // A huge parent scale doesn't lose the up.
+        parentTransform->SetRotation(glm::quat(1.f, 0.f, 0.f, 0.f));
+        parentTransform->SetScale(glm::vec3(1e5f));
+        child->SetScale(glm::vec3(1.f));
+        child->SetForward({1.f, 0.f, 0.f});
+        CHECK(Vec3Near(child->GetForward(), {1.f, 0.f, 0.f}));
+        CHECK(Vec3Near(child->GetUp(), {0.f, 1.f, 0.f}));
+
+        // Flattened by a scale of 0, the matrix gives no directions: the rotations do, as before, and a camera still
+        // gets a forward and an up that aren't parallel.
+        parentTransform->SetScale({1.f, 0.f, 1.f});
+        child->SetRotationEuler({glm::radians(45.f), 0.f, 0.f});
+        CHECK(Vec3Near(child->GetForward(), child->GetWorldRotation() * glm::vec3(0.f, 0.f, -1.f)));
+        CHECK(NearlyEqual(glm::dot(child->GetForward(), child->GetUp()), 0.f));
+        child->SetForward(wanted);
+        CHECK(Vec3Near(child->GetForward(), wanted));
+    }
+    ECS::Shutdown();
+}
+
 // -----------------------------------------------------------------------------
 // Entry point
 // -----------------------------------------------------------------------------
@@ -1577,8 +1749,8 @@ static TLight* AddLightAt(const glm::vec3& position, Args&&... args)
     return light;
 }
 
-// Shadow slots of LightManager::BuildLightBlock, in component order: the directional lights then the spot lights get an
-// atlas tile, the point lights a cubemap. Every light of the block that casts shadows gets one.
+// Shadow slots of LightManager::BuildLightBlock, in component order: the directional lights get an atlas tile per cascade,
+// then the spot lights one each, the point lights a cubemap. Every light of the block that casts shadows gets its maps.
 static void TestLightBlockShadowSlots()
 {
     LightManager& lightManager = LightManager::GetInstance();
@@ -1604,13 +1776,16 @@ static void TestLightBlockShadowSlots()
 
     CHECK(lightBlock.Counts.x == 1 && lightBlock.Counts.y == 4 && lightBlock.Counts.z == 4);
     CHECK(casters.MapCount == 5 && casters.PointMapCount == 3);
-    CHECK(lightBlock.Directional[0].Shadow.x == 0.f);
-    CHECK(casters.Maps[0].Type == ShadowCasterType::Directional);
+    CHECK(lightBlock.Directional[0].Shadow.x == 0.f && lightBlock.Directional[0].Shadow.z == 4.f);
+    CHECK(casters.Maps[0].Type == ShadowCasterType::Directional && casters.Maps[0].TileCount == 4);
     for (int index = 0; index < 4; ++index)
     {
         const ShadowCaster& caster = casters.Maps[1 + index];
-        CHECK(lightBlock.Spot[index].Shadow.x == static_cast<float>(1 + index));
-        CHECK(caster.Type == ShadowCasterType::Spot && caster.Slot == 1 + index && NearlyEqual(caster.Position.x, spotDistances[index]));
+        CHECK(lightBlock.Spot[index].Shadow.x == static_cast<float>(4 + index));
+        CHECK(
+            caster.Type == ShadowCasterType::Spot && caster.Slot == 4 + index &&
+            NearlyEqual(caster.Position.x, spotDistances[index])
+        );
     }
     for (int index = 0; index < 3; ++index)
     {
@@ -1636,7 +1811,7 @@ static void TestLightBlockShadowSlots()
     }
     lightManager.BuildLightBlock(lightBlock, casters);
     CHECK(casters.MapCount == MAX_DIRECTIONAL_LIGHTS + MAX_SPOT_LIGHTS && casters.PointMapCount == MAX_POINT_LIGHTS - 1);
-    CHECK(lightBlock.Directional[MAX_DIRECTIONAL_LIGHTS - 1].Shadow.x == static_cast<float>(MAX_DIRECTIONAL_LIGHTS - 1));
+    CHECK(lightBlock.Directional[MAX_DIRECTIONAL_LIGHTS - 1].Shadow.x == 12.f);
     CHECK(lightBlock.Spot[MAX_SPOT_LIGHTS - 1].Shadow.x == static_cast<float>(MAX_SHADOW_MAPS - 1));
     CHECK(lightBlock.Point[MAX_POINT_LIGHTS - 1].Shadow.x == static_cast<float>(MAX_POINT_LIGHTS - 2));
 
@@ -1659,12 +1834,152 @@ static void TestLightBlockShadowSlots()
     CHECK(lightManager.GetShadowSettings().PcfKernelRadius == 3);
     CHECK(lightManager.GetShadowSettings().DirectionalDistance >= 1.f);
 
+    // The cascade settings are clamped, and one cascade takes one tile
+    settings.Enabled = true;
+    settings.CascadeCount = 9;
+    settings.CascadeSplitLambda = 2.f;
+    lightManager.SetShadowSettings(settings);
+    CHECK(lightManager.GetShadowSettings().CascadeCount == MAX_SHADOW_CASCADES);
+    CHECK(lightManager.GetShadowSettings().CascadeSplitLambda == 1.f);
+    settings.CascadeCount = 0;
+    lightManager.SetShadowSettings(settings);
+    CHECK(lightManager.GetShadowSettings().CascadeCount == 1);
+    lightManager.BuildLightBlock(lightBlock, casters);
+    CHECK(lightBlock.Directional[1].Shadow.x == 1.f && lightBlock.Directional[1].Shadow.z == 1.f);
+    CHECK(lightBlock.Spot[0].Shadow.x == static_cast<float>(MAX_DIRECTIONAL_LIGHTS));
+
     lightManager.Clear();
     ECS::Shutdown();
 }
 
 // A mesh is skipped in a shadow map only when no point of it can be drawn there: checked on random boxes, moved by random
 // matrices, against the clip space position of points all over each box.
+static void TestShadowCascadeSplits()
+{
+    const DepthRange range{1.f, 100.f};
+
+    const auto uniform = ComputeCascadeSplits(range, 4, 0.f);
+    CHECK(NearlyEqual(uniform[0], 25.75f) && NearlyEqual(uniform[1], 50.5f) && NearlyEqual(uniform[2], 75.25f));
+    CHECK(uniform[3] == 100.f);
+
+    const auto logarithmic = ComputeCascadeSplits(range, 4, 1.f);
+    CHECK(
+        NearlyEqual(logarithmic[0], 3.1623f, 1e-3f) && NearlyEqual(logarithmic[1], 10.f, 1e-3f) &&
+        NearlyEqual(logarithmic[2], 31.623f, 1e-2f)
+    );
+    CHECK(logarithmic[3] == 100.f);
+
+    const auto single = ComputeCascadeSplits(range, 1, .5f);
+    CHECK(single[0] == 100.f && single[3] == 100.f);
+
+    // No logarithm without a positive near depth (an orthographic camera can start behind itself)
+    const auto fromZero = ComputeCascadeSplits({0.f, 100.f}, 4, 1.f);
+    CHECK(NearlyEqual(fromZero[0], 25.f) && NearlyEqual(fromZero[1], 50.f));
+}
+
+static void TestShadowSliceSphere()
+{
+    const DepthRange slice{5.f, 20.f};
+    const glm::mat4 projections[] = {
+        glm::perspective(glm::radians(60.f), 2.f, .1f, 100.f), glm::ortho(-8.f, 8.f, -4.f, 4.f, .1f, 100.f)};
+    const glm::mat4 view = glm::lookAt(glm::vec3(3.f, 4.f, 5.f), glm::vec3(-2.f, 0.f, -7.f), glm::vec3(0.f, 1.f, 0.f));
+    const glm::mat4 turned =
+        glm::lookAt(glm::vec3(-9.f, 1.f, 2.f), glm::vec3(4.f, -3.f, 6.f), glm::vec3(0.f, 1.f, 0.f));
+    for (const glm::mat4& projection : projections)
+    {
+        const BoundingSphere sphere = GetSliceSphere(view, projection, slice);
+        const glm::mat4 toWorld = glm::inverse(projection * view);
+        float farthest = 0.f;
+        for (const float depth : {slice.Near, slice.Far})
+        {
+            const glm::vec4 clip = projection * glm::vec4(0.f, 0.f, -depth, 1.f);
+            for (const glm::vec2 corner :
+                 {glm::vec2(-1.f, -1.f), glm::vec2(1.f, -1.f), glm::vec2(1.f, 1.f), glm::vec2(-1.f, 1.f)})
+            {
+                const glm::vec4 world = toWorld * glm::vec4(corner, clip.z / clip.w, 1.f);
+                farthest = std::max(farthest, glm::length(glm::vec3(world) / world.w - sphere.Center));
+            }
+        }
+        // Holds the whole slice, and no larger than it has to be to do so
+        CHECK(farthest <= sphere.Radius * 1.001f);
+        CHECK(farthest >= sphere.Radius * .999f);
+        CHECK(GetSliceSphere(turned, projection, slice).Radius == sphere.Radius);
+    }
+}
+
+static void TestShadowCascadeFit()
+{
+    const glm::vec3 direction = glm::normalize(glm::vec3(1.f, -1.f, 0.f));
+    const BoundingSphere sphere{glm::vec3(10.f, 0.f, -5.f), 8.f};
+    constexpr unsigned int TileSize = 1024;
+
+    const auto project = [](const glm::mat4& matrix, const glm::vec3& point) {
+        return glm::vec3(matrix * glm::vec4(point, 1.f));
+    };
+    const auto isInside = [](const glm::vec3& clip) {
+        return glm::all(glm::lessThanEqual(glm::abs(clip), glm::vec3(1.0001f)));
+    };
+
+    const glm::mat4 matrix = FitDirectionalCascade(sphere, direction, TileSize, {});
+    for (int axis = 0; axis < 3; ++axis)
+    {
+        glm::vec3 offset(0.f);
+        offset[axis] = sphere.Radius;
+        CHECK(isInside(project(matrix, sphere.Center + offset)));
+        CHECK(isInside(project(matrix, sphere.Center - offset)));
+    }
+    // Not much wider than the sphere
+    CHECK(!isInside(project(matrix, sphere.Center + glm::vec3(0.f, 0.f, sphere.Radius * 1.1f))));
+
+    // A caster far toward the light is kept, one beside the map doesn't stretch its depth
+    const glm::vec3 farCaster = sphere.Center - direction * 200.f;
+    const glm::mat4 reaching =
+        FitDirectionalCascade(sphere, direction, TileSize, {WorldBox{farCaster, glm::vec3(1.f)}});
+    CHECK(isInside(project(reaching, farCaster)));
+    const glm::mat4 beside = FitDirectionalCascade(
+        sphere, direction, TileSize, {WorldBox{farCaster + glm::vec3(0.f, 0.f, 50.f), glm::vec3(1.f)}}
+    );
+    CHECK(beside == matrix);
+
+    // Moving the sphere moves the map by whole texels: a point of the world keeps its place inside its texel
+    const auto texelPosition = [&](const glm::mat4& lightSpace) {
+        return glm::vec2(project(lightSpace, glm::vec3(0.f))) * (TileSize * .5f);
+    };
+    for (const float step : {.0137f, .41f, 3.3f})
+    {
+        const BoundingSphere moved{sphere.Center + glm::vec3(step, step * .5f, -step), sphere.Radius};
+        const glm::vec2 shift =
+            texelPosition(FitDirectionalCascade(moved, direction, TileSize, {})) - texelPosition(matrix);
+        CHECK(glm::all(glm::lessThan(glm::abs(shift - glm::round(shift)), glm::vec2(1e-2f))));
+    }
+}
+
+static void TestShadowDepthRange()
+{
+    const glm::mat4 view(1.f); // At the origin, looking down -Z
+    const auto boxAt = [](float depth) {
+        return WorldBox{glm::vec3(0.f, 0.f, -depth), glm::vec3(1.f)};
+    };
+
+    const DepthRange range = FitShadowDepthRange(view, {boxAt(20.f), boxAt(50.f)}, .1f, 1000.f);
+    CHECK(range.Near <= 19.f && range.Near > 19.f / 1.3f);
+    CHECK(range.Far >= 51.f && range.Far < 51.f * 1.3f);
+
+    // The same after a small move
+    const DepthRange moved = FitShadowDepthRange(view, {boxAt(20.2f), boxAt(50.2f)}, .1f, 1000.f);
+    CHECK(moved.Near == range.Near && moved.Far == range.Far);
+
+    // Within the camera's clip depths
+    const DepthRange clipped = FitShadowDepthRange(view, {boxAt(0.f), boxAt(500.f)}, .1f, 100.f);
+    CHECK(clipped.Near == .1f && clipped.Far == 100.f);
+
+    // Nothing to fit to: the whole range
+    const DepthRange empty = FitShadowDepthRange(view, {}, .1f, 100.f);
+    CHECK(empty.Near == .1f && empty.Far == 100.f);
+    const DepthRange behind = FitShadowDepthRange(view, {boxAt(-30.f)}, .1f, 100.f);
+    CHECK(behind.Near == .1f && behind.Far == 100.f);
+}
+
 static void TestLightFrustum()
 {
     std::seed_seq seed{7}; // The same boxes on every run
@@ -1755,12 +2070,20 @@ int main(int argc, char** argv)
         {"ActorOfDestroyedEntity", TestActorOfDestroyedEntity},
         {"NodeHierarchy", TestNodeHierarchy},
         {"NodeTransform", TestNodeTransform},
+        {"TransformZeroScale", TestTransformZeroScale},
+        {"TransformRotationEuler", TestTransformRotationEuler},
+        {"TransformRotationEulerFollows", TestTransformRotationEulerFollows},
+        {"TransformDirections", TestTransformDirections},
         {"Scripts", TestScripts},
         {"SystemManagerLifecycle", TestSystemManagerLifecycle},
         {"CubeMapLayoutChain", TestCubeMapLayoutChain},
         {"CubeMapLayoutsAgree", TestCubeMapLayoutsAgree},
         {"SceneSkybox", TestSceneSkybox},
         {"LightBlockShadowSlots", TestLightBlockShadowSlots},
+        {"ShadowCascadeSplits", TestShadowCascadeSplits},
+        {"ShadowSliceSphere", TestShadowSliceSphere},
+        {"ShadowCascadeFit", TestShadowCascadeFit},
+        {"ShadowDepthRange", TestShadowDepthRange},
         {"LightFrustum", TestLightFrustum},
         {"ToneMappingSettings", TestToneMappingSettings},
     };

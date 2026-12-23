@@ -42,12 +42,33 @@ namespace Editor
 
             const CoreEngine::TransformComponent* transform = node.GetComponent<CoreEngine::TransformComponent>();
             const glm::mat4 model = transform != nullptr && transform->IsEnabled() ? transform->GetModelMatrix() : glm::mat4(1.0f);
-            const glm::mat4 inverseModel = glm::inverse(model);
-            // The local direction isn't normalized, so the hit parameter stays a world distance.
-            const glm::vec3 localOrigin(inverseModel * glm::vec4(origin, 1.0f));
-            const glm::vec3 localDirection(inverseModel * glm::vec4(direction, 0.0f));
-
-            const float distance = IntersectBox(localOrigin, localDirection, boxMin, boxMax);
+            float distance = -1.0f;
+            if (CoreEngine::TransformComponent::HasInverse(glm::mat3(model)))
+            {
+                const glm::mat4 inverseModel = glm::inverse(model);
+                // The local direction isn't normalized, so the hit parameter stays a world distance.
+                const glm::vec3 localOrigin(inverseModel * glm::vec4(origin, 1.0f));
+                const glm::vec3 localDirection(inverseModel * glm::vec4(direction, 0.0f));
+                distance = IntersectBox(localOrigin, localDirection, boxMin, boxMax);
+            }
+            else
+            {
+                // Flattened by a scale of 0, there is no way into the mesh's space: test its box in the world.
+                glm::vec3 worldMin(std::numeric_limits<float>::max());
+                glm::vec3 worldMax(std::numeric_limits<float>::lowest());
+                for (int corner = 0; corner < 8; ++corner)
+                {
+                    const glm::vec3 local(
+                        (corner & 1) != 0 ? boxMax.x : boxMin.x,
+                        (corner & 2) != 0 ? boxMax.y : boxMin.y,
+                        (corner & 4) != 0 ? boxMax.z : boxMin.z
+                    );
+                    const glm::vec3 world(model * glm::vec4(local, 1.0f));
+                    worldMin = glm::min(worldMin, world);
+                    worldMax = glm::max(worldMax, world);
+                }
+                distance = IntersectBox(origin, direction, worldMin - glm::vec3(0.001f), worldMax + glm::vec3(0.001f));
+            }
             if (distance >= 0.0f && distance < closestDistance)
             {
                 closestDistance = distance;

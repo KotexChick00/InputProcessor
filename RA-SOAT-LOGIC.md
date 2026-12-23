@@ -1,6 +1,6 @@
 # Rà soát logic nghiệp vụ
 
-Ngày 2026-12-23, ở commit `d7a66dc`. Phạm vi: đọc hết mã của `Core/`, `Domain/`, `Editor/` và `main.cpp`; không gồm `tests/`, `examples/` và thư viện ngoài. Đợt này chỉ ghi lại phát hiện. Sau đó mười lỗi đã được sửa, mỗi lỗi kèm test: năm lỗi ở mục "Sửa trước", rồi N2, N3, N4, rồi L7 và L8; phần mô tả bên dưới, số dòng và số liệu vẫn là của commit trên.
+Ngày 2026-12-23, ở commit `d7a66dc`. Phạm vi: đọc hết mã của `Core/`, `Domain/`, `Editor/` và `main.cpp`; không gồm `tests/`, `examples/` và thư viện ngoài. Đợt này chỉ ghi lại phát hiện. Sau đó mười bảy lỗi đã được sửa, mỗi lỗi kèm test: năm lỗi ở mục "Sửa trước", rồi N2, N3, N4, rồi L7 và L8, rồi L6, L14, T6, T2, T3, T4 và N8, rồi T5; phần mô tả bên dưới, số dòng và số liệu vẫn là của commit trên.
 
 - **T**: trái lý thuyết đồ họa hoặc animation.
 - **N**: trái với cách đa số người dùng làm, hoặc với các phần mềm quen thuộc như Unity và Blender.
@@ -21,7 +21,7 @@ Mức **Cao** là làm mất dữ liệu, ghi sai dữ liệu, hoặc cho kết 
 4. **T1**: OBJ, FBX, DAE mất màu specular và độ bóng mà không báo.
 5. **L3**: mở model đơn vị milimét thì không thấy gì.
 
-Lúc rà soát Editor chưa có undo, nên L1, L2, N1 và N3 đều không lấy lại được dữ liệu. Đợt sau đã sửa N2, N3 và N4; trong các lỗi mức Cao chỉ còn T2. Giờ Editor đã có Undo và Redo ([tài liệu 02](docs/02-KIEN-TRUC-MA-NGUON.md#undo-và-redo)).
+Lúc rà soát Editor chưa có undo, nên L1, L2, N1 và N3 đều không lấy lại được dữ liệu. Đợt sau đã sửa N2, N3 và N4; T2, mục Cao còn lại, cũng đã sửa. Giờ Editor đã có Undo và Redo ([tài liệu 02](docs/02-KIEN-TRUC-MA-NGUON.md#undo-và-redo)).
 
 ## Bảng tổng hợp
 
@@ -32,7 +32,7 @@ Lúc rà soát Editor chưa có undo, nên L1, L2, N1 và N3 đều không lấy
 | L3 | Cao | (đã sửa) Model lớn, thường là file milimét, không hiện sau khi mở | Chạy |
 | L4 | Vừa | Cú nhấn thứ hai khi bấm nhanh bị mất | Chạy |
 | L5 | Vừa | `CheckIsSinglePressed` trong `OnFixedUpdate` bị sót hoặc bị đếm đôi | Chạy |
-| L6 | Vừa | Tỉ lệ bằng 0 sinh NaN và làm hỏng vị trí của node con | Chạy |
+| L6 | Vừa | (đã sửa) Tỉ lệ bằng 0 sinh NaN và làm hỏng vị trí của node con | Chạy |
 | L7 | Vừa | (đã sửa) `Actor` của vật đã hủy trỏ sang vật mới | Chạy |
 | L8 | Vừa | (đã sửa) Đổi tên hoặc đổi cha của node làm track animation ngừng chạy | Chạy |
 | L9 | Vừa | Add Track cho chọn thuộc tính Phong trên vật liệu PBR | Chạy |
@@ -40,18 +40,18 @@ Lúc rà soát Editor chưa có undo, nên L1, L2, N1 và N3 đều không lấy
 | L11 | Vừa | Sau khi mất focus, độ dời chuột nhảy vọt | Chạy |
 | L12 | Vừa | Sửa ảnh trên đĩa rồi nạp lại vẫn thấy ảnh cũ; texture không được giải phóng | Chạy một phần |
 | L13 | Thấp | Giới hạn component ghi là 4096, thực tế là 10 048 | Chạy |
-| L14 | Thấp | Mesh lật gương bị cắt nhầm mặt khi không có `MeshConfigComponent` | Chạy |
+| L14 | Thấp | (đã sửa) Mesh lật gương bị cắt nhầm mặt khi không có `MeshConfigComponent` | Chạy |
 | L15 | Thấp | `SetTimeScale` không có tác dụng | Chạy |
 | L16 | Thấp | API render lạ bị thay âm thầm bằng OpenGL | Đọc |
 | L17 | Thấp | `EventDispatcher` không gỡ được listener | Đọc |
 | L18 | Thấp | Tốc độ âm làm clip đứng yên | Chạy |
 | L19 | Thấp | Hai transition cùng cặp state vẽ chồng nhau, chỉ chọn được cái đầu | Đọc |
 | T1 | Cao | (đã sửa) Bỏ qua `Ks`, `Ns`, `Ke` của OBJ, FBX, DAE | Chạy |
-| T2 | Cao | Skybox co thành ô nhỏ với camera trực giao | Chạy |
-| T3 | Vừa | Vệt sáng sai chỗ với camera trực giao | Chạy |
-| T4 | Vừa | Key góc Euler làm vật lộn nhào thay vì xoay một trục | Chạy |
-| T5 | Vừa | Bóng của đèn Directional biến mất khi camera lùi xa | Chạy |
-| T6 | Vừa | Hướng của đèn và camera sai khi node cha có tỉ lệ âm hoặc không đều | Chạy |
+| T2 | Cao | (đã sửa) Skybox co thành ô nhỏ với camera trực giao | Chạy |
+| T3 | Vừa | (đã sửa) Vệt sáng sai chỗ với camera trực giao | Chạy |
+| T4 | Vừa | (đã sửa) Key góc Euler làm vật lộn nhào thay vì xoay một trục | Chạy |
+| T5 | Vừa | (đã sửa) Bóng của đèn Directional biến mất khi camera lùi xa | Chạy |
+| T6 | Vừa | (đã sửa) Hướng của đèn và camera sai khi node cha có tỉ lệ âm hoặc không đều | Chạy |
 | T7 | Vừa | `CrossFade` giữa lúc đang chuyển làm tư thế nhảy | Chạy |
 | T8 | Vừa | Đổi cha của node không có transform làm node con dịch chỗ | Chạy |
 | T9 | Thấp | Exit Time bằng 0 trên clip lặp phải chờ hết một vòng | Chạy |
@@ -65,7 +65,7 @@ Lúc rà soát Editor chưa có undo, nên L1, L2, N1 và N3 đều không lấy
 | N5 | Vừa | Kéo Opacity không có tác dụng | Chạy |
 | N6 | Vừa | Tắt ngọn đèn duy nhất thì cảnh sáng lên | Chạy |
 | N7 | Vừa | Camera ở trong phòng thì không chọn được đồ vật bên trong | Chạy |
-| N8 | Vừa | Gõ góc Y = 120, chọn lại node thì thấy 180, 60, 180 | Chạy |
+| N8 | Vừa | (đã sửa) Gõ góc Y = 120, chọn lại node thì thấy 180, 60, 180 | Chạy |
 | N9 | Vừa | Nhánh đã thu gọn trong Hierarchy tự bung ra | Chạy |
 | N10 | Vừa | Không xem được qua node Camera | Đọc |
 | N11 | Thấp | New Scene giữ ánh sáng và phơi sáng của cảnh cũ | Chạy |
@@ -74,7 +74,7 @@ Lúc rà soát Editor chưa có undo, nên L1, L2, N1 và N3 đều không lấy
 | N14 | Thấp | Các điểm nhỏ khác trong Editor | Đọc |
 | N15 | Thấp | Kéo chuột xoay camera của `DomainDemo` ngược chiều với Editor | Đọc |
 
-Tổng: 46 mục, gồm 9 Cao, 21 Vừa, 16 Thấp. Đã sửa 8 mục Cao và 2 mục Vừa; còn 36 mục: 1 Cao, 19 Vừa, 16 Thấp.
+Tổng: 46 mục, gồm 9 Cao, 21 Vừa, 16 Thấp. Đã sửa cả 9 mục Cao, 7 mục Vừa và 1 mục Thấp; còn 29 mục: 14 Vừa, 15 Thấp.
 
 ## L. Dễ gây lỗi
 
@@ -128,6 +128,9 @@ Tổng: 46 mục, gồm 9 Cao, 21 Vừa, 16 Thấp. Đã sửa 8 mục Cao và 2
 - **Nguyên nhân:** nghịch đảo ma trận không khả nghịch mà không kiểm. Inspector cho nhập 0.
 - **Dẫn chứng:** `Core/Systems/Transform/TransformComponent.cpp:58`, `:101`, `:119`, `:210`; `Editor/Inspectors/TransformInspector.cpp:34`.
 - **Hướng sửa:** kiểm định thức trước khi nghịch đảo; từ chối trục 0; giữ tỉ lệ khác 0 ở ô nhập.
+- **Kiểm lại ở `181df27`:** lỗi còn nguyên. Thấy thêm: mesh bị ép phẳng (tỉ lệ đúng bằng 0) nhận mọi cú bấm chọn, kể cả bấm vào chỗ trống, vì `ViewportPicker` cũng nghịch đảo ma trận model và tia thành NaN.
+- **Đã sửa:** `TransformComponent::HasInverse` so định thức với tích độ dài ba trục (ngưỡng 1e-6, vì node xoay dưới node cha bị ép phẳng cho định thức gần 0 chứ không đúng bằng 0). Không có nghịch đảo thì ma trận normal là chuyển vị của ma trận phụ hợp (*Real-Time Rendering* ấn bản 4, trang 68), còn `SetWorldPosition` và `SetWorldMatrix` không đổi gì, nên đưa một node vào dưới node cha như vậy giữ nguyên giá trị cục bộ của nó. `Rotate` bỏ qua trục 0. Picking thử hộp bao trong không gian thế giới. Ma trận khả nghịch cho cùng kết quả như trước. **Không chặn** số 0 ở ô Scale: tỉ lệ 0 giờ an toàn, và clip animation có thể dùng nó để ẩn vật. Test: `TransformZeroScale` (`test_core`), `ViewportPicker` (`test_editor`).
+- **Chưa sửa** (đọc mã, chưa chạy)**:** khi gộp model thành một node, `AssimpSceneImporter` nghịch đảo ma trận của node trong file (`Domain/Model/Importers/AssimpModelImporter/AssimpSceneImporter.cpp:327-328`); Assimp trả toàn NaN cho ma trận suy biến.
 
 ### L7. `Actor` của vật đã hủy trỏ sang vật mới (Vừa)
 
@@ -184,6 +187,8 @@ Tổng: 46 mục, gồm 9 Cao, 21 Vừa, 16 Thấp. Đã sửa 8 mục Cao và 2
 
 - **Đã thử:** renderer bật cắt mặt sau, tỉ lệ x = -1. Không có `MeshConfigComponent` thì thấy mặt trong của khối, (51, 0, 0); có thì đúng, (231, 0, 0).
 - **Dẫn chứng:** việc đảo chiều chỉ nằm trong nhánh có config, `Core/Systems/Renderer/RendererSystem.cpp:150-163`. Editor và `DomainDemo` không bật cắt mặt ở cấu hình chung nên không bị.
+- **Kiểm lại ở `fdb8b30`:** lỗi còn nguyên. Một mặt phẳng lật gương, renderer bật cắt mặt sau: điểm ảnh đỏ 0 thay vì 255.
+- **Đã sửa:** `RendererSystem::DrawMesh` lấy trạng thái cắt mặt từ `MeshConfigComponent`, không có thì từ cấu hình renderer, rồi mới đảo chiều khi định thức âm (*Real-Time Rendering* ấn bản 4, trang 63). Shader không cần sửa: nó đã suy mặt nhìn thấy từ đạo hàm. Test: `LightApplication::CheckMirroredCulling` (`test_wx_integration`).
 
 ### L15 đến L19 (Thấp)
 
@@ -209,12 +214,16 @@ Tổng: 46 mục, gồm 9 Cao, 21 Vừa, 16 Thấp. Đã sửa 8 mục Cao và 2
 - **Lý thuyết:** bầu trời ở vô cực nên phải phủ kín khung hình. Mã nhân khối lập phương cạnh 2 m với phép chiếu của camera; với phép chiếu trực giao, khối đó chỉ chiếm 2 m trên màn hình.
 - **Dẫn chứng:** `Core/Systems/Renderer/Opengl/OpenglDefaultShaders.hpp:713`.
 - **Hướng sửa:** vẽ tam giác phủ màn hình và suy hướng nhìn từ nghịch đảo phép chiếu; với camera trực giao, mọi điểm ảnh chung một hướng, hoặc dùng một góc nhìn phối cảnh riêng cho bầu trời.
+- **Kiểm lại ở `baeeddf`:** lỗi còn nguyên: camera trực giao cao 20 m cho điểm ảnh lệch 255 so với camera phối cảnh.
+- **Đã sửa:** chọn góc nhìn phối cảnh riêng. `RendererSystem::DrawSkybox` thay `uProjection` bằng phép chiếu phối cảnh với `FovY` và tỉ lệ khung hình của camera trực giao. Tia song song thì đúng quang học là một màu duy nhất, nhìn như mất skybox, nên không chọn. Test: `SkyboxApplication::CheckOrthographicCamera` (`test_wx_integration`).
 
 ### T3. Hướng nhìn với camera trực giao (Vừa)
 
 - **Đã thử:** mặt phẳng, một đèn Directional, camera trực giao nhìn thẳng xuống. Mọi điểm phải sáng như nhau, nhưng đo được 765 ở giữa, 3 ở một phần tư khung hình và 0 ở góc.
 - **Lý thuyết:** tia nhìn của phép chiếu trực giao song song, nên hướng nhìn là hằng số. Shader lại tính hướng tới vị trí camera.
 - **Dẫn chứng:** `OpenglDefaultShaders.hpp:426` (Phong) và `:590` (PBR). Thứ tự vẽ vật trong suốt cũng dùng khoảng cách tới điểm đặt camera thay vì độ sâu: `Core/Systems/Renderer/RendererSystem.cpp:302-311` (chỉ đọc).
+- **Kiểm lại ở `baeeddf`:** cả hai lỗi còn nguyên. Camera trực giao cách mặt phẳng 1 m: điểm sáng bóng là 64 ở giữa, 0 ở hai điểm bên. Thứ tự trong suốt (chỉ đọc lúc rà soát) nay đã đo: hai tấm chồng nhau cho 64 thay vì 128, vì tấm gần bị vẽ trước.
+- **Đã sửa:** `RendererSystem::ApplyCamera` đặt `uViewDirection` (trục lùi của camera trực giao, hoặc 0), shader Phong và PBR dùng nó qua `ViewDirection`; `GetSortDistance` sắp theo độ sâu khi camera trực giao. Shader riêng của client chỉ đọc `uViewPosition` thì vẫn tính kiểu phối cảnh. Test: `LightApplication::CheckOrthographicViewDirection` và `CheckOrthographicTransparentOrder` (`test_wx_integration`).
 
 ### T4. Key góc Euler (Vừa)
 
@@ -222,6 +231,8 @@ Tổng: 46 mục, gồm 9 Cao, 21 Vừa, 16 Thấp. Đã sửa 8 mục Cao và 2
 - **Nguyên nhân:** `Transform` chỉ giữ quaternion. Khi ghi key, góc được tính ngược lại và Y chỉ nằm trong ±90°, nên 120° thành (180, 60, 180). Thuộc tính này được thêm để quay hơn nửa vòng (`docs/04-ANIMATION.md:63`), nhưng nút Add Key không làm được điều đó.
 - **Dẫn chứng:** `Core/Systems/Transform/TransformComponent.cpp:50-53`, `Core/Systems/Animation/Property/BuiltInAnimatableProperties.cpp:51`, `Core/Systems/Animation/AnimationTrack.hpp` (`RecordKey`).
 - **Hướng sửa:** khi ghi key, chọn bộ góc tương đương gần key trước nhất; hoặc lưu góc Euler người dùng đã nhập cạnh quaternion. Cách thứ hai sửa luôn N8.
+- **Kiểm lại ở `2534db4`:** lỗi còn nguyên, đo được đúng các số trên.
+- **Đã sửa (chủ repo chọn cách thứ hai):** `TransformComponent` nhớ góc Euler ghi lần cuối cạnh quaternion; `GetRotationEuler` trả nó khi phép quay còn khớp. `SetRotation` (gizmo, `Rotate`, track quaternion) và `SetWorldMatrix` đưa góc đi theo, lấy bộ gần góc trước nhất, nên xoay dần quá nửa vòng vẫn cộng đúng (lúc đầu chưa làm: xoay gizmo 200° thì đọc ra −160°). Animator nhớ kèm góc này khi trả giá trị (`SetCompanion`), Undo ghi và so nó. File glTF không lưu nó: mở lại thì góc đọc từ quaternion. Test: `TransformRotationEuler`, `TransformRotationEulerFollows` (`test_core`), `AnimatorRecordEulerKeys`, `AnimatorStopKeepsEulerAngles` (`test_animation`), `ComponentRecordersEulerTurns` (`test_editor`).
 
 ### T5. Vùng bóng của đèn Directional (Vừa)
 
@@ -229,6 +240,7 @@ Tổng: 46 mục, gồm 9 Cao, 21 Vừa, 16 Thấp. Đã sửa 8 mục Cao và 2
 - **Lý thuyết:** vùng bóng nên bao phần nhìn thấy của khung nhìn. Ở đây nó là ô vuông 30 m đặt quanh **vị trí camera**, nên một nửa nằm sau lưng camera.
 - **Dẫn chứng:** `Core/Systems/Renderer/Shadow/ShadowRenderer.cpp:270-285`, `Core/Systems/Renderer/Shadow/ShadowSettings.hpp:23`. Người dùng chỉnh được số này ở panel Lighting, nhưng không biết vì sao bóng mất.
 - **Hướng sửa:** đặt tâm vùng về phía trước camera, hoặc khớp theo khung nhìn (cascaded shadow maps).
+- **Đã sửa (cascaded shadow maps):** khung nhìn được cắt thành tối đa 4 lát theo độ sâu, mỗi lát một map (`Core/Systems/Renderer/Shadow/ShadowCascades.cpp`), tới độ sâu `DirectionalDistance` (mặc định 1000 m). Trước khi sửa, test mới cho contrast 540 ở 12 m và 0 ở 25 m. Test: `CascadedShadowApplication` (`test_wx_integration`), `ShadowCascade*`, `ShadowSliceSphere`, `ShadowDepthRange` (`test_core`).
 
 ### T6. Hướng khi node cha có tỉ lệ âm hoặc không đều (Vừa)
 
@@ -236,6 +248,8 @@ Tổng: 46 mục, gồm 9 Cao, 21 Vừa, 16 Thấp. Đã sửa 8 mục Cao và 2
 - **Hệ quả:** đèn và camera nằm dưới node như vậy chiếu và nhìn sai hướng so với mesh cạnh nó.
 - **Dẫn chứng:** `TransformComponent.cpp:104-108` và `:141-144`. Header có ghi "their scale is ignored", nên đây là lựa chọn có chủ ý, nhưng khác cách glTF biến đổi hướng của đèn và camera.
 - **Hướng sửa:** lấy hướng từ ma trận model đã chuẩn hóa.
+- **Kiểm lại ở `16364b5`:** lỗi còn nguyên: lệch 180° (cha z = −1) và 31° (cha x = 4, con xoay 45°). "Khác glTF" chỉ đúng với đèn: `KHR_lights_punctual` bỏ qua tỉ lệ, trừ phần nó làm đổi hướng của node. Với camera bị lật gương hoặc bị xiên, glTF 2.0 nói view matrix không xác định.
+- **Đã sửa** (chủ repo đồng ý)**:** `GetForward`, `GetRight`, `GetUp` lấy từ các trục của ma trận model; ma trận không có nghịch đảo thì dùng phép quay như trước, để không sinh NaN và để forward không song song up. `SetForward` và `LookAt` đưa hướng qua nghịch đảo phần tuyến tính của node cha và dấu tỉ lệ của node, nên đặt xong đọc lại đúng. `LightGizmo` vẽ tia theo `GetForward`. `GetWorldRotation` không đổi. Đèn và camera tự có tỉ lệ âm cũng đổi hướng theo; ảnh của camera không bị lật gương. Test: `TransformDirections` (`test_core`), `LightGizmo` (`test_editor`).
 
 ### T7. `CrossFade` giữa lúc đang chuyển (Vừa)
 
@@ -317,6 +331,7 @@ Tổng: 46 mục, gồm 9 Cao, 21 Vừa, 16 Thấp. Đã sửa 8 mục Cao và 2
 
 - **Đã thử:** gõ Y = 120, góc đọc lại từ quaternion là (180, 60, 180). Hướng của vật đúng, nhưng sửa tiếp một ô sẽ cho kết quả khó đoán.
 - **Dẫn chứng:** `Editor/Inspectors/TransformInspector.cpp:16` và `:30`. Cùng nguyên nhân với T4.
+- **Đã sửa** cùng T4: Inspector đọc lại đúng góc đã gõ.
 
 ### N9. Hierarchy tự bung ra (Vừa)
 

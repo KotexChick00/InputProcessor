@@ -139,7 +139,7 @@ Local_mới = World(cha_mới)⁻¹ · World_cũ
 ### Nghịch đảo
 
 - Phép quay: `R⁻¹ = Rᵀ` (trực chuẩn).
-- `S⁻¹ = diag(1/sx, 1/sy, 1/sz)` — chia cho 0 nếu scale = 0, nên `Local` suy biến không có nghịch đảo (picking trên mesh co về 0 sẽ không hoạt động).
+- `S⁻¹ = diag(1/sx, 1/sy, 1/sz)` — chia cho 0 nếu scale = 0, nên ma trận suy biến, không có nghịch đảo. `TransformComponent::HasInverse` kiểm định thức trước khi nghịch đảo: dưới node cha như vậy, `SetWorldPosition` và `SetWorldMatrix` không đổi gì; picking thử tia với hộp bao trong không gian thế giới.
 - Với `M = T·R·S`: `M⁻¹ = S⁻¹ · Rᵀ · T⁻¹` (thứ tự đảo ngược).
 
 ### Ma trận pháp tuyến (chứng minh)
@@ -162,6 +162,8 @@ n' = (Mᵀ)⁻¹ n = (M⁻¹)ᵀ n
 - `M` có scale không đều (vd `diag(2,1,1)`): `(M⁻¹)ᵀ = diag(½,1,1)`. Một bề mặt nghiêng 45° bị kéo dài theo X sẽ **dốc hơn**, nên pháp tuyến phải nghiêng về phía trục X ít hơn. Dùng `M` sẽ cho kết quả sai.
 
 Sau biến đổi độ dài thay đổi, nên shader `normalize` lại.
+
+Khi `M` không có nghịch đảo (một tỉ lệ bằng 0), engine dùng **chuyển vị của ma trận phụ hợp** (ma trận cofactor, *Real-Time Rendering* ấn bản 4, mục 4.1.7): nó luôn tồn tại, nên mặt bị ép phẳng vẫn có pháp tuyến đúng. Cột dài nhất được đưa về độ dài 1, vì shader coi pháp tuyến quá ngắn là mesh không có pháp tuyến.
 
 ### Look-at
 
@@ -278,6 +280,26 @@ hướng = normalize(P_xa − P_gần)
 ```
 
 Phải **chia cho `w` sau khi nhân ma trận nghịch đảo**, vì phép chiếu phối cảnh làm `w ≠ 1`.
+
+### Chia khung nhìn cho bóng (cascaded shadow maps)
+
+Một shadow map trải đều trên cả vùng nhìn thì phần gần camera, nơi một texel phủ nhiều pixel, bị răng cưa. **Cascaded shadow maps** (*Real-Time Rendering*, ấn bản 4, mục 7.4) cắt khung nhìn theo độ sâu thành `m` lát, mỗi lát một map.
+
+**Chỗ cắt.** Chia theo logarit giữ tỉ số xa/gần như nhau ở mọi lát (công thức 7.5 của sách), chia đều giữ độ dày như nhau. Engine pha hai cách bằng `λ` (mặc định 0,75), với `n`, `f` là hai đầu khoảng cần che:
+
+```
+dᵢ = λ · n (f/n)^(i/m) + (1 − λ) · (n + (f − n) i/m),   i = 1 … m
+```
+
+Camera trực giao có cỡ pixel không đổi theo độ sâu nên dùng `λ = 0`.
+
+**Mặt cầu bao một lát** `[n, f]`. Gọi `a`, `b` là nửa đường chéo của thiết diện khung nhìn ở `n` và `f` (tỉ lệ với độ sâu khi chiếu phối cảnh, không đổi khi chiếu trực giao). Tâm nằm trên trục nhìn, cách đều góc gần và góc xa:
+
+```
+(c − n)² + a² = (f − c)² + b²   ⇒   c = (n + f)/2 + (b² − a²) / (2 (f − n)),   kẹp vào [n, f]
+```
+
+Bán kính chỉ phụ thuộc `n`, `f` và phép chiếu, nên không đổi khi camera xoay hay dịch. Map vuông bao mặt cầu, và tâm của nó trong hệ tọa độ đèn được làm tròn xuống bội của một texel, nên mỗi điểm của thế giới giữ nguyên chỗ trong texel: mép bóng không rung.
 
 ## 6. Hình học giao cắt
 

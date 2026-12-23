@@ -54,7 +54,14 @@ namespace Editor
         const bool hasTransform = transform != nullptr && transform->IsEnabled();
         const glm::vec3 position = hasTransform ? transform->GetWorldPosition() : glm::vec3(0.0f);
         gizmoTransform->SetPosition(position);
-        gizmoTransform->SetRotation(hasTransform ? transform->GetWorldRotation() : glm::quat(1.0f, 0.0f, 0.0f, 0.0f));
+        if (hasTransform)
+        {
+            gizmoTransform->SetForward(transform->GetForward(), transform->GetUp());
+        }
+        else
+        {
+            gizmoTransform->SetRotation(glm::quat(1.0f, 0.0f, 0.0f, 0.0f));
+        }
         gizmoTransform->SetScale(TransformGizmo::GetScreenScale(camera, position) * 1.3f);
     }
 }

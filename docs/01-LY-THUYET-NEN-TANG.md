@@ -109,7 +109,7 @@ Local = T(position) · R(rotation) · S(scale)
 
 Áp lên đỉnh theo thứ tự: co giãn → quay → dịch chuyển.
 
-**Vì sao dùng quaternion thay vì góc Euler cho góc quay?** Tránh *gimbal lock*, nội suy và hợp góc quay gọn, và không tích lũy sai số kiểu ma trận. `SetRotationEuler` chỉ để nhập/hiển thị cho con người.
+**Vì sao dùng quaternion thay vì góc Euler cho góc quay?** Tránh *gimbal lock*, nội suy và hợp góc quay gọn, và không tích lũy sai số kiểu ma trận. `SetRotationEuler` chỉ để nhập/hiển thị cho con người. Nhiều bộ góc cho cùng một phép quay, và từ quaternion chỉ lấy lại được góc Y trong ±90°, nên `TransformComponent` nhớ bộ góc ghi lần cuối: `GetRotationEuler` trả đúng nó khi phép quay còn khớp, còn nếu phép quay được đặt cách khác (`SetRotation`: gizmo, script, track quaternion) thì góc nhớ đi theo, lấy bộ tương đương gần góc trước nhất, nên nhiều bước xoay nhỏ cộng dồn được quá nửa vòng. Ở Y = ±90° (gimbal lock) phép quay chỉ cho biết x−z hoặc x+z: z giữ nguyên, x nhận phần thay đổi.
 
 ### Cây cảnh (scene graph)
 
@@ -149,11 +149,13 @@ Pháp tuyến không biến đổi bằng chính ma trận model. Nếu bề m�
 n' = (M⁻¹)ᵀ · n        (uNormalMatrix = transpose(inverse(mat3(Model))))
 ```
 
-Cần chuẩn hóa lại sau đó (shader làm điều này).
+Cần chuẩn hóa lại sau đó (shader làm điều này). Tỉ lệ bằng 0 làm `M` không có nghịch đảo; khi đó engine dùng chuyển vị của ma trận phụ hợp ([tài liệu 03](03-TOAN-HOC-VA-VAT-LY-NEN-TANG.md)).
 
 ### Hướng nhìn
 
 Quy ước: **−Z là phía trước**, +X là bên phải, +Y là phía trên (`GetForward/GetRight/GetUp`). Camera nhìn dọc −Z cục bộ, đèn chiếu dọc −Z cục bộ. `LookAt` và `SetForward` đặt hướng theo thế giới.
+
+Ba hướng này là các trục cục bộ sau khi đi qua ma trận model, rồi chuẩn hóa. Nhờ vậy đèn và camera dưới node cha có tỉ lệ âm hoặc không đều quay đúng theo mesh bên cạnh, như glTF quy định cho hướng đèn; khi đó ba hướng không nhất thiết vuông góc nhau. Ma trận không có nghịch đảo (tỉ lệ 0) thì chỉ dùng các phép quay. `GetWorldRotation` vẫn chỉ ghép các phép quay.
 
 ## 5. Đường ống đồ họa: từ đỉnh đến điểm ảnh
 
@@ -171,7 +173,7 @@ gl_Position = uProjection · uView · uModel · vec4(aPosition, 1.0)
 | Chia phối cảnh | `/ w` | clip → NDC (−1..1) | phần cứng |
 | Viewport | | NDC → pixel | `RendererConfiguration::ViewPortOptions` |
 
-**Phép chiếu phối cảnh** nhận `fovY`, tỉ lệ khung hình, mặt phẳng gần/xa. Vật xa nhỏ hơn vì chia cho `w` (tỉ lệ với khoảng cách). **Phép chiếu trực giao** giữ kích thước không đổi theo khoảng cách (`SetOrthographic(height, near, far)`, bề rộng = `height × aspect`).
+**Phép chiếu phối cảnh** nhận `fovY`, tỉ lệ khung hình, mặt phẳng gần/xa. Vật xa nhỏ hơn vì chia cho `w` (tỉ lệ với khoảng cách). **Phép chiếu trực giao** giữ kích thước không đổi theo khoảng cách (`SetOrthographic(height, near, far)`, bề rộng = `height × aspect`). Tia nhìn của nó song song, nên hướng từ điểm tới người nhìn là một hằng số (`uViewDirection` trong shader lit), không tính từ vị trí camera.
 
 **Tỉ lệ khung hình** lấy từ viewport trước mỗi frame (`RendererSystem::OnUpdate` gọi `SetViewportSize` nếu camera chưa từ chối), nên đổi kích thước cửa sổ không làm méo hình.
 
@@ -262,7 +264,7 @@ Phép này **không giao hoán**: vẽ A rồi B khác vẽ B rồi A. Do đó v
 1. Nhóm 1: duyệt mọi mesh; mesh có `MeshConfigComponent` bật blending thì để sang bên (kèm khoảng cách bình phương tới camera), còn lại vẽ ngay.
 2. Nhóm 2: sắp xếp phần để sang bên theo `RenderOrder` tăng dần, **rồi** khoảng cách giảm dần (xa trước). Vẽ theo thứ tự đó.
 
-Khoảng cách tính từ **tâm hộp bao** của mesh (`MeshComponent::GetBoundsCenter`, đưa sang thế giới bằng ma trận model) tới camera, dùng **bình phương** để khỏi phải khai căn. `RenderOrder` cho phép ép thứ tự bất chấp khoảng cách: lưới nền của Editor dùng `−1` để luôn nằm dưới các gizmo.
+Khoảng cách tính từ **tâm hộp bao** của mesh (`MeshComponent::GetBoundsCenter`, đưa sang thế giới bằng ma trận model) tới camera, dùng **bình phương** để khỏi phải khai căn. `RenderOrder` cho phép ép thứ tự bất chấp khoảng cách: lưới nền của Editor dùng `−1` để luôn nằm dưới các gizmo. Với camera trực giao, "xa trước" là **độ sâu** dọc hướng nhìn (các tia nhìn song song), không phải khoảng cách tới điểm đặt camera.
 
 Danh sách tạm này nằm trong bộ nhớ **per-frame** (xem [mục 9](#9-quản-lý-bộ-nhớ)), không `new` mỗi frame.
 

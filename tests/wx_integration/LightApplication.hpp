@@ -7,10 +7,14 @@
 #include <ECS/SystemManager.hpp>
 #include <Systems/Renderer/Components/CameraComponent.hpp>
 #include <Systems/Renderer/Components/MeshComponent.hpp>
+#include <Systems/Renderer/Components/MeshConfigComponent.hpp>
 #include <Systems/Renderer/Components/MeshMaterialComponent.hpp>
+#include <Systems/Renderer/LightData.hpp>
 #include <Systems/Renderer/LightManager.hpp>
+#include <Systems/Renderer/Material/PbrMaterialData.hpp>
 #include <Systems/Renderer/Material/PhongMaterialData.hpp>
 #include <Systems/Renderer/RendererSystem.hpp>
+#include <Systems/Renderer/ShaderUniforms.hpp>
 #include <Systems/Transform/TransformComponent.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 #include <algorithm>
@@ -33,11 +37,12 @@ public:
         auto* viewerTransform = viewer.AddComponent<CoreEngine::TransformComponent>();
         viewerTransform->SetPosition(glm::vec3(0, 12, 0));
         viewerTransform->LookAt(glm::vec3(0), glm::vec3(0, 0, -1));
+        mViewerTransform = viewerTransform;
         camera = viewer.AddComponent<CoreEngine::CameraComponent>();
         camera->SetOrthographic(4.0f, 0.1f, 100.0f);
 
-        CoreEngine::ECS::Actor plane = ShadowApplication::CreateMeshActor(ShadowApplication::CreatePlane(10), glm::vec3(0));
-        auto& material = plane.GetComponent<CoreEngine::MeshMaterialComponent>()->EmplaceMaterialData<CoreEngine::PhongMaterialData>();
+        mPlane = ShadowApplication::CreateMeshActor(ShadowApplication::CreatePlane(10), glm::vec3(0));
+        auto& material = mPlane.GetComponent<CoreEngine::MeshMaterialComponent>()->EmplaceMaterialData<CoreEngine::PhongMaterialData>();
         material.Specular = CoreEngine::ColorRGBA(0, 0, 0);
 
         CoreEngine::LightManager::GetInstance().SetAmbient(CoreEngine::ColorRGBA(0, 0, 0));
@@ -189,11 +194,31 @@ public:
         return std::max(last - first, 0.0f) / texel;
     }
 
+    // How wide (meters) a texel of the first shadow map of the last image drawn is, read back from its LightBlock.
+    static float ReadShadowTexelSize()
+    {
+        GLint buffer = 0;
+        glGetIntegeri_v(GL_UNIFORM_BUFFER_BINDING, CoreEngine::LIGHT_BLOCK_BINDING_POINT, &buffer);
+        CoreEngine::LightBlockData block = {};
+        glBindBuffer(GL_UNIFORM_BUFFER, static_cast<GLuint>(buffer));
+        glGetBufferSubData(GL_UNIFORM_BUFFER, 0, sizeof(block), &block);
+        glBindBuffer(GL_UNIFORM_BUFFER, 0);
+        assert(glGetError() == GL_NO_ERROR);
+        const glm::mat4& lightSpace = block.ShadowMatrices[0];
+        const float uvPerMeter = 0.5f * glm::length(glm::vec3(lightSpace[0][0], lightSpace[1][0], lightSpace[2][0]));
+        const float tileTexels =
+            static_cast<float>(CoreEngine::LightManager::GetInstance().GetShadowSettings().AtlasSize) * 0.5f;
+        return 1.0f / (uvPerMeter * tileTexels);
+    }
+
     // PCF averages (2r + 1)^2 samples one shadow map texel apart, so the edge of a shadow fades over 2r texels. The light
     // travels along (1, -1, 0): the cube at height 2 shadows the plane at x = 2, and the edge of its shadow at z = 0.5 is
     // as long in the shadow map as on the plane. More lights with a shadow don't make the texels larger.
     void CheckPcfWidth() {
         CoreEngine::ECS::Actor cube = ShadowApplication::CreateMeshActor(ShadowApplication::CreateCube(0.5f), glm::vec3(0, 2, 0));
+        // Hidden under the plane, far from the camera: the cascade reaches down to it, so its texels are several pixels wide
+        const CoreEngine::ECS::Actor deep =
+            ShadowApplication::CreateMeshActor(ShadowApplication::CreateCube(0.5f), glm::vec3(0, -30, 0));
         CoreEngine::ECS::Actor sun = CoreEngine::ECS::CreateActor();
         sun.AddComponent<CoreEngine::TransformComponent>()->SetForward(glm::normalize(glm::vec3(1, -1, 0)), glm::vec3(0, 0, 1));
         auto* light = sun.AddComponent<CoreEngine::DirectionalLightComponent>();
@@ -206,11 +231,14 @@ public:
             settings.SoftShadow = CoreEngine::SoftShadowSpec::PCF;
             settings.PcfKernelRadius = radius;
             settings.AtlasSize = 1024; // Large texels: a light's map is half as wide as the atlas
+            settings.CascadeCount = 1;
             lights.SetShadowSettings(settings);
-            const float texel = 2.0f * settings.DirectionalDistance / static_cast<float>(settings.AtlasSize);
+            Render();
+            const float texel = ReadShadowTexelSize();
 
             const float width = MeasureShadowEdge(texel);
-            std::cout << "  PCF radius " << radius << ": the edge fades over " << width << " texels, expected " << 2 * radius << "\n";
+            std::cout << "  PCF radius " << radius << ": the edge fades over " << width << " texels of " << texel
+                      << " m, expected " << 2 * radius << "\n";
             assert(std::abs(width - 2.0f * radius) < 0.5f);
 
             // Spot lights without light, each with a shadow map: 1 + 4 maps, then 1 + 8
@@ -232,6 +260,7 @@ public:
         lights.SetShadowSettings(before);
         light->SetEnabled(false);
         cube.GetComponent<CoreEngine::MeshComponent>()->SetEnabled(false);
+        deep.GetComponent<CoreEngine::MeshComponent>()->SetEnabled(false);
     }
 
     // Every light with CastShadows has its shadow, whatever their number: lights around a cube that all shine on it, up to
@@ -333,8 +362,121 @@ public:
         light->SetEnabled(false);
     }
 
+    // With the renderer's back face culling on, a mirrored mesh without a MeshConfigComponent still shows its front:
+    // the model matrix turns its winding around.
+    void CheckMirroredCulling()
+    {
+        CoreEngine::ECS::Actor sun = CoreEngine::ECS::CreateActor();
+        sun.AddComponent<CoreEngine::TransformComponent>()->SetForward(glm::vec3(0, -1, 0), glm::vec3(0, 0, 1));
+        auto* light = sun.AddComponent<CoreEngine::DirectionalLightComponent>();
+        auto* transform = mPlane.GetComponent<CoreEngine::TransformComponent>();
+        const CoreEngine::RendererConfiguration before = GetRenderer()->GetConfig();
+        CoreEngine::RendererConfiguration culling = before;
+        culling.CullFaceOptions.Enabled = true;
+        GetRenderer()->Config(culling);
+
+        const auto check = [this](const char* name, int expected) {
+            Render();
+            const int red = Read(glm::vec3(0));
+            std::cout << "  culling, " << name << ": " << red << ", expected " << expected << "\n" << std::flush;
+            assert(std::abs(red - expected) <= 2);
+        };
+        check("front face", 255);
+        transform->SetScale(glm::vec3(-1, 1, 1));
+        check("mirrored front face", 255);
+        // Turned upside down, the camera sees the back: culled, mirrored or not
+        transform->SetRotationEuler(glm::vec3(glm::radians(180.0f), 0, 0));
+        check("mirrored back face", 0);
+        transform->SetScale(glm::vec3(1));
+        check("back face", 0);
+
+        transform->SetRotation(glm::quat(1, 0, 0, 0));
+        GetRenderer()->Config(before);
+        light->SetEnabled(false);
+    }
+
+    // An orthographic camera looks along parallel lines: under a light from straight above, a plane seen from straight
+    // above has the same highlight everywhere, however near the camera is.
+    void CheckOrthographicViewDirection()
+    {
+        CoreEngine::ECS::Actor sun = CoreEngine::ECS::CreateActor();
+        sun.AddComponent<CoreEngine::TransformComponent>()->SetForward(glm::vec3(0, -1, 0), glm::vec3(0, 0, 1));
+        auto* light = sun.AddComponent<CoreEngine::DirectionalLightComponent>();
+        const glm::vec3 viewerPosition = mViewerTransform->GetPosition();
+        mViewerTransform->SetPosition(glm::vec3(0, 1, 0));
+        auto* material = mPlane.GetComponent<CoreEngine::MeshMaterialComponent>();
+
+        const auto check = [this](const char* name) {
+            Render();
+            const int center = Read(glm::vec3(0));
+            const int side = Read(glm::vec3(1, 0, 0));
+            const int corner = Read(glm::vec3(1.5f, 0, 1.5f));
+            std::cout << "  orthographic highlight, " << name << ": " << center << ", " << side << ", " << corner
+                      << ", expected three times the same\n"
+                      << std::flush;
+            assert(center > 50);
+            assert(std::abs(side - center) <= 2);
+            assert(std::abs(corner - center) <= 2);
+        };
+
+        light->Intensity = 0.5f;
+        auto& phong = material->EmplaceMaterialData<CoreEngine::PhongMaterialData>();
+        phong.Diffuse = CoreEngine::ColorRGBA(0, 0, 0);
+        check("Phong");
+        light->Intensity = 0.1f;
+        auto& pbr = material->EmplaceMaterialData<CoreEngine::PbrMaterialData>();
+        pbr.Metallic = 1.0f;
+        pbr.Roughness = 0.5f;
+        check("PBR");
+
+        auto& plain = material->EmplaceMaterialData<CoreEngine::PhongMaterialData>();
+        plain.Specular = CoreEngine::ColorRGBA(0, 0, 0);
+        mViewerTransform->SetPosition(viewerPosition);
+        light->SetEnabled(false);
+    }
+
+    // Blending meshes are drawn from the farthest to the nearest. For an orthographic camera that is by depth: a mesh
+    // above another one is nearer, even when its bounds center is far to the side.
+    void CheckOrthographicTransparentOrder()
+    {
+        const glm::vec3 viewerPosition = mViewerTransform->GetPosition();
+        mViewerTransform->SetPosition(glm::vec3(0, 3, 0));
+        auto* planeMesh = mPlane.GetComponent<CoreEngine::MeshComponent>();
+        planeMesh->SetEnabled(false);
+
+        const auto createBlended = [](const glm::vec3& position, const CoreEngine::ColorRGBA& color) {
+            CoreEngine::MeshData data = ShadowApplication::CreatePlane(4);
+            data.Colors.assign(data.Positions.size(), color);
+            CoreEngine::ECS::Actor actor = CoreEngine::ECS::CreateActor();
+            actor.AddComponent<CoreEngine::TransformComponent>()->SetPosition(position);
+            actor.AddComponent<CoreEngine::MeshComponent>(std::move(data));
+            auto* config = actor.AddComponent<CoreEngine::MeshConfigComponent>(GetRenderer()->GetConfig());
+            config->BlendOptions.Enabled = true;
+            config->BlendOptions.SourceFactorRGBFunc = CoreEngine::BlendRGBFactorFunc::SourceAlpha;
+            config->BlendOptions.DestinationFactorRGBFunc = CoreEngine::BlendRGBFactorFunc::OneMinusSourceAlpha;
+            return actor;
+        };
+        Render();
+        const int background = Read(glm::vec3(0));
+        const CoreEngine::ECS::Actor upper = createBlended(glm::vec3(3.5f, 1, 0), CoreEngine::ColorRGBA(1, 0, 0, 0.5f));
+        const CoreEngine::ECS::Actor lower = createBlended(glm::vec3(0), CoreEngine::ColorRGBA(0, 0, 0, 0.5f));
+        Render();
+        const int red = Read(glm::vec3(0));
+        const int expected = 128 + background / 4;
+        std::cout << "  orthographic transparent order: " << red << ", expected " << expected << "\n" << std::flush;
+        assert(std::abs(red - expected) <= 3);
+
+        upper.GetComponent<CoreEngine::MeshComponent>()->SetEnabled(false);
+        lower.GetComponent<CoreEngine::MeshComponent>()->SetEnabled(false);
+        planeMesh->SetEnabled(true);
+        mViewerTransform->SetPosition(viewerPosition);
+    }
+
     void OnLoopClient() override {
         if (checked) return;
+        CheckOrthographicTransparentOrder();
+        CheckOrthographicViewDirection();
+        CheckMirroredCulling();
         CheckInverseSquareFalloff();
         CheckLightUnits();
         CheckSpotCone();
@@ -348,4 +490,6 @@ public:
 
 private:
     CoreEngine::CameraComponent* camera = nullptr;
+    CoreEngine::ECS::Actor mPlane;
+    CoreEngine::TransformComponent* mViewerTransform = nullptr;
 };

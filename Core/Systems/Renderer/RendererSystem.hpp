@@ -84,12 +84,12 @@ namespace CoreEngine
         };
 
         // A transparent mesh waiting for the second group (sorted by Config->RenderOrder, then distance), with its
-        // squared distance to the camera.
+        // distance to the camera (GetSortDistance).
         struct TransparentDraw
         {
             MeshComponent* Mesh;
             const MeshConfigComponent* Config;
-            float DistanceSquared;
+            float Distance;
         };
 
         // Uploads the mesh when dirty, then draws it with the shader of its MeshMaterialComponent (the shared lit shader
@@ -104,8 +104,9 @@ namespace CoreEngine
         // Room for count transparent draws: per-frame memory of the GlobalMemoryManager, or mTransparentFallback
         // when it isn't available. Null when count is 0.
         TransparentDraw* AllocateTransparentDraws(size_t count);
-        // Squared distance from the camera (or the default view position) to the mesh's bounds center in world space.
-        static float GetDistanceSquared(const MeshComponent& mesh, const glm::vec3& viewPosition);
+        // How far the mesh's bounds center is, to sort by: the squared distance from a perspective camera (or the
+        // default view position without one), the depth in front of an orthographic camera.
+        static float GetSortDistance(const MeshComponent& mesh, const CameraComponent* camera);
         // Whether the mesh's model matrix mirrors it (an odd number of negative scales), which turns its winding around.
         static bool IsMirrored(const MeshComponent& mesh);
 

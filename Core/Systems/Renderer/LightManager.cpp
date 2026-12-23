@@ -83,6 +83,8 @@ namespace CoreEngine
         mShadowSettings.AtlasSize = ClampPowerOfTwo(settings.AtlasSize, MIN_ATLAS_SIZE, MAX_ATLAS_SIZE);
         mShadowSettings.PointMapSize = ClampPowerOfTwo(settings.PointMapSize, MIN_POINT_MAP_SIZE, MAX_POINT_MAP_SIZE);
         mShadowSettings.DirectionalDistance = std::max(settings.DirectionalDistance, 1.f);
+        mShadowSettings.CascadeCount = std::clamp(settings.CascadeCount, 1, MAX_SHADOW_CASCADES);
+        mShadowSettings.CascadeSplitLambda = std::clamp(settings.CascadeSplitLambda, 0.f, 1.f);
     }
 
     ECS::ComponentView<DirectionalLightComponent> LightManager::GetDirectionalLights() const
@@ -107,8 +109,8 @@ namespace CoreEngine
         casters.Clear();
         const bool shadows = mShadowSettings.Enabled;
 
-        // Every light of the block has room for a shadow map: the slots follow the component order, directional lights
-        // before the spot lights
+        // Every light of the block has room for its shadow maps: the slots follow the component order, directional lights
+        // (a tile per cascade) before the spot lights
         for (const DirectionalLightComponent& light : GetDirectionalLights())
         {
             const int index = AddDirectionalLight(lightBlock, light, GetLightDirection(GetLightTransform(light)));
@@ -122,8 +124,12 @@ namespace CoreEngine
             caster = ShadowCaster();
             caster.Type = ShadowCasterType::Directional;
             caster.Direction = glm::vec3(directional.Direction);
-            caster.Slot = casters.MapCount++;
+            caster.Slot = casters.TileCount;
+            caster.TileCount = mShadowSettings.CascadeCount;
+            casters.TileCount += caster.TileCount;
+            ++casters.MapCount;
             directional.Shadow.x = static_cast<float>(caster.Slot);
+            directional.Shadow.z = static_cast<float>(caster.TileCount);
         }
 
         for (const PointLightComponent& light : GetPointLights())
@@ -161,7 +167,8 @@ namespace CoreEngine
             caster.Direction = glm::vec3(spot.DirectionCosOuter);
             caster.OuterConeAngle = glm::acos(glm::clamp(spot.DirectionCosOuter.w, -1.f, 1.f));
             caster.Range = spot.PositionRange.w;
-            caster.Slot = casters.MapCount++;
+            caster.Slot = casters.TileCount++;
+            ++casters.MapCount;
             spot.Shadow.x = static_cast<float>(caster.Slot);
         }
 

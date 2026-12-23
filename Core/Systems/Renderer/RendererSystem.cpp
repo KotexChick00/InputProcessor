@@ -12,6 +12,7 @@
 #include <ECS/ComponentManager.hpp>
 #include <Application/GlobalMemoryManager.hpp>
 #include <Logger/Logger.hpp>
+#include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/type_ptr.hpp>
 
 namespace CoreEngine
@@ -82,7 +83,6 @@ namespace CoreEngine
 
         // Group 1: the opaque meshes, drawn right away. The transparent ones (at most one per MeshConfigComponent)
         // are put aside with their distance to the camera.
-        const glm::vec3 viewPosition = state.Camera != nullptr ? state.Camera->GetPosition() : DEFAULT_VIEW_POSITION;
         TransparentDraw* transparentDraws = AllocateTransparentDraws(components.GetComponentCount<MeshConfigComponent>());
         size_t transparentCount = 0;
         for (MeshComponent& mesh : meshes)
@@ -90,7 +90,7 @@ namespace CoreEngine
             const MeshConfigComponent* config = GetEnabledComponent<MeshConfigComponent>(mesh.GetOwner());
             if (config != nullptr && config->BlendOptions.Enabled && transparentDraws != nullptr)
             {
-                transparentDraws[transparentCount++] = {&mesh, config, GetDistanceSquared(mesh, viewPosition)};
+                transparentDraws[transparentCount++] = {&mesh, config, GetSortDistance(mesh, state.Camera)};
                 continue;
             }
             DrawMesh(mesh, config, state);
@@ -103,7 +103,7 @@ namespace CoreEngine
             {
                 return first.Config->RenderOrder < second.Config->RenderOrder;
             }
-            return first.DistanceSquared > second.DistanceSquared;
+            return first.Distance > second.Distance;
         });
         for (size_t index = 0; index < transparentCount; ++index)
         {
@@ -145,22 +145,33 @@ namespace CoreEngine
         }
         ApplyTransform(mesh, state);
 
-        // No config: the renderer's states. A blending mesh tests depth but doesn't write it, so the transparent
-        // meshes behind it (drawn before) aren't hidden by it.
-        if (config != nullptr)
+        // No config: the renderer's states, with or without one the front face of a mirrored mesh is turned around.
+        CullFaceOptions cullFaceOptions = config != nullptr ? config->CullFaceOptions : mConfiguration.CullFaceOptions;
+        const bool isMirrored = cullFaceOptions.Enabled && IsMirrored(mesh);
+        if (isMirrored)
         {
-            DepthOptions depthOptions = config->DepthOptions;
-            if (config->BlendOptions.Enabled)
+            // The model matrix turns the winding around: what was the front must stay the front
+            cullFaceOptions.CullFaceDirection = cullFaceOptions.CullFaceDirection == CullFaceDirection::ClockWise
+                ? CullFaceDirection::CounterClockWise
+                : CullFaceDirection::ClockWise;
+        }
+
+        const bool hasOwnStates = config != nullptr || isMirrored;
+        if (hasOwnStates)
+        {
+            DepthOptions depthOptions = config != nullptr ? config->DepthOptions : mConfiguration.DepthOptions;
+            // A blending mesh tests depth but doesn't write it, so the transparent meshes behind it (drawn before)
+            // aren't hidden by it.
+            if (config != nullptr && config->BlendOptions.Enabled)
             {
                 depthOptions.Operation = DepthOperation::ReadOnly;
             }
-            CullFaceOptions cullFaceOptions = config->CullFaceOptions;
-            if (cullFaceOptions.Enabled && IsMirrored(mesh))
-            {
-                // The model matrix turns the winding around: what was the front must stay the front
-                cullFaceOptions.CullFaceDirection = cullFaceOptions.CullFaceDirection == CullFaceDirection::ClockWise ? CullFaceDirection::CounterClockWise : CullFaceDirection::ClockWise;
-            }
-            mPlatform->ApplyRenderStates(depthOptions, config->StencilOptions, config->BlendOptions, cullFaceOptions);
+            mPlatform->ApplyRenderStates(
+                depthOptions,
+                config != nullptr ? config->StencilOptions : mConfiguration.StencilOptions,
+                config != nullptr ? config->BlendOptions : mConfiguration.BlendOptions,
+                cullFaceOptions
+            );
         }
 
         mesh.GetVertexBuffer()->Bind();
@@ -169,9 +180,9 @@ namespace CoreEngine
         mesh.GetIndexBuffer()->UnBind();
         mesh.GetVertexBuffer()->UnBind();
 
-        if (config != nullptr)
+        if (hasOwnStates)
         {
-            ApplyDefaultRenderStates(); // Only this draw uses the mesh's states
+            ApplyDefaultRenderStates(); // Only this draw uses these states
         }
     }
 
@@ -183,6 +194,15 @@ namespace CoreEngine
         }
 
         BindShader(mSkyboxShader, state); // View/Projection of the main camera
+        // An orthographic camera looks along parallel lines, which all meet a sky infinitely far away at one point:
+        // the sky alone is drawn as seen through the camera's field of view.
+        if (state.Camera != nullptr && state.Camera->GetProjection() == CameraProjection::Orthographic)
+        {
+            // The sky's cube is 1 to sqrt(3) from the camera
+            const glm::mat4 projection =
+                glm::perspective(state.Camera->GetFovY(), state.Camera->GetAspectRatio(), 0.1f, 10.f);
+            mSkyboxShader->SetUniformMatrix4fv(SHADER_UNIFORM_PROJECTION, glm::value_ptr(projection));
+        }
         skybox.CubeMap->SetCubeMap(SHADER_UNIFORM_SKYBOX, SKYBOX_TEXTURE_UNIT, mSkyboxShader);
 
         // Seen from inside: no culling; no depth, so the scene covers it
@@ -238,6 +258,13 @@ namespace CoreEngine
         if (shader->HasUniform(SHADER_UNIFORM_VIEW_POSITION))
         {
             shader->SetUniform3f(SHADER_UNIFORM_VIEW_POSITION, viewPosition.x, viewPosition.y, viewPosition.z);
+        }
+        if (shader->HasUniform(SHADER_UNIFORM_VIEW_DIRECTION))
+        {
+            // The third row of the view matrix is the camera's back axis in world space.
+            const bool isOrthographic = camera != nullptr && camera->GetProjection() == CameraProjection::Orthographic;
+            const glm::vec3 toViewer = isOrthographic ? glm::vec3(view[0][2], view[1][2], view[2][2]) : glm::vec3(0.f);
+            shader->SetUniform3f(SHADER_UNIFORM_VIEW_DIRECTION, toViewer.x, toViewer.y, toViewer.z);
         }
     }
 
@@ -299,14 +326,19 @@ namespace CoreEngine
         return mTransparentFallback.data();
     }
 
-    float RendererSystem::GetDistanceSquared(const MeshComponent& mesh, const glm::vec3& viewPosition)
+    float RendererSystem::GetSortDistance(const MeshComponent& mesh, const CameraComponent* camera)
     {
         glm::vec3 center = mesh.GetBoundsCenter();
         if (const TransformComponent* transform = GetEnabledComponent<TransformComponent>(mesh.GetOwner()))
         {
             center = glm::vec3(transform->GetModelMatrix() * glm::vec4(center, 1.f));
         }
-        const glm::vec3 offset = center - viewPosition;
+        // Along the parallel view lines of an orthographic camera only the depth says what is in front.
+        if (camera != nullptr && camera->GetProjection() == CameraProjection::Orthographic)
+        {
+            return -(camera->GetViewMatrix() * glm::vec4(center, 1.f)).z;
+        }
+        const glm::vec3 offset = center - (camera != nullptr ? camera->GetPosition() : DEFAULT_VIEW_POSITION);
         return glm::dot(offset, offset);
     }
 

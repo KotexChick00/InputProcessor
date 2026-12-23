@@ -824,6 +824,28 @@ static void TestComponentRecordersRotation()
     CHECK(missed == 0);
 }
 
+// A full turn leaves the rotation as it was and is still an edit of the angles, which Undo gives back.
+static void TestComponentRecordersEulerTurns()
+{
+    const IComponentRecorder* recorder = ComponentRecorders::Find("Transform");
+    CHECK(recorder != nullptr);
+    if (recorder == nullptr)
+    {
+        return;
+    }
+    const Unique<Node> node = Node::Create();
+    auto* transform = node->AddComponent<TransformComponent>();
+    const Shared<const IComponentRecord> before = recorder->Capture(*node);
+    transform->SetRotationEuler({0.0f, glm::radians(360.0f), 0.0f});
+    CHECK(!recorder->Matches(*node, before.get()));
+    const Shared<const IComponentRecord> turned = recorder->Capture(*node);
+    recorder->Apply(*node, before.get());
+    CHECK(glm::length(transform->GetRotationEuler()) < 0.001f);
+    recorder->Apply(*node, turned.get());
+    CHECK(std::abs(glm::degrees(transform->GetRotationEuler().y) - 360.0f) < 0.01f);
+    CHECK(recorder->Matches(*node, turned.get()));
+}
+
 static void TestMeshPrimitives()
 {
     CheckPrimitive(PrimitiveShape::Cube, glm::vec3(-0.5f), glm::vec3(0.5f), true);
@@ -2443,6 +2465,10 @@ static void TestViewportPicker()
         CHECK(ViewportPicker::Pick(*root, camera, right, viewport) == nullptr);
         nearCube->GetComponent<TransformComponent>()->SetScale(glm::vec3(4.0f, 1.0f, 1.0f));
         CHECK(ViewportPicker::Pick(*root, camera, right, viewport) == nearCube);
+        // A mesh flattened by a scale of 0 is picked where it is drawn, not everywhere.
+        nearCube->GetComponent<TransformComponent>()->SetScale(glm::vec3(1.0f, 1.0f, 0.0f));
+        CHECK(ViewportPicker::Pick(*root, camera, center, viewport) == nearCube);
+        CHECK(ViewportPicker::Pick(*root, camera, glm::vec2(5.0f, 5.0f), viewport) == nullptr);
         nearCube->GetComponent<TransformComponent>()->SetScale(1.0f);
         nearCube->GetComponent<TransformComponent>()->SetPosition(glm::vec3(3.0f, 0, 0));
         CHECK(ViewportPicker::Pick(*root, camera, ToScreen(camera, glm::vec3(3.0f, 0, 0), viewport), viewport) == nearCube);
@@ -2722,6 +2748,13 @@ static void TestLightGizmo()
         CHECK(NearlyEqual(gizmoTransform->GetForward(), sun->GetComponent<TransformComponent>()->GetForward()));
         gizmo.Update(spot, camera);
         CHECK(rays.IsEnabled() && NearlyEqual(gizmoTransform->GetForward(), glm::vec3(0.0f, -1.0f, 0.0f)));
+
+        // Under a mirrored parent the rays follow the light, not only its rotation.
+        Node* mirrored = root->CreateChild("Mirrored");
+        mirrored->AddComponent<TransformComponent>()->SetScale(glm::vec3(1.0f, -1.0f, 1.0f));
+        CHECK(spot->SetParent(mirrored, false));
+        gizmo.Update(spot, camera);
+        CHECK(NearlyEqual(gizmoTransform->GetForward(), glm::vec3(0.0f, 1.0f, 0.0f)));
 
         // A point light has no direction, other nodes are no light, a disabled light shows nothing.
         gizmo.Update(bulb, camera);
@@ -3289,6 +3322,7 @@ int main(int argc, char** argv)
         {"ComponentRecordersMesh", TestComponentRecordersMesh},
         {"ComponentRecordersCamera", TestComponentRecordersCamera},
         {"ComponentRecordersRotation", TestComponentRecordersRotation},
+        {"ComponentRecordersEulerTurns", TestComponentRecordersEulerTurns},
         {"SceneHistoryDelete", TestSceneHistoryDelete},
         {"SceneHistoryEntityIdReused", TestSceneHistoryEntityIdReused},
         {"SceneHistoryCreate", TestSceneHistoryCreate},

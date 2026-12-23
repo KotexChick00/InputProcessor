@@ -4,6 +4,7 @@
 #include <Systems/Renderer/IRendererPlatform.hpp>
 #include <Systems/Renderer/LightData.hpp>
 #include <Systems/Renderer/Shadow/LightFrustum.hpp>
+#include <Systems/Renderer/Shadow/ShadowCascades.hpp>
 #include <Systems/Renderer/Shadow/ShadowCaster.hpp>
 #include <Systems/Renderer/Shadow/ShadowSettings.hpp>
 #include <glm/glm.hpp>
@@ -16,10 +17,11 @@ namespace CoreEngine
 
     // Shadow pass of the RendererSystem (which owns it): draws the depth of the scene seen by each light that got a
     // shadow map this frame (LightManager::BuildLightBlock), and binds the maps for the lit shaders.
-    // - Directional/spot lights: one tile each of a depth atlas (IFrameDepthBuffer) of 2x2 tiles, or 4x2 then 4x3 for
-    //   more lights. A tile is always ShadowSettings::AtlasSize / 2 wide, so a shadow keeps its details however many
-    //   lights there are. A directional light covers DirectionalDistance around the main camera (orthographic, snapped to
-    //   the texels so the edges don't shimmer when the camera moves); a spot light its cone (perspective).
+    // - Directional/spot lights: tiles of a depth atlas (IFrameDepthBuffer) of 2x2 tiles, then 4x2, 4x3, 4x4 and 6x4 as
+    //   more are needed. A tile is ShadowSettings::AtlasSize / 2 wide, so a shadow keeps its details however many lights
+    //   there are, unless the atlas would pass 16384 texels. A directional light has a tile per cascade
+    //   (ShadowCascades.hpp): each covers a slice of what the main camera sees, up to DirectionalDistance from it
+    //   (orthographic); a spot light has one for its cone (perspective).
     // - Point lights: a cubemap each of a depth cubemap array (IFrameDepthCubeBuffer, ShadowSettings::PointMapSize), its
     //   6 faces drawn one after the other, storing the distance to the light divided by its range.
     // Only the enabled, opaque MeshComponents whose MeshConfigComponent doesn't turn CastShadows off are drawn, each one
@@ -61,20 +63,24 @@ namespace CoreEngine
             WorldBox Bounds;
         };
 
-        // Fills mCasterMeshes, uploading the dirty meshes.
-        void CollectCasterMeshes(ECS::ComponentView<MeshComponent>& meshes);
+        // Fills mCasterMeshes, mCasterBounds and mReceiverBounds, uploading the dirty meshes.
+        void CollectMeshes(ECS::ComponentView<MeshComponent>& meshes);
+        // The spheres of the camera's slices, one per cascade.
+        std::array<BoundingSphere, MAX_SHADOW_CASCADES> GetCascadeSpheres(
+            const CameraComponent* camera, const ShadowSettings& settings
+        ) const;
         void RenderAtlas(const ShadowCasterList& casters, LightBlockData& lightBlock, const CameraComponent* camera, const ShadowSettings& settings);
         void RenderPointMaps(const ShadowCasterList& casters, LightBlockData& lightBlock, const ShadowSettings& settings);
         // Draws the mCasterMeshes that lightSpace sees with the bound depth shader (uLightSpace, and uModel per mesh).
         void DrawCasters(IShader* shader, const glm::mat4& lightSpace);
 
         // World to the light's clip space.
-        static glm::mat4 GetDirectionalMatrix(const ShadowCaster& caster, const CameraComponent* camera, const ShadowSettings& settings, unsigned int tileSize);
         static glm::mat4 GetSpotMatrix(const ShadowCaster& caster);
 
         // The framebuffers at the settings' sizes with room for the maps (recreated when they don't fit). Null when they
-        // can't be created. GetAtlas also sets mAtlasColumns and mAtlasRows.
-        IFrameDepthBuffer* GetAtlas(unsigned int tileSize, int mapCount);
+        // can't be created. GetAtlas also sets mAtlasColumns, mAtlasRows and mAtlasTileSize (smaller than asked for when
+        // the atlas would be too wide).
+        IFrameDepthBuffer* GetAtlas(unsigned int requestedTileSize, int tileCount);
         IFrameDepthCubeBuffer* GetPointMaps(unsigned int size, int mapCount);
 
         // The lights of the type lose their shadow map: lit without a shadow.
@@ -86,7 +92,8 @@ namespace CoreEngine
         IShader* mPointDepthShader = nullptr; // Owned by the resource manager
         Unique<IFrameDepthBuffer> mAtlas;
         // Size of the atlas; without one, the size that could not be created (0: none was asked for)
-        unsigned int mAtlasTileSize = 0; // Texels per side of a tile
+        unsigned int mAtlasRequestedTileSize = 0; // Texels per side of a tile, as the settings ask
+        unsigned int mAtlasTileSize = 0;          // As made
         int mAtlasColumns = 0;
         int mAtlasRows = 0;
         Unique<IFrameDepthCubeBuffer> mPointMaps;
@@ -94,6 +101,8 @@ namespace CoreEngine
         unsigned int mPointMapSize = 0; // Texels per side of a face
         unsigned int mPointCubeCount = 0;
         std::vector<CasterMesh> mCasterMeshes; // Rebuilt every frame (reused, no allocation)
+        std::vector<WorldBox> mCasterBounds;   // Of the mCasterMeshes, what a cascade reaches back to
+        std::vector<WorldBox> mReceiverBounds; // Of the meshes that show shadows, what the cascades cover
         bool mFailureLogged = false;
     };
 }

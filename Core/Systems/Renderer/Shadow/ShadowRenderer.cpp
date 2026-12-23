@@ -11,14 +11,18 @@
 
 namespace CoreEngine
 {
-    // The atlas is a grid of tiles, one per slot: the first of these with room for the maps. ShadowSettings::AtlasSize is
-    // the side of the first one. The widest is within the 16384 texels Opengl 4.1 guarantees at the largest AtlasSize.
+    // The atlas is a grid of tiles, one per slot: the first of these with room for them. ShadowSettings::AtlasSize is
+    // the side of the first one; a tile of a wider grid shrinks when it has to, to stay within MAX_ATLAS_SIDE.
     struct AtlasGrid
     {
         int Columns;
         int Rows;
     };
-    static constexpr AtlasGrid ATLAS_GRIDS[] = {{2, 2}, {4, 2}, {4, 3}};
+    static constexpr AtlasGrid ATLAS_GRIDS[] = {{2, 2}, {4, 2}, {4, 3}, {4, 4}, {6, 4}};
+    // The texels a side of a texture can have in any Opengl 4.1.
+    static constexpr unsigned int MAX_ATLAS_SIDE = 16384;
+    // Half the side of the area around the origin a directional light covers without a camera.
+    static constexpr float NO_CAMERA_RADIUS = 15.f;
     CORE_STATIC_ASSERT(std::rbegin(ATLAS_GRIDS)->Columns* std::rbegin(ATLAS_GRIDS)->Rows >= MAX_SHADOW_MAPS, "The shadow atlas needs a tile per shadow map!");
 
     // Near plane of the spot and point light projections.
@@ -38,12 +42,6 @@ namespace CoreEngine
     {
         const T* component = ECS::ComponentManager::GetInstance().GetComponentByEntityID<T>(entityID);
         return component != nullptr && component->IsEnabled() ? component : nullptr;
-    }
-
-    // An up vector that isn't parallel to direction.
-    static glm::vec3 GetUpFor(const glm::vec3& direction)
-    {
-        return glm::abs(direction.y) > .99f ? glm::vec3(0.f, 0.f, 1.f) : glm::vec3(0.f, 1.f, 0.f);
     }
 
     ShadowRenderer::ShadowRenderer(IRendererPlatform* platform)
@@ -100,7 +98,7 @@ namespace CoreEngine
         depthOptions.Operation = DepthOperation::ReadAndWrite;
         mPlatform->ApplyRenderStates(depthOptions, StencilOptions{}, BlendOptions{}, CullFaceOptions{});
 
-        CollectCasterMeshes(meshes);
+        CollectMeshes(meshes);
         RenderAtlas(casters, lightBlock, camera, settings);
         RenderPointMaps(casters, lightBlock, settings);
 
@@ -127,8 +125,10 @@ namespace CoreEngine
             return;
         }
 
-        const unsigned int tileSize = settings.AtlasSize / static_cast<unsigned int>(ATLAS_GRIDS[0].Columns);
-        IFrameDepthBuffer* atlas = mDepthShader != nullptr && mPointDepthShader != nullptr ? GetAtlas(tileSize, casters.MapCount) : nullptr;
+        const unsigned int requestedTileSize = settings.AtlasSize / static_cast<unsigned int>(ATLAS_GRIDS[0].Columns);
+        IFrameDepthBuffer* atlas = mDepthShader != nullptr && mPointDepthShader != nullptr
+            ? GetAtlas(requestedTileSize, casters.TileCount)
+            : nullptr;
         if (atlas == nullptr)
         {
             DropShadows(lightBlock, true, false);
@@ -143,31 +143,45 @@ namespace CoreEngine
         command->SetViewport(0, 0, atlasSize.Width, atlasSize.Height);
         command->ClearBuffers(ClearBufferMasks::Depth);
 
+        const std::array<BoundingSphere, MAX_SHADOW_CASCADES> spheres = GetCascadeSpheres(camera, settings);
+        const unsigned int tileSize = mAtlasTileSize;
+        // The tile of a slot, ready to be drawn: its place in the atlas goes to the LightBlock
+        const auto useTile = [&](int slot, const glm::mat4& lightSpace) {
+            const int column = slot % mAtlasColumns;
+            const int row = slot / mAtlasColumns;
+            lightBlock.ShadowMatrices[slot] = lightSpace;
+            lightBlock.ShadowTiles[slot] = glm::vec4(glm::vec2(column, row) * tileScale, tileScale);
+            command->SetViewport(column * tileSize, row * tileSize, tileSize, tileSize);
+        };
+
         for (int index = 0; index < casters.MapCount; ++index)
         {
             const ShadowCaster& caster = casters.Maps[index];
-            const int column = caster.Slot % mAtlasColumns;
-            const int row = caster.Slot / mAtlasColumns;
-            const bool isSpot = caster.Type == ShadowCasterType::Spot;
-
-            const glm::mat4 lightSpace = isSpot ? GetSpotMatrix(caster) : GetDirectionalMatrix(caster, camera, settings, tileSize);
-            lightBlock.ShadowMatrices[caster.Slot] = lightSpace;
-            lightBlock.ShadowTiles[caster.Slot] = glm::vec4(glm::vec2(column, row) * tileScale, tileScale);
+            if (caster.Type == ShadowCasterType::Directional)
+            {
+                mDepthShader->Use();
+                for (int cascade = 0; cascade < caster.TileCount; ++cascade)
+                {
+                    const glm::mat4 lightSpace =
+                        FitDirectionalCascade(spheres[cascade], caster.Direction, tileSize, mCasterBounds);
+                    useTile(caster.Slot + cascade, lightSpace);
+                    DrawCasters(mDepthShader, lightSpace);
+                }
+                continue;
+            }
 
             // A spot stores its distance divided by its range like a point light: the perspective depth is too
             // non-linear for a constant bias (0.005 of it is meters away from the light)
-            IShader* shader = isSpot ? mPointDepthShader : mDepthShader;
-            shader->Use();
-            if (isSpot)
-            {
-                shader->SetUniform3f(SHADER_UNIFORM_LIGHT_POSITION, caster.Position.x, caster.Position.y, caster.Position.z);
-                shader->SetUniform1f(SHADER_UNIFORM_FAR_PLANE, std::max(caster.Range, SHADOW_NEAR_PLANE * 2.f));
-            }
-
-            command->SetViewport(column * tileSize, row * tileSize, tileSize, tileSize);
-            DrawCasters(shader, lightSpace);
+            const glm::mat4 lightSpace = GetSpotMatrix(caster);
+            mPointDepthShader->Use();
+            mPointDepthShader->SetUniform3f(
+                SHADER_UNIFORM_LIGHT_POSITION, caster.Position.x, caster.Position.y, caster.Position.z
+            );
+            mPointDepthShader->SetUniform1f(SHADER_UNIFORM_FAR_PLANE, std::max(caster.Range, SHADOW_NEAR_PLANE * 2.f));
+            useTile(caster.Slot, lightSpace);
+            DrawCasters(mPointDepthShader, lightSpace);
         }
-        lightBlock.Counts.w = casters.MapCount;
+        lightBlock.Counts.w = casters.TileCount;
     }
 
     void ShadowRenderer::RenderPointMaps(const ShadowCasterList& casters, LightBlockData& lightBlock, const ShadowSettings& settings)
@@ -206,16 +220,13 @@ namespace CoreEngine
         }
     }
 
-    void ShadowRenderer::CollectCasterMeshes(ECS::ComponentView<MeshComponent>& meshes)
+    void ShadowRenderer::CollectMeshes(ECS::ComponentView<MeshComponent>& meshes)
     {
         mCasterMeshes.clear();
+        mCasterBounds.clear();
+        mReceiverBounds.clear();
         for (MeshComponent& mesh : meshes)
         {
-            const MeshConfigComponent* config = GetEnabledComponent<MeshConfigComponent>(mesh.GetOwner());
-            if (config != nullptr && (config->BlendOptions.Enabled || !config->CastShadows))
-            {
-                continue;
-            }
             if (mesh.IsDirty())
             {
                 mesh.UploadToGPU(mPlatform->GetResourceManager());
@@ -227,13 +238,59 @@ namespace CoreEngine
 
             const TransformComponent* transform = GetEnabledComponent<TransformComponent>(mesh.GetOwner());
             const MeshMaterialComponent* material = GetEnabledComponent<MeshMaterialComponent>(mesh.GetOwner());
+            const glm::mat4 model = transform != nullptr ? transform->GetModelMatrix() : glm::mat4(1.f);
+            const WorldBox bounds = WorldBox::FromMesh(model, mesh.GetBoundsCenter(), mesh.GetBoundsHalfSize());
+            // Shadows show on the lit shaders, and on a shader of its own that reads the atlas
+            if (material != nullptr &&
+                (material->GetShader() == nullptr || material->GetShader()->HasUniform(SHADER_UNIFORM_SHADOW_ATLAS)))
+            {
+                mReceiverBounds.push_back(bounds);
+            }
+
+            const MeshConfigComponent* config = GetEnabledComponent<MeshConfigComponent>(mesh.GetOwner());
+            if (config != nullptr && (config->BlendOptions.Enabled || !config->CastShadows))
+            {
+                continue;
+            }
             CasterMesh caster;
             caster.Mesh = &mesh;
             caster.Material = material != nullptr ? material->GetMaterialData() : nullptr;
-            caster.Model = transform != nullptr ? transform->GetModelMatrix() : glm::mat4(1.f);
-            caster.Bounds = WorldBox::FromMesh(caster.Model, mesh.GetBoundsCenter(), mesh.GetBoundsHalfSize());
+            caster.Model = model;
+            caster.Bounds = bounds;
             mCasterMeshes.push_back(caster);
+            mCasterBounds.push_back(bounds);
         }
+    }
+
+    std::array<BoundingSphere, MAX_SHADOW_CASCADES> ShadowRenderer::GetCascadeSpheres(
+        const CameraComponent* camera, const ShadowSettings& settings
+    ) const
+    {
+        std::array<BoundingSphere, MAX_SHADOW_CASCADES> spheres{};
+        if (camera == nullptr)
+        {
+            spheres.fill({glm::vec3(0.f), NO_CAMERA_RADIUS});
+            return spheres;
+        }
+
+        const glm::mat4 view = camera->GetViewMatrix();
+        const glm::mat4& projection = camera->GetProjectionMatrix();
+        const float nearClip = camera->GetNearClip();
+        const float farClip = std::max(std::min(camera->GetFarClip(), settings.DirectionalDistance), nearClip + .01f);
+        const DepthRange range = FitShadowDepthRange(view, mReceiverBounds, nearClip, farClip);
+        // An orthographic view has pixels of the same size at every depth: even slices
+        const float lambda =
+            camera->GetProjection() == CameraProjection::Orthographic ? 0.f : settings.CascadeSplitLambda;
+        const std::array<float, MAX_SHADOW_CASCADES> splits =
+            ComputeCascadeSplits(range, settings.CascadeCount, lambda);
+
+        float previous = range.Near;
+        for (int cascade = 0; cascade < settings.CascadeCount; ++cascade)
+        {
+            spheres[cascade] = GetSliceSphere(view, projection, {previous, splits[cascade]});
+            previous = splits[cascade];
+        }
+        return spheres;
     }
 
     void ShadowRenderer::DrawCasters(IShader* shader, const glm::mat4& lightSpace)
@@ -265,53 +322,41 @@ namespace CoreEngine
         }
     }
 
-    glm::mat4 ShadowRenderer::GetDirectionalMatrix(const ShadowCaster& caster, const CameraComponent* camera, const ShadowSettings& settings, unsigned int tileSize)
-    {
-        const float distance = settings.DirectionalDistance;
-        const glm::vec3 direction = caster.Direction;
-        const glm::vec3 up = GetUpFor(direction);
-
-        // Center on the camera, snapped to whole texels in the light's view so the shadow edges stay still
-        glm::vec3 center = camera != nullptr ? camera->GetPosition() : glm::vec3(0.f);
-        const glm::mat4 lightRotation = glm::lookAt(glm::vec3(0.f), direction, up);
-        const float texelSize = distance / static_cast<float>(std::max(tileSize, 1u));
-        glm::vec4 lightCenter = lightRotation * glm::vec4(center, 1.f);
-        lightCenter.x = glm::floor(lightCenter.x / texelSize) * texelSize;
-        lightCenter.y = glm::floor(lightCenter.y / texelSize) * texelSize;
-        center = glm::vec3(glm::inverse(lightRotation) * lightCenter);
-
-        const float halfSize = distance * .5f;
-        const glm::mat4 view = glm::lookAt(center - direction * distance, center, up);
-        const glm::mat4 projection = glm::ortho(-halfSize, halfSize, -halfSize, halfSize, 0.f, distance * 2.f);
-        return projection * view;
-    }
-
     glm::mat4 ShadowRenderer::GetSpotMatrix(const ShadowCaster& caster)
     {
         const float fieldOfView = glm::clamp(caster.OuterConeAngle * 2.f, glm::radians(1.f), MAX_SPOT_FIELD_OF_VIEW);
         const float range = std::max(caster.Range, SHADOW_NEAR_PLANE * 2.f);
-        const glm::mat4 view = glm::lookAt(caster.Position, caster.Position + caster.Direction, GetUpFor(caster.Direction));
+        const glm::mat4 view =
+            glm::lookAt(caster.Position, caster.Position + caster.Direction, GetLightUp(caster.Direction));
         return glm::perspective(fieldOfView, 1.f, SHADOW_NEAR_PLANE, range) * view;
     }
 
-    IFrameDepthBuffer* ShadowRenderer::GetAtlas(unsigned int tileSize, int mapCount)
+    IFrameDepthBuffer* ShadowRenderer::GetAtlas(unsigned int requestedTileSize, int tileCount)
     {
-        if (mAtlas != nullptr && mAtlasTileSize == tileSize && mAtlasColumns * mAtlasRows >= mapCount)
+        if (mAtlas != nullptr && mAtlasRequestedTileSize == requestedTileSize &&
+            mAtlasColumns * mAtlasRows >= tileCount)
         {
             return mAtlas.get();
         }
 
-        const AtlasGrid* grid = std::find_if(std::begin(ATLAS_GRIDS), std::end(ATLAS_GRIDS) - 1, [mapCount](const AtlasGrid& candidate) { return candidate.Columns * candidate.Rows >= mapCount; });
-        if (mAtlas == nullptr && mAtlasTileSize == tileSize && mAtlasColumns * mAtlasRows <= grid->Columns * grid->Rows)
+        const AtlasGrid* grid =
+            std::find_if(std::begin(ATLAS_GRIDS), std::end(ATLAS_GRIDS) - 1, [tileCount](const AtlasGrid& candidate) {
+                return candidate.Columns * candidate.Rows >= tileCount;
+            });
+        if (mAtlas == nullptr && mAtlasRequestedTileSize == requestedTileSize &&
+            mAtlasColumns * mAtlasRows <= grid->Columns * grid->Rows)
         {
             return nullptr; // It failed at this size or a smaller one: not again every frame
         }
 
-        mAtlasTileSize = tileSize;
+        mAtlasRequestedTileSize = requestedTileSize;
         mAtlasColumns = grid->Columns;
         mAtlasRows = grid->Rows;
-        const unsigned int width = tileSize * static_cast<unsigned int>(mAtlasColumns);
-        const unsigned int height = tileSize * static_cast<unsigned int>(mAtlasRows);
+        mAtlasTileSize = std::min(
+            requestedTileSize, MAX_ATLAS_SIDE / static_cast<unsigned int>(std::max(mAtlasColumns, mAtlasRows))
+        );
+        const unsigned int width = mAtlasTileSize * static_cast<unsigned int>(mAtlasColumns);
+        const unsigned int height = mAtlasTileSize * static_cast<unsigned int>(mAtlasRows);
         mAtlas.reset(); // Its memory first: both may not fit together
         mAtlas.reset(mPlatform->GetFrameBufferManager()->CreateDepthFrameBuffer(width, height));
         if (mAtlas == nullptr && !mFailureLogged)

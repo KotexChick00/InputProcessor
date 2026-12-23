@@ -81,6 +81,7 @@ void main()
     //   4. Its own main().
     inline constexpr const char* LIT_FRAGMENT_INPUTS = R"(
 uniform vec3 uViewPosition = vec3(0.0, 0.0, 1.0);
+uniform vec3 uViewDirection = vec3(0.0); // Toward an orthographic camera, zero for a perspective one
 uniform float uExposure = 1.0; // Factor, from the camera's EV
 uniform int uToneMapping = 0;  // ToneMappingSpec: 0 none, 1 Reinhard
 
@@ -137,6 +138,12 @@ in vec4 vColor;
 
 out vec4 FragColor;
 
+// Unit direction from a point of the scene to the viewer. An orthographic camera's view lines are parallel.
+vec3 ViewDirection(vec3 position)
+{
+    return dot(uViewDirection, uViewDirection) > 0.0 ? uViewDirection : normalize(uViewPosition - position);
+}
+
 // Depth stored at uv (0..1 in the light's map) of the atlas tile (xy offset, zw scale), clamped half a texel inside
 // the tile so the filtering never reads a neighbor tile.
 float ShadowDepthAt(vec2 uv, vec4 tile)
@@ -164,28 +171,12 @@ vec3 NormalOffsetPosition(float footprint, vec3 normal, vec3 lightDirection)
     return vFragPosition + normal * (footprint * sinTheta * NORMAL_OFFSET_SCALE);
 }
 
-// 0 lit .. 1 in shadow, for a light with a tile of the atlas (shadow: its LightData Shadow), looked up at position.
-// currentDepth: the position's depth as the tile stores it, or < 0 for the light's projected depth (directional,
-// orthographic).
-float AtlasShadowFactor(vec4 shadow, vec3 position, float currentDepth, float bias)
+// 0 lit .. 1 in shadow by one cascade of a directional light (the tile of slot), or -1 when the fragment is outside its
+// map (or beyond its far plane). edge: how far inside the map's border the lookup is, as a fraction of the map.
+// The orthographic projection changes uv and depth linearly in world space, by the lengths of the matrix's rows (x for
+// uv, z for depth; clip space is twice the [0, 1] range). The bias is in meters.
+float CascadeShadow(int slot, float bias, vec3 normal, vec3 lightDirection, out float edge)
 {
-    int slot = int(shadow.x);
-    vec4 lightSpace = uShadowMatrices[slot] * vec4(position, 1.0);
-    vec3 projected = lightSpace.xyz / lightSpace.w * 0.5 + 0.5;
-    // Outside the light's map (or beyond its far plane): lit
-    if (projected.z > 1.0 || any(lessThan(projected.xy, vec2(0.0))) || any(greaterThan(projected.xy, vec2(1.0))))
-    {
-        return 0.0;
-    }
-    float depth = currentDepth >= 0.0 ? currentDepth : projected.z;
-    return SampleShadow(projected.xy, depth, bias, uShadowTiles[slot]);
-}
-
-// Directional: its orthographic projection changes uv and depth linearly in world space, by the lengths of the
-// matrix's rows (x for uv, z for depth; clip space is twice the [0, 1] range). Its bias is in meters.
-float ShadowFactor(vec4 shadow, vec3 normal, vec3 lightDirection)
-{
-    int slot = int(shadow.x);
     mat4 lightSpace = uShadowMatrices[slot];
     float uvPerMeter = 0.5 * length(vec3(lightSpace[0][0], lightSpace[1][0], lightSpace[2][0]));
     float depthPerMeter = 0.5 * length(vec3(lightSpace[0][2], lightSpace[1][2], lightSpace[2][2]));
@@ -193,7 +184,45 @@ float ShadowFactor(vec4 shadow, vec3 normal, vec3 lightDirection)
     float footprint = (uShadowFilterTexels + 1.0) / (tileTexels * max(uvPerMeter, 1e-6));
 
     vec3 position = NormalOffsetPosition(footprint, normal, lightDirection);
-    return AtlasShadowFactor(shadow, position, -1.0, shadow.y * depthPerMeter);
+    vec4 clip = lightSpace * vec4(position, 1.0);
+    vec3 projected = clip.xyz / clip.w * 0.5 + 0.5;
+    edge = min(min(projected.x, 1.0 - projected.x), min(projected.y, 1.0 - projected.y));
+    if (projected.z > 1.0 || edge < 0.0)
+    {
+        return -1.0;
+    }
+    return SampleShadow(projected.xy, projected.z, bias * depthPerMeter, uShadowTiles[slot]);
+}
+
+// Width of the band along a cascade's border over which it fades into the next one, as a fraction of its map.
+const float CASCADE_BLEND = 0.1;
+
+// Directional: the first cascade whose map holds the fragment, the sharpest one there is for it (shadow: its LightData
+// Shadow, x the first cascade's slot, z their count). Beyond the last one: lit.
+float ShadowFactor(vec4 shadow, vec3 normal, vec3 lightDirection)
+{
+    int first = int(shadow.x);
+    int count = int(shadow.z);
+    for (int cascade = 0; cascade < count; ++cascade)
+    {
+        float edge;
+        float factor = CascadeShadow(first + cascade, shadow.y, normal, lightDirection, edge);
+        if (factor < 0.0)
+        {
+            continue;
+        }
+        if (edge < CASCADE_BLEND && cascade + 1 < count)
+        {
+            float nextEdge;
+            float next = CascadeShadow(first + cascade + 1, shadow.y, normal, lightDirection, nextEdge);
+            if (next >= 0.0)
+            {
+                factor = mix(next, factor, edge / CASCADE_BLEND);
+            }
+        }
+        return factor;
+    }
+    return 0.0;
 }
 
 // Spot: its tile stores the distance to the light divided by its range, like a point light's cubemap.
@@ -206,8 +235,16 @@ float SpotShadowFactor(vec4 shadow, vec3 lightPosition, float range, float cosOu
     float footprint = (uShadowFilterTexels + 1.0) * texelAngle; // Radians
 
     vec3 position = NormalOffsetPosition(length(lightPosition - vFragPosition) * footprint, normal, lightDirection);
+    int slot = int(shadow.x);
+    vec4 clip = uShadowMatrices[slot] * vec4(position, 1.0);
+    vec3 projected = clip.xyz / clip.w * 0.5 + 0.5;
+    // Outside the light's map (or beyond its far plane): lit
+    if (projected.z > 1.0 || any(lessThan(projected.xy, vec2(0.0))) || any(greaterThan(projected.xy, vec2(1.0))))
+    {
+        return 0.0;
+    }
     float currentDepth = length(position - lightPosition) / max(range, 1e-4);
-    return AtlasShadowFactor(shadow, position, currentDepth, currentDepth * shadow.y);
+    return SampleShadow(projected.xy, currentDepth, currentDepth * shadow.y, uShadowTiles[slot]);
 }
 
 // 0 lit .. 1 in shadow, for a point light with a cubemap.
@@ -423,7 +460,7 @@ void main()
         specularColor *= texture(uMaterial.SpecularTexture, vTextureCoordinate).rgb;
     }
 
-    Surface surface = Surface(normals.Shading, normalize(uViewPosition - vFragPosition), baseColor.rgb, specularColor);
+    Surface surface = Surface(normals.Shading, ViewDirection(vFragPosition), baseColor.rgb, specularColor);
     vec3 color = uAmbient.rgb * uMaterial.Ambient.rgb * baseColor.rgb;
     color += ShadeLights(surface, normals.Mesh);
     FragColor = vec4(ToDisplay(color), baseColor.a);
@@ -587,7 +624,7 @@ void main()
         return;
     }
 
-    Surface surface = Surface(normals.Shading, normalize(uViewPosition - vFragPosition), baseColor.rgb,
+    Surface surface = Surface(normals.Shading, ViewDirection(vFragPosition), baseColor.rgb,
         clamp(metallic, 0.0, 1.0), clamp(roughness, MIN_ROUGHNESS, 1.0));
     // The scene's ambient is a displayed color, unlike the lights
     vec3 light = occlusion * ShadeAmbient(Decode(uAmbient.rgb), surface);

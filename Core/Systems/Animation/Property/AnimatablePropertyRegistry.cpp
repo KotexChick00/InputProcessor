@@ -33,6 +33,18 @@ namespace CoreEngine
         mProperties[found->second]->mStored = target;
     }
 
+    void AnimatablePropertyRegistry::SetCompanion(std::string_view name, std::string_view companion)
+    {
+        const auto found = mIndexByName.find(std::string(name));
+        const IAnimatableProperty* other = Find(companion);
+        if (found == mIndexByName.end() || other == nullptr)
+        {
+            IP_ENGINE_WARN("AnimatablePropertyRegistry: '{}' or '{}' isn't registered", name, companion);
+            return;
+        }
+        mProperties[found->second]->mCompanion = other;
+    }
+
     bool AnimatablePropertyRegistry::Add(Unique<IAnimatableProperty> property)
     {
         if (mIndexByName.contains(property->GetName()))
