@@ -16,12 +16,12 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 
 | Luật (xếp theo lần thay đổi gần nhất, mới nhất trên cùng) | Thêm ở | Đổi ở |
 |---|---|---|
-| Xem animation không sửa cảnh: animator nhớ giá trị cũ và `Stop()` trả lại; Editor dừng animator trước khi xuất hoặc đổi cha của node (mục "Core architecture", Animation; mục "Build & test", "Editor") | commit này (hash chờ điền) | chưa có |
-| Node mới nằm ở gốc cảnh, preset có tỉ lệ 1 (mục "Build & test", "Editor") | commit này (hash chờ điền) | chưa có |
-| Chỗ sửa cảnh phải đánh dấu cảnh đã đổi; chỉ hỏi trước khi bỏ một cảnh đã đổi (mục "Build & test", "Editor") | commit này (hash chờ điền) | chưa có |
+| Xem animation không sửa cảnh: animator nhớ giá trị cũ và `Stop()` trả lại; Editor dừng animator trước khi xuất hoặc đổi cha của node (mục "Core architecture", Animation; mục "Build & test", "Editor") | commit này (`889c2ec`) | chưa có |
+| Node mới nằm ở gốc cảnh, preset có tỉ lệ 1 (mục "Build & test", "Editor") | commit này (`889c2ec`) | chưa có |
+| Chỗ sửa cảnh phải đánh dấu cảnh đã đổi; chỉ hỏi trước khi bỏ một cảnh đã đổi (mục "Build & test", "Editor") | commit này (`889c2ec`) | chưa có |
 | Ô của Inspector ghi vào node đã điền vào lưới, không ghi vào node đang chọn (mục "Build & test", "Editor") | commit này (`074f84a`) | chưa có |
 | Vệt sáng của vật liệu Phong lấy từ file, chỉ giữ mặc định khi file không có (mục "Design principle", "Phong and PBR materials") | commit này (`074f84a`) | chưa có |
-| Phần của cửa sổ Editor kiểm được tự động thì đặt trong `EditorWindowApplication` hoặc `EditorSceneApplication` của `test_wx_integration` (mục "Build & test") | commit này (`074f84a`) | commit này (hash chờ điền) (thêm `EditorSceneApplication` cho những gì đổi hoặc không được đổi cảnh) |
+| Phần của cửa sổ Editor kiểm được tự động thì đặt trong `EditorWindowApplication` hoặc `EditorSceneApplication` của `test_wx_integration` (mục "Build & test") | commit này (`074f84a`) | commit này (`889c2ec`) (thêm `EditorSceneApplication` cho những gì đổi hoặc không được đổi cảnh) |
 | Giới hạn số đèn chỉ viết ở `LightData.hpp`, shader nhận qua macro cùng tên (mục "Core architecture", Renderer) | commit này (`6020a0d`) | chưa có |
 | Ô của lưới property gắn với `PropertyEdit` khi tạo, không tìm lại theo tên; chỉ `PropertyGridRebuilder` hoãn việc dựng lại lưới (mục "Build & test", "Editor") | commit này (`5ba8329`) | chưa có |
 | Cách chạy từng nhóm test (`test_engine_logic` có bộ lọc tên) | có sẵn (comment tạm lời gọi trong `main()`) | commit này (`ec89b12`), commit này (`5ba8329`) (test của `test_engine_logic` nằm trong `tests/engine_logic/`, mỗi file có danh sách riêng) |
@@ -64,13 +64,13 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 
 ---
 
-## commit này (hash chờ điền): sửa N2, N3, N4 của đợt rà soát logic
+## commit này (`889c2ec`): sửa N2, N3, N4 của đợt rà soát logic
 
 Loại: **thêm luật** (mục "Build & test", phần Editor), **đổi luật** (mục "Build & test") và **đổi thiết kế** (mục "Core architecture", Animation).
 
 Commit gốc của mô tả Animation: `b038bbf`; của mô tả Editor: `8456413`; của luật về `EditorWindowApplication`: `074f84a`. Commit code đi kèm (làm trước): `07240a7`.
 
-| | Trước | Sau (commit này (hash chờ điền)) |
+| | Trước | Sau (commit này (`889c2ec`)) |
 |---|---|---|
 | `AnimatorComponent::Stop()` | (`b038bbf`) về state mặc định và ghi tư thế đầu của nó thêm một lần | trả mọi thuộc tính đã ghi về giá trị trước đó (`AnimatedValueBackup`), kể cả sau `PreviewClip`; animator đã dừng không ghi gì |
 | Xem animation trong Editor | chưa có luật; Preview, Play và bấm vào key ghi đè cảnh, Export lưu cả tư thế đang xem | không phải là sửa cảnh: dừng animator trước khi xuất hoặc đổi cha của node, trả lại giá trị khi đổi clip, đổi animator hoặc ẩn panel |
