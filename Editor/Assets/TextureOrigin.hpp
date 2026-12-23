@@ -1,15 +1,18 @@
 #pragma once
 #include <Systems/Renderer/Resource/ITexture.hpp>
 #include <memory>
+#include <string>
 #include <vector>
 
 namespace Editor
 {
-    // What it takes to write a texture to a file again, besides its source: an ITexture gives back neither its image
-    // nor its sampler.
+    // Where a texture came from: what the Inspector shows, and what it takes to write the texture to a file again. An
+    // ITexture gives back neither its image nor its sampler.
     struct TextureOrigin
     {
-        std::shared_ptr<const std::vector<unsigned char>> EmbeddedBytes; // The image file embedded in a model; null when the source is a file
+        std::string Source; // The image file, or the name of an image embedded in a model
+        // The image file embedded in a model; null when Source is a file
+        std::shared_ptr<const std::vector<unsigned char>> EmbeddedBytes;
         CoreEngine::TextureConfiguration Sampler;
     };
 }

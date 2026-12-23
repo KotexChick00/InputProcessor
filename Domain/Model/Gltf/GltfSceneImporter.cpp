@@ -419,8 +419,7 @@ namespace Model {
 				}
 				result.AlphaCutoff = source.AlphaCutoff;
 				result.Sides = source.DoubleSided ? FaceSides::Double : FaceSides::Single;
-				result.NormalTexture =
-					LoadTexture(source.NormalTexture, name, TextureColorSpace::Linear, &result.NormalTextureSource);
+				result.NormalTexture = LoadTexture(source.NormalTexture, name, TextureColorSpace::Linear);
 				result.NormalScale = source.NormalTexture.Scale;
 				// Khối extras là dấu của vật liệu Phong do engine xuất. Vật liệu chỉ có specular-glossiness được vẽ gần đúng bằng Phong.
 				const bool hasOnlyGloss = source.SpecularGlossiness && !source.HasMetallicRoughness && !source.IsUnlit;
@@ -431,50 +430,45 @@ namespace Model {
 			}
 
 			void ReadMetallicRoughness(const GltfMaterial& source, const std::string& name, ImportedMaterial& result) {
-				result.Shading = ShadingModel::Pbr;
-				result.Metallic = source.MetallicFactor;
-				result.Roughness = source.RoughnessFactor;
-				result.Emissive = source.EmissiveFactor;
-				result.EmissiveStrength = source.EmissiveStrength;
-				result.OcclusionStrength = source.OcclusionTexture.Scale;
-				result.IsUnlit = source.IsUnlit;
-				result.DiffuseTexture =
-					LoadTexture(source.BaseColorTexture, name, TextureColorSpace::Srgb, &result.DiffuseTextureSource);
-				result.MetallicRoughnessTexture =
+				ImportedPbr& pbr = result.Shading.emplace<ImportedPbr>();
+				pbr.Metallic = source.MetallicFactor;
+				pbr.Roughness = source.RoughnessFactor;
+				pbr.Emissive = source.EmissiveFactor;
+				pbr.EmissiveStrength = source.EmissiveStrength;
+				pbr.OcclusionStrength = source.OcclusionTexture.Scale;
+				pbr.IsUnlit = source.IsUnlit;
+				result.BaseColorTexture = LoadTexture(source.BaseColorTexture, name, TextureColorSpace::Srgb);
+				pbr.MetallicRoughnessTexture =
 					LoadTexture(source.MetallicRoughnessTexture, name, TextureColorSpace::Linear);
-				result.OcclusionTexture = LoadTexture(source.OcclusionTexture, name, TextureColorSpace::Linear);
-				result.EmissiveTexture = LoadTexture(source.EmissiveTexture, name, TextureColorSpace::Srgb);
+				pbr.OcclusionTexture = LoadTexture(source.OcclusionTexture, name, TextureColorSpace::Linear);
+				pbr.EmissiveTexture = LoadTexture(source.EmissiveTexture, name, TextureColorSpace::Srgb);
 			}
 
 			// Shader Phong tính trên màu đã mã hóa, nên mọi texture của nó giữ nguyên số trong ảnh (Linear).
 			void ReadPhong(const GltfMaterial& source, const std::string& name, ImportedMaterial& result) {
-				const auto load = [&](const GltfTextureInfo& info, std::string& textureSource) {
-					return LoadTexture(info, name, TextureColorSpace::Linear, &textureSource);
+				ImportedPhong& phong = result.Shading.emplace<ImportedPhong>();
+				const auto load = [&](const GltfTextureInfo& info) {
+					return LoadTexture(info, name, TextureColorSpace::Linear);
 				};
-				result.DiffuseTexture = load(source.BaseColorTexture, result.DiffuseTextureSource);
+				result.BaseColorTexture = load(source.BaseColorTexture);
 				if (source.SpecularGlossiness) {
 					const GltfSpecularGlossiness& gloss = *source.SpecularGlossiness;
 					if (!source.HasMetallicRoughness) result.BaseColor = gloss.DiffuseFactor;
-					if (!result.DiffuseTexture)
-						result.DiffuseTexture = load(gloss.DiffuseTexture, result.DiffuseTextureSource);
-					result.SpecularTexture = load(gloss.SpecularGlossinessTexture, result.SpecularTextureSource);
+					if (!result.BaseColorTexture) result.BaseColorTexture = load(gloss.DiffuseTexture);
+					phong.SpecularTexture = load(gloss.SpecularGlossinessTexture);
 				}
 				if (!source.Phong) return;
-				result.Ambient = source.Phong->Ambient;
-				result.Specular = source.Phong->Specular;
-				result.Shininess = source.Phong->Shininess;
+				phong.Ambient = source.Phong->Ambient;
+				phong.Specular = source.Phong->Specular;
+				phong.Shininess = source.Phong->Shininess;
 				if (source.Phong->SpecularTexture.Index >= 0)
-					result.SpecularTexture = load(source.Phong->SpecularTexture, result.SpecularTextureSource);
+					phong.SpecularTexture = load(source.Phong->SpecularTexture);
 			}
 
-			// source: như ImportedMaterial::DiffuseTextureSource. nullptr khi vật liệu không có texture này hoặc không nạp được ảnh.
+			// nullptr khi vật liệu không có texture này hoặc không nạp được ảnh.
 			CoreEngine::ITexture* LoadTexture(
-				const GltfTextureInfo& info,
-				const std::string& materialName,
-				TextureColorSpace colorSpace,
-				std::string* source = nullptr
+				const GltfTextureInfo& info, const std::string& materialName, TextureColorSpace colorSpace
 			) {
-				if (source) source->clear();
 				if (info.Index < 0 || !mResourceManager) return nullptr;
 				const int coordinateSet = info.Transform && info.Transform->TexCoord ? *info.Transform->TexCoord : info.TexCoord;
 				if (coordinateSet != 0) Warn(std::format("material '{}' has a texture on TEXCOORD_{}, drawn with TEXCOORD_0", materialName, coordinateSet));
@@ -499,7 +493,6 @@ namespace Model {
 					}
 					if (entry->second.Texture) Record(entry->second);
 				}
-				if (source) *source = entry->second.Source;
 				return entry->second.Texture;
 			}
 

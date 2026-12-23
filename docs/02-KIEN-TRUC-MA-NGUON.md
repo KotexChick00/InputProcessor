@@ -615,7 +615,7 @@ Ngoài ra `ModelNodeBuilder`:
   | FBX | `UnitScaleFactor`: 1 đơn vị bằng mấy cm, thường là 1 | `aiProcess_GlobalScale` nhân đỉnh và vị trí node với `UnitScaleFactor / 100` |
   | COLLADA | `<unit meter="...">` | Assimp đặt tỉ lệ vào node gốc |
   | OBJ, STL, PLY, 3DS | không ghi đơn vị | 1 đơn vị của file coi là 1 m |
-- `ImportedMaterial::Shading` chọn `PbrMaterialData` hay `PhongMaterialData`. Normal map và `normalTexture.scale` có ở cả hai; tangent đã có sẵn trong `MeshData` (của file, hoặc do `MeshTangentGenerator` tính lúc nạp).
+- `ImportedMaterial` giữ phần chung (màu nền, alpha, hai mặt, normal map); `Shading` là `std::variant<ImportedPhong, ImportedPbr>`, mang các trường chỉ một loại có, và chọn `PhongMaterialData` hay `PbrMaterialData`. Normal map và `normalTexture.scale` có ở cả hai; tangent đã có sẵn trong `MeshData` (của file, hoặc do `MeshTangentGenerator` tính lúc nạp).
 
 ### Importer glTF riêng
 
@@ -642,7 +642,7 @@ flowchart LR
 - **Node ẩn** (`KHR_node_visibility`) giữ cờ riêng của nó trong `ImportedNode::IsVisible`. `Node` của engine không có trạng thái ẩn, nên `ModelNodeBuilder` tắt `MeshComponent` và component đèn của node đó và của mọi node con. Camera không bị ẩn. Model bị gộp thành một node thì phần ẩn bị bỏ kèm cảnh báo.
 - **Camera** thành `ImportedNode::Camera`, rồi `CameraComponent` trên node đó. `ymag` là nửa chiều cao còn `SetOrthographic` nhận cả chiều cao. Camera phối cảnh không có `zfar` thì mặt cắt xa là `UnlimitedFarClip` (100 km). `aspectRatio` chỉ được giữ làm số: khung nhìn quyết định tỉ lệ khi vẽ, trừ khi `extras.InputProcessor.fixedAspectRatio` là `true`; camera không có `aspectRatio` thì `ImportedCamera::AspectRatio` là 0. Camera có số đo không vẽ được (`ImportedCamera::IsValid`), và mọi camera khi model bị gộp thành một node, bị bỏ kèm cảnh báo.
 - **Camera chính.** Khi chưa ai gọi `CameraManager::SetMainCamera`, renderer lấy camera đang bật đầu tiên, có thể là camera của model. Editor và `DomainDemo` tự chọn camera chính nên không bị ảnh hưởng.
-- **Vật liệu** thành `ShadingModel::Pbr`: màu nền, metallic, roughness, normal, occlusion, emissive (kèm `KHR_materials_emissive_strength`) và `KHR_materials_unlit`. Thành `ShadingModel::Phong` chỉ khi có khối vật liệu trong `extras.InputProcessor`, hoặc khi vật liệu chỉ có `KHR_materials_pbrSpecularGlossiness` (vẽ gần đúng bằng diffuse và texture specular; occlusion và emissive của nó bị bỏ).
+- **Vật liệu** thành `ImportedPbr`: màu nền, metallic, roughness, normal, occlusion, emissive (kèm `KHR_materials_emissive_strength`) và `KHR_materials_unlit`. Thành `ImportedPhong` chỉ khi có khối vật liệu trong `extras.InputProcessor`, hoặc khi vật liệu chỉ có `KHR_materials_pbrSpecularGlossiness` (vẽ gần đúng bằng diffuse và texture specular; occlusion và emissive của nó bị bỏ).
 - **Một ảnh, hai không gian màu.** Ảnh vừa là màu vừa là số đo thành hai texture; exporter gộp lại thành một ảnh vì so theo nội dung.
 - **Không đọc**: skin, morph target, điểm và đường, bộ UV thứ hai, `KHR_texture_transform`, các phần mở rộng vật liệu khác (clearcoat, transmission...). Phần nào người dùng cần biết thì có một mục trong `ImportedScene::Warnings`.
 - **Normal và tangent theo đặc tả**: thiếu `NORMAL` thì tính normal phẳng và bỏ `TANGENT` của file; thiếu `TANGENT` thì `MeshTangentGenerator` tính.
@@ -768,7 +768,7 @@ sequenceDiagram
 
 Kéo thả file model vào cửa sổ Editor đi đúng đường này (`wxEVT_DROP_FILES` gọi `ImportModel`). Model mới được thêm **dưới gốc cảnh** (`mSceneRoot`), với tên không trùng. Thất bại thì node cha không đổi và thanh trạng thái báo lỗi. File có phần không đọc được (morph target, skin, extension bị bỏ qua...) thì thanh trạng thái thêm `N warnings (see the log)`, nội dung nằm trong log.
 
-Texture của material do importer tự tạo qua resource manager, còn `TextureLibrary` chỉ nhớ nguồn của texture do nó nạp. Vì thế importer ghi thêm nguồn của từng texture vào `ImportedMaterial` (`DiffuseTextureSource`, `SpecularTextureSource`: đường dẫn file đã tìm được, hoặc nhãn ảnh nhúng như `embedded image 0`, không chứa ký tự cấm trong tên file vì ô chọn file của property grid từ chối chúng), `ModelImport::Load` trả danh sách (texture, nguồn) trong `ModelImportResult::Textures` (kèm `TextureOrigins`: byte ảnh nhúng và cách lấy mẫu, để xuất lại), và `ImportModel` đăng ký chúng bằng `TextureLibrary::Register`: nhờ đó ô Diffuse/Specular Texture của Inspector hiện được nguồn của texture model nhập.
+Texture của material do importer tự tạo qua resource manager, còn `TextureLibrary` chỉ nhớ nguồn của texture do nó nạp. Vì thế importer ghi thêm nguồn của từng texture vào `ImportedScene::Textures` (`ImportedTexture::Source`: đường dẫn file đã tìm được, hoặc nhãn ảnh nhúng như `embedded image 0`, không chứa ký tự cấm trong tên file vì ô chọn file của property grid từ chối chúng), `ModelImport::Load` trả từng texture cùng `TextureOrigin` của nó trong `ModelImportResult::Textures` (nguồn, byte ảnh nhúng và cách lấy mẫu, để xuất lại), và `ImportModel` đăng ký chúng bằng `TextureLibrary::Register`: nhờ đó ô Diffuse/Specular Texture của Inspector hiện được nguồn của texture model nhập.
 
 ### Xuất cảnh (Ctrl+E)
 

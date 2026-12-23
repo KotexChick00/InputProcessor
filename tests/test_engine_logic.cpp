@@ -27,6 +27,7 @@
 #include <fstream>
 #include <iterator>
 #include <stdexcept>
+#include <variant>
 #include <wx/defs.h>
 #include <Model/Importers/AssimpModelImporter/AssimpModelImporter.hpp>
 #include <Model/Importers/AssimpModelImporter/AssimpBoundingBox.h>
@@ -392,6 +393,13 @@ public:
         return &texture;
     }
 };
+
+// Nguồn của texture mà vật liệu đang dùng, rỗng khi không có texture.
+std::string SourceOf(const Model::ImportedScene& scene, const CoreEngine::ITexture* texture)
+{
+    const auto found = std::ranges::find(scene.Textures, texture, &Model::ImportedTexture::Texture);
+    return found != scene.Textures.end() ? found->Source : std::string();
+}
 
 // Shader ghi lại uniform nó nhận, để kiểm vật liệu mà không cần GL.
 class RecordingShader : public CoreEngine::IShader
@@ -1017,7 +1025,7 @@ void TestSceneImportTextureWrap() {
         return Model::ImportedMaterial();
     };
     auto hasWrap = [&](const std::string& nodeName, WrapMethod wrapS, WrapMethod wrapT) {
-        const auto* texture = static_cast<const ConfiguredTexture*>(materialOf(nodeName).DiffuseTexture);
+        const auto* texture = static_cast<const ConfiguredTexture*>(materialOf(nodeName).BaseColorTexture);
         assert(texture);
         return texture->Applied.WrapSMethod == wrapS && texture->Applied.WrapTMethod == wrapT;
     };
@@ -1026,11 +1034,14 @@ void TestSceneImportTextureWrap() {
         assert(hasWrap(image + "_clamp_s", WrapMethod::ClampToEdge, WrapMethod::Repeat));
         assert(hasWrap(image + "_mirror_t", WrapMethod::Repeat, WrapMethod::MirroedRepeat));
     }
-    assert(materialOf("file_clamp_s").DiffuseTexture == materialOf("file_clamp_s_again").DiffuseTexture);
+    assert(materialOf("file_clamp_s").BaseColorTexture == materialOf("file_clamp_s_again").BaseColorTexture);
     assert(resources.Created.size() == 6);
     // Editor vẫn biết texture đến từ file nào, dù wrap khác nhau.
-    assert(!materialOf("file_repeat").DiffuseTextureSource.empty());
-    assert(materialOf("file_clamp_s").DiffuseTextureSource == materialOf("file_repeat").DiffuseTextureSource);
+    assert(!SourceOf(*scene, materialOf("file_repeat").BaseColorTexture).empty());
+    assert(
+        SourceOf(*scene, materialOf("file_clamp_s").BaseColorTexture) ==
+        SourceOf(*scene, materialOf("file_repeat").BaseColorTexture)
+    );
     std::cout << "  -> Texture wrap PASS!\n";
 }
 
@@ -1402,10 +1413,10 @@ void TestSceneImportNormalMap() {
 
         const Model::ImportedMaterial& mapped = meshOf("upright").Material;
         assert(mapped.NormalTexture == &resources.texture && FloatEqual(mapped.NormalScale, 1.0f));
-        assert(std::filesystem::path(mapped.NormalTextureSource).filename() == "normal_tilt.png");
+        assert(std::filesystem::path(SourceOf(*scene, mapped.NormalTexture)).filename() == "normal_tilt.png");
         assert(FloatEqual(meshOf("half_scale").Material.NormalScale, 0.5f));
         const Model::ImportedMaterial& plain = meshOf("plain").Material;
-        assert(!plain.NormalTexture && plain.NormalTextureSource.empty() && FloatEqual(plain.NormalScale, 1.0f));
+        assert(!plain.NormalTexture && FloatEqual(plain.NormalScale, 1.0f));
 
         auto hasTangents = [](const MeshData& data, const glm::vec4& expected) {
             assert(data.IsValid() && data.Tangents.size() == 4);
@@ -1932,7 +1943,9 @@ void TestSceneImportTextureOrigins() {
     const auto embedded = importer.ImportScene((assets / "features/glb/embedded.glb").string().c_str(), 1000);
     assert(embedded && embedded->Textures.size() == 1);
     const Model::ImportedTexture& image = embedded->Textures[0];
-    assert(image.Source == "embedded image 0" && image.Texture == embedded->Nodes[0].Meshes[0].Material.DiffuseTexture);
+    assert(
+        image.Source == "embedded image 0" && image.Texture == embedded->Nodes[0].Meshes[0].Material.BaseColorTexture
+    );
     assert(image.EmbeddedBytes && image.EmbeddedBytes->size() > 8);
     assert(std::equal(image.EmbeddedBytes->begin(), image.EmbeddedBytes->begin() + 4, std::vector<unsigned char>{ 0x89, 'P', 'N', 'G' }.begin()));
 
@@ -1940,11 +1953,14 @@ void TestSceneImportTextureOrigins() {
     assert(wrapped && wrapped->Textures.size() == 6); // không còn texture của file trước
     for (const Model::ImportedNode& node : wrapped->Nodes) {
         if (node.Name != "file_clamp_s") continue;
-        const auto found = std::find_if(wrapped->Textures.begin(), wrapped->Textures.end(),
-            [&](const Model::ImportedTexture& texture) { return texture.Texture == node.Meshes[0].Material.DiffuseTexture; });
+        const auto found = std::find_if(
+            wrapped->Textures.begin(), wrapped->Textures.end(), [&](const Model::ImportedTexture& texture) {
+                return texture.Texture == node.Meshes[0].Material.BaseColorTexture;
+            }
+        );
         assert(found != wrapped->Textures.end() && !found->EmbeddedBytes);
         assert(found->Sampler.WrapSMethod == WrapMethod::ClampToEdge && found->Sampler.WrapTMethod == WrapMethod::Repeat);
-        assert(found->Source == node.Meshes[0].Material.DiffuseTextureSource);
+        assert(std::filesystem::path(found->Source).filename() == "texture.png");
         std::cout << "  -> Texture origins PASS!\n";
         return;
     }
@@ -1971,7 +1987,7 @@ void TestModelNodeBuilderLightAndShadow() {
     Model::ImportedMesh& mesh = node.Meshes.emplace_back();
     mesh.Data.Positions = { { 0, 0, 0 }, { 1, 0, 0 }, { 0, 1, 0 } };
     mesh.CastShadows = false;
-    mesh.Material.Ambient = { 0.2f, 0.3f, 0.4f };
+    std::get<Model::ImportedPhong>(mesh.Material.Shading).Ambient = {0.2f, 0.3f, 0.4f};
 
     const Unique<Node> root = Node::Create("Scene");
     assert(Model::ModelNodeBuilder::Build(scene, *root, "model"));
@@ -2394,8 +2410,9 @@ void TestGltfImportTextures() {
         const auto scene = Model::GltfSceneImporter(&resources).ImportScene((assets / "features/gltf/texture_wrap.gltf").string().c_str(), 1000);
         assert(scene && resources.Created.size() == 6 && scene->Textures.size() == 6 && scene->Warnings.empty());
         const auto samplerOf = [&](const std::string& name) {
-            const CoreEngine::ITexture* texture = materialOf(*scene, name).DiffuseTexture;
-            for (const auto& known : scene->Textures) if (known.Texture == texture) return known;
+            const CoreEngine::ITexture* texture = materialOf(*scene, name).BaseColorTexture;
+            for (const auto& known : scene->Textures)
+                if (known.Texture == texture) return known;
             assert(false && "texture not recorded");
             return Model::ImportedTexture();
         };
@@ -2429,25 +2446,39 @@ void TestGltfImportTextures() {
     for (const char* image : { R"({"uri":"missing%20one.png"})", R"({"uri":"data:image/png;base64,***"})", R"({"uri":"data:image/png;base64,"})", R"({})" }) {
         ConfiguredResources resources;
         const auto scene = load(baseColor + R"("samplers":[{}],"images":[)" + image + "]", resources);
-        assert(scene && scene->CountMeshes() == 1 && !scene->Nodes[0].Meshes[0].Material.DiffuseTexture && scene->Textures.empty() && scene->Warnings.size() == 1);
+        assert(
+            scene && scene->CountMeshes() == 1 && !scene->Nodes[0].Meshes[0].Material.BaseColorTexture &&
+            scene->Textures.empty() && scene->Warnings.size() == 1
+        );
         if (std::string(image).find("missing") != std::string::npos) assert(HasWarning(*scene, "missing one.png"));
     }
     // Đường dẫn mạng không được mở; ảnh cùng tên cạnh model được dùng thay.
     for (const char* uri : { "//host/share/texture.png", "\\\\\\\\host\\\\share\\\\texture.png", "http://host/texture.png", "file:///C:/art/texture.png", "../elsewhere/texture.png" }) {
         ConfiguredResources resources;
         const auto scene = load(baseColor + R"("samplers":[{}],"images":[{"uri":")" + uri + "\"}]", resources);
-        assert(scene && scene->Nodes[0].Meshes[0].Material.DiffuseTexture && std::filesystem::path(scene->Textures.at(0).Source).parent_path() == root);
+        assert(
+            scene && scene->Nodes[0].Meshes[0].Material.BaseColorTexture &&
+            std::filesystem::path(scene->Textures.at(0).Source).parent_path() == root
+        );
     }
     {
         ConfiguredResources resources;
         const std::string textures = R"("textures":[{"source":0}],"images":[{"uri":"texture.png"}])";
         const auto gloss = load(R"("materials":[{"extensions":{"KHR_materials_pbrSpecularGlossiness":{"diffuseFactor":[1,0.5,0,0.25],"diffuseTexture":{"index":0},"specularGlossinessTexture":{"index":0}}}}],)" + textures, resources);
         const Model::ImportedMaterial& material = gloss->Nodes[0].Meshes[0].Material;
-        assert(material.BaseColor == glm::vec4(1, 0.5f, 0, 0.25f) && material.DiffuseTexture && material.SpecularTexture);
+        assert(material.BaseColor == glm::vec4(1, 0.5f, 0, 0.25f) && material.BaseColorTexture);
+        assert(std::get<Model::ImportedPhong>(material.Shading).SpecularTexture);
         const auto phong = load(R"("materials":[{"normalTexture":{"index":0,"scale":0.5},"extras":{"InputProcessor":{"ambient":[0.1,0.2,0.3],"specular":[0.5,0.5,0.5],"shininess":64,"specularTexture":{"index":0}}}}],)" + textures, resources);
         const Model::ImportedMaterial& own = phong->Nodes[0].Meshes[0].Material;
-        assert(Vec3Equal(own.Ambient, { 0.1f, 0.2f, 0.3f }) && Vec3Equal(own.Specular, glm::vec3(0.5f)) && own.Shininess == 64 && own.SpecularTexture);
-        assert(own.NormalTexture && own.NormalScale == 0.5f && own.Sides == Model::FaceSides::Single && !own.NormalTextureSource.empty());
+        const auto& ownPhong = std::get<Model::ImportedPhong>(own.Shading);
+        assert(
+            Vec3Equal(ownPhong.Ambient, {0.1f, 0.2f, 0.3f}) && Vec3Equal(ownPhong.Specular, glm::vec3(0.5f)) &&
+            ownPhong.Shininess == 64 && ownPhong.SpecularTexture
+        );
+        assert(
+            own.NormalTexture && own.NormalScale == 0.5f && own.Sides == Model::FaceSides::Single &&
+            !SourceOf(*phong, own.NormalTexture).empty()
+        );
         // Bộ UV khác và KHR_texture_transform chưa vẽ được: phải báo.
         const auto moved = load(R"("materials":[{"normalTexture":{"index":0,"texCoord":1},"pbrMetallicRoughness":{"baseColorTexture":{"index":0,"extensions":{"KHR_texture_transform":{"scale":[2,2]}}}}}],)" + textures, resources);
         assert(moved->Warnings.size() == 2 && HasWarning(*moved, "TEXCOORD_1") && HasWarning(*moved, "KHR_texture_transform"));
@@ -2717,11 +2748,24 @@ void AssertSameScene(const Model::ImportedScene& before, const Model::ImportedSc
             for (size_t i = 0; i < x.Colors.size(); ++i) assert(x.Colors[i].Red == y.Colors[i].Red && x.Colors[i].Green == y.Colors[i].Green && x.Colors[i].Blue == y.Colors[i].Blue && x.Colors[i].Alpha == y.Colors[i].Alpha);
             const Model::ImportedMaterial &p = a.Meshes[m].Material, &q = b.Meshes[m].Material;
             assert(p.BaseColor == q.BaseColor && p.Alpha == q.Alpha && (p.Alpha != Model::AlphaMode::Mask || p.AlphaCutoff == q.AlphaCutoff));
-            assert(p.Shading == q.Shading && p.Metallic == q.Metallic && p.Roughness == q.Roughness);
-            assert(p.Ambient == q.Ambient && p.Specular == q.Specular && p.Shininess == q.Shininess && (!p.NormalTexture || p.NormalScale == q.NormalScale));
+            assert(p.Shading.index() == q.Shading.index());
+            if (const auto* phong = std::get_if<Model::ImportedPhong>(&p.Shading))
+            {
+                const auto& other = std::get<Model::ImportedPhong>(q.Shading);
+                assert(
+                    phong->Ambient == other.Ambient && phong->Specular == other.Specular &&
+                    phong->Shininess == other.Shininess
+                );
+                AssertSameTexture(before, phong->SpecularTexture, after, other.SpecularTexture);
+            }
+            else
+            {
+                const auto &x = std::get<Model::ImportedPbr>(p.Shading), &y = std::get<Model::ImportedPbr>(q.Shading);
+                assert(x.Metallic == y.Metallic && x.Roughness == y.Roughness);
+            }
+            assert((!p.NormalTexture || p.NormalScale == q.NormalScale));
             assert(q.Sides == (p.Sides == Model::FaceSides::Single ? Model::FaceSides::Single : Model::FaceSides::Double)); // glTF chỉ có có/không
-            AssertSameTexture(before, p.DiffuseTexture, after, q.DiffuseTexture);
-            AssertSameTexture(before, p.SpecularTexture, after, q.SpecularTexture);
+            AssertSameTexture(before, p.BaseColorTexture, after, q.BaseColorTexture);
             AssertSameTexture(before, p.NormalTexture, after, q.NormalTexture);
         }
         for (size_t l = 0; l < a.Lights.size(); ++l) {
@@ -2791,14 +2835,14 @@ void TestGltfExportValues() {
         assert(GltfAccessorReader(plain).ReadFloats(normals, GltfAccessorType::Vec3) == (std::vector<float>{ 0, 0, 1, 0, 0, 1, 0, 0, 1 }));
         assert(plain.Accessors[static_cast<size_t>(indices)].ComponentType == GltfComponentType::UnsignedShort);
 
-        Model::ImportedMaterial& material = scene.Nodes[0].Meshes[0].Material;
+        auto& material = std::get<Model::ImportedPhong>(scene.Nodes[0].Meshes[0].Material.Shading);
         material.Specular = glm::vec3(0.5f);
         material.Shininess = 64;
         material.Ambient = glm::vec3(0.2f);
         const GltfDocument phong = exportScene(scene);
         assert(FloatEqual(phong.Materials[0].RoughnessFactor, std::pow(2.0f / 66.0f, 0.25f), 1e-6f));
         const auto again = Model::GltfSceneImporter(nullptr).ImportScene(file.c_str(), 1000);
-        const Model::ImportedMaterial& read = again->Nodes[0].Meshes[0].Material;
+        const auto& read = std::get<Model::ImportedPhong>(again->Nodes[0].Meshes[0].Material.Shading);
         assert(read.Specular == material.Specular && read.Shininess == 64 && read.Ambient == material.Ambient);
 
         // 65535 đỉnh: 65535 là chỉ số "bắt đầu lại" nên không được dùng, chỉ số lớn nhất 65534 vẫn vừa 16 bit.
@@ -2859,7 +2903,9 @@ void TestGltfExportValues() {
         [&](Model::ImportedNode& node) { node.Meshes[0].Data.TextureCoordinates[0].x = nan; },
         [&](Model::ImportedNode& node) { node.Meshes[0].Data.Indices[0] = 3; },
         [&](Model::ImportedNode& node) { node.Meshes[0].Material.BaseColor.g = nan; },
-        [&](Model::ImportedNode& node) { node.Meshes[0].Material.Shininess = infinity; },
+        [&](Model::ImportedNode& node) {
+            std::get<Model::ImportedPhong>(node.Meshes[0].Material.Shading).Shininess = infinity;
+        },
         [&](Model::ImportedNode& node) { node.Position.x = infinity; },
         [&](Model::ImportedNode& node) { node.Rotation = glm::quat(0, 0, 0, 0); },
         [&](Model::ImportedNode& node) { node.Lights.emplace_back().Intensity = nan; },
@@ -3048,7 +3094,7 @@ void TestGltfPbrMaterial()
 void TestGltfImportShadingModel()
 {
     std::cout << "[RUN] Choosing between PBR and Phong...\n";
-    using Model::ShadingModel;
+    using Model::ImportedPbr, Model::ImportedPhong;
     const std::filesystem::path images = std::filesystem::path(TEST_ASSET_DIR) / "features/textures";
     GlbBuilder file;
     const int positions = file.AddFloats({0, 0, 0, 1, 0, 0, 0, 1, 0}, "VEC3");
@@ -3075,30 +3121,32 @@ void TestGltfImportShadingModel()
     for (const char* material : {"", "{}"})
     {
         const Model::ImportedMaterial read = import(material, none);
-        assert(read.Shading == ShadingModel::Pbr && read.BaseColor == glm::vec4(1));
-        assert(read.Metallic == 1 && read.Roughness == 1 && read.Emissive == glm::vec3(0));
+        const auto& pbr = std::get<ImportedPbr>(read.Shading);
+        assert(read.BaseColor == glm::vec4(1));
+        assert(pbr.Metallic == 1 && pbr.Roughness == 1 && pbr.Emissive == glm::vec3(0));
     }
 
     const std::string gloss =
         R"("extensions":{"KHR_materials_pbrSpecularGlossiness":{"diffuseFactor":[1,0.5,0,1],"diffuseTexture":{"index":0},"specularGlossinessTexture":{"index":0}}})";
     ExportResources glossOnly;
     const Model::ImportedMaterial phong = import("{" + gloss + "}", glossOnly);
-    assert(phong.Shading == ShadingModel::Phong && phong.BaseColor.g == 0.5f);
-    assert(phong.DiffuseTexture && phong.SpecularTexture == phong.DiffuseTexture && glossOnly.Created.size() == 1);
+    const CoreEngine::ITexture* specular = std::get<ImportedPhong>(phong.Shading).SpecularTexture;
+    assert(phong.BaseColor.g == 0.5f);
+    assert(phong.BaseColorTexture && specular == phong.BaseColorTexture && glossOnly.Created.size() == 1);
     assert(glossOnly.Created[0]->ColorSpace == CoreEngine::TextureColorSpace::Linear); // Phong tính trên màu đã mã hóa
 
     // Có cả hai khối: metallic-roughness là khối đầy đủ, khối kia không được nạp.
     ExportResources both;
     const Model::ImportedMaterial pbr =
         import(R"({"pbrMetallicRoughness":{"metallicFactor":0.5},)" + gloss + "}", both);
-    assert(pbr.Shading == ShadingModel::Pbr && pbr.Metallic == 0.5f && pbr.BaseColor == glm::vec4(1));
-    assert(!pbr.DiffuseTexture && !pbr.SpecularTexture && both.Created.empty());
+    assert(std::get<ImportedPbr>(pbr.Shading).Metallic == 0.5f && pbr.BaseColor == glm::vec4(1));
+    assert(!pbr.BaseColorTexture && both.Created.empty());
 
     // extras.InputProcessor là dấu của vật liệu Phong do engine xuất, dù rỗng.
     ExportResources own;
     const Model::ImportedMaterial marked =
         import(R"({"pbrMetallicRoughness":{"baseColorTexture":{"index":0}},"extras":{"InputProcessor":{}}})", own);
-    assert(marked.Shading == ShadingModel::Phong && marked.DiffuseTexture && own.Created.size() == 1);
+    assert(std::holds_alternative<ImportedPhong>(marked.Shading) && marked.BaseColorTexture && own.Created.size() == 1);
     assert(own.Created[0]->ColorSpace == CoreEngine::TextureColorSpace::Linear);
     std::cout << "  -> Shading model PASS!\n";
 }
@@ -3138,21 +3186,21 @@ void TestGltfExportPbrValues()
     const auto root = WriteModelFiles("ip_gltf_export", {});
     Model::ImportedScene scene = MakeTriangleScene();
     Model::ImportedMaterial& material = scene.Nodes[0].Meshes[0].Material;
-    material.Shading = Model::ShadingModel::Pbr;
+    auto& pbr = material.Shading.emplace<Model::ImportedPbr>();
     const auto save = [&] {
         return Model::GltfSceneExporter().ExportScene(scene, (root / "scene.gltf").string().c_str());
     };
     const Model::ImportedMaterial good = material;
     const float nan = std::numeric_limits<float>::quiet_NaN();
     const std::vector<std::function<void()>> breaks{
-        [&] { material.Metallic = nan; },
-        [&] { material.Roughness = nan; },
-        [&] { material.Emissive.g = nan; },
-        [&] { material.OcclusionStrength = nan; },
-        [&] { material.EmissiveStrength = nan; },
+        [&] { pbr.Metallic = nan; },
+        [&] { pbr.Roughness = nan; },
+        [&] { pbr.Emissive.g = nan; },
+        [&] { pbr.OcclusionStrength = nan; },
+        [&] { pbr.EmissiveStrength = nan; },
         [&] {
-            material.Emissive.r = 10;
-            material.EmissiveStrength = std::numeric_limits<float>::max();
+            pbr.Emissive.r = 10;
+            pbr.EmissiveStrength = std::numeric_limits<float>::max();
         },
     };
     for (const auto& breakMaterial : breaks)
@@ -3163,9 +3211,9 @@ void TestGltfExportPbrValues()
     }
 
     material.BaseColor = {2, 0.5f, -1, 1};
-    material.Metallic = 1.5f;
-    material.Roughness = -0.5f;
-    material.Emissive = {0.5f, -1, 0};
+    pbr.Metallic = 1.5f;
+    pbr.Roughness = -0.5f;
+    pbr.Emissive = {0.5f, -1, 0};
     assert(save());
     const Model::GltfMaterial written = GltfReader::ReadFile(root / "scene.gltf").Materials.at(0);
     assert(written.BaseColorFactor == glm::vec4(1, 0.5f, 0, 1));
@@ -3174,8 +3222,8 @@ void TestGltfExportPbrValues()
     assert(ReadFileBytes(root / "scene.gltf").find("extensions") == std::string::npos);
 
     // emissiveFactor không được quá 1: phần hơn chuyển sang độ mạnh, tích của hai số giữ nguyên.
-    material.Emissive = {4, 2, 0};
-    material.EmissiveStrength = 0.75f;
+    pbr.Emissive = {4, 2, 0};
+    pbr.EmissiveStrength = 0.75f;
     assert(save());
     const Model::GltfMaterial bright = GltfReader::ReadFile(root / "scene.gltf").Materials.at(0);
     assert(bright.EmissiveFactor == glm::vec3(1, 0.5f, 0) && bright.EmissiveStrength == 3);
@@ -3270,7 +3318,7 @@ void TestGltfExportFiles() {
             Model::ImportedNode& node = scene.Nodes.emplace_back(MakeTriangleScene().Nodes[0]);
             node.Name = ToUtf8(image.filename());
             CoreEngine::ITexture* loaded = resources.CreateTextureFromMemory(nullptr, 0);
-            node.Meshes[0].Material.DiffuseTexture = loaded;
+            node.Meshes[0].Material.BaseColorTexture = loaded;
             scene.Textures.push_back({ loaded, ToUtf8(image), nullptr, {} });
         }
         return scene;
@@ -3284,12 +3332,14 @@ void TestGltfExportFiles() {
     assert(save(withImages({ wood }), target));
     assert(Fs::exists(folder / u8"cảnh 1.bin") && ReadFileBytes(folder / u8"cảnh 1_textures" / u8"ảnh gỗ.png") == ReadFileBytes(texture));
     auto scene = open(target);
-    assert(scene && scene->Warnings.empty() && scene->Nodes[0].Meshes[0].Material.DiffuseTexture);
+    assert(scene && scene->Warnings.empty() && scene->Nodes[0].Meshes[0].Material.BaseColorTexture);
 
     // Xuất đè lên chính file vừa mở: ảnh nguồn cũng là ảnh đích.
     assert(save(*scene, target) && count(folder / u8"cảnh 1_textures") == 1);
     scene = open(target);
-    assert(scene && ImageBytesOf(*scene, scene->Nodes[0].Meshes[0].Material.DiffuseTexture) == ReadFileBytes(texture));
+    assert(
+        scene && ImageBytesOf(*scene, scene->Nodes[0].Meshes[0].Material.BaseColorTexture) == ReadFileBytes(texture)
+    );
 
     // Xuất thất bại: file cũ còn nguyên, không để lại file tạm.
     const std::string oldJson = ReadFileBytes(target), oldData = ReadFileBytes(folder / u8"cảnh 1.bin");
@@ -3312,7 +3362,10 @@ void TestGltfExportFiles() {
         const auto again = open(root / name);
         assert(again && again->Nodes.size() == 4); // thêm node gốc
         for (size_t i = 0; i < 3; ++i) {
-            assert(ImageBytesOf(*again, again->Nodes[i + 1].Meshes[0].Material.DiffuseTexture) == ImageBytesOf(twins, twins.Nodes[i].Meshes[0].Material.DiffuseTexture));
+            assert(
+                ImageBytesOf(*again, again->Nodes[i + 1].Meshes[0].Material.BaseColorTexture) ==
+                ImageBytesOf(twins, twins.Nodes[i].Meshes[0].Material.BaseColorTexture)
+            );
         }
         assert(GltfReader::ReadFile(root / name).Images.size() == 2);
     }
@@ -3464,7 +3517,7 @@ void TestNodeTreeReaderWarnings() {
     ); // hidden, dark: ghi là node ẩn
     assert(
         !read.Nodes[0].Camera && read.Nodes[5].Lights.size() == 1 && read.Textures.empty() &&
-        !read.Nodes[6].Meshes[0].Material.DiffuseTexture
+        !read.Nodes[6].Meshes[0].Material.BaseColorTexture
     );
     std::cout << "  -> Node tree warnings PASS!\n";
 }
@@ -4019,7 +4072,7 @@ void TestGltfExportKeepsSourceImages() {
     Model::ImportedScene scene;
     for (const char* image : { "other/wood.png", "scene_textures/wood.png" }) {
         CoreEngine::ITexture* texture = resources.CreateTextureFromMemory(nullptr, 0);
-        scene.Nodes.emplace_back(MakeTriangleScene().Nodes[0]).Meshes[0].Material.DiffuseTexture = texture;
+        scene.Nodes.emplace_back(MakeTriangleScene().Nodes[0]).Meshes[0].Material.BaseColorTexture = texture;
         scene.Textures.push_back({ texture, ToUtf8(root / image), nullptr, {} });
     }
     const std::string file = ToUtf8(root / "scene.gltf");
@@ -4028,8 +4081,8 @@ void TestGltfExportKeepsSourceImages() {
         assert(ReadFileBytes(root / "scene_textures/wood.png") == second);
         const auto again = Model::GltfSceneImporter(&resources).ImportScene(file.c_str(), 1000);
         assert(again && again->Nodes.size() == 3); // thêm node gốc
-        assert(ImageBytesOf(*again, again->Nodes[1].Meshes[0].Material.DiffuseTexture) == first);
-        assert(ImageBytesOf(*again, again->Nodes[2].Meshes[0].Material.DiffuseTexture) == second);
+        assert(ImageBytesOf(*again, again->Nodes[1].Meshes[0].Material.BaseColorTexture) == first);
+        assert(ImageBytesOf(*again, again->Nodes[2].Meshes[0].Material.BaseColorTexture) == second);
     }
     assert(std::distance(Fs::directory_iterator(root / "scene_textures"), Fs::directory_iterator()) == 2);
     Fs::remove_all(root);
@@ -4046,7 +4099,7 @@ void TestGltfExportRestoresFiles() {
     const auto makeScene = [&](const char* image, float x) {
         Model::ImportedScene scene = MakeTriangleScene();
         scene.Nodes[0].Meshes[0].Data.Positions[0].x = x;
-        scene.Nodes[0].Meshes[0].Material.DiffuseTexture = texture;
+        scene.Nodes[0].Meshes[0].Material.BaseColorTexture = texture;
         const std::string bytes = ReadFileBytes(Fs::path(TEST_ASSET_DIR) / "features/textures" / image);
         scene.Textures.push_back({ texture, "picture", std::make_shared<const std::vector<unsigned char>>(bytes.begin(), bytes.end()), {} });
         return scene;

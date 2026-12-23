@@ -31,37 +31,40 @@ namespace Model {
 			return ColorRGBA(color.r, color.g, color.b);
 		}
 
-		Unique<CoreEngine::BaseLitMaterialData> CreatePhong(const ImportedMaterial& source) {
+		Unique<CoreEngine::BaseLitMaterialData> CreatePhong(
+			const ImportedMaterial& source, const ImportedPhong& phong
+		) {
 			auto result = std::make_unique<CoreEngine::PhongMaterialData>();
 			result->Diffuse = ToColor(source.BaseColor);
-			result->Ambient = ToColor(source.Ambient);
-			result->Specular = ToColor(source.Specular);
-			result->Shininess = source.Shininess;
-			result->DiffuseTexture = source.DiffuseTexture;
-			result->SpecularTexture = source.SpecularTexture;
+			result->DiffuseTexture = source.BaseColorTexture;
+			result->Ambient = ToColor(phong.Ambient);
+			result->Specular = ToColor(phong.Specular);
+			result->Shininess = phong.Shininess;
+			result->SpecularTexture = phong.SpecularTexture;
 			return result;
 		}
 
-		Unique<CoreEngine::BaseLitMaterialData> CreatePbr(const ImportedMaterial& source) {
+		Unique<CoreEngine::BaseLitMaterialData> CreatePbr(const ImportedMaterial& source, const ImportedPbr& pbr) {
 			auto result = std::make_unique<CoreEngine::PbrMaterialData>();
 			result->BaseColor = ToColor(source.BaseColor);
-			result->BaseColorTexture = source.DiffuseTexture;
-			result->Metallic = source.Metallic;
-			result->Roughness = source.Roughness;
-			result->MetallicRoughnessTexture = source.MetallicRoughnessTexture;
-			result->Emissive = ToColor(source.Emissive);
-			result->EmissiveStrength = source.EmissiveStrength;
-			result->EmissiveTexture = source.EmissiveTexture;
-			result->OcclusionTexture = source.OcclusionTexture;
-			result->OcclusionStrength = source.OcclusionStrength;
-			result->Unlit = source.IsUnlit;
+			result->BaseColorTexture = source.BaseColorTexture;
+			result->Metallic = pbr.Metallic;
+			result->Roughness = pbr.Roughness;
+			result->MetallicRoughnessTexture = pbr.MetallicRoughnessTexture;
+			result->Emissive = ToColor(pbr.Emissive);
+			result->EmissiveStrength = pbr.EmissiveStrength;
+			result->EmissiveTexture = pbr.EmissiveTexture;
+			result->OcclusionTexture = pbr.OcclusionTexture;
+			result->OcclusionStrength = pbr.OcclusionStrength;
+			result->Unlit = pbr.IsUnlit;
 			return result;
 		}
 
 		Unique<CoreEngine::IMaterialData> CreateMaterial(const ImportedMesh& mesh) {
 			const ImportedMaterial& source = mesh.Material;
+			const auto* pbr = std::get_if<ImportedPbr>(&source.Shading);
 			Unique<CoreEngine::BaseLitMaterialData> result =
-				source.Shading == ShadingModel::Pbr ? CreatePbr(source) : CreatePhong(source);
+				pbr ? CreatePbr(source, *pbr) : CreatePhong(source, std::get<ImportedPhong>(source.Shading));
 			result->UseVertexColor = mesh.HasVertexColors;
 			if (source.Alpha == AlphaMode::Mask) result->AlphaCutoff = source.AlphaCutoff;
 			result->DoubleSided = source.Sides == FaceSides::Double;

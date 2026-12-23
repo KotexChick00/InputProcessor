@@ -5,7 +5,6 @@
 #include <functional>
 #include <optional>
 #include <string>
-#include <utility>
 #include <vector>
 
 namespace CoreEngine
@@ -20,6 +19,13 @@ namespace Editor
     using SceneChooser =
         std::function<std::optional<size_t>(const std::vector<std::string>& names, size_t defaultScene)>;
 
+    // A texture of an imported model. Borrowed from the resource manager.
+    struct ModelTexture
+    {
+        CoreEngine::ITexture* Texture = nullptr;
+        TextureOrigin Origin;
+    };
+
     struct ModelImportResult
     {
         CoreEngine::Node* Root = nullptr; // The model's root node under the parent, null when nothing was imported
@@ -32,10 +38,9 @@ namespace Editor
         // Time of the whole load: reading the file, building the node tree and loading the textures (not the first
         // draw), without the wait for chooseScene. Set when Root is not null.
         double LoadMilliseconds = 0.0;
-        // The textures the materials use and where each came from (a file path, or the name of an image embedded in
-        // the model), once per texture. Borrowed from the resource manager; the caller can tell the TextureLibrary.
-        std::vector<std::pair<CoreEngine::ITexture*, std::string>> Textures;
-        std::vector<TextureOrigin> TextureOrigins; // One per entry of Textures, in the same order
+        // The textures the materials use and where each came from, once per texture. The caller can tell the
+        // TextureLibrary.
+        std::vector<ModelTexture> Textures;
         // What the file has that isn't shown, or not as the file asks (already logged by the importer).
         std::vector<std::string> Warnings;
     };

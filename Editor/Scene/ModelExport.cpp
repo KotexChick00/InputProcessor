@@ -14,7 +14,7 @@ namespace Editor
         const Model::ImportedScene scene =
             Model::NodeTreeReader::Read(node, [&textures](CoreEngine::ITexture* texture) {
                 const TextureOrigin origin = textures.GetOrigin(texture);
-                return Model::ImportedTexture{texture, textures.GetPath(texture), origin.EmbeddedBytes, origin.Sampler};
+                return Model::ImportedTexture{texture, origin.Source, origin.EmbeddedBytes, origin.Sampler};
             });
         for (const std::string& warning : scene.Warnings)
         {

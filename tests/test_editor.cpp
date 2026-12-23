@@ -1015,15 +1015,15 @@ static void TestTextureLibraryRegister()
     FakeTexture second;
 
     CHECK(textures.GetPath(&first).empty());
-    textures.Register(&first, "D:/models/wood.png");
+    textures.Register(&first, {.Source = "D:/models/wood.png"});
     CHECK(textures.GetPath(&first) == "D:/models/wood.png");
     CHECK(textures.GetPath(&second).empty());
 
     // The source it already knows stays; a null texture or an empty source is ignored
-    textures.Register(&first, "other.png");
+    textures.Register(&first, {.Source = "other.png"});
     CHECK(textures.GetPath(&first) == "D:/models/wood.png");
-    textures.Register(nullptr, "none.png");
-    textures.Register(&second, "");
+    textures.Register(nullptr, {.Source = "none.png"});
+    textures.Register(&second, {});
     CHECK(textures.GetPath(&second).empty());
 
     textures.Clear();
@@ -1037,10 +1037,11 @@ static void TestTextureLibraryOrigin()
     FakeTexture known;
     FakeTexture unknown;
     TextureOrigin origin;
+    origin.Source = "embedded image 0";
     origin.EmbeddedBytes = std::make_shared<const std::vector<unsigned char>>(std::vector<unsigned char>{1, 2, 3});
     origin.Sampler.WrapSMethod = WrapMethod::ClampToEdge;
 
-    textures.Register(&known, "embedded image 0", origin);
+    textures.Register(&known, origin);
     CHECK(textures.GetPath(&known) == "embedded image 0");
     CHECK(textures.GetOrigin(&known).EmbeddedBytes == origin.EmbeddedBytes);
     CHECK(textures.GetOrigin(&known).Sampler.WrapSMethod == WrapMethod::ClampToEdge);
@@ -1051,7 +1052,7 @@ static void TestTextureLibraryOrigin()
     }
 
     // What it already knows stays, as with the source
-    textures.Register(&known, "other.png");
+    textures.Register(&known, {.Source = "other.png"});
     CHECK(textures.GetPath(&known) == "embedded image 0" && textures.GetOrigin(&known).EmbeddedBytes == origin.EmbeddedBytes);
 
     textures.Clear();
@@ -1068,8 +1069,8 @@ static void TestModelImportNormalTexture()
         CHECK(result.Root != nullptr && result.Textures.size() == 1);
         if (result.Textures.size() == 1)
         {
-            CHECK(result.Textures[0].first == &resources.Texture);
-            CHECK(std::filesystem::path(result.Textures[0].second).filename() == "normal_tilt.png");
+            CHECK(result.Textures[0].Texture == &resources.Texture);
+            CHECK(std::filesystem::path(result.Textures[0].Origin.Source).filename() == "normal_tilt.png");
         }
     }
     ECS::Shutdown();
@@ -1116,10 +1117,10 @@ static void TestModelImportTextures()
         CHECK(textured.Root != nullptr && textured.Textures.size() == 1);
         if (textured.Textures.size() == 1)
         {
-            CHECK(textured.Textures[0].first == &resources.Texture);
-            CHECK(std::filesystem::path(textured.Textures[0].second).filename() == "texture.png");
-            CHECK(std::filesystem::exists(std::filesystem::path(textured.Textures[0].second)));
-            CHECK(resources.Files.size() == 1 && resources.Files[0] == textured.Textures[0].second);
+            CHECK(textured.Textures[0].Texture == &resources.Texture);
+            CHECK(std::filesystem::path(textured.Textures[0].Origin.Source).filename() == "texture.png");
+            CHECK(std::filesystem::exists(std::filesystem::path(textured.Textures[0].Origin.Source)));
+            CHECK(resources.Files.size() == 1 && resources.Files[0] == textured.Textures[0].Origin.Source);
         }
 
         // An image embedded in the model: a label ("embedded image 0"), not a file
@@ -1127,8 +1128,8 @@ static void TestModelImportTextures()
         CHECK(embedded.Root != nullptr && embedded.Textures.size() == 1 && resources.FromMemoryCount == 1);
         if (embedded.Textures.size() == 1)
         {
-            CHECK(embedded.Textures[0].first == &resources.Texture);
-            const std::string& label = embedded.Textures[0].second;
+            CHECK(embedded.Textures[0].Texture == &resources.Texture);
+            const std::string& label = embedded.Textures[0].Origin.Source;
             CHECK(label == "embedded image 0");
             // No character a file name can't have: the file field of the property grid refuses them
             CHECK(label.find_first_of("\\/:*?\"<>|") == std::string::npos);
@@ -1145,9 +1146,9 @@ static void TestModelImportTextures()
 
         // The registered sources are what the material inspector shows
         TextureLibrary library;
-        for (const auto& [texture, source] : textured.Textures)
+        for (const auto& [texture, origin] : textured.Textures)
         {
-            library.Register(texture, source);
+            library.Register(texture, origin);
         }
         Node* meshNode = nullptr;
         textured.Root->Traverse([&](Node& node)
@@ -1212,14 +1213,14 @@ static void TestModelExportScene()
     const auto readImages = [](const ModelImportResult& model)
     {
         std::vector<Bytes> images;
-        for (size_t i = 0; i < model.Textures.size(); ++i)
+        for (const auto& [texture, origin] : model.Textures)
         {
-            if (model.TextureOrigins[i].EmbeddedBytes != nullptr)
+            if (origin.EmbeddedBytes != nullptr)
             {
-                images.push_back(*model.TextureOrigins[i].EmbeddedBytes);
+                images.push_back(*origin.EmbeddedBytes);
                 continue;
             }
-            std::ifstream stream(model.Textures[i].second, std::ios::binary);
+            std::ifstream stream(origin.Source, std::ios::binary);
             images.emplace_back(std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>());
         }
         return images;
@@ -1235,12 +1236,12 @@ static void TestModelExportScene()
         for (const char* file : {"features/glb/embedded.glb", "features/gltf/textured.gltf"})
         {
             const ModelImportResult model = ModelImport::Load((assets / file).string(), *root, "", &resources, 1000);
-            CHECK(model.Root != nullptr && model.Textures.size() == 1 && model.TextureOrigins.size() == 1);
-            if (model.TextureOrigins.size() != 1)
+            CHECK(model.Root != nullptr && model.Textures.size() == 1);
+            if (model.Textures.size() != 1)
             {
                 return;
             }
-            library.Register(model.Textures[0].first, model.Textures[0].second, model.TextureOrigins[0]);
+            library.Register(model.Textures[0].Texture, model.Textures[0].Origin);
             images.push_back(readImages(model)[0]);
             CHECK(!images.back().empty());
             nodeCount += model.NodeCount;

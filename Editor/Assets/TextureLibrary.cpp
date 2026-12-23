@@ -33,15 +33,15 @@ namespace Editor
             IP_CLIENT_WARN("Texture '{}' couldn't be loaded", path);
             return nullptr;
         }
-        mTextures[texture].Path = path;
+        mTextures[texture].Source = path;
         return texture;
     }
 
     CoreEngine::ITexture* TextureLibrary::LoadFromMemory(const std::string& label, const unsigned char* data, unsigned int size)
     {
-        for (const auto& [texture, source] : mTextures)
+        for (const auto& [texture, origin] : mTextures)
         {
-            if (source.Path == label)
+            if (origin.Source == label)
             {
                 return const_cast<CoreEngine::ITexture*>(texture);
             }
@@ -58,30 +58,29 @@ namespace Editor
             IP_CLIENT_WARN("Texture '{}' couldn't be decoded", label);
             return nullptr;
         }
-        TextureSource& source = mTextures[texture];
-        source.Path = label;
-        source.Origin.EmbeddedBytes = std::make_shared<const std::vector<unsigned char>>(data, data + size);
+        TextureOrigin& origin = mTextures[texture];
+        origin.Source = label;
+        origin.EmbeddedBytes = std::make_shared<const std::vector<unsigned char>>(data, data + size);
         return texture;
     }
 
-    void TextureLibrary::Register(const CoreEngine::ITexture* texture, const std::string& source, const TextureOrigin& origin)
+    void TextureLibrary::Register(const CoreEngine::ITexture* texture, const TextureOrigin& origin)
     {
-        if (texture != nullptr && !source.empty())
+        if (texture != nullptr && !origin.Source.empty())
         {
-            mTextures.try_emplace(texture, TextureSource{source, origin});
+            mTextures.try_emplace(texture, origin);
         }
     }
 
     std::string TextureLibrary::GetPath(const CoreEngine::ITexture* texture) const
     {
-        const auto it = mTextures.find(texture);
-        return it != mTextures.end() ? it->second.Path : std::string();
+        return GetOrigin(texture).Source;
     }
 
     TextureOrigin TextureLibrary::GetOrigin(const CoreEngine::ITexture* texture) const
     {
         const auto it = mTextures.find(texture);
-        return it != mTextures.end() ? it->second.Origin : TextureOrigin();
+        return it != mTextures.end() ? it->second : TextureOrigin();
     }
 
     CoreEngine::ICubeMap* TextureLibrary::LoadCubeMap(const std::string& image)

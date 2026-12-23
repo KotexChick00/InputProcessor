@@ -358,51 +358,46 @@ namespace Model {
 					material.AlphaCutoff = source.AlphaCutoff;
 				}
 				if (source.DoubleSided) material.Sides = FaceSides::Double;
-				material.NormalTexture = ReadTexture(node, source.NormalTexture, &material.NormalTextureSource);
+				material.NormalTexture = ReadTexture(node, source.NormalTexture);
 				material.NormalScale = source.NormalScale;
 			}
 
 			void ReadPhong(const Node& node, const CoreEngine::PhongMaterialData& source, ImportedMaterial& material) {
-				material.Shading = ShadingModel::Phong;
+				ImportedPhong& phong = material.Shading.emplace<ImportedPhong>();
 				material.BaseColor = glm::vec4(ToVector(source.Diffuse), source.Diffuse.Alpha);
-				material.Ambient = ToVector(source.Ambient);
-				material.Specular = ToVector(source.Specular);
-				material.Shininess = source.Shininess;
-				material.DiffuseTexture = ReadTexture(node, source.DiffuseTexture, &material.DiffuseTextureSource);
-				material.SpecularTexture = ReadTexture(node, source.SpecularTexture, &material.SpecularTextureSource);
+				phong.Ambient = ToVector(source.Ambient);
+				phong.Specular = ToVector(source.Specular);
+				phong.Shininess = source.Shininess;
+				material.BaseColorTexture = ReadTexture(node, source.DiffuseTexture);
+				phong.SpecularTexture = ReadTexture(node, source.SpecularTexture);
 			}
 
 			void ReadPbr(const Node& node, const CoreEngine::PbrMaterialData& source, ImportedMaterial& material) {
-				material.Shading = ShadingModel::Pbr;
+				ImportedPbr& pbr = material.Shading.emplace<ImportedPbr>();
 				material.BaseColor = glm::vec4(ToVector(source.BaseColor), source.BaseColor.Alpha);
-				material.Metallic = source.Metallic;
-				material.Roughness = source.Roughness;
-				material.Emissive = ToVector(source.Emissive);
-				material.EmissiveStrength = source.EmissiveStrength;
-				material.OcclusionStrength = source.OcclusionStrength;
-				material.IsUnlit = source.Unlit;
-				material.DiffuseTexture = ReadTexture(node, source.BaseColorTexture, &material.DiffuseTextureSource);
-				material.MetallicRoughnessTexture = ReadTexture(node, source.MetallicRoughnessTexture);
-				material.OcclusionTexture = ReadTexture(node, source.OcclusionTexture);
-				material.EmissiveTexture = ReadTexture(node, source.EmissiveTexture);
+				pbr.Metallic = source.Metallic;
+				pbr.Roughness = source.Roughness;
+				pbr.Emissive = ToVector(source.Emissive);
+				pbr.EmissiveStrength = source.EmissiveStrength;
+				pbr.OcclusionStrength = source.OcclusionStrength;
+				pbr.IsUnlit = source.Unlit;
+				material.BaseColorTexture = ReadTexture(node, source.BaseColorTexture);
+				pbr.MetallicRoughnessTexture = ReadTexture(node, source.MetallicRoughnessTexture);
+				pbr.OcclusionTexture = ReadTexture(node, source.OcclusionTexture);
+				pbr.EmissiveTexture = ReadTexture(node, source.EmissiveTexture);
 			}
 
-			// source: nhận nguồn của texture (ImportedMaterial::DiffuseTextureSource).
-			CoreEngine::ITexture* ReadTexture(
-				const Node& node, CoreEngine::ITexture* texture, std::string* source = nullptr
-			) {
+			CoreEngine::ITexture* ReadTexture(const Node& node, CoreEngine::ITexture* texture) {
 				if (!texture) return nullptr;
-				auto known = std::find_if(mResult.Textures.begin(), mResult.Textures.end(), [&](const ImportedTexture& other) { return other.Texture == texture; });
-				if (known == mResult.Textures.end()) {
-					ImportedTexture found = mFindTexture(texture);
-					if (found.Source.empty()) {
-						Warn(node, "one of its textures came from no known image and is not exported");
-						return nullptr;
-					}
-					found.Texture = texture;
-					known = mResult.Textures.insert(known, std::move(found));
+				std::vector<ImportedTexture>& textures = mResult.Textures;
+				if (std::ranges::find(textures, texture, &ImportedTexture::Texture) != textures.end()) return texture;
+				ImportedTexture found = mFindTexture(texture);
+				if (found.Source.empty()) {
+					Warn(node, "one of its textures came from no known image and is not exported");
+					return nullptr;
 				}
-				if (source) *source = known->Source;
+				found.Texture = texture;
+				textures.push_back(std::move(found));
 				return texture;
 			}
 

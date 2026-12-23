@@ -16,7 +16,7 @@
 
 namespace Model {
 	namespace {
-		// Nhãn của ảnh nhúng trong file model (ImportedMaterial::DiffuseTextureSource): "embedded image 0" cho "*0" của
+		// Nhãn của ảnh nhúng trong file model (ImportedTexture::Source): "embedded image 0" cho "*0" của
 		// glTF/GLB. Không chứa ký tự cấm trong tên file (\ / : * ? " < > |): ô chọn file của Editor từ chối chúng.
 		std::string EmbeddedTextureSource(const std::string& name) {
 			std::string label = !name.empty() && name[0] == '*' ? name.substr(1) : name;
@@ -360,16 +360,19 @@ namespace Model {
 			result.Alpha = AlphaMode::Blend;
 		}
 
-		result.DiffuseTexture = LoadTexture(material, aiTextureType_BASE_COLOR, scene, directory, result.DiffuseTextureSource);
-		if (!result.DiffuseTexture) result.DiffuseTexture = LoadTexture(material, aiTextureType_DIFFUSE, scene, directory, result.DiffuseTextureSource);
-		result.SpecularTexture = LoadTexture(material, aiTextureType_SPECULAR, scene, directory, result.SpecularTextureSource);
-		result.NormalTexture = LoadTexture(material, aiTextureType_NORMALS, scene, directory, result.NormalTextureSource);
+		result.BaseColorTexture = LoadTexture(material, aiTextureType_BASE_COLOR, scene, directory);
+		if (!result.BaseColorTexture)
+			result.BaseColorTexture = LoadTexture(material, aiTextureType_DIFFUSE, scene, directory);
+		result.Shading.emplace<ImportedPhong>().SpecularTexture =
+			LoadTexture(material, aiTextureType_SPECULAR, scene, directory);
+		result.NormalTexture = LoadTexture(material, aiTextureType_NORMALS, scene, directory);
 		material->Get(AI_MATKEY_GLTF_TEXTURE_SCALE(aiTextureType_NORMALS, 0), result.NormalScale); // không có thì giữ 1
 		return result;
 	}
 
-	CoreEngine::ITexture* AssimpSceneImporter::LoadTexture(const aiMaterial* material, aiTextureType type, const aiScene* scene, const std::string& directory, std::string& source) {
-		source.clear();
+	CoreEngine::ITexture* AssimpSceneImporter::LoadTexture(
+		const aiMaterial* material, aiTextureType type, const aiScene* scene, const std::string& directory
+	) {
 		if (material->GetTextureCount(type) == 0) return nullptr;
 
 		aiString name;
@@ -447,8 +450,7 @@ namespace Model {
 			mResult->Warn(std::format("material '{}': the image '{}' can't be read", materialName, texturePath));
 			return nullptr;
 		}
-		source = embeddedSource.empty() ? texturePath : embeddedSource;
-		RecordTexture(texture, source, embedded, configuration);
+		RecordTexture(texture, embeddedSource.empty() ? texturePath : embeddedSource, embedded, configuration);
 		return texture;
 	}
 

@@ -59,8 +59,7 @@ namespace Editor
         result.Warnings = scene->Warnings;
         for (const Model::ImportedTexture& texture : scene->Textures)
         {
-            result.Textures.emplace_back(texture.Texture, texture.Source);
-            result.TextureOrigins.push_back({texture.EmbeddedBytes, texture.Sampler});
+            result.Textures.push_back({texture.Texture, {texture.Source, texture.EmbeddedBytes, texture.Sampler}});
         }
         root->Traverse([&result](const CoreEngine::Node&) { ++result.NodeCount; });
         result.LoadMilliseconds =
