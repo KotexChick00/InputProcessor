@@ -16,13 +16,16 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 
 | Luật (xếp theo lần thay đổi gần nhất, mới nhất trên cùng) | Thêm ở | Đổi ở |
 |---|---|---|
+| Ô của Inspector ghi vào node đã điền vào lưới, không ghi vào node đang chọn (mục "Build & test", "Editor") | commit này (hash chờ điền) | chưa có |
+| Vệt sáng của vật liệu Phong lấy từ file, chỉ giữ mặc định khi file không có (mục "Design principle", "Phong and PBR materials") | commit này (hash chờ điền) | chưa có |
+| Phần của cửa sổ Editor kiểm được tự động thì đặt trong `EditorWindowApplication` của `test_wx_integration` (mục "Build & test") | commit này (hash chờ điền) | chưa có |
 | Giới hạn số đèn chỉ viết ở `LightData.hpp`, shader nhận qua macro cùng tên (mục "Core architecture", Renderer) | commit này (`6020a0d`) | chưa có |
 | Ô của lưới property gắn với `PropertyEdit` khi tạo, không tìm lại theo tên; chỉ `PropertyGridRebuilder` hoãn việc dựng lại lưới (mục "Build & test", "Editor") | commit này (`5ba8329`) | chưa có |
 | Cách chạy từng nhóm test (`test_engine_logic` có bộ lọc tên) | có sẵn (comment tạm lời gọi trong `main()`) | commit này (`ec89b12`), commit này (`5ba8329`) (test của `test_engine_logic` nằm trong `tests/engine_logic/`, mỗi file có danh sách riêng) |
 | Panel Animator/Animation; node phải báo `NodeRemoving` trước khi bị hủy, panel giữ animator bằng `AnimatorSelection` (mục "Editor") | commit này (b038bbf) | commit này (`5ba8329`) (thêm: mỗi loại đối tượng được chọn một lớp inspector, dùng chung `NoAnimatorPage`) |
 | PBR đứng cạnh Phong: vật liệu glTF là `PbrMaterialData`, định dạng khác và vật liệu tạo trong Editor là `PhongMaterialData`; hai shader dùng chung GLSL về đèn, bóng, normal map (mục "Design principle") | commit này (`0a9c9c1`) | commit này (`5ba8329`) (`Shading` là variant, trường chung ở `BaseLitMaterialData`) |
 | Màu của vật liệu: Phong tính trên màu đã mã hóa, PBR tính tuyến tính rồi mã hóa ở cuối shader; texture mang không gian màu; cả hai không chia cho π (mục "Design principle") | commit này (`0a9c9c1`) | commit này (`5ba8329`) (thêm: cách lấy mẫu cũng thuộc khóa của cache texture, importer đưa nó vào `CreateTexture`) |
-| glTF/GLB đọc bằng `GltfSceneImporter`, định dạng khác bằng Assimp; chọn qua `SceneImporterFactory`; giữ `Gltf*` đạt (mục "Design principle") | commit này (`9471549`) | commit này (`19c9264`) (nêu rõ thứ gì có cảnh báo), commit này (`6c8106e`) (animation của node, camera và scene được chọn không còn bị bỏ), commit này (`0a9c9c1`) (vật liệu glTF giữ đủ metallic, roughness, occlusion, emissive; chỉ file dùng Phong mới bỏ occlusion và emissive), commit này (`5ba8329`) (importer Assimp cũng ghi `Warnings`), commit này (`6020a0d`) (map độ trong suốt, gồ ghề, phát sáng mà importer Assimp bỏ cũng có cảnh báo) |
+| glTF/GLB đọc bằng `GltfSceneImporter`, định dạng khác bằng Assimp; chọn qua `SceneImporterFactory`; giữ `Gltf*` đạt (mục "Design principle") | commit này (`9471549`) | commit này (`19c9264`) (nêu rõ thứ gì có cảnh báo), commit này (`6c8106e`) (animation của node, camera và scene được chọn không còn bị bỏ), commit này (`0a9c9c1`) (vật liệu glTF giữ đủ metallic, roughness, occlusion, emissive; chỉ file dùng Phong mới bỏ occlusion và emissive), commit này (`5ba8329`) (importer Assimp cũng ghi `Warnings`), commit này (`6020a0d`) (map độ trong suốt, gồ ghề, phát sáng mà importer Assimp bỏ cũng có cảnh báo), commit này (hash chờ điền) (thêm: màu phát sáng cũng có cảnh báo) |
 | Alpha của material: importer đọc `alphaMode`, blending chỉ cho `Blend`, `Mask` dùng `AlphaCutoff` trong shader (mục "Design principle") | commit này (`bcf8795`) | commit này (`01c8307`) (mô tả: thêm `alpha_modes_mask.gltf`), commit này (0b64af1) (thêm: shader độ sâu của bóng cũng discard theo `AlphaCutoff`), commit này (`0a9c9c1`) (áp cho cả `PbrMaterialData`; loại vật liệu mới phải có `ApplyShadowMaterial`), commit này (`5ba8329`) (`BaseLitMaterialData` cài sẵn `ApplyShadowMaterial`) |
 | Mô tả Editor (mục "Build & test") | `8456413` | commit này (`01c8307`) (mô tả: `SkyboxInspector`, panel Lighting, kéo thả file để mở model), commit này (75fa6c3) (mô tả: `ImportModel` đăng ký texture của model vào `TextureLibrary`), commit này (1064adc) (mô tả: panel Lighting có tone mapping và phơi sáng của camera Editor), commit này (`9471549`) (mô tả: File > Export Scene, `TextureOrigin`), commit này (`6c8106e`) (mô tả: Export Selected Node, chọn scene), commit này (`0a9c9c1`) (mô tả: `MaterialInspector` có ô cho PBR, `DisplayColor`, texture nạp theo không gian màu), commit này (`5ba8329`) (mô tả: vị trí ô trên đồ thị theo `AnimatorState::Id`, `ModelTexture`) |
 | Test Animation có executable riêng `test_animation`; `AnimationEditing`, `AnimatorSelection` là nguồn Editor của `test_editor` (mục "Build & test") | commit này (b038bbf) | commit này (`5ba8329`) (mô tả: thêm `AnimatorGraphLayout`) |
@@ -57,6 +60,22 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 | Phân tầng `Core/` ← `Domain/` ← `Editor/` | `ba81bb0` (khi đó chỉ có `Core/`, `Domain/`, Editor là tool trên `Core/`) | `013afc2`, commit này (`9471549`) (Editor được dùng `Domain/` ở thêm một chỗ: `ModelExport`; header chung cũng không được chứa RapidJSON) |
 
 ---
+
+## commit này (hash chờ điền): sửa năm lỗi của đợt rà soát logic
+
+Loại: **thêm luật** (mục "Build & test" và "Design principle", "Phong and PBR materials"), **đổi luật** (mục "Design principle", "Model importers") và **mô tả**.
+
+Commit gốc của luật "Model importers": `9471549`; "Phong and PBR materials": `0a9c9c1`; của mô tả Editor: `8456413`. Commit code đi kèm (làm trước): `ae6bdda`.
+
+| | Trước | Sau (commit này (hash chờ điền)) |
+|---|---|---|
+| Ô của Inspector ghi vào node nào | chưa có luật; ghi vào node đang chọn | ghi vào node đã điền vào lưới (`mShownNode`), vì ô đang gõ dở được ghi lúc lưới đóng, khi node khác đã được chọn |
+| Kiểm cửa sổ và panel của Editor | (`8456413`) chạy Editor và xem bằng mắt | phần nào kiểm được tự động thì đặt trong `EditorWindowApplication`; `test_wx_integration` được build thêm từ mã của Editor khi bật `INPUTPROCESSOR_BUILD_EDITOR` |
+| Vệt sáng của vật liệu OBJ, FBX, DAE, 3DS | chưa có luật; importer Assimp luôn dùng mặc định 0,3 và 32 | lấy từ file (`ReadHighlight`), chỉ giữ mặc định khi file không có |
+| Luật "Model importers": thứ importer Assimp phải báo | (`6020a0d`) map độ trong suốt, gồ ghề và phát sáng | thêm màu phát sáng |
+| Test phải giữ đạt | chưa có cho hai điều trên | `SceneImportPhongHighlight`, `SceneImportEmissiveColor` |
+
+Đối chiếu: luật "Changing anything the two rules above cover ... an FBX and an OBJ model, which look as before" vẫn giữ cho những lần sửa sau; riêng lần này hai model được phép đổi hình, vì vệt sáng của chúng trước đây sai so với file. Không thấy luật nào khác mâu thuẫn.
 
 ## commit này (`6020a0d`): sửa sau đợt review PR 24
 
