@@ -21,6 +21,8 @@ namespace CoreEngine
         int Int = 0;
         bool Bool = false;
 
+        bool operator==(const AnimatorParameterValue&) const = default;
+
         static AnimatorParameterValue MakeFloat(float value)
         {
             AnimatorParameterValue result;
@@ -72,5 +74,7 @@ namespace CoreEngine
     {
         std::string Name;
         AnimatorParameterValue DefaultValue;
+
+        bool operator==(const AnimatorParameter&) const = default;
     };
 }

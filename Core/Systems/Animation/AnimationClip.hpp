@@ -61,6 +61,8 @@ namespace CoreEngine
         // Points the track at another node, with the keys it has. False, with nothing changed, when it isn't a track of
         // this clip or the clip already has one for that path and property.
         bool SetTrackPath(const IAnimationTrack* track, std::string targetPath);
+        // Replaces every track. No two of them have the same path and property.
+        void SetTracks(std::vector<Unique<IAnimationTrack>> tracks);
         CORE_FORCE_INLINE const std::vector<Unique<IAnimationTrack>>& GetTracks() const { return mTracks; }
         // Changes every time a track is added, removed or gets another path (animators rebuild their crossfade pairs).
         CORE_FORCE_INLINE uint64_t GetVersion() const { return mVersion; }

@@ -1,6 +1,6 @@
 // Headless test program for the logic of the Editor (Editor/): the parts that don't need a window or OpenGL.
 //
-// Covers: HistoryStack, ComponentRecorders, SceneHistory, AnimationEditing, TrackTargets, AnimatorGraphLayout, AnimatorSelection, MeshPrimitives, NodePresets, NodeBounds, ModelImport (File > Open Model), FrameStatistics, ViewportPicker, TransformGizmo (hover and drag math), SelectionBoundsGizmo,
+// Covers: HistoryStack, ComponentRecorders, ControllerRecord, SceneHistory, AnimationEditing, TrackTargets, AnimatorGraphLayout, AnimatorSelection, MeshPrimitives, NodePresets, NodeBounds, ModelImport (File > Open Model), FrameStatistics, ViewportPicker, TransformGizmo (hover and drag math), SelectionBoundsGizmo,
 // LightGizmo, TextureLibrary, the textures a model import reports, ModelExport (File > Export Scene), and the editor tools working on a model imported as a Node tree.
 // The panels and the window (wx) are checked by running the Editor.
 //
@@ -23,6 +23,7 @@
 #include <Editor/Gizmo/SelectionBoundsGizmo.hpp>
 #include <Editor/Gizmo/TransformGizmo.hpp>
 #include <Editor/History/ComponentRecorders.hpp>
+#include <Editor/History/ControllerRecord.hpp>
 #include <Editor/History/HistoryStack.hpp>
 #include <Editor/History/SceneHistory.hpp>
 #include <Editor/Inspectors/DisplayColor.hpp>
@@ -49,6 +50,7 @@
 #include <Systems/Renderer/Components/SpotLightComponent.hpp>
 #include <Systems/Renderer/Material/PbrMaterialData.hpp>
 #include <Systems/Renderer/Material/PhongMaterialData.hpp>
+#include <Systems/Animation/StateMachine/Condition/AnimatorConditionFactory.hpp>
 #include <Systems/Transform/TransformComponent.hpp>
 #include <glm/gtc/constants.hpp>
 #include <glm/gtc/quaternion.hpp>
@@ -64,6 +66,7 @@
 #include <memory>
 #include <optional>
 #include <set>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -1448,6 +1451,425 @@ static void TestSceneHistoryRemoving()
     CHECK(quiet.Commit({"Create", "", 0.0f}) && quiet.Undo(0.0f) && root->GetChildCount() == 0);
 }
 
+// Everything of a controller, to see any difference: the ids of the states and which object a clip is, too.
+static std::string DescribeController(const AnimatorController& controller)
+{
+    std::ostringstream text;
+    const auto describe = [&text](const std::vector<AnimatorTransition>& transitions) {
+        for (const AnimatorTransition& transition : transitions)
+        {
+            text << "\n    to " << transition.TargetState << ", " << transition.Duration << " s, exit "
+                 << transition.HasExitTime << " " << transition.ExitTime;
+            for (const Unique<IAnimatorCondition>& condition : transition.GetConditions())
+            {
+                text << ", " << static_cast<int>(condition->GetSpec()) << " " << condition->GetParameter() << " "
+                     << condition->GetThreshold();
+            }
+        }
+    };
+    text << controller.GetName() << ", default " << controller.GetDefaultState();
+    for (const AnimatorParameter& parameter : controller.GetParameters())
+    {
+        const AnimatorParameterValue& value = parameter.DefaultValue;
+        text << "\n  parameter " << parameter.Name << " " << static_cast<int>(value.Type) << " " << value.Float << " "
+             << value.Int << " " << value.Bool;
+    }
+    for (const AnimatorState& state : controller.GetStates())
+    {
+        text << "\n  state " << state.Id << " " << state.Name << " x" << state.Speed << " " << state.Clip.get();
+        describe(state.Transitions);
+    }
+    text << "\n  any state";
+    describe(controller.GetAnyStateTransitions());
+    for (const Shared<AnimationClip>& clip : controller.GetClips())
+    {
+        text << "\n  clip " << clip.get() << " " << clip->GetName() << " " << static_cast<int>(clip->GetWrapMode())
+             << " " << clip->GetLength() << " s";
+        for (const Unique<IAnimationTrack>& track : clip->GetTracks())
+        {
+            text << "\n    " << track->GetTargetPath() << ":" << track->GetProperty()->GetName();
+            const auto* vectors = dynamic_cast<const AnimationTrack<glm::vec3>*>(track.get());
+            for (size_t i = 0; i < track->GetKeyCount(); ++i)
+            {
+                text << " " << track->GetKeyTime(i) << "/" << static_cast<int>(track->GetKeyInterpolation(i));
+                if (vectors != nullptr)
+                {
+                    text << "=" << vectors->GetKey(i).Value.x;
+                }
+            }
+        }
+    }
+    return text.str();
+}
+
+// A controller with something of every kind, for a node with the children Arm and Leg.
+static Shared<AnimatorController> MakeFullController()
+{
+    auto controller = std::make_shared<AnimatorController>("Hero");
+    controller->AddParameter("Speed", AnimatorParameterValue::MakeFloat(0.5f));
+    controller->AddParameter("Count", AnimatorParameterValue::MakeInt(3));
+    controller->AddParameter("Grounded", AnimatorParameterValue::MakeBool(true));
+    controller->AddParameter("Jump", AnimatorParameterValue::MakeTrigger());
+    const Shared<AnimationClip> idle = controller->CreateClip("Idle", AnimationWrapMode::PingPong);
+    idle->AddTrack<glm::vec3>("Arm", "Transform.Position")->AddKey(0.0f, {1, 0, 0});
+    idle->AddTrack<glm::vec3>("Leg", "Transform.Position")->AddKey(0.5f, {2, 0, 0}, KeyInterpolationSpec::EaseIn);
+    const Shared<AnimationClip> run = controller->CreateClip("Run");
+    run->SetLength(2);
+    AnimationTrack<glm::vec3>* arm = run->AddTrack<glm::vec3>("Arm", "Transform.Position");
+    arm->AddKey(0.0f, {3, 0, 0});
+    arm->AddKey(1.0f, {4, 0, 0}, KeyInterpolationSpec::Step);
+    controller->AddState("Removed");
+    controller->AddState("Idle", idle);
+    controller->AddState("Run", run).Speed = 1.5f;
+    controller->AddState("Wait");
+    controller->RemoveState(0); // The ids aren't the indices
+    controller->SetDefaultState(1);
+    AnimatorTransition* start = controller->AddTransition(0, 1);
+    start->Duration = 0.1f;
+    start->AddCondition(AnimatorConditionSpec::Greater, "Speed", 0.25f);
+    start->AddCondition(AnimatorConditionSpec::If, "Grounded");
+    AnimatorTransition* stop = controller->AddTransition(1, 0);
+    stop->HasExitTime = true;
+    stop->ExitTime = 0.75f;
+    controller->AddAnyStateTransition(2)->AddCondition(AnimatorConditionSpec::If, "Jump");
+    return controller;
+}
+
+static void TestControllerRecordRoundTrip()
+{
+    const Shared<AnimatorController> controller = MakeFullController();
+    const std::string before = DescribeController(*controller);
+    const Shared<const ControllerRecord> record = ControllerRecord::Capture(*controller, nullptr);
+    CHECK(record->Matches(*controller) && DescribeController(*controller) == before);
+    const Shared<AnimationClip> idle = controller->FindClip("Idle");
+    const Shared<AnimationClip> run = controller->FindClip("Run");
+    const IAnimationTrack* untouched = run->GetTracks().front().get();
+
+    // Everything goes or changes
+    controller->SetName("Villain");
+    controller->RemoveParameter("Speed");
+    controller->RenameParameter(0, "Lives");
+    controller->SetParameterDefault(1, AnimatorParameterValue::MakeFloat(9));
+    controller->AddParameter("New", AnimatorParameterSpec::Bool);
+    controller->RemoveState(0);
+    controller->GetState(0)->Speed = 3;
+    controller->GetState(0)->Name = "Walk";
+    controller->AddTransition(0, 1);
+    controller->RemoveTransition(AnimatorController::NoIndex, 0);
+    controller->SetDefaultState(0);
+    controller->RemoveClip(run.get());
+    controller->CreateClip("New");
+    idle->SetName("Stand");
+    idle->SetWrapMode(AnimationWrapMode::Once);
+    idle->SetLength(7);
+    idle->RemoveTrack(idle->GetTracks().front().get());
+    idle->GetTracks().front()->SetKeyTime(0, 0.6f);
+    idle->AddTrack("Leg", "Transform.Scale");
+    CHECK(!record->Matches(*controller));
+    const std::string after = DescribeController(*controller);
+    const Shared<const ControllerRecord> changed = ControllerRecord::Capture(*controller, record.get());
+
+    const uint64_t version = controller->GetVersion();
+    record->Apply(*controller);
+    CHECK(DescribeController(*controller) == before && record->Matches(*controller) && !changed->Matches(*controller));
+    CHECK(controller->GetVersion() != version); // The animators have to bind again
+    CHECK(run->GetTracks().front().get() == untouched);
+    changed->Apply(*controller);
+    CHECK(DescribeController(*controller) == after && changed->Matches(*controller) && !record->Matches(*controller));
+    // The record gives copies away: an edit doesn't reach it
+    record->Apply(*controller);
+    idle->GetTracks().front()->SetKeyTime(0, 5);
+    record->Apply(*controller);
+    CHECK(DescribeController(*controller) == before);
+}
+
+// Any one difference shows, or an edit would get no step.
+static void TestControllerRecordMatches()
+{
+    using Edit = std::function<void(AnimatorController&)>;
+    const std::vector<Edit> edits = {
+        [](AnimatorController& c) { c.SetName("Other"); },
+        [](AnimatorController& c) { c.SetDefaultState(0); },
+        [](AnimatorController& c) { c.RenameParameter(0, "Other"); },
+        [](AnimatorController& c) { c.SetParameterDefault(0, AnimatorParameterValue::MakeFloat(0.6f)); },
+        [](AnimatorController& c) { c.SetParameterDefault(3, AnimatorParameterValue::MakeBool(false)); },
+        [](AnimatorController& c) { c.AddParameter("Other", AnimatorParameterSpec::Float); },
+        [](AnimatorController& c) { c.GetState(0)->Name = "Other"; },
+        [](AnimatorController& c) { c.GetState(0)->Speed = 2; },
+        [](AnimatorController& c) { c.GetState(0)->Clip = nullptr; },
+        [](AnimatorController& c) { c.GetState(0)->Id = 100; },
+        [](AnimatorController& c) { c.AddState("Other"); },
+        [](AnimatorController& c) { c.AddTransition(2, 0); },
+        [](AnimatorController& c) { c.GetTransitions(0)->front().TargetState = 2; },
+        [](AnimatorController& c) { c.GetTransitions(0)->front().Duration = 0.2f; },
+        [](AnimatorController& c) { c.GetTransitions(1)->front().HasExitTime = false; },
+        [](AnimatorController& c) { c.GetTransitions(1)->front().ExitTime = 0.5f; },
+        [](AnimatorController& c) { c.GetTransitions(0)->front().RemoveCondition(1); },
+        [](AnimatorController& c) { c.GetTransitions(0)->front().GetConditions()[0]->SetThreshold(0.3f); },
+        [](AnimatorController& c) { c.GetTransitions(0)->front().GetConditions()[0]->SetParameter("Count"); },
+        [](AnimatorController& c) {
+            c.GetTransitions(0)->front().SetCondition(
+                0, AnimatorConditionFactory::Create(AnimatorConditionSpec::Less, "Speed", 0.25f)
+            );
+        },
+        [](AnimatorController& c) { c.GetTransitions(AnimatorController::NoIndex)->front().Duration = 1; },
+        [](AnimatorController& c) { c.CreateClip("Other"); },
+        [](AnimatorController& c) { c.GetClips()[0]->SetName("Other"); },
+        [](AnimatorController& c) { c.GetClips()[0]->SetWrapMode(AnimationWrapMode::Once); },
+        [](AnimatorController& c) { c.GetClips()[0]->SetLength(3); },
+        [](AnimatorController& c) { c.GetClips()[0]->AddTrack("Arm", "Transform.Scale"); },
+        [](AnimatorController& c) { c.GetClips()[1]->GetTracks()[0]->RemoveKey(1); },
+    };
+    for (size_t i = 0; i < edits.size(); ++i)
+    {
+        const Shared<AnimatorController> controller = MakeFullController();
+        const std::string before = DescribeController(*controller);
+        const Shared<const ControllerRecord> record = ControllerRecord::Capture(*controller, nullptr);
+        CHECK(record->Matches(*controller));
+        edits[i](*controller);
+        const bool isSeen = !record->Matches(*controller) && DescribeController(*controller) != before;
+        record->Apply(*controller);
+        const bool isUndone = record->Matches(*controller) && DescribeController(*controller) == before;
+        if (!isSeen || !isUndone)
+        {
+            std::cerr << "    edit " << i << "\n";
+        }
+        CHECK(isSeen && isUndone);
+    }
+}
+
+static void TestControllerRecordEmpty()
+{
+    AnimatorController controller("Empty");
+    const Shared<const ControllerRecord> record = ControllerRecord::Capture(controller, nullptr);
+    controller.AddState("Idle", controller.CreateClip("Idle"));
+    controller.AddParameter("Speed", AnimatorParameterSpec::Float);
+    const Shared<const ControllerRecord> filled = ControllerRecord::Capture(controller, record.get());
+    record->Apply(controller);
+    CHECK(controller.GetStates().empty() && controller.GetDefaultState() == AnimatorController::NoIndex);
+    CHECK(controller.GetClips().empty() && controller.GetParameters().empty() && record->Matches(controller));
+    filled->Apply(controller);
+    CHECK(controller.GetDefaultState() == 0 && filled->Matches(controller));
+}
+
+// An id names one state for good: the graph layout keeps the place of its box by it.
+static void TestControllerRecordNewStateId()
+{
+    AnimatorController controller("Hero");
+    controller.AddState("Idle");
+    const size_t removedId = controller.AddState("Run").Id;
+    const Shared<const ControllerRecord> record = ControllerRecord::Capture(controller, nullptr);
+    controller.RemoveState(1);
+    const size_t laterId = controller.AddState("Later").Id;
+    record->Apply(controller);
+    CHECK(controller.GetStates().size() == 2 && controller.GetStates()[1].Id == removedId);
+    const size_t newId = controller.AddState("New").Id;
+    CHECK(newId != removedId && newId != laterId && newId != controller.GetStates()[0].Id);
+}
+
+static void TestControllerRecordSharesTracks()
+{
+    const Shared<AnimatorController> controller = MakeFullController();
+    const Shared<const ControllerRecord> before = ControllerRecord::Capture(*controller, nullptr);
+    controller->FindClip("Idle")->GetTracks()[0]->SetKeyTime(0, 0.1f);
+    const Shared<const ControllerRecord> after = ControllerRecord::Capture(*controller, before.get());
+    CHECK(before->GetClips().size() == 2 && after->GetClips().size() == 2);
+    if (before->GetClips().size() == 2 && after->GetClips().size() == 2)
+    {
+        CHECK(before->GetClips()[0].Tracks[0] != after->GetClips()[0].Tracks[0]);
+        CHECK(before->GetClips()[0].Tracks[1] == after->GetClips()[0].Tracks[1]);
+        CHECK(before->GetClips()[1].Tracks == after->GetClips()[1].Tracks);
+    }
+    // One goes: the others are still the same, at another place
+    controller->FindClip("Idle")->RemoveTrack(controller->FindClip("Idle")->GetTracks()[0].get());
+    const Shared<const ControllerRecord> removed = ControllerRecord::Capture(*controller, after.get());
+    CHECK(removed->GetClips().size() == 2 && removed->GetClips()[0].Tracks.size() == 1);
+    CHECK(!removed->GetClips().empty() && removed->GetClips()[0].Tracks[0] == before->GetClips()[0].Tracks[1]);
+}
+
+// Every edit of the two animation panels is one step, there and back.
+static void TestSceneHistoryAnimation()
+{
+    RecordedScene scene;
+    Node* hero = scene.Add("Hero", {});
+    scene.Add("Arm", {1, 0, 0}, hero);
+    scene.Add("Leg", {2, 0, 0}, hero);
+    const Shared<AnimatorController> controller = MakeFullController();
+    hero->AddComponent<AnimatorComponent>(controller);
+    CHECK(scene.Commit("Open") && !scene.Commit("Nothing"));
+
+    AnimatorController& c = *controller;
+    const Shared<AnimationClip> run = c.FindClip("Run");
+    const auto armKeys = [&run]() {
+        return run->FindTrack("Arm", "Transform.Position");
+    };
+    const std::vector<std::function<void()>> edits = {
+        [&] { c.CreateClip("New"); },
+        [&] { run->SetName("Sprint"); },
+        [&] { run->SetWrapMode(AnimationWrapMode::Once); },
+        [&] { run->SetLength(4); },
+        [&] { c.RemoveClip(c.FindClip("Idle").get()); }, // The state that played it plays nothing
+        [&] { run->AddTrack("Leg", "Transform.Scale"); },
+        [&] { armKeys()->RecordKey(*hero->FindChild("Arm"), 0.5f, KeyInterpolationSpec::Linear); },
+        [&] { armKeys()->SetKeyInterpolation(1, KeyInterpolationSpec::EaseOut); },
+        [&] { AnimationEditing::MoveKey(*armKeys(), 1, 1.7f); },
+        [&] { armKeys()->RemoveKey(0); },
+        [&] { run->RemoveTrack(armKeys()); },
+        [&] { c.AddState("Fall", c.CreateClip("Fall")); },
+        [&] { CHECK(AnimationEditing::RenameState(c, 0, "Stand")); },
+        [&] { c.GetState(0)->Speed = 0.5f; },
+        [&] { c.GetState(0)->Clip = run; },
+        [&] { c.SetDefaultState(3); },
+        [&] { c.AddTransition(3, 0); },
+        [&] { c.GetTransitions(3)->front().Duration = 1; },
+        [&] { c.GetTransitions(3)->front().AddCondition(AnimatorConditionSpec::If, "Grounded"); },
+        [&] { c.GetTransitions(3)->front().RemoveCondition(0); },
+        [&] { c.RemoveTransition(3, 0); },
+        [&] { c.RemoveState(1); },
+        [&] { c.AddParameter("Lives", AnimatorParameterSpec::Int); },
+        [&] { CHECK(c.RenameParameter(0, "Pace")); }, // In the conditions too
+        [&] { c.SetParameterDefault(0, AnimatorParameterValue::MakeFloat(8)); },
+        [&] { c.RemoveParameter("Pace"); },
+    };
+    std::vector<std::string> states = {DescribeController(c)};
+    for (const std::function<void()>& edit : edits)
+    {
+        edit();
+        CHECK(scene.Commit("Edit") && !scene.Commit("Nothing"));
+        states.push_back(DescribeController(c));
+        CHECK(states.back() != states[states.size() - 2]);
+        CHECK(scene.Undo() && DescribeController(c) == states[states.size() - 2]);
+        CHECK(scene.Redo() && DescribeController(c) == states.back());
+    }
+    for (size_t i = states.size() - 1; i > 0; --i)
+    {
+        CHECK(scene.Undo() && DescribeController(c) == states[i - 1]);
+    }
+    for (size_t i = 1; i < states.size(); ++i)
+    {
+        CHECK(scene.Redo() && DescribeController(c) == states[i]);
+    }
+    CHECK(scene.Removed.empty() && hero->GetComponent<AnimatorComponent>()->GetController() == controller);
+}
+
+static void TestSceneHistoryDeleteAnimatedNode()
+{
+    RecordedScene scene;
+    Node* hero = scene.Add("Hero", {});
+    scene.Add("Arm", {}, hero);
+    hero->AddComponent<AnimatorComponent>(MakeFullController());
+    CHECK(scene.Commit("Open"));
+    const auto describe = [&scene]() {
+        const Node* node = scene.Root->FindChild("Hero");
+        const auto* animator = node != nullptr ? node->GetComponent<AnimatorComponent>() : nullptr;
+        return animator != nullptr ? DescribeController(*animator->GetController()) : std::string();
+    };
+    const std::string opened = describe();
+    hero->GetComponent<AnimatorComponent>()->GetController()->GetClips()[0]->SetLength(9);
+    const std::string edited = describe();
+    CHECK(scene.Commit("Change Length"));
+    scene.Root->DestroyChild(hero);
+    CHECK(scene.Commit("Delete Hero"));
+
+    CHECK(scene.Undo() && describe() == edited);
+    CHECK(scene.History.GetUndoName() == "Change Length");
+    CHECK(scene.Undo() && describe() == opened);
+    CHECK(scene.Redo() && describe() == edited && scene.Redo() && scene.GetTree().empty());
+
+    // An edit right after the node came back is seen
+    CHECK(scene.Undo());
+    hero = scene.Root->FindChild("Hero");
+    CHECK(hero != nullptr);
+    if (hero != nullptr)
+    {
+        hero->GetComponent<AnimatorComponent>()->GetController()->GetClips()[0]->SetLength(10);
+        CHECK(scene.Commit("Change Length again") && scene.Undo() && describe() == edited);
+
+        // So is one that goes with the node in the same step
+        hero->GetComponent<AnimatorComponent>()->GetController()->GetClips()[0]->SetLength(11);
+        scene.Root->DestroyChild(hero);
+        CHECK(scene.Commit("Edit and delete") && scene.Undo() && describe() == edited);
+        CHECK(!scene.Commit("Nothing"));
+    }
+}
+
+static void TestSceneHistoryRenameAnimatedNode()
+{
+    RecordedScene scene;
+    Node* hero = scene.Add("Hero", {});
+    Node* arm = scene.Add("Arm", {}, hero);
+    const Shared<AnimatorController> controller = MakeFullController();
+    hero->AddComponent<AnimatorComponent>(controller);
+    CHECK(scene.Commit());
+    const auto getPath = [&controller]() {
+        return controller->GetClips()[1]->GetTracks()[0]->GetTargetPath();
+    };
+    TrackTargets targets(*arm);
+    arm->SetName("Wing");
+    targets.Follow();
+    CHECK(getPath() == "Wing" && scene.Commit("Rename"));
+    CHECK(scene.Undo() && arm->GetName() == "Arm" && getPath() == "Arm" && scene.History.GetUndoName() == "Edit");
+    CHECK(scene.Redo() && arm->GetName() == "Wing" && getPath() == "Wing");
+}
+
+// Add Key takes the value a node has while it is posed; the node itself isn't edited by it.
+static void TestSceneHistoryAddKeyWhilePosing()
+{
+    RecordedScene scene;
+    Node* hero = scene.Add("Hero", {});
+    const Node* arm = scene.Add("Arm", {100, 0, 0}, hero);
+    AnimatorComponent* animator = AnimationEditing::AddDefaultAnimator(*hero);
+    AnimationClip& clip = *animator->GetController()->GetClips().front();
+    AnimationTrack<glm::vec3>* track = clip.AddTrack<glm::vec3>("Arm", "Transform.Position");
+    track->AddKey(0, {3, 0, 0});
+    CHECK(scene.Commit());
+
+    animator->PreviewClip(clip, 0);
+    arm->GetComponent<TransformComponent>()->SetPosition({4, 0, 0});
+    CHECK(track->RecordKey(*arm, 1, KeyInterpolationSpec::Linear));
+    CHECK(scene.Commit("Add Key"));
+    animator->Stop(); // Undo comes after it
+    CHECK(scene.GetX("Arm") == 100 && !scene.Commit("Stop"));
+    CHECK(scene.Undo() && clip.GetTracks().front()->GetKeyCount() == 1 && scene.GetX("Arm") == 100);
+    CHECK(scene.Redo() && clip.GetTracks().front()->GetKeyCount() == 2 && scene.GetX("Arm") == 100);
+    animator->PreviewClip(clip, 1);
+    CHECK(scene.GetX("Arm") == 4);
+}
+
+// The steps keep the controllers they need, and only those.
+static void TestSceneHistoryFreesControllers()
+{
+    RecordedScene scene;
+    Node* hero = scene.Add("Hero", {});
+    hero->AddComponent<AnimatorComponent>(MakeFullController());
+    CHECK(scene.Commit());
+    const std::weak_ptr<AnimatorController> controller = hero->GetComponent<AnimatorComponent>()->GetController();
+    const std::weak_ptr<AnimationClip> clip = controller.lock()->GetClips()[0];
+    scene.Root->DestroyChild(hero);
+    CHECK(scene.Commit("Delete") && !controller.expired());
+    scene.History.Reset(*scene.Root);
+    CHECK(controller.expired() && clip.expired());
+
+    // The steps that were undone go when there is a new edit, and so does what only they knew
+    hero = scene.Add("Hero", {});
+    CHECK(scene.Commit("Create"));
+    hero->AddComponent<AnimatorComponent>(MakeFullController());
+    const std::weak_ptr<AnimatorController> undone = hero->GetComponent<AnimatorComponent>()->GetController();
+    const std::weak_ptr<AnimationClip> undoneClip = undone.lock()->GetClips()[0];
+    CHECK(scene.Commit("Add Animator") && scene.Undo() && !undone.expired());
+    hero->SetName("Villain");
+    CHECK(scene.Commit("Rename") && undone.expired());
+    CHECK(!scene.Commit("Nothing") && undoneClip.expired());
+
+    // Nothing is left when the program ends
+    hero->AddComponent<AnimatorComponent>(MakeFullController());
+    const std::weak_ptr<AnimationClip> last = hero->GetComponent<AnimatorComponent>()->GetController()->GetClips()[0];
+    CHECK(scene.Commit("Add Animator"));
+    scene.Root->DestroyChildren();
+    scene.History.Clear();
+    CHECK(last.expired());
+}
+
 // A track finds its node by name: it gets the new names, or the rename is refused.
 static void TestTrackTargetsRename()
 {
@@ -2807,6 +3229,16 @@ int main(int argc, char** argv)
         {"SceneHistoryUncommitted", TestSceneHistoryUncommitted},
         {"SceneHistorySharesRecords", TestSceneHistorySharesRecords},
         {"SceneHistoryRemoving", TestSceneHistoryRemoving},
+        {"ControllerRecordRoundTrip", TestControllerRecordRoundTrip},
+        {"ControllerRecordMatches", TestControllerRecordMatches},
+        {"ControllerRecordEmpty", TestControllerRecordEmpty},
+        {"ControllerRecordNewStateId", TestControllerRecordNewStateId},
+        {"ControllerRecordSharesTracks", TestControllerRecordSharesTracks},
+        {"SceneHistoryAnimation", TestSceneHistoryAnimation},
+        {"SceneHistoryDeleteAnimatedNode", TestSceneHistoryDeleteAnimatedNode},
+        {"SceneHistoryRenameAnimatedNode", TestSceneHistoryRenameAnimatedNode},
+        {"SceneHistoryAddKeyWhilePosing", TestSceneHistoryAddKeyWhilePosing},
+        {"SceneHistoryFreesControllers", TestSceneHistoryFreesControllers},
         {"MeshPrimitives", TestMeshPrimitives},
         {"MeshPrimitivesTangents", TestMeshPrimitivesTangents},
         {"NodePresets", TestNodePresets},

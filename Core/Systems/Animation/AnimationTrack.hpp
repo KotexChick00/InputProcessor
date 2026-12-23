@@ -75,6 +75,15 @@ namespace CoreEngine
         }
 
         // --- IAnimationTrack ---
+        Unique<IAnimationTrack> Clone() const override { return std::make_unique<AnimationTrack<T>>(*this); }
+
+        bool IsSameAs(const IAnimationTrack& other) const override
+        {
+            // Same property means same T, as in ApplyBlended
+            return other.GetProperty() == GetProperty() && other.GetTargetPath() == GetTargetPath() &&
+                static_cast<const AnimationTrack<T>&>(other).mKeys == mKeys;
+        }
+
         size_t GetKeyCount() const override { return mKeys.size(); }
         float GetKeyTime(size_t index) const override { return mKeys.at(index).Time; }
 

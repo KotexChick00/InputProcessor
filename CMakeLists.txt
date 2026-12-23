@@ -108,7 +108,7 @@ endif()
 # Editor logic that needs no window or GL (primitives, presets, picking, gizmo math), built from the Editor sources.
 add_executable(test_editor tests/test_editor.cpp
     Editor/Animation/AnimationEditing.cpp Editor/Animation/AnimatorGraphLayout.cpp Editor/Animation/AnimatorSelection.cpp Editor/Animation/TrackTargets.cpp Editor/Assets/TextureLibrary.cpp Editor/Gizmo/GizmoMeshes.cpp Editor/Gizmo/LightGizmo.cpp Editor/Gizmo/SelectionBoundsGizmo.cpp
-    Editor/Gizmo/TransformGizmo.cpp Editor/History/ComponentRecorders.cpp Editor/History/HistoryStack.cpp
+    Editor/Gizmo/TransformGizmo.cpp Editor/History/ComponentRecorders.cpp Editor/History/ControllerRecord.cpp Editor/History/HistoryStack.cpp
     Editor/History/SceneHistory.cpp Editor/History/SceneNodeIds.cpp Editor/History/SceneRecord.cpp Editor/History/SceneStep.cpp
     Editor/Scene/MeshPrimitives.cpp Editor/Scene/ModelExport.cpp Editor/Scene/ModelImport.cpp Editor/Scene/NodeBounds.cpp Editor/Scene/NodePresets.cpp
     Editor/Viewport/FrameStatistics.cpp Editor/Viewport/ViewportPicker.cpp)

@@ -6,6 +6,7 @@
 #include <unordered_set>
 
 using CoreEngine::AnimatorComponent;
+using CoreEngine::AnimatorController;
 using CoreEngine::Node;
 
 namespace Editor
@@ -119,6 +120,7 @@ namespace Editor
     {
         mIds.Clear();
         mNodes.clear();
+        mControllers.clear();
         mRoot = NoSceneNode;
         mRestored = NoSceneNode;
     }
@@ -132,6 +134,7 @@ namespace Editor
             return change;
         }
         ++mUpdateCount;
+        std::vector<Shared<AnimatorController>> controllers;
         {
             const SceneValues sceneValues(*root);
             size_t knownCount = 0;
@@ -139,6 +142,11 @@ namespace Editor
             for (size_t i = 0; i < visited.size(); ++i)
             {
                 const VisitedNode node = visited[i];
+                const AnimatorComponent* animator = node.Current->GetComponent<AnimatorComponent>();
+                if (animator != nullptr && animator->GetController() != nullptr)
+                {
+                    controllers.push_back(animator->GetController());
+                }
                 const size_t firstChild = visited.size();
                 for (const Unique<Node>& child : node.Current->GetChildren())
                 {
@@ -175,7 +183,34 @@ namespace Editor
         {
             SetRecord(node.Id, node.After);
         }
+        change.Controllers = UpdateControllers(controllers);
         return change;
+    }
+
+    std::vector<ControllerChange> SceneRecord::UpdateControllers(
+        const std::vector<Shared<AnimatorController>>& controllers
+    )
+    {
+        std::erase_if(mControllers, [](const auto& known) { return known.second.Controller.expired(); });
+        std::vector<ControllerChange> changes;
+        for (auto& [address, known] : mControllers)
+        {
+            const Shared<AnimatorController> controller = known.Controller.lock();
+            if (!known.Record->Matches(*controller))
+            {
+                Shared<const ControllerRecord> after = ControllerRecord::Capture(*controller, known.Record.get());
+                changes.push_back({controller, known.Record, after});
+                known.Record = std::move(after);
+            }
+        }
+        for (const Shared<AnimatorController>& controller : controllers)
+        {
+            if (!mControllers.contains(controller.get()))
+            {
+                mControllers[controller.get()] = {controller, ControllerRecord::Capture(*controller, nullptr)};
+            }
+        }
+        return changes;
     }
 
     void SceneRecord::SetRecord(SceneNodeId id, const Shared<const NodeRecord>& record)
@@ -191,6 +226,13 @@ namespace Editor
 
     void SceneRecord::Apply(const SceneChange& change, bool undo, const NodeRemoving& removing)
     {
+        for (const ControllerChange& controller : change.Controllers)
+        {
+            const Shared<const ControllerRecord>& record = undo ? controller.Before : controller.After;
+            record->Apply(*controller.Controller);
+            mControllers[controller.Controller.get()] = {controller.Controller, record};
+        }
+
         struct Target
         {
             SceneNodeId Id = NoSceneNode;

@@ -75,6 +75,9 @@
     <ClCompile Include="$(IPRoot)Editor\History\ComponentRecorders.cpp">
       <Filter>Editor\History</Filter>
     </ClCompile>
+    <ClCompile Include="$(IPRoot)Editor\History\ControllerRecord.cpp">
+      <Filter>Editor\History</Filter>
+    </ClCompile>
     <ClCompile Include="$(IPRoot)Editor\History\HistoryStack.cpp">
       <Filter>Editor\History</Filter>
     </ClCompile>
@@ -240,6 +243,9 @@
       <Filter>Editor\Gizmo</Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Editor\History\ComponentRecorders.hpp">
+      <Filter>Editor\History</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Editor\History\ControllerRecord.hpp">
       <Filter>Editor\History</Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Editor\History\HistoryStack.hpp">

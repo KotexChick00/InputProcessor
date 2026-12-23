@@ -70,6 +70,7 @@
     <ClCompile Include="$(IPRoot)Editor\Gizmo\SelectionBoundsGizmo.cpp" />
     <ClCompile Include="$(IPRoot)Editor\Gizmo\TransformGizmo.cpp" />
     <ClCompile Include="$(IPRoot)Editor\History\ComponentRecorders.cpp" />
+    <ClCompile Include="$(IPRoot)Editor\History\ControllerRecord.cpp" />
     <ClCompile Include="$(IPRoot)Editor\History\HistoryStack.cpp" />
     <ClCompile Include="$(IPRoot)Editor\History\SceneHistory.cpp" />
     <ClCompile Include="$(IPRoot)Editor\History\SceneNodeIds.cpp" />

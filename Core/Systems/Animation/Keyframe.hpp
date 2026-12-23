@@ -12,5 +12,7 @@ namespace CoreEngine
         T Value{};
         // How the value moves from this key to the next one (unused on the last key).
         KeyInterpolationSpec Interpolation = KeyInterpolationSpec::Linear;
+
+        bool operator==(const Keyframe&) const = default;
     };
 }

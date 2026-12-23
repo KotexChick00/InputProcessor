@@ -358,6 +358,96 @@ static void TestAnimationClipTrackPath()
     ECS::Shutdown();
 }
 
+// A copy has everything of the track, and any difference shows.
+template <typename T>
+static void CheckTrackClone(std::string_view property, const T& first, const T& second)
+{
+    AnimationClip clip;
+    AnimationTrack<T>* track = clip.AddTrack<T>("Body/Arm", property);
+    CHECK(track != nullptr);
+    if (track == nullptr)
+    {
+        return;
+    }
+    CHECK(track->Clone()->IsSameAs(*track)); // Without keys
+    track->AddKey(0.25f, first, KeyInterpolationSpec::EaseIn);
+    track->AddKey(1.f, second, KeyInterpolationSpec::Step);
+    const Unique<IAnimationTrack> clone = track->Clone();
+    CHECK(clone->IsSameAs(*track) && track->IsSameAs(*clone));
+    const auto* keys = dynamic_cast<const AnimationTrack<T>*>(clone.get());
+    CHECK(keys != nullptr && keys->GetKeyCount() == 2);
+    if (keys != nullptr && keys->GetKeyCount() == 2)
+    {
+        CHECK(keys->GetKey(0).Value == first && keys->GetKey(1).Value == second);
+        CHECK(keys->GetKeyTime(0) == 0.25f && keys->GetKeyInterpolation(0) == KeyInterpolationSpec::EaseIn);
+    }
+    CHECK(clone->GetTargetPath() == "Body/Arm" && clone->GetProperty() == track->GetProperty());
+
+    // One difference at a time. The copy the track is compared with never changes.
+    track->SetKeyValue(1, first);
+    CHECK(!clone->IsSameAs(*track));
+    track->SetKeyValue(1, second);
+    CHECK(clone->IsSameAs(*track));
+    track->SetKeyInterpolation(0, KeyInterpolationSpec::Linear);
+    CHECK(!clone->IsSameAs(*track));
+    track->SetKeyInterpolation(0, KeyInterpolationSpec::EaseIn);
+    CHECK(clone->IsSameAs(*track));
+    track->SetKeyTime(1, 1.001f);
+    CHECK(!clone->IsSameAs(*track));
+    track->SetKeyTime(1, 1.f);
+    CHECK(clone->IsSameAs(*track));
+    track->AddKey(2.f, second);
+    CHECK(!clone->IsSameAs(*track));
+    track->RemoveKey(2);
+    CHECK(clone->IsSameAs(*track));
+    CHECK(clip.SetTrackPath(track, "Body/Leg"));
+    CHECK(!clone->IsSameAs(*track));
+}
+
+static void TestAnimationTrackClone()
+{
+    AnimatablePropertyRegistry::GetInstance().Register<TransformComponent, bool>(
+        "Test.IsRaised",
+        [](const TransformComponent& transform) { return transform.GetPosition().y > 0.f; },
+        [](TransformComponent& transform, bool value) { transform.SetPosition({0.f, value ? 1.f : 0.f, 0.f}); }
+    );
+    CheckTrackClone<glm::vec3>("Transform.Position", {1.f, 2.f, 3.f}, {1.f, 2.f, 3.001f});
+    CheckTrackClone<glm::quat>("Transform.Rotation", {1.f, 0.f, 0.f, 0.f}, {0.f, 1.f, 0.f, 0.f});
+    CheckTrackClone<bool>("Test.IsRaised", true, false);
+    CheckTrackClone<ColorRGBA>("PointLight.Color", {1.f, 0.f, 0.f, 1.f}, {1.f, 0.f, 0.f, 0.5f});
+    CheckTrackClone<float>("PointLight.Range", 1.f, 2.f);
+
+    // The same path and no keys, but another property: of the same type, and of another one
+    AnimationClip clip;
+    const IAnimationTrack* position = clip.AddTrack("Arm", "Transform.Position");
+    CHECK(!position->IsSameAs(*clip.AddTrack("Arm", "Transform.Scale")));
+    CHECK(!position->IsSameAs(*clip.AddTrack("Arm", "Transform.Rotation")));
+}
+
+static void TestAnimationClipSetTracks()
+{
+    AnimationClip clip("Walk");
+    clip.AddTrack<glm::vec3>("Arm", "Transform.Position")->AddKey(1.f, glm::vec3(3.f));
+    AnimationClip other("Run");
+    other.AddTrack<glm::vec3>("Leg", "Transform.Scale")->AddKey(2.f, glm::vec3(2.f));
+    other.AddTrack("Leg", "Transform.Position");
+    std::vector<Unique<IAnimationTrack>> tracks;
+    for (const Unique<IAnimationTrack>& track : other.GetTracks())
+    {
+        tracks.push_back(track->Clone());
+    }
+
+    const uint64_t version = clip.GetVersion();
+    clip.SetTracks(std::move(tracks));
+    CHECK(clip.GetTracks().size() == 2 && clip.GetVersion() != version && NearlyEqual(clip.GetDuration(), 2.f));
+    CHECK(
+        clip.FindTrack("Leg", "Transform.Scale") != nullptr && clip.FindTrack("Arm", "Transform.Position") == nullptr
+    );
+    CHECK(other.GetTracks().size() == 2);
+    clip.SetTracks({});
+    CHECK(clip.GetTracks().empty() && clip.GetDuration() == 0.f);
+}
+
 static void TestAnimatorConditions()
 {
     const Unique<IAnimatorCondition> greater = AnimatorConditionFactory::Create(AnimatorConditionSpec::Greater, "Speed", 0.1f);
@@ -1205,6 +1295,8 @@ int main(int argc, char** argv)
         {"AnimatablePbrMaterial", TestAnimatablePbrMaterial},
         {"AnimationClip", TestAnimationClip},
         {"AnimationClipTrackPath", TestAnimationClipTrackPath},
+        {"AnimationTrackClone", TestAnimationTrackClone},
+        {"AnimationClipSetTracks", TestAnimationClipSetTracks},
         {"AnimatorConditions", TestAnimatorConditions},
         {"AnimatorStateMachine", TestAnimatorStateMachine},
         {"AnimatorStopGivesValuesBack", TestAnimatorStopGivesValuesBack},

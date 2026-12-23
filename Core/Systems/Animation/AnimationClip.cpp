@@ -92,6 +92,12 @@ namespace CoreEngine
         return true;
     }
 
+    void AnimationClip::SetTracks(std::vector<Unique<IAnimationTrack>> tracks)
+    {
+        mTracks = std::move(tracks);
+        ++mVersion;
+    }
+
     float AnimationClip::WrapTime(float time) const
     {
         const float duration = GetDuration();
