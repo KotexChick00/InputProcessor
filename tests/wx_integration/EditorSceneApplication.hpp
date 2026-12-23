@@ -28,6 +28,7 @@
 #include <wx/choice.h>
 #include <wx/eventfilter.h>
 #include <wx/frame.h>
+#include <wx/listbox.h>
 #include <wx/menu.h>
 #include <wx/modalhook.h>
 #include <wx/msgdlg.h>
@@ -224,6 +225,8 @@ public:
             &EditorSceneApplication::CheckUndoSameFieldOfTwoAnimators,
             &EditorSceneApplication::ShowNewCamera,
             &EditorSceneApplication::CheckUndoChoiceChangedBack,
+            &EditorSceneApplication::CheckSelectionFollowsTransition,
+            &EditorSceneApplication::CheckSelectionFollowsTrack,
         };
         const size_t step = static_cast<size_t>(mFrame / FramesPerStep) - 1;
         (this->*Steps[step])();
@@ -1711,6 +1714,97 @@ private:
         assert(GetController().GetStates().size() == 2);
         ClickGraph(GetIdlePlace()); // Only selects
         assert(GetSelectedState() == "Idle" && GetRedoName() == "Create State");
+#endif
+    }
+
+    // The index of the state the selected transition leads to, NoIndex when no transition is selected
+    size_t GetSelectedTarget() const
+    {
+        const Editor::AnimatorGraphSelection& selection = GetGraph().GetSelection();
+        if (selection.Kind != Editor::AnimatorGraphSelectionKind::Transition)
+        {
+            return CoreEngine::AnimatorController::NoIndex;
+        }
+        return Editor::AnimationEditing::FindTransition(GetController(), selection.State, selection.Transition)
+            ->TargetState;
+    }
+
+    // Clicks the arrow from the first state to the state made at GetPlace(place).
+    void ClickArrow(int place, size_t target) const
+    {
+        const wxPoint middle = (GetIdlePlace() + GetPlace(place)) / 2;
+        for (int offset = -24; offset <= 24; offset += 3)
+        {
+            ClickGraph(middle + wxPoint(0, offset));
+            if (GetSelectedTarget() == target)
+            {
+                return;
+            }
+        }
+        assert(false && "No arrow there");
+    }
+
+    // A transition that comes back before the selected one doesn't take the selection.
+    void CheckSelectionFollowsTransition()
+    {
+#ifdef __WXMSW__
+        ShowStatesToEdit();
+        ChooseOnGraph(GetPlace(1), "Create State");
+        ChooseOnGraph(GetPlace(4), "Create State");
+        SettlePanels();
+        for (const int place : {1, 4})
+        {
+            ChooseOnGraph(GetIdlePlace(), "Make Transition");
+            ClickGraph(GetPlace(place));
+            SettlePanels();
+        }
+        ClickArrow(1, 1);
+        PressDeleteOnGraph();
+        SettlePanels();
+        ClickArrow(4, 2);
+        SettlePanels();
+        PressUndo();
+        SettlePanels();
+        assert(GetController().GetStates()[0].Transitions.size() == 2 && GetSelectedTarget() == 2);
+        PressRedo();
+        SettlePanels();
+        assert(GetController().GetStates()[0].Transitions.size() == 1 && GetSelectedTarget() == 2);
+#endif
+    }
+
+    // The same for a track of the Animation panel. A track whose path changes keeps the selection too.
+    void CheckSelectionFollowsTrack()
+    {
+        MakeAnimatedNode();
+        ShowTab(1);
+        GetController().GetClips().front()->AddTrack<glm::vec3>("", "Transform.Scale");
+        NotifyComponentsChanged("Add Scale Track");
+        RefreshInspector();
+        SettlePanels();
+        auto* tracks = FindWindow<wxListBox>(FindWindow<Editor::AnimationPanel>(GetFrame()));
+        assert(tracks->GetCount() == 2 && tracks->GetSelection() == 0);
+        PressButton<Editor::AnimationPanel>("Remove Track");
+        SettlePanels();
+        assert(tracks->GetCount() == 1 && tracks->GetStringSelection().Contains("Scale"));
+        PressUndo();
+        SettlePanels();
+        assert(tracks->GetCount() == 2 && tracks->GetStringSelection().Contains("Scale"));
+
+        CoreEngine::AnimationClip& clip = *GetController().GetClips().front();
+        assert(clip.SetTrackPath(clip.GetTracks()[1].get(), "Gone"));
+        NotifyComponentsChanged("Move Track");
+        RefreshInspector();
+        SettlePanels();
+        assert(tracks->GetSelection() == 1);
+        PressUndo();
+        SettlePanels();
+        assert(tracks->GetSelection() == 1);
+#ifdef __WXMSW__ // PanelAnswers can't answer a popup menu elsewhere
+        PanelAnswers answers;
+        answers.Item = "Transform.Rotation";
+        PressButton<Editor::AnimationPanel>("Add Track");
+        SettlePanels();
+        assert(tracks->GetCount() == 3 && tracks->GetStringSelection().Contains("Rotation"));
 #endif
     }
 

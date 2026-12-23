@@ -84,6 +84,20 @@ namespace Editor
         follow(mDragNode);
         follow(mLinkFrom);
 
+        if (mSelection.Kind == AnimatorGraphSelectionKind::Transition)
+        {
+            // Others may have gone or come back before it (Undo)
+            mSelection.Transition = AnimatorController::NoIndex;
+            const auto* transitions = mController != nullptr ? mController->GetTransitions(mSelection.State) : nullptr;
+            for (size_t i = 0; transitions != nullptr && i < transitions->size(); ++i)
+            {
+                if ((*transitions)[i].Id == mSelection.TransitionId)
+                {
+                    mSelection.Transition = i;
+                }
+            }
+        }
+
         const bool isStateGone =
             mSelection.Kind == AnimatorGraphSelectionKind::State && mSelection.State == AnimatorController::NoIndex;
         const bool isTransitionGone = mSelection.Kind == AnimatorGraphSelectionKind::Transition &&
@@ -183,6 +197,7 @@ namespace Editor
                     selection.Kind = AnimatorGraphSelectionKind::Transition;
                     selection.State = source;
                     selection.Transition = i;
+                    selection.TransitionId = transitions[i].Id;
                     return true;
                 }
             }
@@ -588,6 +603,7 @@ namespace Editor
         selection.Kind = AnimatorGraphSelectionKind::Transition;
         selection.State = source == AnyStateNode ? AnimatorController::NoIndex : source;
         selection.Transition = mController->GetTransitions(selection.State)->size() - 1;
+        selection.TransitionId = transition->Id;
         mSelection = selection;
         NotifyStructureChanged("Create Transition");
     }

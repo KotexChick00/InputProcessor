@@ -788,6 +788,7 @@ sequenceDiagram
 
 Điều cần nhớ:
 
+- **Undo không làm vùng chọn nhảy sang mục khác.** Số thứ tự đổi khi một mục đứng trước được trả lại, nên panel Animator nhớ transition theo `AnimatorTransition::Id` (như state theo `AnimatorState::Id`) và panel Animation nhớ track theo (đường dẫn đích, thuộc tính); track vừa bị đổi đường dẫn vẫn ở số thứ tự cũ.
 - **Một thao tác là một bước.** Kéo gizmo hay kéo key chỉ được chốt khi thả chuột (hoặc khi mất capture, hay một lệnh khác chen vào). Mở một model là một bước. Sửa liên tiếp cùng một ô, mỗi lần cách nhau không quá 1 giây, cũng là một bước, vì chúng có cùng khóa gộp (`mergeKey`); hộp chọn (checkbox) và ô lựa chọn (enum) không gộp.
 - **Không phải bước:** chọn node, camera của Editor, xem animation, vị trí ô trên đồ thị state, giá trị parameter lúc đang chạy, panel Lighting.
 - **New Scene xóa lịch sử.** Khi đang kéo gizmo hay key thì Undo bị từ chối, thanh trạng thái báo lý do.

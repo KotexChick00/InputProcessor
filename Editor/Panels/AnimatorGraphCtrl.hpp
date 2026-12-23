@@ -27,6 +27,7 @@ namespace Editor
         // State: the state. Transition: its source state (AnimatorController::NoIndex for Any State).
         size_t State = CoreEngine::AnimatorController::NoIndex;
         size_t Transition = CoreEngine::AnimatorController::NoIndex; // Index in the source's transitions
+        size_t TransitionId = 0; // AnimatorTransition::Id, which finds the index again (FollowStates)
 
         bool operator==(const AnimatorGraphSelection&) const = default;
     };

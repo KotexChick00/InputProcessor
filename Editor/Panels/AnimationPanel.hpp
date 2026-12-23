@@ -78,6 +78,8 @@ namespace Editor
         void OnDeleteClip();
         void OnAddTrack();
         void OnRemoveTrack();
+        // Notes which track is at mTrackIndex, so that Rebuild finds it again. Call after choosing another one.
+        void RememberTrack();
         void OnAddKey();
         void OnDeleteKey();
 
@@ -86,6 +88,8 @@ namespace Editor
         AnimatorSelection mSelection; // The animator being edited
         Shared<CoreEngine::AnimationClip> mClip;
         int mTrackIndex = -1;
+        std::string mTrackPath; // Of that track, which may be at another index after Undo
+        const CoreEngine::IAnimatableProperty* mTrackProperty = nullptr;
         size_t mKeyIndex = CoreEngine::IAnimationTrack::NoKey;
         float mKeyTime = 0.f;        // Of that key, to notice that another one has its index now (Undo)
         float mTime = 0.f;           // Playhead (seconds in the clip)

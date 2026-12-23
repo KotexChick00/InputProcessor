@@ -193,6 +193,7 @@ namespace Editor
         mTrackList->Bind(wxEVT_LISTBOX, [this](wxCommandEvent& event)
         {
             mTrackIndex = event.GetSelection();
+            RememberTrack();
             mKeyIndex = IAnimationTrack::NoKey;
             UpdateKeyControls();
             UpdateTimeline();
@@ -264,6 +265,13 @@ namespace Editor
         }
     }
 
+    void AnimationPanel::RememberTrack()
+    {
+        const IAnimationTrack* track = GetTrack();
+        mTrackPath = track != nullptr ? track->GetTargetPath() : std::string();
+        mTrackProperty = track != nullptr ? track->GetProperty() : nullptr;
+    }
+
     IAnimationTrack* AnimationPanel::GetTrack() const
     {
         if (mClip == nullptr || mTrackIndex < 0 || mTrackIndex >= static_cast<int>(mClip->GetTracks().size()))
@@ -323,11 +331,25 @@ namespace Editor
                 mTrackIndex = -1;
             }
         }
+        // Tracks may have gone or come back before it (Undo). One whose path changed is still at its index.
+        if (mClip != nullptr && mTrackIndex >= 0)
+        {
+            const IAnimationTrack* same = mClip->FindTrack(mTrackPath, mTrackProperty);
+            const auto& tracks = mClip->GetTracks();
+            for (size_t i = 0; i < tracks.size(); ++i)
+            {
+                if (tracks[i].get() == same)
+                {
+                    mTrackIndex = static_cast<int>(i);
+                }
+            }
+        }
         if (mClip == nullptr || mTrackIndex >= static_cast<int>(mClip->GetTracks().size()) || mTrackIndex < 0)
         {
             mTrackIndex = mClip != nullptr && !mClip->GetTracks().empty() ? 0 : -1;
             mKeyIndex = IAnimationTrack::NoKey;
         }
+        RememberTrack();
         IAnimationTrack* track = GetTrack();
         if (track == nullptr || mKeyIndex >= track->GetKeyCount() || track->GetKeyTime(mKeyIndex) != mKeyTime)
         {
@@ -669,6 +691,7 @@ namespace Editor
             }
         }
         mKeyIndex = track->FindKey(mTime);
+        RememberTrack();
         RebuildTrackList();
         UpdateKeyControls();
         UpdateTimeline();
@@ -685,6 +708,7 @@ namespace Editor
         mClip->RemoveTrack(track);
         mTrackIndex = mClip->GetTracks().empty() ? -1 : 0;
         mKeyIndex = IAnimationTrack::NoKey;
+        RememberTrack();
         RebuildTrackList();
         UpdateKeyControls();
         UpdateTimeline();

@@ -40,8 +40,8 @@ Cập nhật: 2026-12-23. Code và số dòng được đối chiếu ở commit
 | Lỗi | Chỗ | Ghi chú |
 |---|---|---|
 | ~~Đổi một ô lựa chọn (enum) rồi đổi lại trong 1 giây thành một bước không làm gì~~ | `Editor/Inspectors/PropertyHelpers.cpp:216` | **Đã sửa:** ô enum không có khóa gộp; test `CheckUndoChoiceChangedBack` |
-| Undo việc xóa track làm vùng chọn sang track khác | `Editor/Panels/AnimationPanel.cpp:326` | Nhớ track theo số thứ tự. Add Key sau đó vào nhầm track |
-| Undo việc xóa transition có thể làm vùng chọn sang transition bên cạnh | `Editor/Panels/AnimatorGraphCtrl.cpp` | State nguồn đi theo id, transition vẫn theo số thứ tự |
+| ~~Undo việc xóa track làm vùng chọn sang track khác~~ | `Editor/Panels/AnimationPanel.cpp:326` | **Đã sửa:** nhớ track theo (path, thuộc tính); test `CheckSelectionFollowsTrack` |
+| ~~Undo việc xóa transition có thể làm vùng chọn sang transition bên cạnh~~ | `Editor/Panels/AnimatorGraphCtrl.cpp` | **Đã sửa:** `AnimatorTransition::Id`, giữ trong `ControllerRecord`; test `CheckSelectionFollowsTransition` |
 | Tên state bị từ chối, rồi Undo khi ô đã mất focus: có thể hoàn tác nhầm bước trước | `Editor/Inspectors/AnimatorStateInspector.cpp:37` | Chỉ đọc mã, chưa chứng minh được |
 | `Ctrl+Z` khi không còn gì để hoàn tác vẫn dừng animation | `Editor/EditorApplication.cpp:554` | `StopAnimations()` chạy trước khi hỏi lịch sử |
 | Hai animator cùng chạy trên **một** thuộc tính của **một** node: Stop để lại tư thế trong cảnh | `Core/Systems/Animation/AnimatedValueBackup.cpp:25` | Có từ trước nhánh. Hướng sửa: bản lưu đầu tiên thắng, tính chung mọi animator |

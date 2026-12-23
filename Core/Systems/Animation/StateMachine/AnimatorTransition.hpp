@@ -22,6 +22,7 @@ namespace CoreEngine
         AnimatorTransition& operator=(AnimatorTransition&&) = default;
 
         size_t TargetState;     // Index in AnimatorController::GetStates()
+        size_t Id = 0;          // Unique in its controller, kept when other transitions are removed
         float Duration = 0.25f; // Crossfade length in seconds; 0 switches at once
         bool HasExitTime = false;
         float ExitTime = 1.f; // Normalized time of the source state (1 = end of its clip). Looping clips: a

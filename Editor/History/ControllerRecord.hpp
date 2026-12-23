@@ -46,6 +46,7 @@ namespace Editor
         struct TransitionRecord
         {
             size_t TargetState = 0;
+            size_t Id = 0;
             float Duration = 0.0f;
             bool HasExitTime = false;
             float ExitTime = 0.0f;

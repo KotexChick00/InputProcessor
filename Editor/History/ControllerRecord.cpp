@@ -137,6 +137,7 @@ namespace Editor
         {
             TransitionRecord& record = records.emplace_back();
             record.TargetState = transition.TargetState;
+            record.Id = transition.Id;
             record.Duration = transition.Duration;
             record.HasExitTime = transition.HasExitTime;
             record.ExitTime = transition.ExitTime;
@@ -158,6 +159,7 @@ namespace Editor
         for (const TransitionRecord& record : records)
         {
             AnimatorTransition& transition = transitions.emplace_back(record.TargetState);
+            transition.Id = record.Id; // As for a state: the controller goes on counting from the last it gave
             transition.Duration = record.Duration;
             transition.HasExitTime = record.HasExitTime;
             transition.ExitTime = record.ExitTime;
