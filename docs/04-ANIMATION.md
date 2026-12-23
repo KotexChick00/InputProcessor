@@ -198,12 +198,18 @@ Tách làm hai có lý do: **logic** (đổi state, dùng trigger) chạy ở b�
 
 `SampleFrame` lấy mẫu tại thời gian của state cộng **phần dư** `Time::GetFixedRemainder()` (nhân với các tốc độ), không cộng `dt` của `OnUpdate`: `dt` là thời gian thật của cả frame, phần lớn đã được các bước cố định tính rồi, nên cộng nó làm chuyển động giật và chạy trước thời gian thật. Test `AnimationFollowsRealTime` giữ điều này ở 30, 60 và 144 FPS.
 
-Animator đang tạm dừng hoặc đã dừng **không ghi** vào component, nên các thuộc tính đó sửa tay được. Ngoại lệ: nó ghi đúng một lần sau `Stop`, `SetTime`, đổi state hoặc gắn lại controller. `PreviewClip` ghi ngay khi được gọi.
+Animator đang tạm dừng **không ghi** vào component, nên các thuộc tính đó sửa tay được. Ngoại lệ: nó ghi đúng một lần sau `SetTime`, đổi state hoặc gắn lại controller. `PreviewClip` ghi ngay khi được gọi. Animator đã dừng, hoặc chưa chạy lần nào, không ghi gì.
+
+Trước lần đầu ghi vào một thuộc tính, animator nhớ giá trị đang có của nó (`AnimatedValueBackup`). `Stop()` trả lại mọi giá trị đã nhớ, kể cả của những thuộc tính chỉ có trong state đã rời đi hoặc do `PreviewClip` ghi; `IsPosing()` cho biết animator có đang giữ giá trị nào không. Vì vậy:
+
+- Sửa tay một thuộc tính đang được animate trong lúc chạy, tạm dừng hoặc xem thử thì chỗ sửa đó mất khi `Stop`.
+- Node bị hủy giữa chừng thì được bỏ qua. Id của entity được dùng lại, nên node được nhận ra bằng id cùng số thế hệ (`EntityManager::GetGeneration`).
+- Hủy `AnimatorComponent` thì không trả lại gì; gọi `Stop()` trước nếu cần.
 
 | Lệnh của `AnimatorComponent` | Tác dụng |
 |---|---|
 | `Play()` / `Pause()` | chạy tiếp / tạm dừng tại chỗ |
-| `Stop()` | dừng, về state mặc định tại thời điểm 0, parameter về giá trị mặc định |
+| `Stop()` | dừng, về state mặc định tại thời điểm 0, parameter về giá trị mặc định, thuộc tính về giá trị trước khi animation ghi vào |
 | `Play("Run")` | nhảy ngay tới state |
 | `CrossFade("Run", 0.3f)` | chuyển mượt tới state trong 0,3 giây; nếu đang chuyển dở thì kết thúc lần chuyển đó ngay |
 | `SetTime(t)` | đặt thời gian của state hiện tại |
@@ -313,7 +319,9 @@ Bật khung dưới cùng bằng **View > Animation**. Khung có hai thẻ, cùn
 2. Chọn node cần animate trong Hierarchy, bấm `Add Track` và chọn thuộc tính. Key đầu tiên được ghi ngay bằng giá trị hiện tại.
 3. Kéo thanh thời gian tới chỗ khác, chỉnh node bằng gizmo hoặc Inspector, rồi bấm `Add Key`.
 4. Kéo hình thoi để dời key (làm tròn 0,01 giây; kéo qua key khác được, thả đúng chỗ của key khác thì nó dừng ở vị trí ngay trước đó), chọn `Interpolation` cho key.
-5. `Preview` phát riêng clip này, không qua máy trạng thái.
+5. `Preview` phát riêng clip này, không qua máy trạng thái; `Stop` kết thúc.
+
+Xem animation không sửa cảnh. `Preview`, kéo thanh thời gian, bấm vào một key và `Play` chỉ cho thấy tư thế của clip; node trở về giá trị của cảnh khi bấm `Stop`, khi chuyển sang clip hoặc animator khác, và khi ẩn khung. Xuất cảnh hoặc kéo node sang cha khác cũng dừng mọi animator trước, nên file luôn nhận giá trị của cảnh. Ở bước 3, giá trị vừa chỉnh nằm lại trong key; không bấm `Add Key` thì nó mất khi `Stop`.
 
 Transition mới tạo trong Editor **bật sẵn `Has Exit Time`**, nên nó tự chuyển khi clip chạy hết. Muốn chỉ chuyển theo điều kiện thì bỏ tick ô này sau khi thêm điều kiện.
 
@@ -342,7 +350,7 @@ Code của Editor mà hủy node phải gọi `WxEditorWindow::NodeRemoving(node
 
 | Bộ test | Phần Animation |
 |---|---|
-| `test_animation` (không cần cửa sổ) | nội suy, track, registry, clip, điều kiện, máy trạng thái, parameter, chuyển mượt, thứ tự script trước animation, chuyển động khớp thời gian thật |
+| `test_animation` (không cần cửa sổ) | nội suy, track, registry, clip, điều kiện, máy trạng thái, parameter, chuyển mượt, thứ tự script trước animation, chuyển động khớp thời gian thật, `Stop` trả lại giá trị cũ |
 | `test_editor` (không cần cửa sổ) | nhóm `AnimationEditing`, `AnimatorSelection` |
 
 ```sh

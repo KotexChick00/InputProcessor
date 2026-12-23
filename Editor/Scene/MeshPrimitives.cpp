@@ -78,14 +78,15 @@ namespace Editor
         return mesh;
     }
 
-    MeshData MeshPrimitives::MakePlane()
+    MeshData MeshPrimitives::MakePlane(float size)
     {
         MeshData mesh;
         const glm::vec3 up(0.0f, 1.0f, 0.0f);
-        AddVertex(mesh, {-0.5f, 0.0f, 0.5f}, up, {0, 0});
-        AddVertex(mesh, {0.5f, 0.0f, 0.5f}, up, {1, 0});
-        AddVertex(mesh, {0.5f, 0.0f, -0.5f}, up, {1, 1});
-        AddVertex(mesh, {-0.5f, 0.0f, -0.5f}, up, {0, 1});
+        const float half = size * 0.5f;
+        AddVertex(mesh, {-half, 0.0f, half}, up, {0, 0});
+        AddVertex(mesh, {half, 0.0f, half}, up, {1, 0});
+        AddVertex(mesh, {half, 0.0f, -half}, up, {1, 1});
+        AddVertex(mesh, {-half, 0.0f, -half}, up, {0, 1});
         AddQuad(mesh, 0, 1, 2, 3);
         CoreEngine::MeshTangentGenerator::Generate(mesh);
         return mesh;

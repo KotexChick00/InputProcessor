@@ -963,6 +963,14 @@ static void TestNodeHierarchy()
         CHECK(Node::FromEntity(armRight->GetEntityID()) == armRight);
         CHECK(entities.GetAliveCount() == 5);
 
+        // The id of a destroyed node comes back for another one, but not with the same generation.
+        const ECS::EntityID oldID = root->CreateChild("Old")->GetEntityID();
+        const uint32_t oldGeneration = entities.GetGeneration(oldID);
+        root->DestroyChild(root->FindChild("Old"));
+        const Node* reused = root->CreateChild("New");
+        CHECK(reused->GetEntityID() == oldID && entities.GetGeneration(oldID) != oldGeneration);
+        root->DestroyChild(root->FindChild("New"));
+
         // Pre-order traversal in child order.
         std::vector<std::string> order;
         root->Traverse([&order](Node& node) { order.push_back(node.GetName()); });

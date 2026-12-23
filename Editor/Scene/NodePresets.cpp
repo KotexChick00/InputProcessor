@@ -36,7 +36,12 @@ namespace Editor
 
     void NodePresets::AddPrimitiveMesh(Node& node, PrimitiveShape shape, const ColorRGBA& color)
     {
-        node.AddComponent<CoreEngine::MeshComponent>(MeshPrimitives::Make(shape));
+        AddMesh(node, MeshPrimitives::Make(shape), color);
+    }
+
+    void NodePresets::AddMesh(Node& node, CoreEngine::MeshData mesh, const ColorRGBA& color)
+    {
+        node.AddComponent<CoreEngine::MeshComponent>(std::move(mesh));
         CoreEngine::PhongMaterialData& material = node.AddComponent<CoreEngine::MeshMaterialComponent>()->EmplaceMaterialData<CoreEngine::PhongMaterialData>();
         material.Diffuse = color;
         material.Specular = ColorRGBA(0.3f, 0.3f, 0.3f);
@@ -52,8 +57,7 @@ namespace Editor
             AddPrimitiveMesh(node, PrimitiveShape::Cube);
             break;
         case NodePreset::Plane:
-            transform->SetScale(glm::vec3(5.0f, 1.0f, 5.0f));
-            AddPrimitiveMesh(node, PrimitiveShape::Plane);
+            AddMesh(node, MeshPrimitives::MakePlane(5.0f)); // Not a scale: it would stretch the nodes placed under it
             break;
         case NodePreset::Sphere:
             AddPrimitiveMesh(node, PrimitiveShape::Sphere);

@@ -23,6 +23,9 @@ namespace Editor
         static CoreEngine::AnimatorComponent* AddDefaultAnimator(CoreEngine::Node& node);
         // The "Add Animator" button: AddDefaultAnimator, or a default controller for an animator without one.
         static CoreEngine::AnimatorComponent* EnsureAnimator(CoreEngine::Node& node);
+        // Stops every animator of the subtree that plays or shows a pose, so the nodes have the values of the scene
+        // again. False when there was none.
+        static bool StopAnimators(CoreEngine::Node& root);
         // A name not used by any of names: base, then "base 1", "base 2", ...
         static std::string MakeUniqueName(const std::string& base, const std::vector<std::string>& names);
 

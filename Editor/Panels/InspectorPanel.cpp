@@ -159,6 +159,7 @@ namespace Editor
         PropertyChange change;
         change.Field = field->GetLabel().utf8_string();
         change.FieldProperty = field;
+        mEditor->MarkSceneChanged();
         if (change.Field == EnabledField)
         {
             inspector->SetEnabled(*node, PropertyReader::ReadBool(*field));

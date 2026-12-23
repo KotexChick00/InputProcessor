@@ -145,6 +145,7 @@ namespace Editor
             if (mClip != nullptr)
             {
                 mClip->SetLength(static_cast<float>(event.GetValue()));
+                mEditor->MarkSceneChanged();
                 UpdateTimeline();
             }
         });
@@ -153,7 +154,7 @@ namespace Editor
             AnimatorComponent* animator = GetAnimator();
             if (mPreviewing)
             {
-                StopPreview();
+                PausePreview();
             }
             else if (animator != nullptr && mClip != nullptr)
             {
@@ -165,15 +166,17 @@ namespace Editor
         });
         stopButton->Bind(wxEVT_BUTTON, [this](wxCommandEvent&)
         {
-            mPreviewing = false;
-            mPlayButton->SetLabel("Preview");
-            SetPreviewTime(0.f);
-            NotifyChanged();
+            if (AnimatorComponent* animator = GetAnimator())
+            {
+                animator->Stop(); // Also when the state machine plays
+            }
+            ResetPreview();
+            ShowPreviewedValues();
         });
         mTimeSpin->Bind(wxEVT_SPINCTRLDOUBLE, [this](wxSpinDoubleEvent& event)
         {
             SetPreviewTime(static_cast<float>(event.GetValue()));
-            NotifyChanged();
+            ShowPreviewedValues();
         });
         mInterpolationChoice->Bind(wxEVT_CHOICE, [this](wxCommandEvent&)
         {
@@ -199,13 +202,10 @@ namespace Editor
         // While dragging only the preview follows the mouse; the inspector (a rebuild of three panels) is refreshed once at the end
         mTimeline->SetScrubCallback([this](float time)
         {
-            if (mPreviewing)
-            {
-                StopPreview();
-            }
+            PausePreview();
             SetPreviewTime(time);
         });
-        mTimeline->SetScrubEndCallback([this]() { NotifyChanged(); });
+        mTimeline->SetScrubEndCallback([this]() { ShowPreviewedValues(); });
         mTimeline->SetSelectKeyCallback([this](size_t key)
         {
             mKeyIndex = key;
@@ -214,9 +214,9 @@ namespace Editor
             IAnimationTrack* track = GetTrack();
             if (track != nullptr && key < track->GetKeyCount())
             {
-                StopPreview();
+                PausePreview();
                 SetPreviewTime(track->GetKeyTime(key));
-                NotifyChanged();
+                ShowPreviewedValues();
             }
         });
         mTimeline->SetMoveKeyCallback([this](size_t key, float time)
@@ -226,7 +226,12 @@ namespace Editor
             {
                 return key;
             }
+            const float before = track->GetKeyTime(key);
             mKeyIndex = AnimationEditing::MoveKey(*track, key, time);
+            if (track->GetKeyTime(mKeyIndex) != before)
+            {
+                mEditor->MarkSceneChanged();
+            }
             UpdateTimeline();
             UpdateKeyControls();
             SetPreviewTime(track->GetKeyTime(mKeyIndex)); // The playhead follows the moved key
@@ -244,7 +249,7 @@ namespace Editor
         mEmpty->SetEditor(editor);
         mSelection.Clear();
         mClip = nullptr;
-        mPreviewing = false;
+        ResetPreview();
         Rebuild();
     }
 
@@ -258,7 +263,7 @@ namespace Editor
         if (mSelection.NodeRemoving(removed))
         {
             mClip = nullptr;
-            mPreviewing = false; // Rebuild() follows with the new selection
+            ResetPreview(); // Rebuild() follows with the new selection
         }
     }
 
@@ -290,12 +295,16 @@ namespace Editor
     {
         Node* selected = mEditor != nullptr ? mEditor->GetSelected() : nullptr;
 
+        AnimatorComponent* previewed = mShowsClip ? GetAnimator() : nullptr;
         if (mSelection.Follow(selected))
         {
-            mPreviewing = false;
+            if (previewed != nullptr)
+            {
+                previewed->Stop();
+            }
+            ResetPreview();
             mTrackIndex = -1;
             mKeyIndex = IAnimationTrack::NoKey;
-            mTime = 0.f;
             mClip = nullptr;
             const Shared<AnimatorController>& controller = mSelection.GetController();
             if (controller != nullptr)
@@ -351,11 +360,10 @@ namespace Editor
         {
             return;
         }
-        StopPreview();
+        EndPreview();
         mClip = clip;
         mTrackIndex = -1;
         mKeyIndex = IAnimationTrack::NoKey;
-        mTime = 0.f;
         Rebuild();
     }
 
@@ -441,12 +449,13 @@ namespace Editor
         if (animator != nullptr && mClip != nullptr)
         {
             animator->PreviewClip(*mClip, mTime);
+            mShowsClip = animator->IsPosing(); // Not a clip without tracks
         }
         mTimeSpin->SetValue(mTime);
         mTimeline->SetTime(mTime);
     }
 
-    void AnimationPanel::StopPreview()
+    void AnimationPanel::PausePreview()
     {
         if (!mPreviewing)
         {
@@ -454,7 +463,28 @@ namespace Editor
         }
         mPreviewing = false;
         mPlayButton->SetLabel("Preview");
-        NotifyChanged(); // The inspector shows the values where the preview stopped
+        ShowPreviewedValues(); // The ones where the preview stopped
+    }
+
+    void AnimationPanel::EndPreview()
+    {
+        AnimatorComponent* animator = GetAnimator();
+        if (mShowsClip && animator != nullptr)
+        {
+            animator->Stop();
+        }
+        ResetPreview();
+        ShowPreviewedValues();
+    }
+
+    void AnimationPanel::ResetPreview()
+    {
+        mPreviewing = false;
+        mShowsClip = false;
+        mTime = 0.f;
+        mPlayButton->SetLabel("Preview");
+        mTimeSpin->SetValue(mTime);
+        mTimeline->SetTime(mTime);
     }
 
     void AnimationPanel::NotifyChanged()
@@ -462,6 +492,14 @@ namespace Editor
         if (mEditor != nullptr)
         {
             mEditor->NotifyComponentsChanged();
+        }
+    }
+
+    void AnimationPanel::ShowPreviewedValues()
+    {
+        if (mEditor != nullptr)
+        {
+            mEditor->RefreshInspector();
         }
     }
 
@@ -485,9 +523,10 @@ namespace Editor
             // The state machine plays: follow it when it is in this clip's state.
             if (mPreviewing)
             {
-                mPreviewing = false;
                 mPlayButton->SetLabel("Preview");
             }
+            mPreviewing = false;
+            mShowsClip = false;
             const CoreEngine::AnimatorState* state = animator->GetController()->GetState(animator->GetCurrentState());
             if (state != nullptr && state->Clip == mClip)
             {
@@ -498,6 +537,10 @@ namespace Editor
             return;
         }
 
+        if (mShowsClip && !animator->IsPosing())
+        {
+            ResetPreview(); // Stopped by the Animator panel or for an export
+        }
         if (mPreviewing)
         {
             mPreviewClock += deltaTime;
@@ -505,7 +548,7 @@ namespace Editor
             if (!mClip->IsLooping() && mPreviewClock >= duration)
             {
                 SetPreviewTime(duration);
-                StopPreview();
+                PausePreview();
             }
             else
             {
@@ -560,7 +603,7 @@ namespace Editor
         {
             return;
         }
-        StopPreview();
+        EndPreview();
         mSelection.GetController()->RemoveClip(mClip.get());
         mClip = nullptr;
         Rebuild();

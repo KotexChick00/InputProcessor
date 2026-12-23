@@ -1,6 +1,6 @@
 # Rà soát logic nghiệp vụ
 
-Ngày 2026-12-23, ở commit `d7a66dc`. Phạm vi: đọc hết mã của `Core/`, `Domain/`, `Editor/` và `main.cpp`; không gồm `tests/`, `examples/` và thư viện ngoài. Đợt này chỉ ghi lại phát hiện. Sau đó năm lỗi ở mục "Sửa trước" đã được sửa, mỗi lỗi kèm test; phần mô tả bên dưới, số dòng và số liệu vẫn là của commit trên.
+Ngày 2026-12-23, ở commit `d7a66dc`. Phạm vi: đọc hết mã của `Core/`, `Domain/`, `Editor/` và `main.cpp`; không gồm `tests/`, `examples/` và thư viện ngoài. Đợt này chỉ ghi lại phát hiện. Sau đó tám lỗi đã được sửa, mỗi lỗi kèm test: năm lỗi ở mục "Sửa trước", rồi N2, N3, N4; phần mô tả bên dưới, số dòng và số liệu vẫn là của commit trên.
 
 - **T**: trái lý thuyết đồ họa hoặc animation.
 - **N**: trái với cách đa số người dùng làm, hoặc với các phần mềm quen thuộc như Unity và Blender.
@@ -21,7 +21,7 @@ Mức **Cao** là làm mất dữ liệu, ghi sai dữ liệu, hoặc cho kết 
 4. **T1**: OBJ, FBX, DAE mất màu specular và độ bóng mà không báo.
 5. **L3**: mở model đơn vị milimét thì không thấy gì.
 
-Editor chưa có undo, nên L1, L2, N1 và N3 đều không lấy lại được dữ liệu. N3 chưa sửa.
+Editor chưa có undo, nên L1, L2, N1 và N3 đều không lấy lại được dữ liệu. Đợt sau đã sửa N2, N3 và N4; trong các lỗi mức Cao chỉ còn T2.
 
 ## Bảng tổng hợp
 
@@ -59,9 +59,9 @@ Editor chưa có undo, nên L1, L2, N1 và N3 đều không lấy lại được
 | T11 | Thấp | Bóng của đèn Spot bị cắt khi nửa góc nón trên 85° | Đọc |
 | T12 | Thấp | Đèn vượt giới hạn bị bỏ theo thứ tự lưu, không theo ảnh hưởng | Đọc |
 | N1 | Cao | (đã sửa) Bấm Del liên tiếp xóa lên tới node cha | Chạy |
-| N2 | Cao | Vật mới thành con của vật đang chọn và bị kéo giãn | Chạy |
-| N3 | Cao | Preview, Play hoặc bấm vào key ghi đè cảnh; Stop không trả lại | Chạy |
-| N4 | Cao | Đóng cửa sổ bỏ cả cảnh mà không hỏi | Chạy |
+| N2 | Cao | (đã sửa) Vật mới thành con của vật đang chọn và bị kéo giãn | Chạy |
+| N3 | Cao | (đã sửa) Preview, Play hoặc bấm vào key ghi đè cảnh; Stop không trả lại | Chạy |
+| N4 | Cao | (đã sửa) Đóng cửa sổ bỏ cả cảnh mà không hỏi | Chạy |
 | N5 | Vừa | Kéo Opacity không có tác dụng | Chạy |
 | N6 | Vừa | Tắt ngọn đèn duy nhất thì cảnh sáng lên | Chạy |
 | N7 | Vừa | Camera ở trong phòng thì không chọn được đồ vật bên trong | Chạy |
@@ -74,7 +74,7 @@ Editor chưa có undo, nên L1, L2, N1 và N3 đều không lấy lại được
 | N14 | Thấp | Các điểm nhỏ khác trong Editor | Đọc |
 | N15 | Thấp | Kéo chuột xoay camera của `DomainDemo` ngược chiều với Editor | Đọc |
 
-Tổng: 46 mục, gồm 9 Cao, 21 Vừa, 16 Thấp. Đã sửa 5 mục Cao; còn 41 mục: 4 Cao, 21 Vừa, 16 Thấp.
+Tổng: 46 mục, gồm 9 Cao, 21 Vừa, 16 Thấp. Đã sửa 8 mục Cao; còn 38 mục: 1 Cao, 21 Vừa, 16 Thấp.
 
 ## L. Dễ gây lỗi
 
@@ -271,6 +271,7 @@ Tổng: 46 mục, gồm 9 Cao, 21 Vừa, 16 Thấp. Đã sửa 5 mục Cao; còn
 - **Nguyên nhân:** không nêu cha thì lấy node đang chọn, và node vừa tạo luôn được chọn. Plane mẫu có tỉ lệ (5, 1, 5), truyền xuống mọi node con.
 - **Dẫn chứng:** `Editor/EditorApplication.cpp:343`, `Editor/Scene/NodePresets.cpp:55`.
 - **Hướng sửa:** menu Create tạo ở gốc cảnh, "Add Child" mới tạo con; Plane mẫu nên có lưới 5 m với tỉ lệ 1.
+- **Đã sửa:** đúng như trên; nút "+ Add" của Hierarchy cũng tạo ở gốc. Cùng thao tác: ba node nằm ngay dưới gốc cảnh, Plane 5 × 5 m, Cube và Sphere 1 m. Test: `NodePresets` (`test_editor`), `EditorSceneApplication` (`test_wx_integration`).
 
 ### N3. Xem thử animation làm thay đổi cảnh (Cao)
 
@@ -278,12 +279,16 @@ Tổng: 46 mục, gồm 9 Cao, 21 Vừa, 16 Thấp. Đã sửa 5 mục Cao; còn
 - **Đọc:** Preview, kéo vạch thời gian, và cả việc **bấm chọn một key** đều ghi vào node thật. Export sau đó lưu luôn tư thế đang xem.
 - **Dẫn chứng:** `Editor/Panels/AnimationPanel.cpp:219` và `:435-447`, `Editor/Panels/AnimatorPanel.cpp:119-128`, `Core/Systems/Animation/AnimatorComponent.cpp:39-48`.
 - **Hướng sửa:** nhớ giá trị của các thuộc tính trong clip trước khi xem và trả lại khi Stop, như Unity.
+- **Nguyên nhân:** `Stop` đưa animator về đầu state mặc định rồi ghi tư thế đó thêm một lần, và không nơi nào nhớ giá trị cũ.
+- **Đã sửa:** `AnimatorComponent` nhớ giá trị của thuộc tính trước lần ghi đầu tiên (`AnimatedValueBackup`), `Stop` trả lại hết. Panel Animation cũng trả lại khi chuyển sang clip hoặc animator khác và khi bị ẩn; Export và đổi cha của node dừng animator trước. Thử trên cửa sổ thật, cảnh có x = −1, clip đi từ 3 tới 5: kéo vạch thời gian thấy 4,20, bấm key thấy 5,00, Preview thấy 3,67, Play thấy 3,65; `Stop` lần nào cũng về −1, và file xuất lúc đang xem cũng ghi −1. Đổi lại, sửa tay một thuộc tính đang được animate thì mất khi `Stop`, trừ khi đã bấm Add Key. Test: `AnimatorStop*` (`test_animation`), `AnimationEditingStopAnimators` (`test_editor`), `EditorSceneApplication`.
 
 ### N4. Đóng cửa sổ không hỏi (Cao)
 
 - **Đã thử:** tạo một vật rồi đóng cửa sổ: chương trình thoát ngay. File > Exit cũng vậy (chỉ đọc). Trong khi đó New Scene luôn hỏi, kể cả khi cảnh trống.
 - **Dẫn chứng:** `Editor/Window/WxEditorWindow.cpp:126-134`, `:309-313`, `:333`.
 - **Hướng sửa:** nhớ cảnh đã đổi hay chưa, và chỉ hỏi khi đã đổi, ở cả ba chỗ.
+- **Nguyên nhân:** Editor không ghi lại cảnh đã đổi hay chưa; nút đóng và Exit gọi thẳng `Close()`.
+- **Đã sửa:** đúng như trên (`EditorApplication::IsSceneChanged`), nút mặc định của hộp thoại là No. Xuất cả cảnh mà không có cảnh báo thì coi như đã lưu. **Không tính** là thay đổi: các giá trị ở panel Lighting, vì file xuất không chứa chúng và New Scene cũng giữ nguyên chúng (N11). Test: `EditorSceneApplication`.
 
 ### N5. Kéo Opacity không có tác dụng (Vừa)
 

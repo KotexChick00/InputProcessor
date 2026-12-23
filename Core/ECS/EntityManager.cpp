@@ -24,6 +24,7 @@ namespace CoreEngine
                 CORE_ASSERT(mNextID != INVALID_ENTITY_ID && "Out of entity ids!");
                 entityID = mNextID++;
                 mAlive.push_back(false);
+                mGenerations.push_back(0);
             }
 
             mAlive[entityID] = true;
@@ -40,6 +41,7 @@ namespace CoreEngine
             }
 
             mAlive[entityID] = false;
+            ++mGenerations[entityID];
             mRecycledIDs.push(entityID);
             --mAliveCount;
         }
@@ -49,9 +51,15 @@ namespace CoreEngine
             return entityID < mAlive.size() && mAlive[entityID];
         }
 
+        uint32_t EntityManager::GetGeneration(EntityID entityID) const
+        {
+            return entityID < mGenerations.size() ? mGenerations[entityID] : 0;
+        }
+
         void EntityManager::Clear()
         {
             mAlive.clear();
+            mGenerations.clear();
             mRecycledIDs = {};
             mNextID = 0;
             mAliveCount = 0;

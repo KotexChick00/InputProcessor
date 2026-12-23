@@ -331,7 +331,17 @@ static void TestNodePresets()
         CHECK(sphere->GetComponent<MeshComponent>()->GetVertexCount() == MeshPrimitives::MakeSphere().GetVertexCount());
         const PhongMaterialData* material = sphere->GetComponent<MeshMaterialComponent>()->GetMaterialDataAs<PhongMaterialData>();
         CHECK(material != nullptr && NearlyEqual(material->Diffuse.Alpha, 1.0f));
-        CHECK(NearlyEqual(root->FindChild("Plane")->GetComponent<TransformComponent>()->GetScale(), glm::vec3(5.0f, 1.0f, 5.0f)));
+
+        // The plane is 5 m wide in its mesh, not in its scale: a scale would stretch every node placed under it.
+        Node* plane = root->FindChild("Plane");
+        CHECK(NearlyEqual(plane->GetComponent<TransformComponent>()->GetScale(), glm::vec3(1.0f)));
+        glm::vec3 minimum;
+        glm::vec3 maximum;
+        CHECK(NodeBounds::GetWorldBounds(*plane, minimum, maximum));
+        CHECK(NearlyEqual(minimum, glm::vec3(-2.5f, 0.0f, -2.5f)) && NearlyEqual(maximum, glm::vec3(2.5f, 0.0f, 2.5f)));
+        const Node* cubeOnPlane = MakeCube(*plane, "Cube", glm::vec3(0.0f));
+        CHECK(NodeBounds::GetWorldBounds(*cubeOnPlane, minimum, maximum));
+        CHECK(NearlyEqual(maximum - minimum, glm::vec3(1.0f)));
 
         // Lights shine down; the camera looks at the middle of the scene.
         CHECK(root->FindChild("Directional Light")->GetComponent<TransformComponent>()->GetForward().y < -0.5f);
@@ -413,6 +423,42 @@ static void TestAnimationEditing()
     // Every enum value has a label
     CHECK(AnimationEditing::GetConditionSpecNames().size() == 6);
     CHECK(AnimationEditing::GetParameterSpecNames().size() == 4);
+}
+
+// Before an export: the file gets the scene, not the pose an animation is in.
+static void TestAnimationEditingStopAnimators()
+{
+    {
+        const Unique<Node> root = Node::Create("Scene");
+        CHECK(!AnimationEditing::StopAnimators(*root));
+        std::vector<Node*> nodes = {root->CreateChild("Body")};
+        nodes.push_back(nodes.front()->CreateChild("Arm"));
+        for (Node* node : nodes) // One animator below the other
+        {
+            node->AddComponent<TransformComponent>()->SetPosition(glm::vec3(100.0f, 0.0f, 0.0f));
+            AnimatorComponent* animator = AnimationEditing::AddDefaultAnimator(*node);
+            const Shared<AnimationClip>& clip = animator->GetController()->GetClips().front();
+            clip->AddTrack<glm::vec3>("", "Transform.Position")->AddKey(0.0f, glm::vec3(3.0f, 0.0f, 0.0f));
+            animator->GetController()->AddParameter("Speed", AnimatorParameterSpec::Float);
+            animator->SetFloat("Speed", 2.0f);
+        }
+        const auto getX = [&nodes](size_t i) {
+            return nodes[i]->GetComponent<TransformComponent>()->GetPosition().x;
+        };
+        AnimatorComponent* body = nodes[0]->GetComponent<AnimatorComponent>();
+        AnimatorComponent* arm = nodes[1]->GetComponent<AnimatorComponent>();
+
+        // Nothing plays: the values tried in the Animator panel stay
+        CHECK(!AnimationEditing::StopAnimators(*root));
+        CHECK(NearlyEqual(body->GetFloat("Speed"), 2.0f));
+
+        body->Play();
+        arm->PreviewClip(*arm->GetController()->GetClips().front(), 0.0f);
+        CHECK(NearlyEqual(getX(1), 3.0f));
+        CHECK(AnimationEditing::StopAnimators(*root));
+        CHECK(!body->IsPlaying() && !arm->IsPosing() && NearlyEqual(getX(1), 100.0f));
+    }
+    ECS::Shutdown();
 }
 
 // The rules behind the fields of a state and of a condition in the Animator panel.
@@ -1608,6 +1654,7 @@ int main(int argc, char** argv)
         {"MeshPrimitivesTangents", TestMeshPrimitivesTangents},
         {"NodePresets", TestNodePresets},
         {"AnimationEditing", TestAnimationEditing},
+        {"AnimationEditingStopAnimators", TestAnimationEditingStopAnimators},
         {"AnimationEditingStates", TestAnimationEditingStates},
         {"AnimationEditingConditions", TestAnimationEditingConditions},
         {"AnimationEditingMoveKey", TestAnimationEditingMoveKey},

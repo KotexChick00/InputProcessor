@@ -1,6 +1,7 @@
 #pragma once
 #include <pch.h>
 #include <ECS/IComponent.hpp>
+#include <Systems/Animation/AnimatedValueBackup.hpp>
 #include <Systems/Animation/StateMachine/AnimatorController.hpp>
 #include <string>
 #include <string_view>
@@ -15,8 +16,9 @@ namespace CoreEngine
     // The AnimationSystem runs the state machine in the fixed steps and samples the clips every frame.
     //
     // With PlayOnStart (default) it starts playing the default state at its first update; Play/Pause/Stop/
-    // Play(state)/CrossFade take over from PlayOnStart. A stopped or paused animator doesn't write the properties
-    // (so they can be edited by hand), except once after Stop, SetTime or a state change.
+    // Play(state)/CrossFade take over from PlayOnStart. A paused animator doesn't write the properties (so they can be
+    // edited by hand), except once after SetTime, a state change or a structural change of its controller. A stopped
+    // one writes nothing: Stop gives the properties back the values they had before the animator first wrote to them.
     class CORE_API AnimatorComponent : public ECS::IComponent
     {
     public:
@@ -39,9 +41,13 @@ namespace CoreEngine
         // --- Playback ---
         void Play();
         void Pause();
-        // Pauses and goes back to the default state at time 0 with the default parameter values.
+        // Pauses, goes back to the default state at time 0 with the default parameter values and gives every property
+        // written since the last Stop (by the state machine or PreviewClip) its value from before. An edit made by hand
+        // meanwhile to such a property is lost. Destroying the component gives nothing back.
         void Stop();
         CORE_FORCE_INLINE bool IsPlaying() const { return mPlaying; }
+        // Whether some property holds a value of an animation (playing, paused or previewed) that Stop will take back.
+        CORE_FORCE_INLINE bool IsPosing() const { return !mBackup.IsEmpty(); }
         // Switches to the state at once and plays; false (logged) when no state has that name.
         bool Play(std::string_view stateName);
         // Crossfades to the state over duration seconds and plays; false (logged) when no state has that name.
@@ -86,7 +92,7 @@ namespace CoreEngine
 
         // --- Tools ---
         // Applies clip at time (in the clip) to the animated node at once, without touching the state machine
-        // (the Editor's clip preview).
+        // (the Editor's clip preview). Stop takes it back.
         void PreviewClip(const AnimationClip& clip, float time);
         // Rebuilds the runtime state after the controller's structure changed: keeps the current state and the
         // parameter values whose name and type still exist. Done automatically when GetVersion() changes.
@@ -115,6 +121,8 @@ namespace CoreEngine
         // Called by the AnimationSystem.
         void FixedStep(float fixedDeltaTime);
         void SampleFrame(float remainder);
+        // AnimationClip::Sample, keeping the values it writes over.
+        void SampleClip(Node& root, const AnimationClip& clip, float time);
 
         // Rebinds when the controller changed; false without a controller.
         bool SyncController();
@@ -159,5 +167,7 @@ namespace CoreEngine
         std::vector<TrackBlendPair> mBlendPairs;
         uint64_t mBlendFromVersion = 0; // Clip versions the pairs were built with
         uint64_t mBlendToVersion = 0;
+
+        AnimatedValueBackup mBackup; // The values from before, since the last Stop; empty: nothing was written
     };
 }

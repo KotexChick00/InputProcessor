@@ -11,6 +11,7 @@
 #include "wx_integration/PbrMaterialApplication.hpp"
 #include "wx_integration/SkyboxApplication.hpp"
 #ifdef INPUTPROCESSOR_BUILD_EDITOR
+    #include "wx_integration/EditorSceneApplication.hpp"
     #include "wx_integration/EditorWindowApplication.hpp"
 #endif
 #include <cstdlib>
@@ -127,7 +128,16 @@ int main() {
         app.Run();
         assert(app.checked);
     }
+    {
+        CoreEngine::ApplicationConfiguration config{1100, 700, "wx editor scene check"};
+        auto* window = new AnsweringEditorWindow(); // The application takes ownership
+        config.WindowPlatformSpec = CoreEngine::WindowPlatformSpec::Injection;
+        config.InjectedWindow = window;
+        EditorSceneApplication app(config, *window);
+        app.Run();
+        assert(app.checked);
+    }
 #endif
     std::cout << "wx application/input/resize/embedded texture/close/shadow/light/glTF material/texture color space/"
-                 "texture sampler/normal map/PBR material/skybox/editor window integration PASS\n";
+                 "texture sampler/normal map/PBR material/skybox/editor window/editor scene integration PASS\n";
 }

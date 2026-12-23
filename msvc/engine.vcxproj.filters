@@ -183,6 +183,9 @@
     <ClCompile Include="$(IPRoot)Core\Scene\Node.cpp">
       <Filter>Core\Scene</Filter>
     </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\Systems\Animation\AnimatedValueBackup.cpp">
+      <Filter>Core\Systems\Animation</Filter>
+    </ClCompile>
     <ClCompile Include="$(IPRoot)Core\Systems\Animation\AnimationClip.cpp">
       <Filter>Core\Systems\Animation</Filter>
     </ClCompile>
@@ -529,6 +532,9 @@
     </ClInclude>
     <ClInclude Include="$(IPRoot)Core\Scene\NodeComponent.hpp">
       <Filter>Core\Scene</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Animation\AnimatedValueBackup.hpp">
+      <Filter>Core\Systems\Animation</Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Core\Systems\Animation\AnimationClip.hpp">
       <Filter>Core\Systems\Animation</Filter>

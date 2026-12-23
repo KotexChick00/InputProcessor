@@ -126,7 +126,10 @@ namespace Editor
         mFrame->Bind(wxEVT_CLOSE_WINDOW, [this](wxCloseEvent& event)
         {
             // The Application ends its loop, releases the GPU resources, then deletes this window.
-            Close();
+            if (!event.CanVeto() || ConfirmDiscardScene())
+            {
+                Close();
+            }
             if (event.CanVeto())
             {
                 event.Veto();
@@ -308,7 +311,7 @@ namespace Editor
         const int id = event.GetId();
         if (id == wxID_EXIT)
         {
-            Close();
+            mFrame->Close(); // Asks like the close button
             return;
         }
         if (id == ID_ShowLighting)
@@ -321,6 +324,10 @@ namespace Editor
         {
             mAui->GetPane("Animation").Show(event.IsChecked());
             mAui->Update();
+            if (!event.IsChecked())
+            {
+                mAnimation->EndPreview(); // Its Stop button is gone
+            }
             return;
         }
         if (mEditor == nullptr)
@@ -330,7 +337,7 @@ namespace Editor
 
         if (id == wxID_NEW)
         {
-            if (wxMessageBox("Discard the current scene and create a new one?", "New Scene", wxYES_NO | wxICON_QUESTION, mFrame) == wxYES)
+            if (ConfirmDiscardScene())
             {
                 mEditor->NewScene();
             }
@@ -383,6 +390,21 @@ namespace Editor
         {
             mEditor->CreateNode(static_cast<NodePreset>(id - ID_CreateFirst), nullptr);
         }
+    }
+
+    bool WxEditorWindow::ConfirmDiscardScene()
+    {
+        return mEditor == nullptr || !mEditor->IsSceneChanged() || AskDiscardScene();
+    }
+
+    bool WxEditorWindow::AskDiscardScene()
+    {
+        return wxMessageBox(
+                   "The scene has changes that are not in an exported file. Discard them?",
+                   "Discard Scene",
+                   wxYES_NO | wxNO_DEFAULT | wxICON_QUESTION,
+                   mFrame
+               ) == wxYES;
     }
 
     std::optional<size_t> WxEditorWindow::AskForScene(const std::vector<std::string>& names, size_t defaultScene)

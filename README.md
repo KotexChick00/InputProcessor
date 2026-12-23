@@ -115,6 +115,8 @@ Cả hai chương trình đều không nhận đường dẫn model hay tuỳ ch
 | Căn camera vào vật đang chọn | F |
 | Xoá node đang chọn | Del |
 
+Node tạo từ menu Create nằm ở gốc cảnh; muốn tạo node con thì chuột phải vào node cha trong Hierarchy → Add Child. New Scene, Exit và nút đóng cửa sổ chỉ hỏi khi cảnh có chỗ sửa chưa xuất ra file.
+
 ### Thư viện camera `Domain/Camera`
 
 Hai đoạn dưới nói về thư viện camera `Domain/Camera` (`OrbitCamera`, `InputMap`, state machine). Hiện chỉ các test và `examples/gltf_viewer.cpp` (không còn được build) dùng nó; Editor dùng `EditorCameraScript` riêng, còn `DomainDemo` có camera và điều khiển riêng trong `main.cpp`.
@@ -142,7 +144,7 @@ Bộ kiểm thử bao gồm:
 - Đọc GLTF thật: data URI, buffer/texture ngoài, GLB với PNG nhúng, transform node, file lỗi/không tồn tại, đuôi viết hoa và handler không có fallback, texture dùng chung và import lặp lại.
 - Tích hợp wx: event input qua cửa sổ thật, resize, mất focus, upload texture nhúng, yêu cầu đóng qua API, nút đóng cửa sổ và mở lại ứng dụng; input ổn định cho controller và framebuffer màu của nhóm. Menu File: item Open/Exit tồn tại, menu event Open đi hết đường dialog (giả lập) → callback → `EventDispatcher`.
 - Importer và cây node: hình học tương đương giữa cây và bản gộp phẳng, quy ước UV, tìm lại texture có đường dẫn gãy, `alphaMode` và blending, wrap mode, `doubleSided`, normal map, điểm/đường lẫn trong mesh, alpha màu diffuse của COLLADA (`test_engine_logic`); logic Editor và công cụ trên model nạp từ file (`test_editor`, chạy không cần display).
-- Animation: nội suy, track, clip, máy trạng thái, chuyển mượt (`test_animation`, chạy không cần display).
+- Animation: nội suy, track, clip, máy trạng thái, chuyển mượt, `Stop` trả lại giá trị cũ (`test_animation`, chạy không cần display).
 
 Các fixture nhỏ trong `tests/assets` chia hai nhóm: `models/<định dạng>/` (model mẫu để xem, mỗi định dạng một thư mục) và `features/` (tệp kiểm tính năng khác: glTF/GLB cho alpha, đèn, shear, texture; ảnh; skybox). Một phần lấy từ `test/models` của Assimp (giấy phép từng tệp chưa kiểm); không cần tải model khi build.
 
