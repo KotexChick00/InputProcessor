@@ -48,6 +48,9 @@ namespace CoreEngine
             configuration.ViewPortOptions.Width,
             configuration.ViewPortOptions.Height);
 
+        // Filters a cubemap across the edges of its faces: without it a skybox shows a line along them.
+        glEnable(GL_TEXTURE_CUBE_MAP_SEAMLESS);
+
         ApplyRenderStates(configuration.DepthOptions, configuration.StencilOptions, configuration.BlendOptions, configuration.CullFaceOptions);
     }
 
