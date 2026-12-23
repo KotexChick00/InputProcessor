@@ -16,13 +16,13 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 
 | Luật (xếp theo lần thay đổi gần nhất, mới nhất trên cùng) | Thêm ở | Đổi ở |
 |---|---|---|
+| Thuộc tính chỉ là dạng khác của giá trị component đang giữ thì nối bằng `SetStored`; phần component giữ mà giá trị đó không nói được thì nối bằng `SetCompanion` (mục "Core architecture", Animation, Properties) | commit này (`44ac7ff`) | commit này (`3562788`) (thêm: `SetCompanion`) |
 | Bóng đèn Directional là cascaded shadow maps: mỗi đèn một ô atlas cho mỗi cascade, ô nhỏ lại khi atlas vượt 16384 texel; giữ `ShadowCascade*` và `CascadedShadowApplication` đạt (mục "Core architecture", Renderer) | commit này (`7e8a5c3`) | chưa có |
 | Xem animation không sửa cảnh: animator nhớ giá trị cũ và `Stop()` trả lại; Editor dừng animator trước khi xuất hoặc đổi cha của node (mục "Core architecture", Animation; mục "Build & test", "Editor") | commit này (`889c2ec`) | commit này (`44ac7ff`) (thêm: Undo và Redo cũng dừng animator; lần chốt tạm gỡ tư thế bằng `SwapSceneValues`), commit này (`56fbba4`) (thêm: nhiều animator dùng chung một giá trị nhớ) |
 | Undo và Redo là `Editor/History`: so cảnh với bản ghi, không giữ con trỏ node hay `EntityID` trần, không include wx, `Panels`, `Window`, `EditorApplication` (mục "Build & test", "Editor") | commit này (`44ac7ff`) | chưa có |
 | Loại component mới, hoặc trường mới của component, vật liệu, controller hay clip, phải có trong bản ghi của lịch sử (mục "Build & test", "Editor") | commit này (`44ac7ff`) | chưa có |
 | Đổi tên hoặc đổi cha của node đi qua `TrackTargets` (mục "Build & test", "Editor") | commit này (`44ac7ff`) | chưa có |
 | Giữ một entity để dùng sau thì giữ `ECS::Actor`, không giữ `EntityID` trần (mục "Core architecture", ECS) | commit này (`44ac7ff`) | chưa có |
-| Thuộc tính chỉ là dạng khác của giá trị component đang giữ thì nối bằng `SetStored` (mục "Core architecture", Animation, Properties) | commit này (`44ac7ff`) | chưa có |
 | Chỗ sửa cảnh kết thúc bằng một lần chốt có tên (`CommitEdit`); chỉ hỏi trước khi bỏ một cảnh đã đổi (mục "Build & test", "Editor") | commit này (`889c2ec`) | commit này (`44ac7ff`) (`MarkSceneChanged()` không còn; ghi giá trị trước rồi mới chốt, mỗi lần chốt là một bước Undo) |
 | Panel Animator/Animation; node phải báo `NodeRemoving` trước khi bị hủy, panel giữ animator bằng `AnimatorSelection` (mục "Editor") | commit này (b038bbf) | commit này (`5ba8329`) (thêm: mỗi loại đối tượng được chọn một lớp inspector, dùng chung `NoAnimatorPage`), commit này (`44ac7ff`) (thêm: Undo và Redo cũng báo `NodeRemoving`, qua `SceneHistory`) |
 | Test Animation có executable riêng `test_animation`; `AnimationEditing`, `AnimatorSelection` là nguồn Editor của `test_editor` (mục "Build & test") | commit này (b038bbf) | commit này (`5ba8329`) (mô tả: thêm `AnimatorGraphLayout`), commit này (`44ac7ff`) (mô tả: thêm `TrackTargets`) |
@@ -67,6 +67,21 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 | Editor chỉ chạm hệ thống ở `TextureLibrary` (sau đó thêm `GridGizmo`) | `58d28d1` (AnTruong204) | `013afc2` (ghi rõ `ImportModel` đi qua `TextureLibrary`) |
 | Chỉ Editor (tool) được dùng `SystemManager::GetSystem<T>()` | `ba81bb0` | `013afc2` (giới hạn vào đúng hai chỗ) |
 | Phân tầng `Core/` ← `Domain/` ← `Editor/` | `ba81bb0` (khi đó chỉ có `Core/`, `Domain/`, Editor là tool trên `Core/`) | `013afc2`, commit này (`9471549`) (Editor được dùng `Domain/` ở thêm một chỗ: `ModelExport`; header chung cũng không được chứa RapidJSON) |
+
+---
+
+## commit này (`3562788`): góc Euler nhớ cạnh quaternion được trả lại khi Stop
+
+Loại: **thêm luật** (mục "Core architecture", Animation, Properties).
+
+Commit gốc của luật nối bằng `SetStored`: `44ac7ff`. Commit code đi kèm (làm trước): `2a882b3`.
+
+| | Trước | Sau (commit này (`3562788`)) |
+|---|---|---|
+| Component giữ nhiều hơn giá trị được nhớ | (`44ac7ff`) chỉ có `SetStored`: animator nhớ quaternion, góc Euler component nhớ cạnh nó không được trả lại | thuộc tính giữ phần còn lại được nối bằng `SetCompanion`, `Stop()` trả lại cả hai |
+| Test phải giữ đạt | `AnimatorStopExactRotation` | thêm `AnimatorStopKeepsEulerAngles` |
+
+Đối chiếu: luật "animator giữ giá trị cũ và `Stop()` trả lại hết" giữ nguyên, luật này nói rõ thêm cách làm. Không thấy luật nào khác mâu thuẫn.
 
 ---
 
