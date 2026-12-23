@@ -107,7 +107,7 @@ if(INPUTPROCESSOR_BUILD_EDITOR)
 endif()
 # Editor logic that needs no window or GL (primitives, presets, picking, gizmo math), built from the Editor sources.
 add_executable(test_editor tests/test_editor.cpp
-    Editor/Animation/AnimationEditing.cpp Editor/Animation/AnimatorGraphLayout.cpp Editor/Animation/AnimatorSelection.cpp Editor/Assets/TextureLibrary.cpp Editor/Gizmo/GizmoMeshes.cpp Editor/Gizmo/LightGizmo.cpp Editor/Gizmo/SelectionBoundsGizmo.cpp
+    Editor/Animation/AnimationEditing.cpp Editor/Animation/AnimatorGraphLayout.cpp Editor/Animation/AnimatorSelection.cpp Editor/Animation/TrackTargets.cpp Editor/Assets/TextureLibrary.cpp Editor/Gizmo/GizmoMeshes.cpp Editor/Gizmo/LightGizmo.cpp Editor/Gizmo/SelectionBoundsGizmo.cpp
     Editor/Gizmo/TransformGizmo.cpp Editor/Scene/MeshPrimitives.cpp Editor/Scene/ModelExport.cpp Editor/Scene/ModelImport.cpp Editor/Scene/NodeBounds.cpp Editor/Scene/NodePresets.cpp
     Editor/Viewport/FrameStatistics.cpp Editor/Viewport/ViewportPicker.cpp)
 target_include_directories(test_editor PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})

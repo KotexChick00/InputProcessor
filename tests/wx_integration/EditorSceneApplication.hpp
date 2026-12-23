@@ -6,6 +6,7 @@
 #include <Editor/Inspectors/AnimatorInspector.hpp>
 #include <Editor/Panels/AnimationPanel.hpp>
 #include <Editor/Panels/AnimatorPanel.hpp>
+#include <Editor/Panels/HierarchyPanel.hpp>
 #include <Editor/Panels/InspectorPanel.hpp>
 #include <Editor/Viewport/ViewportPicker.hpp>
 #include <Editor/Window/WxEditorWindow.hpp>
@@ -21,7 +22,9 @@
 #include <wx/frame.h>
 #include <wx/menu.h>
 #include <wx/propgrid/propgrid.h>
+#include <wx/textctrl.h>
 #include <wx/toplevel.h>
+#include <wx/treectrl.h>
 #include <cmath>
 #include <filesystem>
 #include <functional>
@@ -87,6 +90,11 @@ public:
             &EditorSceneApplication::MakeAnimatedNode,
             &EditorSceneApplication::StartPreview,
             &EditorSceneApplication::RemoveAnimator,
+            &EditorSceneApplication::MakeAnimatedArm,
+            &EditorSceneApplication::RenameAnimatedNodes,
+            &EditorSceneApplication::TypeNameNoTrackFinds,
+            &EditorSceneApplication::CheckRefusedName,
+            &EditorSceneApplication::ReparentAnimatedNodes,
         };
         const size_t step = static_cast<size_t>(mFrame / FramesPerStep) - 1;
         (this->*Steps[step])();
@@ -419,6 +427,90 @@ private:
         assert(!IsAt(*mAnimated, 100));
         Editor::AnimatorInspector().Remove(*mAnimated);
         assert(IsAt(*mAnimated, 100));
+    }
+
+    // ----- Names of animated nodes -----
+
+    // Hero with the animator, Body and Head below it, and the track of the arm in the body.
+    void MakeAnimatedArm()
+    {
+        NewScene();
+        CoreEngine::Node* hero = CreateNode(Editor::NodePreset::Empty, nullptr);
+        mOther = CreateNode(Editor::NodePreset::Empty, hero);
+        CoreEngine::Node* body = CreateNode(Editor::NodePreset::Empty, hero);
+        mAnimated = CreateNode(Editor::NodePreset::Cube, body);
+        assert(RenameNode(hero, "Hero") && RenameNode(mOther, "Head") && RenameNode(body, "Body"));
+        assert(RenameNode(mAnimated, "Arm"));
+        GetTransform(*mAnimated).SetPosition({100, 0, 0});
+        const CoreEngine::AnimatorComponent* animator = Editor::AnimationEditing::AddDefaultAnimator(*hero);
+        auto* track =
+            animator->GetController()->GetClips().front()->AddTrack<glm::vec3>("Body/Arm", "Transform.Position");
+        track->AddKey(0, {3, 0, 0});
+        NotifyComponentsChanged();
+    }
+
+    // Whether the clip of the hero still moves the arm.
+    bool IsArmAnimated()
+    {
+        const CoreEngine::Node* hero = GetSceneRoot()->FindChild("Hero");
+        CoreEngine::AnimatorComponent* animator = hero->GetComponent<CoreEngine::AnimatorComponent>();
+        const float before = GetTransform(*mAnimated).GetPosition().x;
+        animator->PreviewClip(*animator->GetController()->GetClips().front(), 0);
+        const bool moved = IsAt(*mAnimated, 3);
+        animator->Stop();
+        assert(IsAt(*mAnimated, before));
+        return moved;
+    }
+
+    static std::string GetStatusText() { return GetFrame()->GetStatusBar()->GetStatusText().utf8_string(); }
+
+    void RenameAnimatedNodes()
+    {
+        assert(IsArmAnimated());
+        assert(RenameNode(mAnimated->GetParent(), "Torso") && IsArmAnimated());
+        assert(RenameNode(mAnimated, "Left Arm") && IsArmAnimated());
+        Select(mAnimated);
+    }
+
+    // A '/' separates the names of a path: refused in the Inspector and in the tree.
+    void TypeNameNoTrackFinds()
+    {
+        auto* tree = FindWindow<wxTreeCtrl>(FindWindow<Editor::HierarchyPanel>(GetFrame()));
+        wxTreeEvent edited(wxEVT_TREE_END_LABEL_EDIT, tree, tree->GetSelection());
+        edited.SetLabel("L/R");
+        tree->ProcessWindowEvent(edited);
+        assert(!edited.IsAllowed() && mAnimated->GetName() == "Left Arm");
+        assert(GetStatusText().starts_with("Can't rename to 'L/R'"));
+
+        auto* name = FindWindow<wxTextCtrl>(FindWindow<Editor::InspectorPanel>(GetFrame()));
+        assert(name->GetValue() == "Left Arm");
+        name->ChangeValue("L/R");
+        wxCommandEvent entered(wxEVT_TEXT_ENTER, name->GetId());
+        name->ProcessWindowEvent(entered);
+        assert(name->GetValue() == "Left Arm");
+    }
+
+    void CheckRefusedName()
+    {
+        assert(mAnimated->GetName() == "Left Arm" && IsArmAnimated());
+        assert(!RenameNode(mAnimated, "Left Arm") && !RenameNode(mAnimated, "")); // Not renames
+        CoreEngine::Node* free = CreateNode(Editor::NodePreset::Empty, nullptr);
+        assert(RenameNode(free, "L/R"));                       // No track looks for this one
+        assert(GetStatusText() == "Renamed 'Empty' to 'L/R'"); // Not the refusal from before
+    }
+
+    void ReparentAnimatedNodes()
+    {
+        assert(ReparentNode(mAnimated, mOther) && IsArmAnimated());
+
+        // Two children with one name: only the first would be found
+        CoreEngine::Node* twin = CreateNode(Editor::NodePreset::Empty, nullptr);
+        assert(RenameNode(twin, "Left Arm") && ReparentNode(twin, mOther));
+        assert(twin->GetName() == "Left Arm (1)" && twin->GetParent() == mOther && IsArmAnimated());
+
+        assert(ReparentNode(mAnimated, GetSceneRoot()) && !IsArmAnimated());
+        assert(GetStatusText() == "Moved 'Left Arm': 1 track lost its node");
+        assert(ReparentNode(mAnimated, twin->GetParent()->GetParent()) && GetStatusText() == "Moved 'Left Arm'");
     }
 
     static std::string GetFile()

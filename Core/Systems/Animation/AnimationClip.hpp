@@ -58,8 +58,11 @@ namespace CoreEngine
         IAnimationTrack* FindTrack(std::string_view targetPath, std::string_view propertyName) const;
         IAnimationTrack* FindTrack(std::string_view targetPath, const IAnimatableProperty* property) const;
         bool RemoveTrack(const IAnimationTrack* track);
+        // Points the track at another node, with the keys it has. False, with nothing changed, when it isn't a track of
+        // this clip or the clip already has one for that path and property.
+        bool SetTrackPath(const IAnimationTrack* track, std::string targetPath);
         CORE_FORCE_INLINE const std::vector<Unique<IAnimationTrack>>& GetTracks() const { return mTracks; }
-        // Changes every time a track is added or removed (animators rebuild their crossfade pairs).
+        // Changes every time a track is added, removed or gets another path (animators rebuild their crossfade pairs).
         CORE_FORCE_INLINE uint64_t GetVersion() const { return mVersion; }
 
         // --- Playback ---

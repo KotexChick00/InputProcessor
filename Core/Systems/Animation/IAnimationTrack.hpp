@@ -55,6 +55,8 @@ namespace CoreEngine
         }
 
     private:
+        friend class AnimationClip; // Changes the path: a clip has one track per path and property
+
         const IAnimatableProperty* mProperty; // Borrowed, owned by the AnimatablePropertyRegistry
         std::string mTargetPath;
     };

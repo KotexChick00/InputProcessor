@@ -1,6 +1,6 @@
 // Headless test program for the logic of the Editor (Editor/): the parts that don't need a window or OpenGL.
 //
-// Covers: AnimationEditing, AnimatorGraphLayout, AnimatorSelection, MeshPrimitives, NodePresets, NodeBounds, ModelImport (File > Open Model), FrameStatistics, ViewportPicker, TransformGizmo (hover and drag math), SelectionBoundsGizmo,
+// Covers: AnimationEditing, TrackTargets, AnimatorGraphLayout, AnimatorSelection, MeshPrimitives, NodePresets, NodeBounds, ModelImport (File > Open Model), FrameStatistics, ViewportPicker, TransformGizmo (hover and drag math), SelectionBoundsGizmo,
 // LightGizmo, TextureLibrary, the textures a model import reports, ModelExport (File > Export Scene), and the editor tools working on a model imported as a Node tree.
 // The panels and the window (wx) are checked by running the Editor.
 //
@@ -16,6 +16,7 @@
 #include <Editor/Animation/AnimationEditing.hpp>
 #include <Editor/Animation/AnimatorGraphLayout.hpp>
 #include <Editor/Animation/AnimatorSelection.hpp>
+#include <Editor/Animation/TrackTargets.hpp>
 #include <Systems/Animation/StateMachine/AnimatorTransition.hpp>
 #include <Editor/Assets/TextureLibrary.hpp>
 #include <Editor/Gizmo/LightGizmo.hpp>
@@ -457,6 +458,169 @@ static void TestAnimationEditingStopAnimators()
         CHECK(NearlyEqual(getX(1), 3.0f));
         CHECK(AnimationEditing::StopAnimators(*root));
         CHECK(!body->IsPlaying() && !arm->IsPosing() && NearlyEqual(getX(1), 100.0f));
+    }
+    ECS::Shutdown();
+}
+
+// Hero (animator) with Head and Body/Arm, and a clip whose tracks move them.
+struct AnimatedHero
+{
+    Unique<Node> Root = Node::Create("Scene");
+    Node* Hero = Root->CreateChild("Hero");
+    Node* Head = Hero->CreateChild("Head");
+    Node* Body = Hero->CreateChild("Body");
+    Node* Arm = Body->CreateChild("Arm");
+    Shared<AnimationClip> Clip = AnimationEditing::AddDefaultAnimator(*Hero)->GetController()->GetClips().front();
+    const CoreEngine::IAnimationTrack* ArmTrack = Clip->AddTrack("Body/Arm", "Transform.Position");
+
+    // Whether the track is where the node is now.
+    bool Finds(const CoreEngine::IAnimationTrack& track, const Node* node) const
+    {
+        return AnimationClip::ResolveTarget(*Hero, track.GetTargetPath()) == node;
+    }
+};
+
+// A track finds its node by name: it gets the new names, or the rename is refused.
+static void TestTrackTargetsRename()
+{
+    const auto rename = [](Node& node, const char* name) {
+        TrackTargets targets(node);
+        node.SetName(name);
+        const size_t lost = targets.GetLostCount();
+        targets.Follow();
+        return lost;
+    };
+    {
+        const AnimatedHero hero;
+        const CoreEngine::IAnimationTrack* headTrack = hero.Clip->AddTrack("Head", "Transform.Position");
+        CHECK(rename(*hero.Body, "Torso") == 0);
+        CHECK(hero.ArmTrack->GetTargetPath() == "Torso/Arm" && hero.Finds(*hero.ArmTrack, hero.Arm));
+        CHECK(headTrack->GetTargetPath() == "Head");
+
+        // The paths start at the animator: its own name isn't in them
+        CHECK(rename(*hero.Hero, "Boss") == 0);
+        CHECK(hero.ArmTrack->GetTargetPath() == "Torso/Arm" && hero.Finds(*hero.ArmTrack, hero.Arm));
+    }
+    {
+        // An animator further up has tracks on the node too
+        const AnimatedHero hero;
+        const Shared<CoreEngine::AnimatorController> scene =
+            AnimationEditing::AddDefaultAnimator(*hero.Root)->GetController();
+        const CoreEngine::IAnimationTrack* far =
+            scene->GetClips().front()->AddTrack("Hero/Body/Arm", "Transform.Scale");
+        CHECK(rename(*hero.Arm, "Left Arm") == 0);
+        CHECK(hero.ArmTrack->GetTargetPath() == "Body/Left Arm" && far->GetTargetPath() == "Hero/Body/Left Arm");
+        CHECK(rename(*hero.Hero, "Boss") == 0);
+        CHECK(hero.ArmTrack->GetTargetPath() == "Body/Left Arm" && far->GetTargetPath() == "Boss/Body/Left Arm");
+    }
+    ECS::Shutdown();
+}
+
+static void TestTrackTargetsRenameLosesTrack()
+{
+    const auto countLost = [](Node& node, const char* name) {
+        const std::string before = node.GetName();
+        TrackTargets targets(node);
+        node.SetName(name);
+        const size_t lost = targets.GetLostCount();
+        targets.Follow(); // Changes nothing about the lost ones
+        node.SetName(before);
+        return lost;
+    };
+    {
+        const AnimatedHero hero;
+        Node* first = hero.Body->GetChild(0);
+        Node* second = hero.Body->CreateChild("Hand");
+        CHECK(first == hero.Arm);
+        CHECK(countLost(*hero.Arm, "L/R") == 1); // '/' separates the names of a path
+        CHECK(hero.ArmTrack->GetTargetPath() == "Body/Arm" && hero.Finds(*hero.ArmTrack, hero.Arm));
+
+        // Of two siblings with one name the first is found: a later one may take the name, an earlier one may not
+        const CoreEngine::IAnimationTrack* handTrack = hero.Clip->AddTrack("Body/Hand", "Transform.Position");
+        CHECK(countLost(*second, "Arm") == 1); // Its own track would move the arm
+        CHECK(countLost(*first, "Hand") == 1); // It would get the track of the hand
+        CHECK(hero.Finds(*hero.ArmTrack, first) && hero.Finds(*handTrack, second));
+        hero.Clip->RemoveTrack(handTrack);
+        CHECK(countLost(*second, "Arm") == 0);
+        CHECK(hero.Finds(*hero.ArmTrack, first));
+    }
+    {
+        // The same with a node no track moves: it would take the arm's
+        const AnimatedHero hero;
+        CHECK(countLost(*hero.Head, "Body") == 1);
+        CHECK(hero.ArmTrack->GetTargetPath() == "Body/Arm");
+    }
+    ECS::Shutdown();
+}
+
+// A name that gives a track without a node one is how such a clip is repaired.
+static void TestTrackTargetsRepair()
+{
+    {
+        const AnimatedHero hero;
+        const CoreEngine::IAnimationTrack* legTrack = hero.Clip->AddTrack("Leg", "Transform.Position");
+        {
+            TrackTargets targets(*hero.Head);
+            hero.Head->SetName("Leg");
+            CHECK(targets.GetLostCount() == 0);
+            targets.Follow();
+        }
+        CHECK(hero.Finds(*legTrack, hero.Head) && legTrack->GetTargetPath() == "Leg");
+        hero.Head->SetName("Head");
+
+        // Not when the node has a track for that property: the clip would have two
+        const CoreEngine::IAnimationTrack* headTrack = hero.Clip->AddTrack("Head", "Transform.Position");
+        TrackTargets targets(*hero.Head);
+        hero.Head->SetName("Leg");
+        CHECK(targets.GetLostCount() == 1);
+        targets.Follow();
+        CHECK(headTrack->GetTargetPath() == "Head" && legTrack->GetTargetPath() == "Leg");
+    }
+    ECS::Shutdown();
+}
+
+static void TestTrackTargetsReparent()
+{
+    {
+        const AnimatedHero hero;
+        const Node* hand = hero.Arm->CreateChild("Hand");
+        const CoreEngine::IAnimationTrack* handTrack = hero.Clip->AddTrack("Body/Arm/Hand", "Transform.Position");
+
+        TrackTargets inside(*hero.Arm, hero.Head);
+        CHECK(hero.Arm->SetParent(hero.Head));
+        CHECK(inside.GetLostCount() == 0);
+        inside.Follow();
+        CHECK(hero.ArmTrack->GetTargetPath() == "Head/Arm" && handTrack->GetTargetPath() == "Head/Arm/Hand");
+        CHECK(hero.Finds(*hero.ArmTrack, hero.Arm) && hero.Finds(*handTrack, hand));
+
+        // Out of the animator: the tracks keep their path, and find the node again when it comes back
+        TrackTargets outside(*hero.Arm, hero.Root.get());
+        CHECK(hero.Arm->SetParent(hero.Root.get()));
+        CHECK(outside.GetLostCount() == 2);
+        outside.Follow();
+        CHECK(hero.ArmTrack->GetTargetPath() == "Head/Arm" && handTrack->GetTargetPath() == "Head/Arm/Hand");
+    }
+    {
+        // The new parent stands under an animator of its own, which must not lose a track to the node that comes in
+        const AnimatedHero hero;
+        Node* stranger = hero.Root->CreateChild("Arm");
+        TrackTargets targets(*stranger, hero.Body);
+        CHECK(stranger->SetParent(hero.Body));
+        CHECK(targets.GetLostCount() == 0);
+        targets.Follow();
+        CHECK(hero.Finds(*hero.ArmTrack, hero.Arm) && hero.ArmTrack->GetTargetPath() == "Body/Arm");
+    }
+    {
+        // A node called like its new sibling: every track ends on its own node, whatever the order
+        const AnimatedHero hero;
+        Node* outer = hero.Hero->CreateChild("Bone");
+        const Node* inner = outer->CreateChild("Bone");
+        const CoreEngine::IAnimationTrack* outerTrack = hero.Clip->AddTrack("Bone", "Transform.Position");
+        const CoreEngine::IAnimationTrack* innerTrack = hero.Clip->AddTrack("Bone/Bone", "Transform.Position");
+        TrackTargets targets(*outer, hero.Body);
+        CHECK(outer->SetParent(hero.Body));
+        targets.Follow();
+        CHECK(hero.Finds(*outerTrack, outer) && hero.Finds(*innerTrack, inner));
     }
     ECS::Shutdown();
 }
@@ -1658,6 +1822,10 @@ int main(int argc, char** argv)
         {"AnimationEditingStates", TestAnimationEditingStates},
         {"AnimationEditingConditions", TestAnimationEditingConditions},
         {"AnimationEditingMoveKey", TestAnimationEditingMoveKey},
+        {"TrackTargetsRename", TestTrackTargetsRename},
+        {"TrackTargetsRenameLosesTrack", TestTrackTargetsRenameLosesTrack},
+        {"TrackTargetsRepair", TestTrackTargetsRepair},
+        {"TrackTargetsReparent", TestTrackTargetsReparent},
         {"AnimatorGraphLayout", TestAnimatorGraphLayout},
         {"AnimatorSelection", TestAnimatorSelection},
         {"NodeBounds", TestNodeBounds},

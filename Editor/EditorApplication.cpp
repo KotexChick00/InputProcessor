@@ -1,5 +1,6 @@
 #include <Editor/EditorApplication.hpp>
 #include <Editor/Animation/AnimationEditing.hpp>
+#include <Editor/Animation/TrackTargets.hpp>
 #include <Editor/Camera/EditorCameraScript.hpp>
 #include <Editor/Scene/ModelExport.hpp>
 #include <Editor/Scene/ModelImport.hpp>
@@ -38,6 +39,16 @@ namespace Editor
         std::string DescribeWarnings(size_t count)
         {
             return count == 0 ? std::string() : std::format(", {} warning{} (see the log)", count, count == 1 ? "" : "s");
+        }
+
+        // ": 2 tracks lost their node" for the status bar, nothing when none did.
+        std::string DescribeLostTracks(size_t count)
+        {
+            if (count == 0)
+            {
+                return std::string();
+            }
+            return count == 1 ? ": 1 track lost its node" : std::format(": {} tracks lost their node", count);
         }
     }
 
@@ -409,15 +420,28 @@ namespace Editor
         mWindow->SetStatusText(std::format("Deleted '{}'", name));
     }
 
-    void EditorApplication::RenameNode(Node* node, const std::string& name)
+    bool EditorApplication::RenameNode(Node* node, const std::string& name)
     {
         if (!ContainsNode(node) || name.empty() || node->GetName() == name)
         {
-            return;
+            return false;
         }
+        TrackTargets tracks(*node);
+        const std::string oldName = node->GetName();
         node->SetName(name);
+        if (tracks.GetLostCount() > 0)
+        {
+            node->SetName(oldName);
+            mWindow->SetStatusText(
+                std::format("Can't rename to '{}': an animation finds its node by the names on the way there", name)
+            );
+            return false;
+        }
+        tracks.Follow();
         MarkSceneChanged();
         mWindow->RefreshScene();
+        mWindow->SetStatusText(std::format("Renamed '{}' to '{}'", oldName, name));
+        return true;
     }
 
     bool EditorApplication::ReparentNode(Node* node, Node* newParent)
@@ -427,12 +451,18 @@ namespace Editor
             return false;
         }
         StopAnimations();
+        TrackTargets tracks(*node, newParent);
+        const std::string name = MakeUniqueChildName(*newParent, node->GetName());
         if (!node->SetParent(newParent, true))
         {
             return false;
         }
+        node->SetName(name);
+        const size_t lost = tracks.GetLostCount();
+        tracks.Follow();
         MarkSceneChanged();
         mWindow->RefreshScene();
+        mWindow->SetStatusText(std::format("Moved '{}'{}", name, DescribeLostTracks(lost)));
         return true;
     }
 

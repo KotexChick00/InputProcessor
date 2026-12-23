@@ -216,12 +216,10 @@ namespace Editor
         }
         wxString label = event.GetLabel();
         const std::string name = label.Trim().Trim(false).utf8_string();
-        if (name.empty())
+        if (!mEditor->RenameNode(node, name))
         {
-            event.Veto();
-            return;
+            event.Veto(); // The item shows the name the node still has
         }
-        mEditor->RenameNode(node, name);
     }
 
     void HierarchyPanel::OnBeginDrag(wxTreeEvent& event)

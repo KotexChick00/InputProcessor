@@ -42,6 +42,9 @@
     <ClCompile Include="$(IPRoot)Editor\Animation\AnimatorSelection.cpp">
       <Filter>Editor\Animation</Filter>
     </ClCompile>
+    <ClCompile Include="$(IPRoot)Editor\Animation\TrackTargets.cpp">
+      <Filter>Editor\Animation</Filter>
+    </ClCompile>
     <ClCompile Include="$(IPRoot)Editor\Assets\TextureLibrary.cpp">
       <Filter>Editor\Assets</Filter>
     </ClCompile>
@@ -180,6 +183,9 @@
       <Filter>Editor\Animation</Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Editor\Animation\AnimatorSelection.hpp">
+      <Filter>Editor\Animation</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Editor\Animation\TrackTargets.hpp">
       <Filter>Editor\Animation</Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Editor\Assets\TextureLibrary.hpp">

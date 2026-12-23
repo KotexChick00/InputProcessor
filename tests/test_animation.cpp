@@ -315,6 +315,42 @@ static void TestAnimationClip()
     ECS::Shutdown();
 }
 
+static void TestAnimationClipTrackPath()
+{
+    {
+        const Unique<Node> root = Node::Create("Root");
+        const TransformComponent* arm = root->CreateChild("Arm")->AddComponent<TransformComponent>();
+        const TransformComponent* leg = root->CreateChild("Leg")->AddComponent<TransformComponent>();
+        AnimationClip clip;
+        AnimationTrack<glm::vec3>* track = clip.AddTrack<glm::vec3>("Arm", "Transform.Position");
+        track->AddKey(1.f, glm::vec3(3.f));
+
+        const uint64_t version = clip.GetVersion();
+        CHECK(clip.SetTrackPath(track, "Leg"));
+        CHECK(track->GetTargetPath() == "Leg" && clip.GetVersion() != version);
+        CHECK(
+            clip.FindTrack("Leg", "Transform.Position") == track &&
+            clip.FindTrack("Arm", "Transform.Position") == nullptr
+        );
+        clip.Sample(*root, 1.f);
+        CHECK(track->GetKeyCount() == 1 && Vec3Near(leg->GetPosition(), glm::vec3(3.f)));
+        CHECK(Vec3Near(arm->GetPosition(), glm::vec3(0.f)));
+
+        // Refused: a track of another clip, and a path that has a track of this property
+        AnimationClip other;
+        const IAnimationTrack* foreign = other.AddTrack("Arm", "Transform.Position");
+        const IAnimationTrack* second = clip.AddTrack("Arm", "Transform.Position");
+        const uint64_t unchanged = clip.GetVersion();
+        CHECK(!clip.SetTrackPath(foreign, "Body") && !clip.SetTrackPath(nullptr, "Body"));
+        CHECK(!clip.SetTrackPath(second, "Leg"));
+        CHECK(foreign->GetTargetPath() == "Arm" && second->GetTargetPath() == "Arm" && clip.GetVersion() == unchanged);
+
+        // Another property may have the same path
+        CHECK(clip.SetTrackPath(clip.AddTrack("Arm", "Transform.Scale"), "Leg"));
+    }
+    ECS::Shutdown();
+}
+
 static void TestAnimatorConditions()
 {
     const Unique<IAnimatorCondition> greater = AnimatorConditionFactory::Create(AnimatorConditionSpec::Greater, "Speed", 0.1f);
@@ -1054,6 +1090,7 @@ int main(int argc, char** argv)
         {"AnimatablePropertyRegistry", TestAnimatablePropertyRegistry},
         {"AnimatablePbrMaterial", TestAnimatablePbrMaterial},
         {"AnimationClip", TestAnimationClip},
+        {"AnimationClipTrackPath", TestAnimationClipTrackPath},
         {"AnimatorConditions", TestAnimatorConditions},
         {"AnimatorStateMachine", TestAnimatorStateMachine},
         {"AnimatorStopGivesValuesBack", TestAnimatorStopGivesValuesBack},

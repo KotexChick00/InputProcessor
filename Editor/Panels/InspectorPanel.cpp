@@ -176,12 +176,10 @@ namespace Editor
         {
             wxString name = mName->GetValue();
             name.Trim().Trim(false);
-            if (name.empty())
+            if (!mEditor->RenameNode(mShownNode, name.utf8_string()))
             {
                 mName->ChangeValue(wxString::FromUTF8(mShownNode->GetName()));
-                return;
             }
-            mEditor->RenameNode(mShownNode, name.utf8_string());
         }
     }
 

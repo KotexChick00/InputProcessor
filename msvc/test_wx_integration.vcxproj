@@ -60,6 +60,7 @@
     <ClCompile Include="$(IPRoot)Editor\Animation\AnimationEditing.cpp" />
     <ClCompile Include="$(IPRoot)Editor\Animation\AnimatorGraphLayout.cpp" />
     <ClCompile Include="$(IPRoot)Editor\Animation\AnimatorSelection.cpp" />
+    <ClCompile Include="$(IPRoot)Editor\Animation\TrackTargets.cpp" />
     <ClCompile Include="$(IPRoot)Editor\Assets\TextureLibrary.cpp" />
     <ClCompile Include="$(IPRoot)Editor\Camera\EditorCameraScript.cpp" />
     <ClCompile Include="$(IPRoot)Editor\EditorApplication.cpp" />

@@ -55,9 +55,13 @@ namespace Editor
         // Destroys the node and its subtree; the root can't be deleted. Nothing is selected when the selected node was in
         // it.
         void DeleteNode(CoreEngine::Node* node);
-        void RenameNode(CoreEngine::Node* node, const std::string& name);
+        // False when it keeps its name: the new one is empty, the same, or one with which a track of an animator above
+        // wouldn't find its node (the status bar says so). The tracks get the new name.
+        bool RenameNode(CoreEngine::Node* node, const std::string& name);
         // Moves node under newParent, keeping its world transform. False when not allowed (root, own subtree). Stops
-        // the animations first, which would give the node a transform relative to its old parent back.
+        // the animations first, which would give the node a transform relative to its old parent back. The tracks go on
+        // finding their node, unless it leaves their animator (the status bar says how many). A node called like one of
+        // its new siblings gets a name of its own.
         bool ReparentNode(CoreEngine::Node* node, CoreEngine::Node* newParent);
         // Call after a component of a node was added, removed or changed outside the inspector: an edit of the scene.
         void NotifyComponentsChanged();
