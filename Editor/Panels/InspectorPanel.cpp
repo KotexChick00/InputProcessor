@@ -18,6 +18,8 @@
 #include <wx/stattext.h>
 #include <wx/textctrl.h>
 #include <wx/propgrid/propgrid.h>
+#include <algorithm>
+#include <format>
 
 namespace Editor
 {
@@ -166,14 +168,25 @@ namespace Editor
         PropertyChange change;
         change.Field = field->GetLabel().utf8_string();
         change.FieldProperty = field;
-        mEditor->MarkSceneChanged();
+        bool mustRebuild = false;
         if (change.Field == EnabledField)
         {
             inspector->SetEnabled(*node, PropertyReader::ReadBool(*field));
         }
-        else if (inspector->Apply(*node, change))
+        else
         {
-            mEditor->NotifyComponentsChanged(); // Rebuilt after this event
+            mustRebuild = inspector->Apply(*node, change);
+        }
+
+        // A value changed notch by notch is one step. Not a switch: off and on again would be a step that does nothing.
+        const std::string name = std::format("Change {} {}", inspector->GetName(), change.Field);
+        const bool isSwitch = property->GetValueType() == "bool";
+        const std::string mergeKey =
+            isSwitch ? "" : std::format("{}.{}@{}", inspector->GetName(), change.Field, node->GetEntityID());
+        mEditor->CommitEdit(name, mergeKey);
+        if (mustRebuild)
+        {
+            mEditor->RefreshInspector(); // Rebuilt after this event
         }
     }
 
@@ -212,20 +225,53 @@ namespace Editor
         }
 
         const int id = GetPopupMenuSelectionFromUser(menu);
-        node = mShownNode; // The scene may have changed while the menu was open
-        if (node == nullptr || id < 1 || id > static_cast<int>(mInspectors.size()))
+        if (id < 1 || id > static_cast<int>(mInspectors.size()))
         {
             return;
         }
-        IComponentInspector& inspector = *mInspectors[static_cast<size_t>(id) - 1];
+        const std::string name = mInspectors[static_cast<size_t>(id) - 1]->GetName();
         if (add)
         {
-            inspector.Add(*node);
+            AddComponent(name);
         }
         else
         {
-            inspector.Remove(*node);
+            RemoveComponent(name);
         }
-        mEditor->NotifyComponentsChanged();
+    }
+
+    IComponentInspector* InspectorPanel::FindInspector(const std::string& name) const
+    {
+        const auto found = std::ranges::find_if(mInspectors, [&name](const Unique<IComponentInspector>& inspector) {
+            return inspector->GetName() == name;
+        });
+        return found != mInspectors.end() ? found->get() : nullptr;
+    }
+
+    void InspectorPanel::AddComponent(const std::string& name)
+    {
+        IComponentInspector* inspector = FindInspector(name);
+        if (inspector == nullptr || mShownNode == nullptr || inspector->Has(*mShownNode))
+        {
+            return;
+        }
+        inspector->Add(*mShownNode);
+        mEditor->NotifyComponentsChanged("Add " + name);
+    }
+
+    void InspectorPanel::RemoveComponent(const std::string& name)
+    {
+        IComponentInspector* inspector = FindInspector(name);
+        if (inspector == nullptr || mShownNode == nullptr || !inspector->Has(*mShownNode))
+        {
+            return;
+        }
+        inspector->Remove(*mShownNode);
+        mEditor->NotifyComponentsChanged("Remove " + name);
+    }
+
+    void InspectorPanel::FinishEditing()
+    {
+        mGrid->CommitChangesFromEditor();
     }
 }

@@ -176,6 +176,12 @@ namespace Editor
         }
     }
 
+    void AnimatorPanel::FinishEditing()
+    {
+        mParameterGrid->CommitChangesFromEditor();
+        mSelectionGrid->CommitChangesFromEditor();
+    }
+
     AnimatorTransition* AnimatorPanel::GetSelectedTransition() const
     {
         const AnimatorGraphSelection& selection = mGraph->GetSelection();

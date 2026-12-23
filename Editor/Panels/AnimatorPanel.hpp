@@ -44,6 +44,8 @@ namespace Editor
         void Tick();
         // Called before removed (and its descendants) is destroyed: stop using it.
         void NodeRemoving(const CoreEngine::Node& removed);
+        // Hands over the value that is still being typed.
+        void FinishEditing();
         // Double click on a state: show its clip (the window opens it in the Animation panel).
         void SetOpenClipCallback(std::function<void(const Shared<CoreEngine::AnimationClip>&)> callback) { mOpenClip = std::move(callback); }
 

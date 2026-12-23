@@ -10,6 +10,7 @@
 #include <Editor/Gizmo/LightGizmo.hpp>
 #include <Editor/Gizmo/SelectionBoundsGizmo.hpp>
 #include <Editor/Gizmo/TransformGizmo.hpp>
+#include <Editor/History/SceneHistory.hpp>
 #include <Editor/Scene/NodePresets.hpp>
 #include <Editor/Viewport/FrameStatistics.hpp>
 #include <glm/glm.hpp>
@@ -63,16 +64,30 @@ namespace Editor
         // finding their node, unless it leaves their animator (the status bar says how many). A node called like one of
         // its new siblings gets a name of its own.
         bool ReparentNode(CoreEngine::Node* node, CoreEngine::Node* newParent);
-        // Call after a component of a node was added, removed or changed outside the inspector: an edit of the scene.
-        void NotifyComponentsChanged();
+        // Ends an edit of the scene: what changed since the last one becomes a step of Undo, called name in the Edit
+        // menu ("Move Cube"). Call it after the change. Edits with the same mergeKey, one soon after the other, are one
+        // step (a value changed notch by notch). Nothing happens when nothing changed; a pose of an animation is no
+        // change.
+        void CommitEdit(const std::string& name, const std::string& mergeKey = std::string());
+        // CommitEdit, and the inspector shows the new values. For a component added, removed or changed outside it.
+        void NotifyComponentsChanged(
+            const std::string& name = "Edit Scene", const std::string& mergeKey = std::string()
+        );
         // Shows the values the components have now. For the ones an animation wrote, which are no edit.
         void RefreshInspector();
         // Whether the scene holds edits that are in no file: New Scene and closing the window ask before they lose
         // them. A new scene has none, nor has a model opened into an empty one or a scene just exported whole (without
-        // a warning). The settings of the Lighting panel aren't part of the scene.
-        CORE_FORCE_INLINE bool IsSceneChanged() const { return mSceneChanged; }
-        // Call after an edit that neither the functions above nor NotifyComponentsChanged made.
-        CORE_FORCE_INLINE void MarkSceneChanged() { mSceneChanged = true; }
+        // a warning), also when Undo or Redo comes back to it. The settings of the Lighting panel aren't part of the
+        // scene.
+        CORE_FORCE_INLINE bool IsSceneChanged() const { return mHistory.IsChanged(); }
+
+        // --- History (Edit > Undo, Redo) ---
+        // A field still being edited becomes a step first, and the animations stop. False (the status bar says why) when
+        // there is no step, or while a handle or a key is being dragged.
+        bool Undo();
+        bool Redo();
+        // Lets go of the handle being dragged, which ends that edit. Called before something else happens to the scene.
+        void FinishDrag();
 
         // --- Selection ---
         CORE_FORCE_INLINE CoreEngine::Node* GetSelected() const { return mSelected; }
@@ -106,6 +121,9 @@ namespace Editor
     private:
         void CreateEditorCamera();
         void HandleViewportInput();
+        bool StepHistory(bool redo);
+        // The Edit menu names the steps there are now.
+        void ShowHistory();
         static std::string MakeUniqueChildName(const CoreEngine::Node& parent, const std::string& name);
         // Stops every animator of the scene, which gives the nodes their own values back.
         void StopAnimations();
@@ -116,7 +134,7 @@ namespace Editor
         WxEditorWindow* mWindow;            // Borrowed (owned by the Application)
         Unique<CoreEngine::Node> mSceneRoot;
         CoreEngine::Node* mSelected = nullptr; // In mSceneRoot's tree, or null
-        bool mSceneChanged = false;
+        SceneHistory mHistory;                 // Of mSceneRoot
         CoreEngine::ECS::Actor mCameraActor;
         EditorCameraScript* mCameraScript = nullptr; // Owned by mCameraActor's ScriptComponent
         TransformGizmo mGizmo;
@@ -128,6 +146,7 @@ namespace Editor
         // Left click selection: a press and release without dragging
         bool mClickPending = false;
         glm::vec2 mClickStart = glm::vec2(0.0f);
+        bool mHandleMoved = false; // The handle being dragged has left the place where it was pressed
 
         // Averages the frame time for the right field of the status bar
         FrameStatistics mFrameStatistics;

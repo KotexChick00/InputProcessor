@@ -82,6 +82,12 @@ namespace Editor
         void TickAnimationPanels(float frameTime);
         // Called before node (and its descendants) is destroyed: the panels that keep nodes stop using them.
         void NodeRemoving(const CoreEngine::Node& node);
+        // The property grids hand over the value that is still being typed.
+        void FinishEditing();
+        // Whether a key of the timeline is being dragged.
+        bool IsDraggingKey() const;
+        // Names the steps that Edit > Undo and Redo would take; empty: there is none.
+        void ShowHistory(const std::string& undoName, const std::string& redoName);
         // Checks the tool of the mode in the toolbar and the Tools menu.
         void ShowGizmoMode(GizmoMode mode);
         void SetStatusText(const std::string& text);
@@ -111,6 +117,8 @@ namespace Editor
         void CreateMenuBar();
         wxWindow* CreateToolBar();
         void OnMenu(wxCommandEvent& event);
+        // Edit > Undo and Redo: of the text being typed, or else of the scene.
+        void StepHistory(bool redo);
         // Asks for a file, then writes the whole scene or only the selected node to it.
         void ShowExportDialog(bool onlySelected);
 

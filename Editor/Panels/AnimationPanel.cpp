@@ -14,6 +14,7 @@
 #include <wx/stattext.h>
 #include <wx/textdlg.h>
 #include <algorithm>
+#include <format>
 
 namespace Editor
 {
@@ -145,7 +146,7 @@ namespace Editor
             if (mClip != nullptr)
             {
                 mClip->SetLength(static_cast<float>(event.GetValue()));
-                mEditor->MarkSceneChanged();
+                mEditor->CommitEdit("Set Clip Length", std::format("Clip Length@{}", static_cast<void*>(mClip.get())));
                 UpdateTimeline();
             }
         });
@@ -226,12 +227,8 @@ namespace Editor
             {
                 return key;
             }
-            const float before = track->GetKeyTime(key);
             mKeyIndex = AnimationEditing::MoveKey(*track, key, time);
-            if (track->GetKeyTime(mKeyIndex) != before)
-            {
-                mEditor->MarkSceneChanged();
-            }
+            mEditor->CommitEdit("Move Key", std::format("Move Key@{}", static_cast<void*>(track)));
             UpdateTimeline();
             UpdateKeyControls();
             SetPreviewTime(track->GetKeyTime(mKeyIndex)); // The playhead follows the moved key
