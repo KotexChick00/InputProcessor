@@ -2,10 +2,14 @@
 // File PLY tạo trong bộ nhớ. Không dùng PlyWriter: test phải bắt được lỗi mà bộ ghi và bộ đọc cùng mắc.
 #include <Model/Formats/Ply/PlyError.hpp>
 #include <Model/Formats/Ply/PlyReader.hpp>
+#include <Model/Formats/Ply/PlySceneImporter.hpp>
 
 #include <algorithm>
 #include <bit>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <memory>
 #include <span>
 #include <string>
 
@@ -41,6 +45,30 @@ inline bool IsPlyRefused(const std::string& bytes)
     {
         return true;
     }
+}
+
+// Ghi bytes vào <thư mục tạm>/folder/model.ply (folder là UTF-8), kèm các file cạnh nó, rồi đọc bằng PlySceneImporter.
+inline std::unique_ptr<Model::ImportedScene> ImportPly(
+    const std::string& bytes,
+    CoreEngine::BaseResourceManager* resources = nullptr,
+    const std::string& folder = "ip_ply_import",
+    const std::vector<std::string>& nextToIt = {}
+)
+{
+    const std::filesystem::path root =
+        std::filesystem::temp_directory_path() / std::filesystem::path(std::u8string(folder.begin(), folder.end()));
+    std::filesystem::remove_all(root);
+    std::filesystem::create_directories(root);
+    const std::filesystem::path file = root / "model.ply";
+    std::ofstream(file, std::ios::binary) << bytes;
+    for (const std::string& name : nextToIt)
+    {
+        std::ofstream(root / name, std::ios::binary) << "image";
+    }
+    const std::u8string name = file.u8string();
+    auto scene = Model::PlySceneImporter(resources).ImportScene(std::string(name.begin(), name.end()).c_str(), 1000);
+    std::filesystem::remove_all(root);
+    return scene;
 }
 
 inline bool SameElements(const Model::PlyDocument& first, const Model::PlyDocument& second)

@@ -1,4 +1,5 @@
 #include <Model/Formats/Gltf/GltfSceneImporter.hpp>
+#include <Model/Formats/Ply/PlySceneImporter.hpp>
 #include <Model/Formats/Stl/StlSceneImporter.hpp>
 #include <Model/Fallback/Assimp/AssimpSceneImporter.hpp>
 #include <Model/Importers/SceneImporterFactory.hpp>
@@ -13,7 +14,8 @@ namespace Model {
 			if (character >= 'A' && character <= 'Z') character = static_cast<char>(character - 'A' + 'a');
 		}
 		if (extension == ".gltf" || extension == ".glb") return SceneImporterSpec::Gltf;
-		return extension == ".stl" ? SceneImporterSpec::Stl : SceneImporterSpec::Assimp;
+		if (extension == ".stl") return SceneImporterSpec::Stl;
+		return extension == ".ply" ? SceneImporterSpec::Ply : SceneImporterSpec::Assimp;
 	}
 
 	std::unique_ptr<ISceneImporter> SceneImporterFactory::Create(
@@ -23,6 +25,7 @@ namespace Model {
 			return std::make_unique<GltfSceneImporter>(resourceManager, std::move(chooseScene));
 		}
 		if (spec == SceneImporterSpec::Stl) return std::make_unique<StlSceneImporter>(); // STL không có texture
+		if (spec == SceneImporterSpec::Ply) return std::make_unique<PlySceneImporter>(resourceManager);
 		return std::make_unique<AssimpSceneImporter>(resourceManager);
 	}
 }
