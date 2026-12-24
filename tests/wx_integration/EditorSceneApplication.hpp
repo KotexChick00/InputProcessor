@@ -1333,7 +1333,8 @@ private:
         const auto controller = mAnimated->GetComponent<CoreEngine::AnimatorComponent>()->GetController();
         const glm::vec2 corner = Editor::AnimatorGraphLayout().GetStatePosition(controller, 0) + glm::vec2(5, 5);
         const wxPoint box(static_cast<int>(corner.x), static_cast<int>(corner.y));
-        const wxPoint empty(graph->GetClientSize().x - 20, graph->GetClientSize().y - 40);
+        // Below the boxes, also after a pan to the side: the graph is only some 130 pixels high on GTK
+        const wxPoint empty(graph->GetClientSize().x - 20, box.y + 50);
 
         const auto send = [graph](wxEventType type, const wxPoint& point, bool alt) {
             wxMouseEvent mouse(type);
@@ -1370,6 +1371,20 @@ private:
         drag(box, down, true);
         assert(isStateAt(box + down) && !isStateAt(box));
         drag(box + down, -down, false);
+        assert(isStateAt(box));
+
+        // A release ends only the pan that its own button began
+        send(wxEVT_MIDDLE_DOWN, empty, false);
+        send(wxEVT_LEFT_DOWN, empty, false);
+        send(wxEVT_LEFT_UP, empty, false);
+        send(wxEVT_MOTION, empty + pan, false);
+        send(wxEVT_MIDDLE_UP, empty + pan, false);
+        assert(isStateAt(box + pan));
+        send(wxEVT_LEFT_DOWN, empty, true);
+        send(wxEVT_MIDDLE_DOWN, empty, true);
+        send(wxEVT_MIDDLE_UP, empty, true);
+        send(wxEVT_MOTION, empty - pan, true);
+        send(wxEVT_LEFT_UP, empty - pan, true);
         assert(isStateAt(box));
     }
 
