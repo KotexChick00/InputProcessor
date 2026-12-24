@@ -63,13 +63,6 @@ Connections:  { C: "OO",200,0
 	C: "OO",300,400 }
 )";
 
-    int IndexOf(const Model::ImportedScene& scene, const std::string& name)
-    {
-        const auto found = std::ranges::find(scene.Nodes, name, &Model::ImportedNode::Name);
-        assert(found != scene.Nodes.end());
-        return static_cast<int>(found - scene.Nodes.begin());
-    }
-
     const Model::ImportedNode& Find(const Model::ImportedScene& scene, const std::string& name)
     {
         return scene.Nodes[IndexOf(scene, name)];

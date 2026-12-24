@@ -65,12 +65,12 @@ namespace Model {
 		for (unsigned int i = 0; i < scene.mNumCameras; i++) {
 			const aiCamera& source = *scene.mCameras[i];
 			const std::string name = source.mName.C_Str();
-			const auto found = nodes.find(name);
-			if (found == nodes.end()) {
+			const std::optional<int> found = LookUpNode(nodes, name, result);
+			if (!found) {
 				result.Warn(std::format("camera '{}' is not on any node and is not read", name));
 				continue;
 			}
-			const int index = found->second;
+			const int index = *found;
 			const std::optional<ImportedCamera> camera = ToCamera(source, isFbx, clipUnit);
 			const std::optional<glm::quat> rotation = ToRotation(source);
 			if (!camera || !rotation) {

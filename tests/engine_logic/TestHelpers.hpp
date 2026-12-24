@@ -101,6 +101,14 @@ inline bool HasWarning(const Model::ImportedScene& scene, const std::string& tex
     return std::any_of(scene.Warnings.begin(), scene.Warnings.end(), [&](const std::string& warning) { return warning.find(text) != std::string::npos; });
 }
 
+// Chỉ số của node đầu tiên có tên này.
+inline int IndexOf(const Model::ImportedScene& scene, const std::string& name)
+{
+    const auto found = std::ranges::find(scene.Nodes, name, &Model::ImportedNode::Name);
+    assert(found != scene.Nodes.end());
+    return static_cast<int>(found - scene.Nodes.begin());
+}
+
 // Byte của ảnh mà texture này được tạo từ đó.
 inline std::string ImageBytesOf(const Model::ImportedScene& scene, const CoreEngine::ITexture* texture) {
     for (const Model::ImportedTexture& known : scene.Textures) {

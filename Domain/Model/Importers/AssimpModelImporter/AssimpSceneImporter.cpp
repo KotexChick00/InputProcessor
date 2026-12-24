@@ -1,5 +1,6 @@
 #include "AssimpSceneImporter.hpp"
 #include <Logger/Logger.hpp>
+#include <Model/Importers/AssimpModelImporter/AssimpAnimationReader.hpp>
 #include <Model/Importers/AssimpModelImporter/AssimpCameraReader.hpp>
 #include <Model/Importers/AssimpModelImporter/AssimpCommon.hpp>
 #include <Model/Importers/TexturePathResolver.hpp>
@@ -198,13 +199,20 @@ namespace Model {
 					std::format("{} camera(s) are not read, because the nodes are merged into one", scene->mNumCameras)
 				);
 			}
+			if (scene->HasAnimations()) {
+				mResult->Warn(
+					std::format(
+						"{} animation(s) are not read, because the nodes are merged into one", scene->mNumAnimations
+					)
+				);
+			}
 			Flatten(scene, directory);
 		} else {
 			ProcessNode(scene->mRootNode, -1, scene, directory);
-			// Sau ProcessNode: camera được gắn vào node đã có. Chỉ lập bảng tên khi có thứ cần tìm node theo tên, để file
-			// không có camera không bị cảnh báo về tên node trùng nhau.
-			if (scene->HasCameras())
-				AssimpCameraReader::Read(*scene, IndexNodes(*scene->mRootNode, *mResult), *mResult);
+			// Sau ProcessNode: camera và animation trỏ tới node đã có.
+			const NodeIndices nodes = IndexNodes(*scene->mRootNode);
+			AssimpCameraReader::Read(*scene, nodes, *mResult);
+			AssimpAnimationReader::Read(*scene, nodes, *mResult);
 		}
 
 		for (const std::string& warning : mResult->Warnings)
@@ -285,7 +293,6 @@ namespace Model {
 	}
 
 	void AssimpSceneImporter::ReportSkippedParts(const aiScene* scene) {
-		if (scene->HasAnimations()) mResult->Warn(std::format("{} animation(s) are not read", scene->mNumAnimations));
 		unsigned int skinnedMeshCount = 0;
 		for (unsigned int i = 0; i < scene->mNumMeshes; i++) {
 			const aiMesh* mesh = scene->mMeshes[i];

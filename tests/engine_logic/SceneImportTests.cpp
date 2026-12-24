@@ -547,7 +547,7 @@ void TestSceneImportWarnings()
                 assert(matches == 1);
             }
         };
-    check(root / "skipped.dae", 1000, {"1 animation(s)", "light 'air'"});
+    check(root / "skipped.dae", 1000, {"light 'air'"});
     check(root / "skipped.dae", 1, {"1 animation(s)", "1 camera(s)", "light 'air'", "merged into one node"});
     check(root / "clean.obj", 1000, {});
     check(root / "line.obj", 1000, {"points or lines"});
@@ -557,7 +557,8 @@ void TestSceneImportWarnings()
     const std::filesystem::path models = std::filesystem::path(TEST_ASSET_DIR) / "models";
     Model::AssimpSceneImporter withoutTextures(nullptr);
     const auto fox = withoutTextures.ImportScene((models / "gltf/Fox.gltf").string().c_str(), 1000);
-    assert(fox && fox->Warnings.size() == 2); // 3 animation và skin của mesh
+    assert(fox && fox->Warnings.size() == 1); // skin của mesh
+    assert(fox->Animations.size() == 3);
     std::cout << "  -> Import warnings PASS!\n";
 }
 
