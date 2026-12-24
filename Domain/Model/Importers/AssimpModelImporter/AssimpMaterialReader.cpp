@@ -34,6 +34,16 @@ namespace Model {
 				&& transform.mRotation == 0.0f;
 		}
 
+		// Màu phát sáng (đã mã hóa gamma) nhân cường độ, nếu file có. Màu đen mà có map thì lấy trắng, như map specular.
+		glm::vec3 ReadEmissive(const aiMaterial* material, bool hasMap) {
+			aiColor3D color(0.0f, 0.0f, 0.0f);
+			material->Get(AI_MATKEY_COLOR_EMISSIVE, color);
+			if (hasMap && color == aiColor3D(0.0f, 0.0f, 0.0f)) return glm::vec3(1.0f);
+			float intensity = 1.0f;
+			material->Get(AI_MATKEY_EMISSIVE_INTENSITY, intensity); // không có thì giữ 1
+			return glm::vec3(color.r, color.g, color.b) * intensity;
+		}
+
 		// Đọc màu và số mũ của vệt sáng vào phong (SpecularTexture đã có). File không nêu thì giữ mặc định: khi đó màu
 		// mà Assimp đưa ra là nó tự đặt (trắng cho STL và PLY), và nó không cho số mũ.
 		void ReadHighlight(const aiMaterial* material, ImportedPhong& phong) {
@@ -110,16 +120,15 @@ namespace Model {
 		ImportedPhong& phong = result.Shading.emplace<ImportedPhong>();
 		phong.SpecularTexture = LoadTexture(mesh, aiTextureType_SPECULAR, CoreEngine::TextureColorSpace::Linear);
 		ReadHighlight(material, phong);
+		phong.EmissiveTexture = LoadTexture(mesh, aiTextureType_EMISSIVE, CoreEngine::TextureColorSpace::Linear);
+		if (!phong.EmissiveTexture) {
+			phong.EmissiveTexture =
+				LoadTexture(mesh, aiTextureType_EMISSION_COLOR, CoreEngine::TextureColorSpace::Linear);
+		}
+		phong.Emissive = ReadEmissive(material, phong.EmissiveTexture != nullptr);
 		result.NormalTexture = LoadTexture(mesh, aiTextureType_NORMALS, CoreEngine::TextureColorSpace::Linear);
 		material->Get(AI_MATKEY_GLTF_TEXTURE_SCALE(aiTextureType_NORMALS, 0), result.NormalScale); // không có thì giữ 1
 		if (mResources) ReportSkippedMaps(material);
-		aiColor3D emissive;
-		if (material->Get(AI_MATKEY_COLOR_EMISSIVE, emissive) == AI_SUCCESS && !emissive.IsBlack()
-			&& material->GetTextureCount(aiTextureType_EMISSIVE) == 0) { // có map thì ReportSkippedMaps báo
-			mResult.Warn(
-				std::format("material '{}' has an emissive color, which is not read", material->GetName().C_Str())
-			);
-		}
 		return result;
 	}
 
@@ -227,7 +236,6 @@ namespace Model {
 			mResult.Warn(std::format("material '{}' has {}, which is not read", material->GetName().C_Str(), map));
 		};
 		report(aiTextureType_OPACITY, "an opacity map");
-		report(aiTextureType_EMISSIVE, "an emissive map");
 
 		aiString bump, normal; // rỗng khi không có
 		material->GetTexture(aiTextureType_HEIGHT, 0, &bump);

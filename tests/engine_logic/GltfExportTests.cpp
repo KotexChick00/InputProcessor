@@ -6,7 +6,12 @@
 #include <Model/Gltf/GltfReader.hpp>
 #include <Model/Gltf/GltfSceneExporter.hpp>
 #include <Model/Gltf/GltfSceneImporter.hpp>
+#include <Model/ModelNodeBuilder.hpp>
+#include <Model/NodeTreeReader.hpp>
+#include <ECS/ECS.hpp>
 #include <Scene/Node.hpp>
+#include <Systems/Renderer/Components/MeshMaterialComponent.hpp>
+#include <Systems/Renderer/Material/PhongMaterialData.hpp>
 #include <stb_image.h>
 #include <algorithm>
 #include <cmath>
@@ -213,6 +218,62 @@ void TestGltfExportValues() {
     }
     std::filesystem::remove_all(empty);
     std::cout << "  -> Exported glTF values PASS!\n";
+}
+
+// Emissive của Phong: giá trị đúng nằm trong extras, còn trường chuẩn (tuyến tính, không quá 1) là cho trình xem khác.
+void TestGltfExportPhongEmissive()
+{
+    std::cout << "[RUN] Exporting the emissive of a Phong material...\n";
+    const std::filesystem::path image = std::filesystem::path(TEST_ASSET_DIR) / "features/textures/texture.png";
+    const auto root = WriteModelFiles("ip_gltf_export", {});
+    const std::string file = ToUtf8(root / "scene.gltf");
+    ExportResources resources;
+    Model::ImportedScene scene = MakeTriangleScene();
+    CoreEngine::ITexture* texture = resources.CreateTextureFromMemory(nullptr, 0);
+    auto& material = std::get<Model::ImportedPhong>(scene.Nodes[0].Meshes[0].Material.Shading);
+    material.Emissive = {2.0f, 0.5f, 0.0f};
+    material.EmissiveTexture = texture;
+    scene.Textures.push_back({texture, ToUtf8(image), nullptr, {}});
+    assert(Model::GltfSceneExporter().ExportScene(scene, file.c_str()));
+
+    const GltfDocument document = GltfReader::ReadFile(root / "scene.gltf");
+    const Model::GltfMaterial& written = document.Materials.at(0);
+    assert(Vec3Equal(written.EmissiveFactor, {1.0f, std::pow(0.25f, 2.2f), 0.0f}, 1e-6f));
+    assert(FloatEqual(written.EmissiveStrength, std::pow(2.0f, 2.2f), 1e-5f));
+    assert(written.EmissiveTexture.Index == 0);
+    assert(
+        written.Phong && written.Phong->EmissiveTexture.Index == 0 &&
+        written.Phong->Emissive == glm::vec3(2.0f, 0.5f, 0.0f)
+    );
+    assert(std::ranges::count(document.ExtensionsUsed, "KHR_materials_emissive_strength") == 1);
+
+    const auto again = Model::GltfSceneImporter(&resources).ImportScene(file.c_str(), 1000);
+    assert(again && again->Warnings.empty());
+    const auto& read = std::get<Model::ImportedPhong>(again->Nodes[0].Meshes[0].Material.Shading);
+    assert(read.Emissive == glm::vec3(2.0f, 0.5f, 0.0f));
+    assert(ImageBytesOf(*again, read.EmissiveTexture) == ReadFileBytes(image));
+
+    // Qua cây Node và trở lại.
+    {
+        const Unique<Node> tree = Node::Create("Again");
+        assert(Model::ModelNodeBuilder::Build(*again, *tree));
+        const auto* component = tree->FindChild("triangle", true)->GetComponent<MeshMaterialComponent>();
+        const auto* data = component ? component->GetMaterialDataAs<PhongMaterialData>() : nullptr;
+        assert(data && data->Emissive.Red == 2.0f && data->Emissive.Green == 0.5f && data->Emissive.Blue == 0.0f);
+        assert(data->EmissiveTexture == read.EmissiveTexture);
+        const Model::ImportedScene back = Model::NodeTreeReader::Read(*tree, [&](CoreEngine::ITexture* wanted) {
+            const auto found = std::ranges::find(again->Textures, wanted, &Model::ImportedTexture::Texture);
+            return found == again->Textures.end() ? Model::ImportedTexture() : *found;
+        });
+        assert(back.Warnings.empty());
+        const auto node = std::ranges::find(back.Nodes, "triangle", &Model::ImportedNode::Name);
+        assert(node != back.Nodes.end());
+        const auto& phong = std::get<Model::ImportedPhong>(node->Meshes.at(0).Material.Shading);
+        assert(phong.Emissive == glm::vec3(2.0f, 0.5f, 0.0f) && phong.EmissiveTexture == read.EmissiveTexture);
+    }
+    ECS::Shutdown();
+    std::filesystem::remove_all(root);
+    std::cout << "  -> Phong emissive PASS!\n";
 }
 
 // Dữ liệu dùng chung chỉ được ghi một lần, và mỗi node vẫn đọc lại đúng dữ liệu của nó.
@@ -508,6 +569,7 @@ std::vector<TestCase> GetGltfExportTests()
     return {
         {"GltfExportRoundTrip", TestGltfExportRoundTrip},
         {"GltfExportValues", TestGltfExportValues},
+        {"GltfExportPhongEmissive", TestGltfExportPhongEmissive},
         {"GltfExportSharedData", TestGltfExportSharedData},
         {"GltfExportFiles", TestGltfExportFiles},
         {"GltfExportAnimationProblems", TestGltfExportAnimationProblems},

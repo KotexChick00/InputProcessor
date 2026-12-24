@@ -335,8 +335,22 @@ void TestSceneImportColladaDiffuseAlpha() {
     std::cout << "  -> COLLADA diffuse alpha PASS!\n";
 }
 
-// Vật liệu Phong không có chỗ cho map độ trong suốt, map gồ ghề và map phát sáng của file OBJ: phải báo, vì hình vẽ ra
-// khác hẳn (lá cây thành tấm đặc).
+// Vật liệu Phong của các mesh, theo thứ tự trong file.
+std::vector<Model::ImportedPhong> PhongMaterialsOf(const Model::ImportedScene& scene)
+{
+    std::vector<Model::ImportedPhong> result;
+    for (const Model::ImportedNode& node : scene.Nodes)
+    {
+        for (const Model::ImportedMesh& mesh : node.Meshes)
+        {
+            result.push_back(std::get<Model::ImportedPhong>(mesh.Material.Shading));
+        }
+    }
+    return result;
+}
+
+// Vật liệu Phong không có chỗ cho map độ trong suốt và map gồ ghề của file OBJ: phải báo, vì hình vẽ ra khác hẳn (lá cây
+// thành tấm đặc). Map phát sáng thì được đọc; file không nêu màu (đen) thì lấy trắng, để map còn tác dụng.
 void TestSceneImportSkippedMaps()
 {
     std::cout << "[RUN] The maps of a material that the importer doesn't read are reported...\n";
@@ -361,8 +375,10 @@ void TestSceneImportSkippedMaps()
     assert(scene && scene->CountMeshes() == 5);
     assert(HasWarning(*scene, "material 'leaf' has an opacity map"));
     assert(HasWarning(*scene, "material 'brick' has a bump map"));
-    assert(HasWarning(*scene, "material 'lamp' has an emissive map"));
-    assert(scene->Warnings.size() == 3);
+    assert(scene->Warnings.size() == 2);
+    const std::vector<Model::ImportedPhong> materials = PhongMaterialsOf(*scene);
+    const Model::ImportedPhong& lamp = materials.at(2);
+    assert(lamp.EmissiveTexture && lamp.Emissive == glm::vec3(1, 1, 1));
     std::filesystem::remove_all(root);
     std::cout << "  -> Skipped maps PASS!\n";
 }
@@ -449,10 +465,10 @@ void TestSceneImportPhongHighlight()
     std::cout << "  -> Phong highlight PASS!\n";
 }
 
-// Vật liệu Phong không có chỗ cho màu phát sáng: một ngọn đèn mở ra sẽ tối, nên phải báo. Màu đen là không phát sáng.
+// Màu phát sáng của file vào vật liệu Phong, để một ngọn đèn mở ra không bị tối. Màu đen là không phát sáng.
 void TestSceneImportEmissiveColor()
 {
-    std::cout << "[RUN] An emissive color that the importer doesn't read is reported...\n";
+    std::cout << "[RUN] Importing the emissive color of a material...\n";
     const auto root = WriteModelFiles(
         "ip_emissive_color",
         {{"lamps.obj",
@@ -467,9 +483,13 @@ void TestSceneImportEmissiveColor()
     TestResources resources;
     const std::string file = (root / "lamps.obj").string();
     const auto scene = Model::AssimpSceneImporter(&resources).ImportScene(file.c_str(), 1000);
-    assert(scene && scene->Warnings.size() == 2); // Màu của "screen" chỉ nhân với map đã được báo
-    assert(HasWarning(*scene, "material 'bulb' has an emissive color"));
-    assert(HasWarning(*scene, "material 'screen' has an emissive map"));
+    assert(scene && scene->Warnings.empty());
+    const std::vector<Model::ImportedPhong> materials = PhongMaterialsOf(*scene);
+    assert(materials.size() == 3);
+    const Model::ImportedPhong &bulb = materials[0], &wall = materials[1], &screen = materials[2];
+    assert(bulb.Emissive == glm::vec3(1, 0.5f, 0) && !bulb.EmissiveTexture);
+    assert(wall.Emissive == glm::vec3(0) && !wall.EmissiveTexture);
+    assert(screen.EmissiveTexture && screen.Emissive == glm::vec3(1, 1, 1));
     std::filesystem::remove_all(root);
     std::cout << "  -> Emissive color PASS!\n";
 }

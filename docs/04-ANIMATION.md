@@ -67,7 +67,8 @@ Các thuộc tính có sẵn được đăng ký trong `Property/BuiltInAnimatab
 | `SpotLight.InnerConeAngle`, `SpotLight.OuterConeAngle` | `float` | |
 | `Material.Ambient`, `Material.Diffuse`, `Material.Specular` | `ColorRGBA` | chỉ có tác dụng với `PhongMaterialData` |
 | `Material.Shininess` | `float` | như trên |
-| `Material.BaseColor`, `Material.Emissive` | `ColorRGBA` | chỉ có tác dụng với `PbrMaterialData`; màu tuyến tính |
+| `Material.BaseColor` | `ColorRGBA` | chỉ có tác dụng với `PbrMaterialData`; màu tuyến tính |
+| `Material.Emissive` | `ColorRGBA` | cả hai loại vật liệu; Phong: màu đã mã hóa gamma, PBR: màu tuyến tính |
 | `Material.Metallic`, `Material.Roughness`, `Material.EmissiveStrength` | `float` | như trên |
 | `Camera.FovY` | `float` | đặt camera về phép chiếu phối cảnh |
 

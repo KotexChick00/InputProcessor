@@ -126,7 +126,8 @@ namespace Model {
 				};
 				for (const GltfMaterial& material : mDocument.Materials) {
 					addTransform({ &material.BaseColorTexture, &material.MetallicRoughnessTexture, &material.NormalTexture, &material.OcclusionTexture, &material.EmissiveTexture });
-					if (material.Phong) addTransform({ &material.Phong->SpecularTexture });
+					if (material.Phong)
+						addTransform({ &material.Phong->SpecularTexture, &material.Phong->EmissiveTexture });
 					if (material.EmissiveStrength != 1.0f) used.insert("KHR_materials_emissive_strength");
 					if (material.IsUnlit) used.insert("KHR_materials_unlit");
 					if (!material.SpecularGlossiness) continue;
@@ -228,6 +229,8 @@ namespace Model {
 						mWriter.Key("shininess");
 						Number(material.Phong->Shininess);
 						WriteTexture("specularTexture", material.Phong->SpecularTexture);
+						Vector("emissive", material.Phong->Emissive);
+						WriteTexture("emissiveTexture", material.Phong->EmissiveTexture);
 					});
 				}
 			}

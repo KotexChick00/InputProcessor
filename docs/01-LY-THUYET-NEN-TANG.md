@@ -420,7 +420,7 @@ Thư viện `Domain/Camera` (`OrbitCamera`, `InputMap`, máy trạng thái `Idle
 
 - **Xương/skin chỉ từ glTF/GLB.** Model FBX, DAE có xương chỉ hiện ở tư thế bind và không chuyển động. Chưa có morph target.
 - **Chưa vẽ điểm và đường.** File chỉ có điểm hoặc đường (đám mây điểm PLY, đường OBJ) không hiện gì.
-- **Chưa đọc emissive của FBX, OBJ và texture opacity riêng.** Emissive chỉ có ở vật liệu PBR.
+- **Chưa đọc texture opacity riêng của FBX, OBJ.**
 - **Ánh sáng môi trường chỉ có khi cảnh có skybox** và chỉ cho PBR ([tài liệu 02](02-KIEN-TRUC-MA-NGUON.md), mục IBL). Không có skybox thì kim loại chỉ phản chiếu đèn và một màu ambient, nên trông tối và phẳng hơn trong trình xem của Khronos. Vật liệu FBX, OBJ vẫn là Phong.
 - **Trong suốt chỉ sắp xếp theo mesh**, không theo tam giác.
 - **OBJ, STL, PLY, 3DS không ghi đơn vị**: 1 đơn vị của file được coi là 1 m. Model làm bằng mm hay cm sẽ to gấp 1000 hoặc 100 lần; sửa bằng Scale của node gốc.

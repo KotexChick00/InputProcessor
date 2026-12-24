@@ -38,6 +38,8 @@ namespace Model {
 		glm::vec3 Specular{ 0.3f };
 		float Shininess = 32.0f;
 		CoreEngine::ITexture* SpecularTexture = nullptr;
+		glm::vec3 Emissive{ 0.0f }; // đã mã hóa gamma, thành phần được lớn hơn 1
+		CoreEngine::ITexture* EmissiveTexture = nullptr; // nhân với Emissive
 	};
 
 	// Phần chỉ vật liệu PBR có (metallic-roughness của glTF), mặc định như đặc tả. Texture (nếu có) nhân với các số này.
