@@ -52,6 +52,7 @@
     <ClCompile Include="$(IPRoot)tests\test_engine_logic.cpp" />
     <ClCompile Include="$(IPRoot)tests\engine_logic\AssimpAnimationTests.cpp" />
     <ClCompile Include="$(IPRoot)tests\engine_logic\AssimpCameraTests.cpp" />
+    <ClCompile Include="$(IPRoot)tests\engine_logic\AssimpSkinTests.cpp" />
     <ClCompile Include="$(IPRoot)tests\engine_logic\CameraAndInputTests.cpp" />
     <ClCompile Include="$(IPRoot)tests\engine_logic\GltfExportTests.cpp" />
     <ClCompile Include="$(IPRoot)tests\engine_logic\GltfFileTests.cpp" />

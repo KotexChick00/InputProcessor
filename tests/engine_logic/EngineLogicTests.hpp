@@ -15,6 +15,7 @@ std::vector<TestCase> GetSceneImportTests();
 std::vector<TestCase> GetSceneImportMaterialTests();
 std::vector<TestCase> GetAssimpCameraTests();
 std::vector<TestCase> GetAssimpAnimationTests();
+std::vector<TestCase> GetAssimpSkinTests();
 std::vector<TestCase> GetNormalMapTests();
 std::vector<TestCase> GetGltfFileTests();
 std::vector<TestCase> GetGltfImportTests();

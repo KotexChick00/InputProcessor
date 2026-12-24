@@ -557,7 +557,7 @@ void TestSceneImportWarnings()
     const std::filesystem::path models = std::filesystem::path(TEST_ASSET_DIR) / "models";
     Model::AssimpSceneImporter withoutTextures(nullptr);
     const auto fox = withoutTextures.ImportScene((models / "gltf/Fox.gltf").string().c_str(), 1000);
-    assert(fox && fox->Warnings.size() == 1); // skin của mesh
+    assert(fox && fox->Warnings.empty() && fox->Skins.size() == 1);
     assert(fox->Animations.size() == 3);
     std::cout << "  -> Import warnings PASS!\n";
 }

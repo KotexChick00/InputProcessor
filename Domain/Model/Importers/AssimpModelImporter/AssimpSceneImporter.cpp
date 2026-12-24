@@ -3,6 +3,7 @@
 #include <Model/Importers/AssimpModelImporter/AssimpAnimationReader.hpp>
 #include <Model/Importers/AssimpModelImporter/AssimpCameraReader.hpp>
 #include <Model/Importers/AssimpModelImporter/AssimpCommon.hpp>
+#include <Model/Importers/AssimpModelImporter/AssimpSkinReader.hpp>
 #include <Model/Importers/TexturePathResolver.hpp>
 #include <Model/Utf8Path.hpp>
 #include <Systems/Renderer/Components/MeshTangentGenerator.hpp>
@@ -125,28 +126,6 @@ namespace Model {
 			return true;
 		}
 
-		// aiMatrix4x4 ghi theo hàng, glm theo cột.
-		glm::mat4 ToGlm(const aiMatrix4x4& matrix) {
-			return {
-				matrix.a1,
-				matrix.b1,
-				matrix.c1,
-				matrix.d1,
-				matrix.a2,
-				matrix.b2,
-				matrix.c2,
-				matrix.d2,
-				matrix.a3,
-				matrix.b3,
-				matrix.c3,
-				matrix.d3,
-				matrix.a4,
-				matrix.b4,
-				matrix.c4,
-				matrix.d4,
-			};
-		}
-
 		// Ma trận toạ độ thế giới của node (cộng dồn từ gốc xuống).
 		aiMatrix4x4 WorldMatrix(const aiNode* node) {
 			aiMatrix4x4 world;
@@ -206,11 +185,18 @@ namespace Model {
 					)
 				);
 			}
+			const auto skinCount = std::count_if(
+				scene->mMeshes, scene->mMeshes + scene->mNumMeshes, [](const aiMesh* mesh) { return mesh->HasBones(); }
+			);
+			if (skinCount > 0) {
+				mResult->Warn(std::format("{} skin(s) are not read, because the nodes are merged into one", skinCount));
+			}
 			Flatten(scene, directory);
 		} else {
-			ProcessNode(scene->mRootNode, -1, scene, directory);
-			// Sau ProcessNode: camera và animation trỏ tới node đã có.
 			const NodeIndices nodes = IndexNodes(*scene->mRootNode);
+			AssimpSkinReader skins(nodes, *mResult);
+			ProcessNode(scene->mRootNode, -1, scene, directory, skins);
+			// Sau ProcessNode: camera và animation trỏ tới node đã có.
 			AssimpCameraReader::Read(*scene, nodes, *mResult);
 			AssimpAnimationReader::Read(*scene, nodes, *mResult);
 		}
@@ -227,7 +213,7 @@ namespace Model {
 	}
 
 	void AssimpSceneImporter::ProcessNode(
-		const aiNode* node, int parent, const aiScene* scene, const std::string& directory
+		const aiNode* node, int parent, const aiScene* scene, const std::string& directory, AssimpSkinReader& skins
 	) {
 		ImportedNode imported;
 		imported.Name = node->mName.C_Str();
@@ -246,7 +232,8 @@ namespace Model {
 
 		for (unsigned int i = 0; i < node->mNumMeshes; i++) {
 			ImportedMesh mesh;
-			if (ProcessMesh(scene->mMeshes[node->mMeshes[i]], aiMatrix4x4(), scene, directory, mesh)) imported.Meshes.push_back(std::move(mesh));
+			if (ProcessMesh(scene->mMeshes[node->mMeshes[i]], aiMatrix4x4(), scene, directory, &skins, mesh))
+				imported.Meshes.push_back(std::move(mesh));
 		}
 
 		// Đèn thuộc node đầu tiên trùng tên (cách Assimp tra cứu).
@@ -260,7 +247,7 @@ namespace Model {
 		const int index = static_cast<int>(mResult->Nodes.size());
 		mResult->Nodes.push_back(std::move(imported));
 		for (unsigned int i = 0; i < node->mNumChildren; i++) {
-			ProcessNode(node->mChildren[i], index, scene, directory);
+			ProcessNode(node->mChildren[i], index, scene, directory, skins);
 		}
 	}
 
@@ -276,7 +263,8 @@ namespace Model {
 			const aiMatrix4x4 world = WorldMatrix(node);
 			for (unsigned int i = 0; i < node->mNumMeshes; i++) {
 				ImportedMesh mesh;
-				if (ProcessMesh(scene->mMeshes[node->mMeshes[i]], world, scene, directory, mesh)) flat.Meshes.push_back(std::move(mesh));
+				if (ProcessMesh(scene->mMeshes[node->mMeshes[i]], world, scene, directory, nullptr, mesh))
+					flat.Meshes.push_back(std::move(mesh));
 			}
 			for (unsigned int i = node->mNumChildren; i > 0; i--) stack.push_back(node->mChildren[i - 1]);
 		}
@@ -293,17 +281,10 @@ namespace Model {
 	}
 
 	void AssimpSceneImporter::ReportSkippedParts(const aiScene* scene) {
-		unsigned int skinnedMeshCount = 0;
 		for (unsigned int i = 0; i < scene->mNumMeshes; i++) {
 			const aiMesh* mesh = scene->mMeshes[i];
-			if (mesh->HasBones()) skinnedMeshCount++;
 			if (mesh->mNumAnimMeshes > 0)
 				mResult->Warn(std::format("mesh '{}' has morph targets, which are not read", mesh->mName.C_Str()));
-		}
-		if (skinnedMeshCount > 0) {
-			mResult->Warn(
-				std::format("the skin of {} mesh(es) is not read, they stay in their bind pose", skinnedMeshCount)
-			);
 		}
 		for (unsigned int i = 0; i < scene->mNumLights; i++) {
 			const aiLight* light = scene->mLights[i];
@@ -317,7 +298,14 @@ namespace Model {
 		}
 	}
 
-	bool AssimpSceneImporter::ProcessMesh(const aiMesh* mesh, const aiMatrix4x4& transform, const aiScene* scene, const std::string& directory, ImportedMesh& result) {
+	bool AssimpSceneImporter::ProcessMesh(
+		const aiMesh* mesh,
+		const aiMatrix4x4& transform,
+		const aiScene* scene,
+		const std::string& directory,
+		AssimpSkinReader* skins,
+		ImportedMesh& result
+	) {
 		result.Name = mesh->mName.C_Str();
 
 		// Renderer chỉ vẽ tam giác, còn aiProcess_Triangulate giữ nguyên điểm (mặt 1 đỉnh) và đường (2 đỉnh): bỏ các mặt đó.
@@ -345,6 +333,8 @@ namespace Model {
 		CoreEngine::MeshData& data = result.Data;
 		const aiVector3D* const uvs = mesh->mTextureCoords[GetCoordinateSet(mesh)]; // nullptr khi mesh không có UV
 		result.HasVertexColors = mesh->HasVertexColors(0);
+		std::vector<glm::vec4> joints, weights; // theo đỉnh của aiMesh, rỗng khi mesh không theo skin nào
+		if (skins) result.Skin = skins->Read(*mesh, joints, weights);
 		data.Positions.reserve(mesh->mNumVertices);
 		std::vector<unsigned int> newIndices(mesh->mNumVertices, 0);
 		for (unsigned int i = 0; i < mesh->mNumVertices; i++) {
@@ -372,6 +362,10 @@ namespace Model {
 			if (result.HasVertexColors) {
 				const aiColor4D& color = mesh->mColors[0][i];
 				data.Colors.emplace_back(color.r, color.g, color.b, color.a);
+			}
+			if (result.Skin >= 0) {
+				data.JointIndices.push_back(joints[i]);
+				data.JointWeights.push_back(weights[i]);
 			}
 		}
 

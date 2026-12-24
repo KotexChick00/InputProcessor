@@ -15,6 +15,7 @@ int main(int argc, char** argv)
           GetSceneImportMaterialTests,
           GetAssimpCameraTests,
           GetAssimpAnimationTests,
+          GetAssimpSkinTests,
           GetNormalMapTests,
           GetGltfFileTests,
           GetGltfImportTests,

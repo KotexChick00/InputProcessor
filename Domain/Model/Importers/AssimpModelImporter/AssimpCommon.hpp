@@ -2,6 +2,7 @@
 #include <assimp/commonMetaData.h>
 #include <assimp/scene.h>
 #include <Model/ImportedScene.hpp>
+#include <glm/glm.hpp>
 #include <algorithm>
 #include <format>
 #include <optional>
@@ -32,6 +33,28 @@ namespace Model {
 		if (std::next(begin) != end)
 			result.Warn(std::format("two nodes are named '{}', what points to that name uses the first one", name));
 		return std::min_element(begin, end, [](const auto& a, const auto& b) { return a.second < b.second; })->second;
+	}
+
+	// aiMatrix4x4 ghi theo hàng, glm theo cột.
+	inline glm::mat4 ToGlm(const aiMatrix4x4& matrix) {
+		return {
+			matrix.a1,
+			matrix.b1,
+			matrix.c1,
+			matrix.d1,
+			matrix.a2,
+			matrix.b2,
+			matrix.c2,
+			matrix.d2,
+			matrix.a3,
+			matrix.b3,
+			matrix.c3,
+			matrix.d3,
+			matrix.a4,
+			matrix.b4,
+			matrix.c4,
+			matrix.d4,
+		};
 	}
 
 	// true: tên định dạng mà Assimp ghi cho scene có chứa name.

@@ -11,8 +11,10 @@
 #include <vector>
 
 namespace Model {
-	// Đọc file model bằng Assimp thành ImportedScene (cây node, mesh dạng MeshData, vật liệu Phong, đèn, camera).
-	// Không đọc: animation, skin, morph target, điểm và đường, map độ trong suốt, gồ ghề và phát sáng. Những gì bị bỏ mà người dùng cần biết nằm trong
+	class AssimpSkinReader;
+
+	// Đọc file model bằng Assimp thành ImportedScene (cây node, mesh dạng MeshData, vật liệu Phong, đèn, camera, animation, skin).
+	// Không đọc: morph target, điểm và đường, map độ trong suốt, gồ ghề và phát sáng. Những gì bị bỏ mà người dùng cần biết nằm trong
 	// ImportedScene::Warnings.
 	// Khác AssimpModelImporter (bake transform vào đỉnh, trả RenderModel), importer này giữ nguyên cây node.
 	class AssimpSceneImporter : public ISceneImporter {
@@ -23,9 +25,19 @@ namespace Model {
 		~AssimpSceneImporter() override = default;
 
 	private:
-		void ProcessNode(const aiNode* node, int parent, const aiScene* scene, const std::string& directory);
+		void ProcessNode(
+			const aiNode* node, int parent, const aiScene* scene, const std::string& directory, AssimpSkinReader& skins
+		);
 		// false nếu mesh không có tam giác nào (chỉ có điểm/đường, đám mây điểm, mesh rỗng): không có gì để vẽ.
-		bool ProcessMesh(const aiMesh* mesh, const aiMatrix4x4& transform, const aiScene* scene, const std::string& directory, ImportedMesh& result);
+		// skins: nullptr thì không đọc skin của mesh.
+		bool ProcessMesh(
+			const aiMesh* mesh,
+			const aiMatrix4x4& transform,
+			const aiScene* scene,
+			const std::string& directory,
+			AssimpSkinReader* skins,
+			ImportedMesh& result
+		);
 		// Vật liệu của mesh.
 		ImportedMaterial ProcessMaterial(const aiMesh* mesh, const aiScene* scene, const std::string& directory);
 		CoreEngine::ITexture* LoadTexture(
