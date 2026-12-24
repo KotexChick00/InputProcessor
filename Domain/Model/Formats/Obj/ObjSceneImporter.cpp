@@ -74,7 +74,10 @@ namespace Model {
 				ImportedNode& root = mResult->Nodes.emplace_back();
 				root.Name = mFileName;
 				if (faces.empty()) {
-					if (!mDocument.Faces.empty()) throw ObjError("it has no usable face");
+					// Chỉ toàn mặt dưới ba đỉnh thì như file không có mặt.
+					if (std::ranges::any_of(mDocument.Faces, [](const ObjFace& face) { return face.Count >= 3; })) {
+						throw ObjError("it has no usable face");
+					}
 					mResult->Warn(NoFacesWarning);
 					return;
 				}
@@ -89,11 +92,7 @@ namespace Model {
 
 				size_t nodeCount = names ? names->size() : 1;
 				std::vector<std::vector<MeshFaces>> meshes = GroupFaces(faces, nodeCount);
-				// Node nhiều mesh cần thêm một node con cho mỗi mesh (xem ModelNodeBuilder).
-				size_t entityCount = nodeCount;
-				for (const std::vector<MeshFaces>& node : meshes) {
-					if (node.size() > 1) entityCount += node.size();
-				}
+				size_t entityCount = CountEntities(meshes);
 				if (nodeCount > 1 && entityCount > maxEntities) {
 					mResult->Warn(
 						std::format(
@@ -103,6 +102,15 @@ namespace Model {
 					mResult->Flattened = true;
 					nodeCount = 1;
 					meshes = GroupFaces(faces, nodeCount);
+					entityCount = CountEntities(meshes);
+				}
+				// Nhiều vật liệu quá thì một node cũng không đủ chỗ.
+				if (entityCount > maxEntities) {
+					throw ObjError(
+						std::format(
+							"it needs {} entities even as one node, and the limit is {}", entityCount, maxEntities
+						)
+					);
 				}
 
 				for (size_t i = 1; i < nodeCount; ++i) {
@@ -113,6 +121,16 @@ namespace Model {
 				for (size_t i = 0; i < nodeCount; ++i) {
 					for (const MeshFaces& mesh : meshes[i]) mResult->Nodes[i].Meshes.push_back(BuildMesh(mesh));
 				}
+				if (mHasBadNormal) mResult->Warn("normals that are zero or not a finite number are replaced");
+			}
+
+			// Node nhiều mesh cần thêm một node con cho mỗi mesh (xem ModelNodeBuilder).
+			static size_t CountEntities(const std::vector<std::vector<MeshFaces>>& meshes) {
+				size_t count = meshes.size();
+				for (const std::vector<MeshFaces>& node : meshes) {
+					if (node.size() > 1) count += node.size();
+				}
+				return count;
 			}
 
 			std::span<const ObjCorner> CornersOf(const ObjFace& face) const {
@@ -235,6 +253,7 @@ namespace Model {
 					for (const ObjCorner& corner : CornersOf(*face)) {
 						const auto coordinate = static_cast<std::uint32_t>(corner.Coordinate);
 						std::optional<glm::vec3> normal = OwnNormal(corner);
+						mHasBadNormal = mHasBadNormal || (!normal && corner.Normal >= 0);
 						std::optional<VertexKey> key;
 						if (normal) {
 							key = { corner.Position, coordinate, static_cast<std::uint32_t>(corner.Normal), 0 };
@@ -291,6 +310,7 @@ namespace Model {
 			std::string mFileName; // không đuôi
 			ObjMaterialBuilder mMaterials;
 			std::unordered_map<std::uint64_t, glm::dvec3> mSmoothed; // xem SumSmoothNormals
+			bool mHasBadNormal = false; // có góc mang "vn" không dùng được
 		};
 	}
 

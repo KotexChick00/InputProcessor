@@ -71,10 +71,16 @@ namespace Model {
 		void ReadMetallicRoughness(
 			const ObjMaterial& source, const std::filesystem::path& folder, const std::string& name, ImportedPbr& pbr
 		);
-		// metallic, roughness: ảnh đọc được, có ít nhất một. nullptr khi không ghép được.
-		CoreEngine::ITexture* Pack(
-			const std::optional<Map>& metallic, const std::optional<Map>& roughness, const std::string& name
-		);
+		struct PackedImage {
+			CoreEngine::ITexture* Texture = nullptr;
+			std::string Label; // rỗng: không ghép được
+			bool IsMetallicUnreadable = false;
+			bool IsRoughnessUnreadable = false;
+		};
+
+		// Ghép một lần cho mỗi cặp ảnh và cách lấy mẫu; cảnh báo là việc của người gọi, cho từng vật liệu. metallic,
+		// roughness: có ít nhất một.
+		const PackedImage& Pack(const std::optional<Map>& metallic, const std::optional<Map>& roughness);
 		// Rỗng khi file không nêu map, hoặc không có resource manager. folder: thư mục của file MTL.
 		std::optional<Map> Find(const std::optional<ObjTexture>& texture, const std::filesystem::path& folder) const;
 		CoreEngine::ITexture* Load(
@@ -89,7 +95,6 @@ namespace Model {
 		// Nội dung file ảnh; rỗng khi không đọc được.
 		const std::vector<unsigned char>& Bytes(const std::string& path);
 		std::optional<bool> IsGray(const std::string& path);
-		bool IsReadable(const std::string& path);
 
 		const ObjDocument& mDocument;
 		std::filesystem::path mDirectory;
@@ -107,11 +112,11 @@ namespace Model {
 			CoreEngine::ITexture*>
 			mLoaded;
 		// Ảnh ghép, theo đường dẫn hai map (rỗng: không có) và cách lấy mẫu.
-		std::map<std::tuple<std::string, std::string, CoreEngine::TextureConfiguration>, CoreEngine::ITexture*> mPacked;
+		std::map<std::tuple<std::string, std::string, CoreEngine::TextureConfiguration>, PackedImage> mPacked;
+		size_t mPackedCount = 0; // số ảnh ghép đã tạo
 		std::unordered_set<const CoreEngine::ITexture*> mRecorded;
 		std::unordered_map<std::string, std::vector<unsigned char>> mBytes;
 		std::unordered_map<std::string, std::optional<bool>> mIsGray;
-		std::unordered_map<std::string, bool> mIsReadable;
 
 		// MtlReader giới hạn số câu của danh sách nó nhận, nên nó có danh sách riêng.
 		std::vector<std::string> mLibraryWarnings;

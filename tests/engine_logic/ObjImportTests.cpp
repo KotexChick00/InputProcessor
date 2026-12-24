@@ -420,7 +420,12 @@ static void TestObjImportReaderRefused()
     {
         assert(IsRefused(bad));
     }
-    assert(IsRefused(std::string("v 0 0 0\n\0", 9)));
+    // Byte NUL ở cuối file được bỏ qua; ở chỗ khác thì đó không phải file chữ.
+    assert(Read(std::string("v 0 0 0\n\0", 9)).Positions.size() == 1);
+    assert(Read(std::string("v 0 0 0\nv 1 0 0\n\0\0\0", 19)).Positions.size() == 2);
+    assert(IsRefused(std::string("v 0 0 0\n\0\n", 10)));
+    assert(IsRefused(std::string("\0v 0 0 0\n", 9)));
+    assert(IsRefused(std::string("\0\0", 2)));
     for (const char* bad :
          {"v 0 0 0 x\n",
           "v 0 0 0\nvt\n",
@@ -679,12 +684,22 @@ static void TestObjImportGrouping()
     assert(!ImportObj(two, {}, nullptr, 5)->Flattened);
     assert(ImportObj(two, {}, nullptr, 4)->Flattened);
     // Vượt maxEntities: một node, Flattened, một mesh mỗi vật liệu.
-    const auto flat = ImportObj(two, {}, nullptr, 2);
+    const auto flat = ImportObj(two, {}, nullptr, 3);
     assert(flat->Flattened && flat->Nodes.size() == 1 && flat->Nodes[0].Meshes.size() == 2);
     assert(flat->Nodes[0].Name == "model" && flat->Nodes[0].Meshes[1].Data.Indices.size() == 6);
     assert(HasWarning(*flat, "merged into one node"));
-    // Chỉ có node gốc thì không có gì để gộp.
-    assert(!ImportObj(corners + "usemtl a\nf 1 2 3\nusemtl b\nf 1 2 3\n", {}, nullptr, 1)->Flattened);
+    // Một node, hai mesh: ba entity, ít hơn thì từ chối.
+    const std::string oneNode = corners + "usemtl a\nf 1 2 3\nusemtl b\nf 1 2 3\n";
+    assert(!ImportObj(oneNode, {}, nullptr, 2));
+    const auto fits = ImportObj(oneNode, {}, nullptr, 3);
+    assert(fits && !fits->Flattened && fits->CountMeshes() == 2);
+    // Ba node "o" dưới node gốc cần bốn entity; gộp lại là một node hai mesh, cần ba.
+    const std::string three = corners + "o x\nusemtl a\nf 1 2 3\no y\nusemtl b\nf 1 2 3\no z\nusemtl a\nf 1 2 3\n";
+    const auto merged = ImportObj(three, {}, nullptr, 3);
+    assert(merged && merged->Flattened && merged->Nodes.size() == 1 && merged->CountMeshes() == 2);
+    assert(!ImportObj(three, {}, nullptr, 2));
+    // Một mesh chỉ cần một entity.
+    assert(ImportObj(corners + "f 1 2 3\n", {}, nullptr, 1));
     std::cout << "  -> OBJ grouping PASS!\n";
 }
 
@@ -774,9 +789,14 @@ static void TestObjImportGeometry()
     const auto cloud = ImportObj("o cloud\nv 0 0 0\nv 1 0 0\n");
     assert(cloud->Nodes.size() == 1 && cloud->CountMeshes() == 0 && HasWarning(*cloud, "point cloud"));
 
-    // Không còn mặt nào sau khi bỏ NaN, file rỗng, file không tồn tại: nullptr.
+    // Chỉ toàn mặt dưới ba đỉnh: mở được như file không có mặt.
+    const auto lines = ImportObj("v 0 0 0\nv 1 0 0\nf 1 2\nf 1\n");
+    assert(lines && lines->Nodes.size() == 1 && lines->CountMeshes() == 0);
+    assert(HasWarning(*lines, "fewer than three") && HasWarning(*lines, "point cloud"));
+
+    // Không còn mặt nào sau khi bỏ NaN, kể cả khi có thêm mặt ngắn, file rỗng, file không tồn tại: nullptr.
     assert(!ImportObj("v nan 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n"));
-    assert(!ImportObj("v 0 0 0\nv 1 0 0\nf 1 2\n"));
+    assert(!ImportObj("v nan 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\nf 2 3\n"));
     assert(!ImportObj(""));
     assert(!Model::ObjSceneImporter().ImportScene("does/not/exist.obj", 1000));
 
@@ -1020,6 +1040,211 @@ static void TestObjImportSpider()
     std::cout << "  -> OBJ spider PASS!\n";
 }
 
+static void TestObjImportDamagedLines()
+{
+    // Dòng "v" thiếu số hoặc có chữ: vẫn giữ chỗ trong danh sách, là một đỉnh không hữu hạn.
+    const std::string good = "v 0 0 0\nv 1 0 0\nv 0 1 0\n";
+    for (const char* bad : {"v 1 2\n", "v\n", "v 1 x 3\n", "v 1 2 3 red\n"})
+    {
+        const auto document = Read(good + bad + "v 2 2 2\n");
+        assert(document.Positions.size() == 5 && std::isnan(document.Positions[3].x));
+        assert(document.Positions[4] == glm::vec3(2.0f) && document.Colors.empty());
+        assert(document.Warnings.size() == 1 && document.Warnings[0].find("'v' line") != std::string::npos);
+    }
+    const auto colored = Read("v 0 0 0 1 0 0\nv 1 2\n");
+    assert(colored.Colors.size() == 2 && colored.IsColored.size() == 2 && !colored.IsColored[1]);
+    // Không còn đỉnh nào đọc được thì từ chối. "vt", "vn" hỏng vẫn từ chối.
+    assert(IsRefused("v 1 2\nv a b c\n"));
+    assert(IsRefused(good + "vt x\n") && IsRefused(good + "vn 1 x 0\n"));
+
+    const auto scene = ImportObj(good + "v 1 2\nf 1 2 4\nf 1 2 3\n");
+    assert(OnlyObjMesh(scene).Data.Indices.size() == 3 && HasWarning(*scene, "not a finite number"));
+    assert(!ImportObj(good + "v 1 2\nf 1 2 4\n"));
+
+    // Chữ thừa sau "s".
+    for (const char* line : {"s 1 2\n", "s off now\n"})
+    {
+        const auto document = Read(good + line);
+        assert(document.Warnings.size() == 1 && document.Warnings[0].find("'s' line") != std::string::npos);
+    }
+    assert(Read(good + "s 1\ns off\n").Warnings.empty());
+
+    // "+-1" không phải chỉ số.
+    assert(IsRefused(good + "f +-1 2 3\n") && IsRefused(good + "f 1/+-1 2 3\n"));
+    assert(IsRefused(good + "f 1//+-1 2 3\n") && !IsRefused(good + "f +1 2 3\n"));
+
+    // Chữ lấy từ file trong cảnh báo: UTF-8 giữ nguyên, byte khác đọc theo Latin-1, chỉ ký tự điều khiển thành "?".
+    const auto quoted = [&](const std::string& keyword) {
+        const auto document = Read(good + keyword + " 1\n");
+        assert(document.Warnings.size() == 1);
+        return document.Warnings[0];
+    };
+    assert(quoted("c\xC3\xA1i") == "'c\xC3\xA1i' lines are not read");
+    assert(quoted("\xE9t\xE9") == "'\xC3\xA9t\xC3\xA9' lines are not read");
+    assert(quoted("a\x01\x7F\x85z") == "'a???z' lines are not read");
+    // Cắt ở ranh giới ký tự: "a" và 15 chữ hai byte là 31 byte, chữ thứ 16 không vừa 32.
+    std::string accents = "a";
+    for (int i = 0; i < 20; ++i) accents += "\xC3\xA9";
+    assert(quoted(accents) == "'" + accents.substr(0, 31) + "' lines are not read");
+
+    // "vn" bằng 0 hoặc không hữu hạn được thay, một cảnh báo.
+    const std::string up = "vn 0 0 0\nvn nan 0 1\n";
+    for (const char* faces : {"f 1//1 2//2 3//1\nf 1//1 2//1 3//2\n", "s 1\nf 1//1 2//2 3//1\nf 1//1 2//1 3//2\n"})
+    {
+        const auto replaced = ImportObj(good + up + faces);
+        const CoreEngine::MeshData& data = OnlyObjMesh(replaced).Data;
+        assert(HasNormalAt(data, 0, {0, 0, 1}) && HasNormalAt(data, 1, {0, 0, 1}));
+        assert(replaced->Warnings.size() == 1 && HasWarning(*replaced, "zero or not a finite number"));
+    }
+    // Trong nhóm làm mượt, góc có "vn" hỏng nhận normal tính được và dùng chung đỉnh.
+    const auto smoothed = ImportObj(good + up + "s 1\nf 1//1 2//2 3//1\nf 1//1 2//1 3//2\n");
+    assert(OnlyObjMesh(smoothed).Data.Positions.size() == 3);
+
+    // Làm mượt đi qua hai node "o": normal ở cạnh chung là tổng của hai mặt.
+    const auto apart = ImportObj(good + "v 0 0 1\ns 1\no first\nf 1 2 3\no second\nf 1 4 2\n");
+    assert(apart->Nodes.size() == 3);
+    const glm::vec3 shared = glm::normalize(glm::vec3(0.0f, 1.0f, 1.0f));
+    for (size_t i = 1; i < 3; ++i)
+    {
+        const CoreEngine::MeshData& data = apart->Nodes[i].Meshes.at(0).Data;
+        assert(Vec3Equal(data.Normals[data.Indices[0]], shared));
+    }
+    std::cout << "  -> OBJ damaged lines PASS!\n";
+}
+
+// Từ chối đúng vật liệu nào, hai lần: ảnh ghép không tạo được.
+class NoPackedResources : public ImageResources
+{
+public:
+    CoreEngine::ITexture* CreateTextureFromMemory(
+        const unsigned char*, unsigned int, CoreEngine::TextureColorSpace, const CoreEngine::TextureConfiguration&
+    ) override
+    {
+        return nullptr;
+    }
+};
+
+static void TestObjImportFileNames()
+{
+    const std::string red = "newmtl red\nKd 1 0 0\n";
+    const std::string green = "newmtl green\nKd 0 1 0\n";
+    const auto isRed = [](const Model::ImportedScene& scene) {
+        return MaterialOf(scene, "red").BaseColor == glm::vec4(1.0f, 0.0f, 0.0f, 1.0f);
+    };
+    // Tên trong dấu nháy: bỏ một cặp nháy khi không có file mang đúng tên đã ghi.
+    for (const char* line : {"mtllib \"my lib.mtl\"\n", "mtllib \"Z:/other place/my lib.mtl\"\n"})
+    {
+        const auto quoted = ImportMaterials({"red"}, "", {{"my lib.mtl", red}}, nullptr, line);
+        assert(isRed(*quoted) && quoted->Warnings.empty());
+    }
+    for (const char* line : {"mtllib \"a.mtl\" \"b c.mtl\"\n", "mtllib a.mtl \"b c.mtl\"\n"})
+    {
+        const auto two = ImportMaterials({"red", "green"}, "", {{"a.mtl", red}, {"b c.mtl", green}}, nullptr, line);
+        assert(isRed(*two) && MaterialOf(*two, "green").BaseColor == glm::vec4(0, 1, 0, 1) && two->Warnings.empty());
+    }
+
+    const std::string png = SolidPng(10, 200, 30);
+    ImageResources resources;
+    const auto maps = ImportMaterials(
+        {"a", "b", "c"},
+        "newmtl a\nmap_Kd \"a.png\"\nnewmtl b\nmap_Kd -clamp ON \"my t.png\"\nnewmtl c\nmap_Kd \"gone.png\"\n",
+        {{"a.png", png}, {"my t.png", png}},
+        &resources
+    );
+    assert(maps && SourceOf(*maps, MaterialOf(*maps, "a").BaseColorTexture).ends_with("/a.png"));
+    const CoreEngine::ITexture* clamped = MaterialOf(*maps, "b").BaseColorTexture;
+    assert(SourceOf(*maps, clamped).ends_with("/my t.png"));
+    assert(Configured(clamped).Applied.WrapSMethod == CoreEngine::WrapMethod::ClampToEdge);
+    assert(maps->Warnings.size() == 1 && HasWarning(*maps, "'c': the image"));
+
+    // Dòng mtllib có ".." qua thư mục không có thật là hai tên, không phải một đường dẫn: tên thiếu được báo.
+    const auto partly = ImportMaterials({"green"}, "", {{"b.mtl", green}}, nullptr, "mtllib missing sub/../b.mtl\n");
+    assert(MaterialOf(*partly, "green").BaseColor == glm::vec4(0, 1, 0, 1));
+    assert(partly->Warnings.size() == 1 && HasWarning(*partly, "'missing' is not found"));
+
+    // Đường dẫn map là thư mục: như không có ảnh.
+    ConfiguredResources anything;
+    const auto folders = ImportMaterials(
+        {"a", "b", "c"},
+        "newmtl a\nmap_Kd d.png\nnewmtl b\nbump d.png\nnewmtl c\nmap_Pm d.png\n",
+        {{"d.png/inner", "x"}},
+        &anything
+    );
+    assert(folders && !MaterialOf(*folders, "a").BaseColorTexture && !MaterialOf(*folders, "b").NormalTexture);
+    assert(!std::get<Model::ImportedPbr>(MaterialOf(*folders, "c").Shading).MetallicRoughnessTexture);
+    assert(folders->Textures.empty() && CountWarnings(*folders, "can't be read") == 3);
+
+    const std::string metal = SolidPng(200, 200, 200);
+    const std::string rough = SolidPng(100, 100, 100);
+    // Hai map lấy mẫu khác nhau: chỉ một cách dùng được, là của map metallic.
+    ImageResources samplers;
+    const auto mixed = ImportMaterials(
+        {"packed", "same"},
+        "newmtl packed\nmap_Pm -clamp on m.png\nmap_Pr r.png\nnewmtl same\nmap_Pm m.png\nmap_Pr -clamp on m.png\n",
+        {{"m.png", metal}, {"r.png", rough}},
+        &samplers
+    );
+    assert(mixed && CountWarnings(*mixed, "differ in '-clamp'") == 2 && mixed->Warnings.size() == 2);
+    const auto textureOf = [](const Model::ImportedScene& scene, const std::string& name) {
+        return std::get<Model::ImportedPbr>(MaterialOf(scene, name).Shading).MetallicRoughnessTexture;
+    };
+    const auto wrapOf = [&](const std::string& name) {
+        return Configured(textureOf(*mixed, name)).Applied.WrapSMethod;
+    };
+    assert(wrapOf("packed") == CoreEngine::WrapMethod::ClampToEdge);
+    assert(wrapOf("same") != CoreEngine::WrapMethod::ClampToEdge);
+
+    // Ảnh ghép không tạo được: mỗi vật liệu cần nó được nêu tên.
+    NoPackedResources noPack;
+    const auto failed = ImportMaterials(
+        {"a", "b"},
+        "newmtl a\nmap_Pm m.png\nmap_Pr r.png\nnewmtl b\nmap_Pm m.png\nmap_Pr r.png\n",
+        {{"m.png", metal}, {"r.png", rough}},
+        &noPack
+    );
+    assert(failed && HasWarning(*failed, "'a': the image") && HasWarning(*failed, "'b': the image"));
+    assert(!textureOf(*failed, "a") && !textureOf(*failed, "b"));
+
+    // Một map hỏng: map còn lại được ghép, và mỗi vật liệu được báo.
+    ImageResources halves;
+    const auto half = ImportMaterials(
+        {"a", "b"},
+        "newmtl a\nmap_Pm bad.png\nmap_Pr r.png\nnewmtl b\nmap_Pm bad.png\nmap_Pr r.png\nKd 0 0 0\n",
+        {{"bad.png", "x"}, {"r.png", rough}},
+        &halves
+    );
+    assert(half && textureOf(*half, "a") && textureOf(*half, "a") == textureOf(*half, "b"));
+    assert(HasWarning(*half, "'a': the image") && HasWarning(*half, "'b': the image") && half->Warnings.size() == 2);
+
+#ifdef _WIN32
+    // Hai cách viết của một file là một ảnh: đã ghép sẵn.
+    ImageResources cases;
+    const auto cased = ImportMaterials({"a"}, "newmtl a\nmap_Pm MR.png\nmap_Pr mr.png\n", {{"mr.png", metal}}, &cases);
+    assert(cased && textureOf(*cased, "a") && cases.FileRequests == 1 && cased->Warnings.empty());
+#endif
+
+    // Tên Latin-1 của thư viện và ảnh, trong thư mục có tên tiếng Việt.
+    const std::filesystem::path folder =
+        std::filesystem::temp_directory_path() / u8"InputProcessorObj v\u1EADt li\u1EC7u";
+    std::filesystem::remove_all(folder);
+    std::filesystem::create_directories(folder);
+    const auto write = [&](const std::filesystem::path& name, const std::string& bytes) {
+        std::ofstream stream(folder / name, std::ios::binary);
+        stream << bytes;
+        assert(stream);
+    };
+    write("model.obj", "mtllib mat\xE9.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nusemtl red\nf 1 2 3\n");
+    write(u8"mat\u00E9.mtl", "newmtl red\nKd 1 0 0\nmap_Kd caf\xE9.png\n");
+    write(u8"caf\u00E9.png", png);
+    ImageResources latin;
+    const auto accented = Model::ObjSceneImporter(&latin).ImportScene(ToUtf8(folder / "model.obj").c_str(), 1000);
+    assert(accented && accented->Warnings.empty());
+    assert(MaterialOf(*accented, "red").BaseColor == glm::vec4(1.0f, 0.0f, 0.0f, 1.0f));
+    assert(SourceOf(*accented, MaterialOf(*accented, "red").BaseColorTexture).ends_with("caf\xC3\xA9.png"));
+    std::filesystem::remove_all(folder);
+    std::cout << "  -> OBJ file names PASS!\n";
+}
+
 std::vector<TestCase> GetObjImportTests()
 {
     return {
@@ -1036,5 +1261,7 @@ std::vector<TestCase> GetObjImportTests()
         {"ObjImportPbr", TestObjImportPbr},
         {"ObjImportBumpMap", TestObjImportBumpMap},
         {"ObjImportSpider", TestObjImportSpider},
+        {"ObjImportDamagedLines", TestObjImportDamagedLines},
+        {"ObjImportFileNames", TestObjImportFileNames},
     };
 }

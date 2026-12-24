@@ -1,7 +1,10 @@
 #pragma once
 // Phần đọc chữ mà ObjReader và MtlReader dùng chung.
+#include <Model/Utf8Path.hpp>
+
 #include <algorithm>
 #include <cstddef>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -29,10 +32,27 @@ namespace Model {
 		return word;
 	}
 
-	// Chữ lấy từ file để đưa vào cảnh báo: ngắn, và chỉ ASCII vì file không chắc là UTF-8.
+	// Phần giữa một cặp dấu nháy kép bao quanh text; rỗng khi không có cặp đó.
+	inline std::optional<std::string_view> UnquoteObjText(std::string_view text) {
+		if (text.size() < 2 || text.front() != '"' || text.back() != '"') return std::nullopt;
+		return text.substr(1, text.size() - 2);
+	}
+
+	// Chữ lấy từ file để đưa vào cảnh báo: UTF-8 (file cũ có thể là Latin-1), tối đa 32 byte, ký tự điều khiển thành "?".
 	inline std::string QuoteObjText(std::string_view text) {
-		std::string quoted(text.substr(0, 32));
-		std::ranges::replace_if(quoted, [](char character) { return character < ' ' || character > '~'; }, '?');
+		const std::string utf8 = NameToUtf8(text);
+		size_t end = std::min<size_t>(utf8.size(), 32);
+		// Không cắt giữa một ký tự: lùi qua các byte 10xxxxxx.
+		while (end > 0 && end < utf8.size() && (static_cast<unsigned char>(utf8[end]) & 0xC0) == 0x80) --end;
+		std::string quoted;
+		for (size_t i = 0; i < end; ++i) {
+			const auto byte = static_cast<unsigned char>(utf8[i]);
+			// U+0080..U+009F là C2 80..C2 9F.
+			const bool isHighControl = byte == 0xC2 && static_cast<unsigned char>(utf8[i + 1]) < 0xA0;
+			if (byte < 0x20 || byte == 0x7F || isHighControl) quoted += '?';
+			else quoted += utf8[i];
+			if (isHighControl) ++i;
+		}
 		return quoted;
 	}
 

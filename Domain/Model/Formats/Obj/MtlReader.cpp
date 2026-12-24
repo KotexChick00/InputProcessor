@@ -156,7 +156,7 @@ namespace Model {
 				const std::string_view written = NextObjWord(after);
 				const std::string option = ToLowerAscii(written);
 				if (option == "-clamp") {
-					const std::string_view value = NextObjWord(after);
+					const std::string value = ToLowerAscii(NextObjWord(after));
 					texture.Clamp = value == "on";
 					if (value != "on" && value != "off") WarnOption(written);
 				} else if (option == "-bm") {

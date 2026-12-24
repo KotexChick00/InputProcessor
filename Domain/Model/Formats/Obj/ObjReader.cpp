@@ -40,6 +40,8 @@ namespace Model {
 		class Parser {
 		public:
 			ObjDocument Read(std::span<const std::byte> bytes) {
+				// Byte NUL ở cuối file (bộ đệm ghi thừa) không đáng gì.
+				while (!bytes.empty() && bytes.back() == std::byte{ 0 }) bytes = bytes.first(bytes.size() - 1);
 				if (std::ranges::find(bytes, std::byte{ 0 }) != bytes.end()) {
 					throw ObjError("it is not a text file");
 				}
@@ -47,7 +49,7 @@ namespace Model {
 				std::string_view line;
 				while (lines.Next(line)) ReadLine(line);
 
-				if (mResult.Positions.empty()) throw ObjError("it has no vertex");
+				if (!mHasPosition) throw ObjError("it has no vertex");
 				if (mHighestPosition > mResult.Positions.size()) ThrowMissingPosition();
 				if (mHighestCoordinate > mResult.Coordinates.size() || mHighestNormal > mResult.Normals.size()) {
 					DropMissingAttributes();
@@ -92,16 +94,26 @@ namespace Model {
 				}
 			}
 
-			// Các số của một dòng v, vt hay vn: N số đầu vào values, trả về số lượng có trên dòng.
+			// Các số của một dòng v, vt hay vn: N số đầu vào values, count là số lượng có trên dòng. Trả về từ đầu tiên
+			// không phải số (đọc dừng ở đó), rỗng khi không có.
 			template <size_t N>
-			static size_t ReadNumbers(std::string_view rest, std::array<float, N>& values) {
-				size_t count = 0;
+			static std::string_view ReadNumbers(std::string_view rest, std::array<float, N>& values, size_t& count) {
+				count = 0;
 				for (std::string_view word = NextObjWord(rest); !word.empty(); word = NextObjWord(rest)) {
 					const std::optional<double> number = ParseLenientNumber(word);
-					if (!number) throw ObjError(std::format("'{}' is not a number", QuoteObjText(word)));
+					if (!number) return word;
 					if (count < N) values[count] = NarrowToFloat(*number);
 					++count;
 				}
+				return {};
+			}
+
+			// Của dòng vt, vn: chữ không phải số thì từ chối file.
+			template <size_t N>
+			static size_t RequireNumbers(std::string_view rest, std::array<float, N>& values) {
+				size_t count = 0;
+				const std::string_view bad = ReadNumbers(rest, values, count);
+				if (!bad.empty()) throw ObjError(std::format("'{}' is not a number", QuoteObjText(bad)));
 				return count;
 			}
 
@@ -111,10 +123,20 @@ namespace Model {
 
 			void ReadPosition(std::string_view rest) {
 				std::array<float, 6> values{};
-				const size_t count = ReadNumbers(rest, values);
-				if (count < 3) throw ObjError("a 'v' line has too few numbers");
-				if (count == 4 && values[3] != 1.0f) Warn("the weight of a vertex is not applied");
-				if (count == 5 || count > 6) Warn("extra values on a 'v' line are skipped");
+				size_t count = 0;
+				if (ReadNumbers(rest, values, count).empty() && count >= 3) {
+					mHasPosition = true;
+					if (count == 4 && values[3] != 1.0f) Warn("the weight of a vertex is not applied");
+					if (count == 5 || count > 6) Warn("extra values on a 'v' line are skipped");
+				} else {
+					// Giữ chỗ trong danh sách, để chỉ số của các đỉnh sau không lệch: đỉnh không hữu hạn, mặt dùng nó bị bỏ.
+					Warn(
+						"a 'v' line without three numbers or with something else is not read, so faces that use it are "
+						"skipped"
+					);
+					values.fill(std::numeric_limits<float>::quiet_NaN());
+					count = 3;
+				}
 				CheckRoom(mResult.Positions, MaxPositions);
 				mResult.Positions.emplace_back(values[0], values[1], values[2]);
 
@@ -137,7 +159,7 @@ namespace Model {
 
 			void ReadCoordinate(std::string_view rest) {
 				std::array<float, 3> values{};
-				const size_t count = ReadNumbers(rest, values);
+				const size_t count = RequireNumbers(rest, values);
 				if (count < 1) throw ObjError("a 'vt' line has no number");
 				if (count > 3) Warn("extra values on a 'vt' line are skipped");
 				CheckRoom(mResult.Coordinates, MaxAttributes);
@@ -146,7 +168,7 @@ namespace Model {
 
 			void ReadNormal(std::string_view rest) {
 				std::array<float, 3> values{};
-				const size_t count = ReadNumbers(rest, values);
+				const size_t count = RequireNumbers(rest, values);
 				if (count < 3) throw ObjError("a 'vn' line has too few numbers");
 				if (count > 3) Warn("extra values on a 'vn' line are skipped");
 				CheckRoom(mResult.Normals, MaxAttributes);
@@ -157,7 +179,9 @@ namespace Model {
 			// nguyên đó không trỏ tới đâu: 0, trước đầu danh sách, hoặc quá limit. Số dương có thể trỏ tới phần tử khai
 			// báo sau: highest giữ số lớn nhất để kiểm khi đọc xong.
 			static std::optional<size_t> ReadIndex(std::string_view text, size_t count, size_t limit, size_t& highest) {
-				const std::string_view digits = text.starts_with('+') ? text.substr(1) : text;
+				// "+-1" giữ nguyên dấu "+", nên from_chars không đọc được.
+				const std::string_view digits =
+					text.starts_with('+') && !text.starts_with("+-") ? text.substr(1) : text;
 				std::int64_t index = 0;
 				const auto [end, error] = std::from_chars(digits.data(), digits.data() + digits.size(), index);
 				if (error == std::errc::invalid_argument || end != digits.data() + digits.size()) {
@@ -242,14 +266,16 @@ namespace Model {
 			void ReadSmoothing(std::string_view rest) {
 				const std::string_view word = NextObjWord(rest);
 				mSmoothing = 0;
-				if (word == "off") return;
-				std::uint32_t group = 0;
-				const auto [end, error] = std::from_chars(word.data(), word.data() + word.size(), group);
-				if (error != std::errc() || end != word.data() + word.size()) {
-					Warn("an 's' line that is not a number or 'off' is read as 'off'");
-					return;
+				if (word != "off") {
+					std::uint32_t group = 0;
+					const auto [end, error] = std::from_chars(word.data(), word.data() + word.size(), group);
+					if (error != std::errc() || end != word.data() + word.size()) {
+						Warn("an 's' line that is not a number or 'off' is read as 'off'");
+						return;
+					}
+					mSmoothing = group;
 				}
-				mSmoothing = group;
+				if (!TrimObjText(rest).empty()) Warn("extra words on an 's' line are skipped");
 			}
 
 			ObjDocument mResult;
@@ -265,6 +291,7 @@ namespace Model {
 			size_t mHighestCoordinate = 0;
 			size_t mHighestNormal = 0;
 			bool mHasMissingAttribute = false; // có góc trỏ tới vt hay vn mà file không có
+			bool mHasPosition = false; // có dòng "v" đọc được
 		};
 	}
 

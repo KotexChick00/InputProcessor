@@ -20,10 +20,39 @@ namespace Model {
 			return std::filesystem::is_regular_file(path, error);
 		}
 
-		// Có file mang đúng tên này trong directory. Windows bỏ "x/.." mà không xét x, nên "./a.mtl sub/../b.mtl" thành
-		// "b.mtl": thư mục đứng trước mỗi ".." phải có thật.
-		bool IsLiteralFile(const std::filesystem::path& directory, const std::filesystem::path& name) {
-			if (!IsFile(directory / name)) return false;
+		// Hai đường dẫn chỉ cùng một file, dù viết khác (trên Windows: "MR.png" và "mr.png").
+		bool IsSameFile(const std::string& first, const std::string& second) {
+			std::error_code error;
+			return first == second || std::filesystem::equivalent(PathFromUtf8(first), PathFromUtf8(second), error);
+		}
+
+		// Các từ của một dòng mtllib; phần trong cặp dấu nháy kép là một từ, dù có dấu cách.
+		std::vector<std::string> SplitLibraryLine(std::string_view line) {
+			std::vector<std::string> words;
+			for (std::string_view rest = TrimObjText(line); !rest.empty(); rest = TrimObjText(rest)) {
+				const size_t quote = rest.front() == '"' ? rest.find('"', 1) : std::string_view::npos;
+				if (quote != std::string_view::npos && (quote + 1 == rest.size() || IsObjSpace(rest[quote + 1]))) {
+					words.emplace_back(rest.substr(0, quote + 1));
+					rest.remove_prefix(quote + 1);
+				} else {
+					words.emplace_back(NextObjWord(rest));
+				}
+			}
+			return words;
+		}
+
+		// File mà name (như file OBJ hay MTL ghi) chỉ tới. Tên trong dấu nháy được tìm không nháy khi không có file mang
+		// đúng tên đã ghi.
+		std::filesystem::path FindFile(const std::filesystem::path& directory, const std::string& name) {
+			std::filesystem::path file = PathFromUtf8(TexturePathResolver::Resolve(directory, name));
+			if (const auto unquoted = UnquoteObjText(name); unquoted && !IsFile(file)) {
+				file = PathFromUtf8(TexturePathResolver::Resolve(directory, std::string(*unquoted)));
+			}
+			return file;
+		}
+
+		// Windows bỏ "x/.." mà không xét x: thư mục đứng trước mỗi ".." của name phải có thật.
+		bool HasRealParents(const std::filesystem::path& directory, const std::filesystem::path& name) {
 			std::filesystem::path before = directory;
 			std::error_code error;
 			for (const std::filesystem::path& part : name) {
@@ -35,6 +64,7 @@ namespace Model {
 
 		// Đuôi ".mtl", không phân biệt hoa thường.
 		bool IsLibraryName(std::string_view word) {
+			word = UnquoteObjText(word).value_or(word);
 			constexpr std::string_view Extension = ".mtl";
 			return word.size() >= Extension.size()
 				&& std::ranges::equal(
@@ -96,15 +126,14 @@ namespace Model {
 	}
 
 	std::vector<std::string> ObjMaterialBuilder::LibraryNames(const std::string& line) const {
-		std::vector<std::string> words;
-		std::string_view rest = line;
-		for (std::string_view word = NextObjWord(rest); !word.empty(); word = NextObjWord(rest)) {
-			words.emplace_back(word);
-		}
-		if (words.size() <= 1 || IsLiteralFile(mDirectory, PathFromUtf8(NameToUtf8(line)))) return { line };
+		std::vector<std::string> words = SplitLibraryLine(line);
+		const std::filesystem::path whole = PathFromUtf8(NameToUtf8(line));
+		const bool hasRealParents = HasRealParents(mDirectory, whole);
+		// Có file mang đúng tên là cả dòng trong thư mục của file OBJ.
+		if (words.size() <= 1 || (hasRealParents && IsFile(mDirectory / whole))) return { line };
 		// Đường dẫn gãy được tìm theo tên file cuối dòng: dòng nhiều tên mà coi là một thì các tên trước mất mà
 		// không có cảnh báo. Nên chỉ coi là một khi không quá một từ mang đuôi ".mtl".
-		if (std::ranges::count_if(words, IsLibraryName) <= 1
+		if (hasRealParents && std::ranges::count_if(words, IsLibraryName) <= 1
 			&& IsFile(PathFromUtf8(TexturePathResolver::Resolve(mDirectory, line)))) {
 			return { line };
 		}
@@ -112,7 +141,7 @@ namespace Model {
 	}
 
 	bool ObjMaterialBuilder::ReadLibrary(const std::string& name) {
-		const std::filesystem::path file = PathFromUtf8(TexturePathResolver::Resolve(mDirectory, name));
+		const std::filesystem::path file = FindFile(mDirectory, name);
 		if (!IsFile(file)) return false;
 		std::error_code error;
 		// Đường dẫn thật: "a.mtl", "./a.mtl" và "A.MTL" trên Windows là một file.
@@ -237,57 +266,87 @@ namespace Model {
 	) {
 		std::optional<Map> metallic = Find(source.MetallicMap, folder);
 		std::optional<Map> roughness = Find(source.RoughnessMap, folder);
-		if (metallic && roughness && metallic->Path == roughness->Path) {
+		// Hai map khác cách lấy mẫu mà chỉ thành một texture.
+		const auto warnSamplers = [&] {
+			if (metallic && roughness && !(metallic->Sampler == roughness->Sampler)) {
+				Warn(
+					std::format(
+						"material '{}': its metallic and roughness maps differ in '-clamp', so the one of the metallic map "
+						"is used for both",
+						name
+					)
+				);
+			}
+		};
+		if (metallic && roughness && IsSameFile(metallic->Path, roughness->Path)) {
 			// Cùng một ảnh: coi là đã ghép sẵn (roughness ở G, metallic ở B).
+			warnSamplers();
 			pbr.MetallicRoughnessTexture = Load(metallic, CoreEngine::TextureColorSpace::Linear, name);
 			if (pbr.MetallicRoughnessTexture) pbr.Metallic = pbr.Roughness = 1.0f;
 			return;
 		}
-		// Bỏ ảnh không giải mã được, ghép phần còn lại.
-		for (std::optional<Map>* map : { &metallic, &roughness }) {
-			if (*map && !IsReadable((*map)->Path)) {
-				WarnUnreadable(name, (*map)->Path);
-				map->reset();
-			}
-		}
 		if (!metallic && !roughness) return;
-		pbr.MetallicRoughnessTexture = Pack(metallic, roughness, name);
-		if (!pbr.MetallicRoughnessTexture) return;
+		const PackedImage* packed = &Pack(metallic, roughness);
+		if (packed->IsMetallicUnreadable || packed->IsRoughnessUnreadable) {
+			// Bỏ ảnh không giải mã được, ghép phần còn lại.
+			if (metallic && packed->IsMetallicUnreadable) {
+				WarnUnreadable(name, metallic->Path);
+				metallic.reset();
+			}
+			if (roughness && packed->IsRoughnessUnreadable) {
+				WarnUnreadable(name, roughness->Path);
+				roughness.reset();
+			}
+			if (!metallic && !roughness) return;
+			packed = &Pack(metallic, roughness);
+		}
+		warnSamplers();
+		if (!packed->Texture) {
+			if (!packed->Label.empty()) {
+				WarnUnreadable(name, packed->Label);
+			} else { // quá lớn, hoặc không ghi được
+				Warn(
+					std::format(
+						"material '{}': its metallic and roughness maps can't be combined into one image of at most {} "
+						"pixels on a side, so they are not used",
+						name,
+						MetallicRoughnessPacker::MaxSize
+					)
+				);
+			}
+			return;
+		}
+		pbr.MetallicRoughnessTexture = packed->Texture;
 		if (metallic) pbr.Metallic = 1.0f;
 		if (roughness) pbr.Roughness = 1.0f;
 	}
 
-	CoreEngine::ITexture* ObjMaterialBuilder::Pack(
-		const std::optional<Map>& metallic, const std::optional<Map>& roughness, const std::string& name
+	const ObjMaterialBuilder::PackedImage& ObjMaterialBuilder::Pack(
+		const std::optional<Map>& metallic, const std::optional<Map>& roughness
 	) {
 		const CoreEngine::TextureConfiguration sampler =
 			metallic ? metallic->Sampler : roughness.value_or(Map()).Sampler;
 		const auto [entry, isNew] = mPacked.try_emplace(
-			{ metallic ? metallic->Path : std::string(), roughness ? roughness->Path : std::string(), sampler }, nullptr
+			{ metallic ? metallic->Path : std::string(), roughness ? roughness->Path : std::string(), sampler }
 		);
-		if (!isNew) return entry->second;
+		PackedImage& image = entry->second;
+		if (!isNew) return image;
 
 		const auto packed = MetallicRoughnessPacker::Pack(
 			metallic ? &Bytes(metallic->Path) : nullptr, roughness ? &Bytes(roughness->Path) : nullptr
 		);
-		if (!packed) { // quá lớn, hoặc không ghi được
-			Warn(
-				std::format(
-					"material '{}': its metallic and roughness maps can't be combined into one image of at most {} "
-					"pixels on a side, so they are not used",
-					name,
-					MetallicRoughnessPacker::MaxSize
-				)
-			);
-			return nullptr;
+		if (!packed) {
+			// Chỉ giải mã lại khi ghép không được, để biết ảnh nào hỏng.
+			image.IsMetallicUnreadable = metallic && !MetallicRoughnessPacker::CanRead(Bytes(metallic->Path));
+			image.IsRoughnessUnreadable = roughness && !MetallicRoughnessPacker::CanRead(Bytes(roughness->Path));
+			return image;
 		}
-		const std::string label = std::format("metallic roughness image {}", mPacked.size() - 1);
-		entry->second = mResources->CreateTextureFromMemory(
+		image.Label = std::format("metallic roughness image {}", mPackedCount++);
+		image.Texture = mResources->CreateTextureFromMemory(
 			packed->data(), static_cast<unsigned int>(packed->size()), CoreEngine::TextureColorSpace::Linear, sampler
 		);
-		if (entry->second) Record(entry->second, label, packed, sampler);
-		else WarnUnreadable(name, label);
-		return entry->second;
+		if (image.Texture) Record(image.Texture, image.Label, packed, sampler);
+		return image;
 	} // NOLINT(clang-analyzer-cplusplus.NewDeleteLeaks): mResult.Textures còn giữ packed (shared_ptr)
 
 	std::optional<ObjMaterialBuilder::Map> ObjMaterialBuilder::Find(
@@ -296,7 +355,7 @@ namespace Model {
 		if (!texture || !mResources) return std::nullopt;
 		Map map;
 		// Gọn "./" và "..", để một ảnh chỉ có một đường dẫn.
-		map.Path = PathToUtf8(PathFromUtf8(TexturePathResolver::Resolve(folder, texture->File)).lexically_normal());
+		map.Path = PathToUtf8(FindFile(folder, texture->File).lexically_normal());
 		if (texture->Clamp) {
 			map.Sampler.WrapSMethod = map.Sampler.WrapTMethod = CoreEngine::WrapMethod::ClampToEdge;
 		}
@@ -309,7 +368,9 @@ namespace Model {
 	) {
 		if (!map) return nullptr;
 		const auto [entry, isNew] = mLoaded.try_emplace({ map->Path, colorSpace, map->Sampler }, nullptr);
-		if (isNew) {
+		std::error_code error;
+		// Thư mục mang tên ảnh: như không có ảnh.
+		if (isNew && !std::filesystem::is_directory(PathFromUtf8(map->Path), error)) {
 			entry->second = mResources->CreateTexture(map->Path, colorSpace, map->Sampler);
 			if (entry->second) Record(entry->second, map->Path, nullptr, map->Sampler);
 		}
@@ -330,7 +391,8 @@ namespace Model {
 
 	const std::vector<unsigned char>& ObjMaterialBuilder::Bytes(const std::string& path) {
 		const auto [entry, isNew] = mBytes.try_emplace(path);
-		if (isNew) {
+		// Đọc một thư mục như đọc file thì trên Linux ra cỡ khổng lồ.
+		if (isNew && IsFile(PathFromUtf8(path))) {
 			try {
 				const std::vector<std::byte> bytes = ReadFileBytes(PathFromUtf8(path));
 				const auto* begin = reinterpret_cast<const unsigned char*>(bytes.data());
@@ -345,12 +407,6 @@ namespace Model {
 	std::optional<bool> ObjMaterialBuilder::IsGray(const std::string& path) {
 		const auto [entry, isNew] = mIsGray.try_emplace(path);
 		if (isNew) entry->second = ImageFile::IsGray(Bytes(path));
-		return entry->second;
-	}
-
-	bool ObjMaterialBuilder::IsReadable(const std::string& path) {
-		const auto [entry, isNew] = mIsReadable.try_emplace(path);
-		if (isNew) entry->second = MetallicRoughnessPacker::CanRead(Bytes(path));
 		return entry->second;
 	}
 }
