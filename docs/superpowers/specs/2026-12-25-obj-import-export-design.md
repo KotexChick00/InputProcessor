@@ -94,7 +94,7 @@ Sửa:
 - Tên không phải UTF-8 được đọc theo Latin-1.
 - `v`: 3 số là vị trí; 4 số có `w` (bỏ, cảnh báo khi khác 1); 6 số trở lên là vị trí và màu, số thừa bị bỏ, có cảnh báo. Màu kẹp vào 0..1.
 - `vt u [v [w]]`: `v` thiếu là 0, `w` bỏ qua. `vn x y z`.
-- `f`: `v`, `v/vt`, `v//vn`, `v/vt/vn`. Chỉ số từ 1; số âm tính từ cuối danh sách tại dòng đó. Chỉ số dương được trỏ tới phần tử khai báo sau, miễn là có trong file.
+- `f`: `v`, `v/vt`, `v//vn`, `v/vt/vn`. Chỉ số từ 1; số âm tính từ cuối danh sách tại dòng đó. Chỉ số dương được trỏ tới phần tử khai báo sau, miễn là có trong file. Chỉ số `vt` hay `vn` không trỏ tới phần tử nào (0, ngoài khoảng, số âm quá đầu danh sách) được đọc như góc không ghi nó; cả file một cảnh báo.
 - `p`, `l`, đường và mặt cong: không đọc, có cảnh báo.
 - `call`, `csh`: không bao giờ thực hiện, có cảnh báo.
 - Từ khóa lạ: bỏ, cảnh báo một lần cho mỗi từ khóa.
@@ -104,7 +104,7 @@ Từ chối file khi:
 - Không có đỉnh nào.
 - Có byte NUL (file nhị phân hoặc UTF-16).
 - Dòng `v`, `vt`, `vn` thiếu số hoặc có chỗ không phải số.
-- Chỉ số bằng 0, ngoài khoảng, hoặc không phải số nguyên.
+- Chỉ số đỉnh bằng 0 hoặc ngoài khoảng; chỉ số của `v`, `vt` hay `vn` không phải số nguyên.
 - Hơn `UINT32_MAX` phần tử hoặc chỉ số.
 
 Đỉnh có tọa độ NaN hoặc vô cực: bỏ các mặt dùng nó, cảnh báo; không còn mặt nào thì từ chối. File có đỉnh mà không có mặt nào (đám mây điểm): mở được, một node không có mesh, cảnh báo.
@@ -197,7 +197,7 @@ Test mới ở `tests/engine_logic/ObjImportTests.cpp` và `ObjExportTests.cpp`,
 - `o`, `g`, cả hai, không có; tên lặp; `usemtl` qua nhóm; gộp đỉnh.
 - Normal từ file, theo nhóm làm mượt, phẳng; đa giác lồi và lõm; màu đỉnh.
 - Từng dòng của bảng vật liệu; Phong và PBR; `map_Bump` ảnh màu và ảnh xám; tùy chọn texture; tên có dấu cách; `mtllib` nhiều tên.
-- Ngoại biên: file rỗng; chỉ có comment; byte NUL; thiếu số; chỉ số 0 và ngoài khoảng; số rất lớn; NaN; đám mây điểm; mặt 2 đỉnh; thiếu `.mtl`; vật liệu không có; ảnh không có; tên không phải UTF-8; đường dẫn tiếng Việt; `call` và `csh`; vượt `maxEntities`.
+- Ngoại biên: file rỗng; chỉ có comment; byte NUL; thiếu số; chỉ số đỉnh 0 và ngoài khoảng; chỉ số `vt`, `vn` không trỏ tới đâu; số rất lớn; NaN; đám mây điểm; mặt 2 đỉnh; thiếu `.mtl`; vật liệu không có; ảnh không có; tên không phải UTF-8; đường dẫn tiếng Việt; `call` và `csh`; vượt `maxEntities`.
 - `spider.obj`: số mesh, số tam giác, vật liệu và texture giống `AssimpSceneImporter`.
 
 ### `ObjExport*`

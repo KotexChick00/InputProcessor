@@ -48,9 +48,12 @@ namespace Model {
 				while (lines.Next(line)) ReadLine(line);
 
 				if (mResult.Positions.empty()) throw ObjError("it has no vertex");
-				if (mHighestPosition > mResult.Positions.size() || mHighestCoordinate > mResult.Coordinates.size()
-					|| mHighestNormal > mResult.Normals.size()) {
-					throw ObjError("a face uses an index that the file does not have");
+				if (mHighestPosition > mResult.Positions.size()) ThrowMissingPosition();
+				if (mHighestCoordinate > mResult.Coordinates.size() || mHighestNormal > mResult.Normals.size()) {
+					DropMissingAttributes();
+				}
+				if (mHasMissingAttribute) {
+					Warn("texture coordinates or normals that a face names but the file does not have are not used");
 				}
 				return std::move(mResult);
 			}
@@ -150,26 +153,49 @@ namespace Model {
 				mResult.Normals.emplace_back(values[0], values[1], values[2]);
 			}
 
-			// Chỉ số của file (từ 1, số âm tính từ cuối danh sách đang có count phần tử) thành chỉ số từ 0. Số dương có
-			// thể trỏ tới phần tử khai báo sau: highest giữ số lớn nhất để kiểm khi đọc xong.
-			static size_t ReadIndex(std::string_view text, size_t count, size_t limit, size_t& highest) {
+			// Chỉ số của file (từ 1, số âm tính từ cuối danh sách đang có count phần tử) thành chỉ số từ 0. Rỗng khi số
+			// nguyên đó không trỏ tới đâu: 0, trước đầu danh sách, hoặc quá limit. Số dương có thể trỏ tới phần tử khai
+			// báo sau: highest giữ số lớn nhất để kiểm khi đọc xong.
+			static std::optional<size_t> ReadIndex(std::string_view text, size_t count, size_t limit, size_t& highest) {
 				const std::string_view digits = text.starts_with('+') ? text.substr(1) : text;
 				std::int64_t index = 0;
 				const auto [end, error] = std::from_chars(digits.data(), digits.data() + digits.size(), index);
-				if (error != std::errc() || end != digits.data() + digits.size() || index == 0) {
+				if (error == std::errc::invalid_argument || end != digits.data() + digits.size()) {
 					throw ObjError(std::format("'{}' is not an index", QuoteObjText(text)));
 				}
+				if (error == std::errc::result_out_of_range || index == 0) return std::nullopt;
 				if (index < 0) {
-					if (index < -static_cast<std::int64_t>(count)) {
-						throw ObjError("a face uses an index before the start of the list");
-					}
+					if (index < -static_cast<std::int64_t>(count)) return std::nullopt;
 					return count - static_cast<size_t>(-index);
 				}
-				if (static_cast<std::uint64_t>(index) > limit) {
-					throw ObjError("a face uses an index that the file does not have");
-				}
+				if (static_cast<std::uint64_t>(index) > limit) return std::nullopt;
 				highest = std::max(highest, static_cast<size_t>(index));
 				return static_cast<size_t>(index) - 1;
+			}
+
+			[[noreturn]] static void ThrowMissingPosition() {
+				throw ObjError("a face uses a vertex that the file does not have");
+			}
+
+			// Chỉ số vt hay vn của một góc; -1 khi nó không trỏ tới đâu, góc được đọc như không ghi.
+			std::int32_t ReadAttribute(std::string_view text, size_t count, size_t& highest) {
+				const std::optional<size_t> index = ReadIndex(text, count, MaxAttributes, highest);
+				if (index) return static_cast<std::int32_t>(*index);
+				mHasMissingAttribute = true;
+				return -1;
+			}
+
+			// vt, vn được trỏ trước khi khai báo chỉ kiểm được khi đã đọc xong.
+			void DropMissingAttributes() {
+				const auto drop = [this](std::int32_t& index, size_t count) {
+					if (index < 0 || static_cast<size_t>(index) < count) return;
+					index = -1;
+					mHasMissingAttribute = true;
+				};
+				for (ObjCorner& corner : mResult.Corners) {
+					drop(corner.Coordinate, mResult.Coordinates.size());
+					drop(corner.Normal, mResult.Normals.size());
+				}
 			}
 
 			// v, v/vt, v//vn hoặc v/vt/vn.
@@ -180,22 +206,19 @@ namespace Model {
 					throw ObjError("a corner of a face has too many '/'");
 				}
 				ObjCorner corner;
-				corner.Position = static_cast<std::uint32_t>(
-					ReadIndex(word.substr(0, first), mResult.Positions.size(), MaxPositions, mHighestPosition)
-				);
+				const std::optional<size_t> position =
+					ReadIndex(word.substr(0, first), mResult.Positions.size(), MaxPositions, mHighestPosition);
+				if (!position) ThrowMissingPosition();
+				corner.Position = static_cast<std::uint32_t>(*position);
 				if (first == std::string_view::npos) return corner;
 				const std::string_view coordinate = word.substr(first + 1, second - first - 1);
 				if (!coordinate.empty()) {
-					corner.Coordinate = static_cast<std::int32_t>(
-						ReadIndex(coordinate, mResult.Coordinates.size(), MaxAttributes, mHighestCoordinate)
-					);
+					corner.Coordinate = ReadAttribute(coordinate, mResult.Coordinates.size(), mHighestCoordinate);
 				}
 				if (second == std::string_view::npos) return corner;
 				const std::string_view normal = word.substr(second + 1);
 				if (!normal.empty()) {
-					corner.Normal = static_cast<std::int32_t>(
-						ReadIndex(normal, mResult.Normals.size(), MaxAttributes, mHighestNormal)
-					);
+					corner.Normal = ReadAttribute(normal, mResult.Normals.size(), mHighestNormal);
 				}
 				return corner;
 			}
@@ -241,6 +264,7 @@ namespace Model {
 			size_t mHighestPosition = 0;
 			size_t mHighestCoordinate = 0;
 			size_t mHighestNormal = 0;
+			bool mHasMissingAttribute = false; // có góc trỏ tới vt hay vn mà file không có
 		};
 	}
 

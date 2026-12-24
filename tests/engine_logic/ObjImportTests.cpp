@@ -414,7 +414,9 @@ static void TestObjImportReaderRefused()
           "v 0 0 0\nf 1 1 2\n",
           "v 0 0 0\nf -2 1 1\n",
           "v 0 0 0\nf 1.5 1 1\n",
-          "v 0 0 0\nf 1/1 1 1\n"})
+          "v 0 0 0\nf 1/a 1 1\n",
+          "v 0 0 0\nf 1//1.5 1 1\n",
+          "v 0 0 0\nf 1/+ 1 1\n"})
     {
         assert(IsRefused(bad));
     }
@@ -423,10 +425,8 @@ static void TestObjImportReaderRefused()
          {"v 0 0 0 x\n",
           "v 0 0 0\nvt\n",
           "v 0 0 0\nvn 0 0\n",
-          "v 0 0 0\nf 1//1 1 1\n",
           "v 0 0 0\nf /1 1 1\n",
           "v 0 0 0\nf 1/1/1/1 1 1\n",
-          "v 0 0 0\nvt 0\nf 1/-2 1 1\n",
           "v 0 0 0\nf 99999999999999999999 1 1\n",
           "v 0 0 0\nf -9223372036854775808 1 1\n",
           "v 0 0 0\nf 4294967297 1 1\n"})
@@ -434,6 +434,26 @@ static void TestObjImportReaderRefused()
         assert(IsRefused(bad));
     }
     assert(!IsRefused("v 0 0 0\nf 1/ 1// +1\n"));
+
+    // vt, vn mà file không có: góc được đọc như không ghi chúng, một cảnh báo cho cả file.
+    for (const char* missing :
+         {"v 0 0 0\nf 1/1 1 1\n",
+          "v 0 0 0\nf 1//1 1 1\n",
+          "v 0 0 0\nvt 0\nf 1/-2 1 1\n",
+          "v 0 0 0\nvn 0 0 1\nf 1//-2 1 1\n",
+          "v 0 0 0\nvt 0\nf 1/0 1 1\n",
+          "v 0 0 0\nvn 0 0 1\nf 1//0 1 1\n",
+          "v 0 0 0\nf 1/4294967297/99999999999999999999 1 1\n"})
+    {
+        const auto document = Read(missing);
+        assert(document.Corners[0].Coordinate == -1 && document.Corners[0].Normal == -1);
+        assert(document.Warnings.size() == 1);
+    }
+    // Góc đủ giữ chỉ số, kể cả trỏ tới phần tử khai báo sau; góc thiếu trong cùng file thì không.
+    const auto mixed = Read("v 0 0 0\nf 1/1/1 1/2/2 1/3/3\nvt 0\nvn 0 0 1\n");
+    assert(mixed.Corners[0].Coordinate == 0 && mixed.Corners[0].Normal == 0);
+    assert(mixed.Corners[1].Coordinate == -1 && mixed.Corners[1].Normal == -1);
+    assert(mixed.Corners[2].Coordinate == -1 && mixed.Corners[2].Normal == -1 && mixed.Warnings.size() == 1);
 
     // File chữ khác đổi đuôi thành .obj: mỗi dòng một "từ khóa" mới, số cảnh báo vẫn có hạn.
     std::string numbers = "v 0 0 0\n";
@@ -778,6 +798,38 @@ static void TestObjImportGeometry()
     const Model::ImportedMaterial& material = OnlyObjMesh(shared).Material;
     assert(std::holds_alternative<Model::ImportedPhong>(material.Shading));
     assert(material.BaseColor == glm::vec4(1.0f) && material.Sides == Model::FaceSides::Unspecified);
+
+    // vt, vn mà file không có: mesh như khi góc không ghi chúng.
+    {
+        const std::string triangle = "v 0 0 0\nv 1 0 0\nv 0 1 0\n";
+        const glm::vec3 up(0.0f, 0.0f, 1.0f);
+        const std::string warning = "names but the file does not have";
+
+        // Không có dòng vt, vn nào.
+        const auto none = ImportObj(triangle + "f 1/1/1 2/2/2 3/3/3\n");
+        const CoreEngine::MeshData& plain = OnlyObjMesh(none).Data;
+        assert(plain.Positions.size() == 3 && plain.Indices.size() == 3 && HasNormalAt(plain, 0, up));
+        assert(plain.TextureCoordinates.empty() && plain.Tangents.empty());
+        assert(none->Warnings.size() == 1 && HasWarning(*none, warning));
+
+        // Danh sách ngắn, số âm quá đầu, số 0: góc đủ và góc thiếu trong cùng một mesh.
+        const auto mixed = ImportObj(triangle + "vt 0.5 0.5\nvn 0 1 0\nf 1/1/1 2/2/2 3/-2/0\nf 1/1/1 3/9/-2 2/1/1\n");
+        const CoreEngine::MeshData& data = OnlyObjMesh(mixed).Data;
+        assert(data.Indices.size() == 6 && data.TextureCoordinates.size() == data.Positions.size());
+        assert(data.TextureCoordinates[data.Indices[0]] == glm::vec2(0.5f));
+        assert(data.TextureCoordinates[data.Indices[1]] == glm::vec2(0.0f));
+        assert(data.TextureCoordinates[data.Indices[2]] == glm::vec2(0.0f));
+        assert(data.Normals[data.Indices[0]] == glm::vec3(0.0f, 1.0f, 0.0f) && data.Normals[data.Indices[1]] == up);
+        assert(data.Indices[0] == data.Indices[3]);
+        assert(mixed->Warnings.size() == 1 && HasWarning(*mixed, warning));
+
+        // Trong nhóm làm mượt, góc thiếu vn nhận normal tính được và dùng chung đỉnh.
+        const auto smoothed = ImportObj(triangle + "s 1\nf 1//9 2//9 3//9\nf 1//9 2//9 3//9\n");
+        assert(OnlyObjMesh(smoothed).Data.Positions.size() == 3 && HasNormalAt(OnlyObjMesh(smoothed).Data, 1, up));
+
+        // Chỉ số đỉnh sai vẫn từ chối cả file.
+        assert(!ImportObj(triangle + "f 1/1 2/1 4/1\n"));
+    }
     std::cout << "  -> OBJ geometry PASS!\n";
 }
 
