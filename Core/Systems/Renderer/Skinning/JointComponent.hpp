@@ -11,6 +11,8 @@ namespace CoreEngine
     {
         Shared<const Skin> Skin;
         unsigned int Index = 0;
+
+        bool operator==(const JointBinding&) const = default;
     };
 
     // The joints a node is: it may be one of several skins. The mesh follows the node's world matrix, so renaming the node

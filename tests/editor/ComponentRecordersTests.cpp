@@ -5,13 +5,6 @@ using namespace CoreEngine;
 using namespace Editor;
 
 // A borrowed pointer of a component (a texture, a shader...): the tests only compare it.
-template <typename T>
-static T* GetPlaceholder()
-{
-    static int sPlace = 0;
-    return reinterpret_cast<T*>(&sPlace);
-}
-
 // Checks the recorder of T. Every edit sets one field to a value that neither a new component nor the start has, so a
 // field the recorder doesn't read or doesn't write fails here.
 template <typename T>
@@ -153,7 +146,17 @@ static void TestComponentRecordersRoundTrip()
             [](AnimatorComponent& animator) { animator.SetPlayOnStart(false); },
         }
     );
-    CHECK(ComponentRecorders::GetAll().size() == 10); // These and the material
+    CheckRecorder<SkinnedMeshComponent>(
+        "Skinned Mesh", {[](SkinnedMeshComponent& mesh) { mesh.SetSkin(std::make_shared<Skin>()); }}
+    );
+    CheckRecorder<JointComponent>(
+        "Joint",
+        {
+            [](JointComponent& joint) { joint.AddBinding({std::make_shared<Skin>(), 0}); },
+            [](JointComponent& joint) { joint.AddBinding({nullptr, 3}); },
+        }
+    );
+    CHECK(ComponentRecorders::GetAll().size() == 12); // These and the material
     CHECK(ComponentRecorders::Find("Transfor") == nullptr);
 }
 

@@ -1,6 +1,7 @@
 #include <Editor/Viewport/ViewportPicker.hpp>
 #include <Systems/Renderer/Components/CameraComponent.hpp>
 #include <Systems/Renderer/Components/MeshComponent.hpp>
+#include <Systems/Renderer/Skinning/SkinPose.hpp>
 #include <Systems/Transform/TransformComponent.hpp>
 #include <algorithm>
 #include <cmath>
@@ -21,11 +22,26 @@ namespace Editor
 
         Node* closest = nullptr;
         float closestDistance = std::numeric_limits<float>::max();
+        const CoreEngine::SkinPose pose = CoreEngine::SkinPose::Collect();
         root.Traverse([&](Node& node)
         {
             const CoreEngine::MeshComponent* mesh = node.GetComponent<CoreEngine::MeshComponent>();
             if (mesh == nullptr || !mesh->IsEnabled() || mesh->GetMeshData().IsEmpty())
             {
+                return;
+            }
+            const auto keepClosest = [&](float distance) {
+                if (distance >= 0.0f && distance < closestDistance)
+                {
+                    closestDistance = distance;
+                    closest = &node;
+                }
+            };
+            // A skinned mesh is where its joints put it: the world box of the pose
+            if (const std::optional<CoreEngine::WorldBox> posed = pose.FindWorldBox(*mesh))
+            {
+                const glm::vec3 reach = posed->HalfSize + glm::vec3(0.001f);
+                keepClosest(IntersectBox(origin, direction, posed->Center - reach, posed->Center + reach));
                 return;
             }
 
@@ -69,11 +85,7 @@ namespace Editor
                 }
                 distance = IntersectBox(origin, direction, worldMin - glm::vec3(0.001f), worldMax + glm::vec3(0.001f));
             }
-            if (distance >= 0.0f && distance < closestDistance)
-            {
-                closestDistance = distance;
-                closest = &node;
-            }
+            keepClosest(distance);
         });
         return closest;
     }

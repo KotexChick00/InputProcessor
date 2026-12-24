@@ -632,6 +632,53 @@ static void TestSceneHistoryFreesControllers()
     CHECK(last.expired());
 }
 
+// The mesh stays bound to its joints through what Undo does and through edits of the joints.
+static void TestSceneHistorySkin()
+{
+    {
+        RecordedScene scene;
+        const SkinnedStrip strip = MakeSkinnedStrip(*scene.Root);
+        strip.Turn(90);
+        CHECK(scene.Commit("Create"));
+        const auto isPosed = [&scene] {
+            glm::vec3 minimum;
+            glm::vec3 maximum;
+            return NodeBounds::GetWorldBounds(*scene.Root, minimum, maximum) &&
+                NearlyEqual(minimum, glm::vec3(-2, 0, 0)) && NearlyEqual(maximum, glm::vec3(.5f, 1.5f, 0));
+        };
+        CHECK(isPosed());
+
+        // A joint deleted and brought back
+        strip.Joint1->GetParent()->DestroyChild(strip.Joint1);
+        CHECK(scene.Commit("Delete") && !isPosed());
+        CHECK(scene.Undo() && isPosed());
+
+        // A joint renamed and moved under another node
+        Node* joint = scene.Root->FindChild("Joint1", true);
+        Node* model = scene.Root->FindChild("Model");
+        CHECK(joint != nullptr && model != nullptr);
+        if (joint == nullptr || model == nullptr)
+        {
+            return;
+        }
+        joint->SetName("Elbow");
+        CHECK(joint->SetParent(model) && scene.Commit("Move") && isPosed());
+        CHECK(scene.Undo() && isPosed() && scene.Redo() && isPosed());
+
+        // The components themselves removed and brought back
+        Node* mesh = scene.Root->FindChild("Mesh", true);
+        CHECK(mesh != nullptr);
+        if (mesh == nullptr)
+        {
+            return;
+        }
+        mesh->RemoveComponent<SkinnedMeshComponent>();
+        CHECK(scene.Commit("Remove") && !isPosed());
+        CHECK(scene.Undo() && isPosed());
+    }
+    ECS::Shutdown();
+}
+
 std::vector<TestCase> GetSceneHistoryTests()
 {
     return {
@@ -655,5 +702,6 @@ std::vector<TestCase> GetSceneHistoryTests()
         {"SceneHistoryRenameAnimatedNode", TestSceneHistoryRenameAnimatedNode},
         {"SceneHistoryAddKeyWhilePosing", TestSceneHistoryAddKeyWhilePosing},
         {"SceneHistoryFreesControllers", TestSceneHistoryFreesControllers},
+        {"SceneHistorySkin", TestSceneHistorySkin},
     };
 }

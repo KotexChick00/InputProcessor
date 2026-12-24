@@ -2,6 +2,7 @@
 #include <Systems/Renderer/Components/CameraComponent.hpp>
 #include <Systems/Renderer/Components/MeshComponent.hpp>
 #include <Systems/Renderer/Components/MeshConfigComponent.hpp>
+#include <Systems/Renderer/Skinning/SkinPose.hpp>
 #include <Systems/Transform/TransformComponent.hpp>
 #include <algorithm>
 #include <cmath>
@@ -134,9 +135,20 @@ namespace Editor
 
     bool SelectionBoundsGizmo::GetWorldCorners(const CoreEngine::Node& node, Corners& corners)
     {
+        const CoreEngine::SkinPose pose = CoreEngine::SkinPose::Collect();
         // Own mesh: its local box, placed by the node's model matrix (an oriented box).
         if (const MeshComponent* mesh = GetEnabledMesh(node))
         {
+            // Skinned: the world box of the pose, which the node's own matrix doesn't place
+            if (const std::optional<CoreEngine::WorldBox> posed = pose.FindWorldBox(*mesh))
+            {
+                for (unsigned int corner = 0; corner < 8; ++corner)
+                {
+                    corners[corner] =
+                        GetCorner(posed->Center - posed->HalfSize, posed->Center + posed->HalfSize, corner);
+                }
+                return true;
+            }
             glm::vec3 localMin;
             glm::vec3 localMax;
             GetLocalBounds(*mesh, localMin, localMax);
@@ -159,6 +171,13 @@ namespace Editor
             {
                 return;
             }
+            found = true;
+            if (const std::optional<CoreEngine::WorldBox> posed = pose.FindWorldBox(*childMesh))
+            {
+                minimum = glm::min(minimum, posed->Center - posed->HalfSize);
+                maximum = glm::max(maximum, posed->Center + posed->HalfSize);
+                return;
+            }
 
             glm::vec3 localMin;
             glm::vec3 localMax;
@@ -170,7 +189,6 @@ namespace Editor
                 minimum = glm::min(minimum, point);
                 maximum = glm::max(maximum, point);
             }
-            found = true;
         });
         if (!found)
         {

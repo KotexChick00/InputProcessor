@@ -141,11 +141,36 @@ static void TestFrameStatistics()
     CHECK(idle.GetFramesPerSecond() == 0.0f);
 }
 
+// A skinned mesh is picked where its joints put it, not where its bind pose or its own node are.
+static void TestViewportPickerSkinned()
+{
+    const glm::vec2 viewport(800.0f, 600.0f);
+    {
+        const Unique<Node> root = Node::Create("Scene");
+        const Node* cameraNode = MakeCamera(*root, {0, 1.5f, 10}, {0, 1.5f, 0}, viewport.x / viewport.y);
+        const CameraComponent& camera = *cameraNode->GetComponent<CameraComponent>();
+        const SkinnedStrip strip = MakeSkinnedStrip(*root);
+        const auto pick = [&](const glm::vec3& point) {
+            return ViewportPicker::Pick(*root, camera, ToScreen(camera, point, viewport), viewport);
+        };
+
+        CHECK(pick({0, 2.5f, 0}) == strip.Mesh);
+        strip.Turn(90);
+        CHECK(pick({-1.5f, 1, 0}) == strip.Mesh);
+        CHECK(pick({0, 2.5f, 0}) == nullptr);
+        // Without the skin the mesh is where its node is
+        strip.Mesh->GetComponent<SkinnedMeshComponent>()->Disable();
+        CHECK(pick({-1.5f, 1, 0}) == nullptr);
+    }
+    ECS::Shutdown();
+}
+
 std::vector<TestCase> GetViewportTests()
 {
     return {
         {"FrameStatistics", TestFrameStatistics},
         {"ViewportPicker", TestViewportPicker},
         {"ViewportPickerFromInside", TestViewportPickerFromInside},
+        {"ViewportPickerSkinned", TestViewportPickerSkinned},
     };
 }
