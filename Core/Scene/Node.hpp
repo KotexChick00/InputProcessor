@@ -8,6 +8,8 @@
 
 namespace CoreEngine
 {
+    class TransformComponent;
+
     // An object of the scene tree: it owns one actor (its components) and its children. A parent owns its
     // children, so destroying a node destroys its whole subtree. A child's TransformComponent is relative to
     // the transform of its nearest ancestor that has one (a node without a TransformComponent acts as identity).
@@ -109,9 +111,12 @@ namespace CoreEngine
         }
 
     private:
-        // The world matrix of the node's TransformComponent, nullopt without one.
-        std::optional<glm::mat4> CaptureWorldMatrix() const;
-        void RestoreWorldMatrix(const std::optional<glm::mat4>& world);
+        // Transforms and the world matrices they had.
+        using WorldMatrices = std::vector<std::pair<TransformComponent*, glm::mat4>>;
+        // Of what has to stay in place when the node gets another parent: the node's own TransformComponent, or without
+        // one (or with a disabled one) also the nearest ones below it.
+        void CaptureWorldMatrices(WorldMatrices& matrices);
+        static void RestoreWorldMatrices(const WorldMatrices& matrices);
         Unique<Node> ReleaseChild(Node* child);
 
     private:

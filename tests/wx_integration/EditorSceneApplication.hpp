@@ -141,6 +141,7 @@ public:
         }
         static const std::vector<void (EditorSceneApplication::*)()> Steps = {
             &EditorSceneApplication::CheckCreateMenu,
+            &EditorSceneApplication::CheckDoubleClickPresses,
             &EditorSceneApplication::CheckQuestionBeforeLosingTheScene,
             &EditorSceneApplication::CheckWhatChangesTheScene,
             &EditorSceneApplication::ChangeFieldInInspector,
@@ -212,6 +213,7 @@ public:
             &EditorSceneApplication::CheckUndoKeyDrag,
             &EditorSceneApplication::CheckUndoKeyPastAnother,
             &EditorSceneApplication::CheckKeyDraggedNowhere,
+            &EditorSceneApplication::CheckDoubleClickDragsKey,
             &EditorSceneApplication::CheckInterruptedKeyDrag,
             &EditorSceneApplication::CheckUndoAddKey,
             &EditorSceneApplication::CheckUndoClipLength,
@@ -243,6 +245,20 @@ public:
     }
 
 private:
+    // The second press of a fast double click, which Windows sends as a double-click event.
+    void CheckDoubleClickPresses()
+    {
+        auto* canvas = FindWindow<Editor::WxEditorViewportCanvas>(GetFrame());
+        wxMouseEvent press(wxEVT_RIGHT_DCLICK);
+        press.SetPosition(wxPoint(10, 10));
+        canvas->ProcessWindowEvent(press);
+        assert(mAnswers->GetMouse().CheckIsHeld(CoreEngine::MouseButton::Button2));
+        wxMouseEvent release(wxEVT_RIGHT_UP);
+        release.SetPosition(wxPoint(10, 10));
+        canvas->ProcessWindowEvent(release);
+        LoopWithMouse();
+    }
+
     static wxFrame* GetFrame()
     {
         auto* frame = dynamic_cast<wxFrame*>(wxTopLevelWindows.GetFirst()->GetData());
@@ -1443,6 +1459,18 @@ private:
             SendMouseToKeys(wxEVT_LEFT_UP, x);
             assert(GetTrack().GetKeyTime(0) == 0.004f && GetUndoName() == "Make Clip");
         }
+    }
+
+    // A key grabbed by the second press of a double click is dragged like after any press.
+    void CheckDoubleClickDragsKey()
+    {
+        ShowClipToEdit();
+        const int x = ClickFirstKey();
+        auto& timeline = GetControl<Editor::TimelineCtrl, Editor::AnimationPanel>();
+        SendMouse(timeline, wxEVT_LEFT_DCLICK, wxPoint(x, timeline.GetClientSize().y * 3 / 4));
+        SendMouseToKeys(wxEVT_MOTION, x + 100);
+        SendMouseToKeys(wxEVT_LEFT_UP, x + 100);
+        assert(GetTrack().GetKeyTime(0) > 0.05f && GetUndoName() == "Move Key");
     }
 
     // What ends the drag of a key other than the button.

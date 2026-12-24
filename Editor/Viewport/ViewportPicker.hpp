@@ -23,7 +23,8 @@ namespace Editor
         static bool WorldToScreen(const CoreEngine::CameraComponent& camera, const glm::vec3& point, const glm::vec2& viewportSize, glm::vec2& screen);
 
     private:
-        // Distance along the (normalized world) ray to the box, or a negative value when it misses.
+        // Distance along the (normalized world) ray to the box, to where it leaves the box when it starts inside, or a
+        // negative value when it misses.
         static float IntersectBox(const glm::vec3& origin, const glm::vec3& direction, const glm::vec3& boxMin, const glm::vec3& boxMax);
     };
 }

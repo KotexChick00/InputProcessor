@@ -129,7 +129,7 @@ Với `keepWorldTransform = true` (`Node::AddChild`, `SetParent`, `Detach`), v�
 Local_mới = World(cha_mới)⁻¹ · World_cũ
 ```
 
-(`TransformComponent::SetWorldMatrix`, các setter thế giới). Phép phân rã ngược ma trận thành TRS **bỏ shear** (xiên) vì TRS không biểu diễn được.
+(`TransformComponent::SetWorldMatrix`, các setter thế giới). Node không có `TransformComponent` (hoặc transform đang tắt) thì việc này áp cho các node con gần nhất có transform, nên cả cây con vẫn đứng yên. Phép phân rã ngược ma trận thành TRS **bỏ shear** (xiên) vì TRS không biểu diễn được.
 
 ### Tính lười có cờ bẩn và số phiên bản
 
@@ -364,7 +364,7 @@ Bấm chuột vào viewport phải ra được node ở dưới con trỏ (`Edit
 3. **Giao tia–AABB bằng phương pháp "slab"**: với mỗi trục, tia vào và ra khỏi hai mặt phẳng song song tại các tham số `t₁, t₂`. Giao tập hợp ba khoảng `[min(t₁,t₂), max(t₁,t₂)]`; có va chạm khi `tvào ≤ tra` và `tra ≥ 0`.
 4. Chọn mesh có `tvào` nhỏ nhất (gần nhất).
 
-Đơn giản và nhanh, nhưng chọn theo **hộp bao**, không theo từng tam giác, nên có thể chọn trúng ở góc trống của hộp.
+Đơn giản và nhanh, nhưng chọn theo **hộp bao**, không theo từng tam giác, nên có thể chọn trúng ở góc trống của hộp. Camera nằm trong hộp của một mesh (ví dụ một căn phòng) thì khoảng cách tới mesh đó tính tới chỗ tia ra khỏi hộp, nên vẫn chọn được đồ vật ở trong.
 
 Quy tắc **nhấp (không kéo)**: chọn chỉ khi nhấn rồi nhả mà chuột không dịch quá `ClickDragThreshold` (4 pixel; `mClickPending`, `mClickStart` trong `EditorApplication`), để thao tác kéo không vô tình đổi vùng chọn. Nhấn vào tay cầm gizmo thì bắt đầu kéo gizmo thay vì chọn.
 

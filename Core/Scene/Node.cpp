@@ -110,13 +110,17 @@ namespace CoreEngine
             return nullptr;
         }
 
-        const std::optional<glm::mat4> world = keepWorldTransform ? child->CaptureWorldMatrix() : std::nullopt;
+        WorldMatrices world;
+        if (keepWorldTransform)
+        {
+            child->CaptureWorldMatrices(world);
+        }
 
         Node* result = child.get();
         result->mParent = this;
         mChildren.push_back(std::move(child));
 
-        result->RestoreWorldMatrix(world);
+        RestoreWorldMatrices(world);
         return result;
     }
 
@@ -127,9 +131,13 @@ namespace CoreEngine
             return nullptr;
         }
 
-        const std::optional<glm::mat4> world = keepWorldTransform ? CaptureWorldMatrix() : std::nullopt;
+        WorldMatrices world;
+        if (keepWorldTransform)
+        {
+            CaptureWorldMatrices(world);
+        }
         Unique<Node> self = mParent->ReleaseChild(this);
-        RestoreWorldMatrix(world);
+        RestoreWorldMatrices(world);
         return self;
     }
 
@@ -155,13 +163,17 @@ namespace CoreEngine
             return true;
         }
 
-        const std::optional<glm::mat4> world = keepWorldTransform ? CaptureWorldMatrix() : std::nullopt;
+        WorldMatrices world;
+        if (keepWorldTransform)
+        {
+            CaptureWorldMatrices(world);
+        }
 
         Unique<Node> self = mParent->ReleaseChild(this);
         mParent = newParent;
         newParent->mChildren.push_back(std::move(self));
 
-        RestoreWorldMatrix(world);
+        RestoreWorldMatrices(world);
         return true;
     }
 
@@ -188,25 +200,27 @@ namespace CoreEngine
         }
     }
 
-    std::optional<glm::mat4> Node::CaptureWorldMatrix() const
+    void Node::CaptureWorldMatrices(WorldMatrices& matrices)
     {
-        const TransformComponent* transform = GetComponent<TransformComponent>();
-        if (transform == nullptr)
-        {
-            return std::nullopt;
-        }
-        return transform->GetModelMatrix();
-    }
-
-    void Node::RestoreWorldMatrix(const std::optional<glm::mat4>& world)
-    {
-        if (!world.has_value())
-        {
-            return;
-        }
         if (TransformComponent* transform = GetComponent<TransformComponent>())
         {
-            transform->SetWorldMatrix(*world);
+            matrices.emplace_back(transform, transform->GetModelMatrix());
+            if (transform->IsEnabled())
+            {
+                return; // What is below follows it
+            }
+        }
+        for (const Unique<Node>& child : mChildren)
+        {
+            child->CaptureWorldMatrices(matrices);
+        }
+    }
+
+    void Node::RestoreWorldMatrices(const WorldMatrices& matrices)
+    {
+        for (const auto& [transform, world] : matrices)
+        {
+            transform->SetWorldMatrix(world);
         }
     }
 

@@ -224,7 +224,9 @@ public:
             canvas->GetEventHandler()->ProcessEvent(resize);
             auto viewport = GetRenderer()->GetConfig().ViewPortOptions;
             assert(width == viewport.Width && height == viewport.Height && width > 0 && height > 0);
+            CheckNoJumpAfterFocusLoss();
         } else {
+            CheckDoubleClickPresses();
             wxKeyEvent key(wxEVT_KEY_DOWN);
             key.m_keyCode = WXK_F24;
             canvas->GetEventHandler()->ProcessEvent(key);
@@ -274,6 +276,44 @@ public:
     }
 
 private:
+    // The position from before the focus was lost is forgotten: the first move after it has nothing to be measured from.
+    void CheckNoJumpAfterFocusLoss()
+    {
+        wxMouseEvent move(wxEVT_MOTION);
+        move.SetPosition({200, 100});
+        canvas->GetEventHandler()->ProcessEvent(move);
+        assert(GetInput().MouseInput->GetDeltaX() == 0 && GetInput().MouseInput->GetDeltaY() == 0);
+        move.SetPosition({203, 101});
+        canvas->GetEventHandler()->ProcessEvent(move);
+        assert(GetInput().MouseInput->GetDeltaX() == 3 && GetInput().MouseInput->GetDeltaY() == 1);
+    }
+
+    // Windows sends the second press of a fast double click as a double-click event: it is a press all the same.
+    void CheckDoubleClickPresses()
+    {
+        using CoreEngine::MouseButton;
+        const std::pair<wxEventType, MouseButton> buttons[] = {
+            {wxEVT_LEFT_DCLICK, MouseButton::ButtonLeft},
+            {wxEVT_RIGHT_DCLICK, MouseButton::ButtonRight},
+            {wxEVT_MIDDLE_DCLICK, MouseButton::ButtonMiddle},
+        };
+        for (const auto& [type, button] : buttons)
+        {
+            wxMouseEvent press(type);
+            press.SetPosition({10, 10});
+            canvas->GetEventHandler()->ProcessEvent(press);
+            assert(GetInput().MouseInput->CheckIsHeld(button));
+            wxMouseEvent release(
+                type == wxEVT_LEFT_DCLICK ? wxEVT_LEFT_UP
+                    : type == wxEVT_RIGHT_DCLICK
+                    ? wxEVT_RIGHT_UP
+                    : wxEVT_MIDDLE_UP
+            );
+            release.SetPosition({10, 10});
+            canvas->GetEventHandler()->ProcessEvent(release);
+        }
+    }
+
     TrackingWindow* window;
     bool requestClose;
     wxFrame* frame = nullptr;

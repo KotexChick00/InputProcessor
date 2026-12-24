@@ -19,13 +19,24 @@ namespace CoreEngine
         AnimatablePropertyRegistry& operator=(const AnimatablePropertyRegistry&) = delete;
 
         // Registers the property name ("Component.Field") of type T, stored in the component TComponent:
-        // getter is T(const TComponent&), setter void(TComponent&, const T&).
+        // getter is T(const TComponent&), setter void(TComponent&, const T&). condition, when given, tells whether a node
+        // with the component has the property at all (IsAvailableOn).
         // Returns it, or nullptr (logged) when the name is already taken.
         template <typename TComponent, typename T, typename TGetter, typename TSetter>
-        const TypedAnimatableProperty<T>* Register(std::string name, TGetter&& getter, TSetter&& setter)
+        const TypedAnimatableProperty<T>* Register(
+            std::string name,
+            TGetter&& getter,
+            TSetter&& setter,
+            ComponentProperty<TComponent, T>::Condition condition = {}
+        )
         {
             using Property = ComponentProperty<TComponent, T>;
-            Unique<Property> property = std::make_unique<Property>(std::move(name), typename Property::Getter(std::forward<TGetter>(getter)), typename Property::Setter(std::forward<TSetter>(setter)));
+            Unique<Property> property = std::make_unique<Property>(
+                std::move(name),
+                typename Property::Getter(std::forward<TGetter>(getter)),
+                typename Property::Setter(std::forward<TSetter>(setter)),
+                std::move(condition)
+            );
             const Property* added = property.get();
             return Add(std::move(property)) ? added : nullptr;
         }

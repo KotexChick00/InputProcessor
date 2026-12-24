@@ -13,15 +13,21 @@ namespace CoreEngine
     public:
         using Getter = std::function<T(const TComponent&)>;
         using Setter = std::function<void(TComponent&, const T&)>;
+        using Condition = std::function<bool(const TComponent&)>;
 
-        ComponentProperty(std::string name, Getter getter, Setter setter)
+        ComponentProperty(std::string name, Getter getter, Setter setter, Condition condition = {})
             : TypedAnimatableProperty<T>(std::move(name))
             , mGetter(std::move(getter))
             , mSetter(std::move(setter))
+            , mCondition(std::move(condition))
         {
         }
 
-        bool IsAvailableOn(const Node& node) const override { return node.GetComponent<TComponent>() != nullptr; }
+        bool IsAvailableOn(const Node& node) const override
+        {
+            const TComponent* component = node.GetComponent<TComponent>();
+            return component != nullptr && (!mCondition || mCondition(*component));
+        }
 
         bool Get(const Node& node, T& value) const override
         {
@@ -48,5 +54,6 @@ namespace CoreEngine
     private:
         Getter mGetter;
         Setter mSetter;
+        Condition mCondition;
     };
 }

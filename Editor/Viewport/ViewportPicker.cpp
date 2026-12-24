@@ -134,6 +134,8 @@ namespace Editor
                 return -1.0f;
             }
         }
-        return tMin;
+        // From inside the box the distance is to where the ray leaves it: at 0 the box of a room would hide all that
+        // is in the room.
+        return tMin > 0.0f ? tMin : tMax;
     }
 }

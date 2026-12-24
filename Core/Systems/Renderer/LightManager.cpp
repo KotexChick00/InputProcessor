@@ -172,7 +172,13 @@ namespace CoreEngine
             spot.Shadow.x = static_cast<float>(caster.Slot);
         }
 
-        const bool hasLights = lightBlock.Counts.x + lightBlock.Counts.y + lightBlock.Counts.z > 0;
+        // A light that is turned off is a light of the scene all the same: the default one stands in only where there
+        // is none, so that turning the only lamp off leaves the scene dark.
+        const ECS::ComponentManager& components = ECS::ComponentManager::GetInstance();
+        const bool hasLights = components.GetComponentCount<DirectionalLightComponent>() +
+                components.GetComponentCount<PointLightComponent>() +
+                components.GetComponentCount<SpotLightComponent>() >
+            0;
         if (!hasLights && mUseDefaultLight)
         {
             AddDirectionalLight(lightBlock, mDefaultLight, mDefaultLightDirection);

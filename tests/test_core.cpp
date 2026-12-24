@@ -1110,6 +1110,34 @@ static void TestNodeTransform()
     ECS::Shutdown();
 }
 
+// keepWorldTransform also holds for a node without a TransformComponent: what is below it stays where it is.
+static void TestReparentWithoutTransform()
+{
+    {
+        const Unique<Node> root = Node::Create("Root");
+        Node* target = root->CreateChild("Target");
+        target->AddComponent<TransformComponent>(glm::vec3(10.f, 0.f, 0.f));
+        Node* group = root->CreateChild("Group");
+        Node* inner = group->CreateChild("Inner"); // Neither has a transform
+        TransformComponent* child =
+            inner->CreateChild("Child")->AddComponent<TransformComponent>(glm::vec3(1.f, 0.f, 0.f));
+        TransformComponent* sibling =
+            group->CreateChild("Sibling")->AddComponent<TransformComponent>(glm::vec3(0.f, 2.f, 0.f));
+        const auto isInPlace = [&] {
+            return Vec3Near(child->GetWorldPosition(), {1.f, 0.f, 0.f}) &&
+                Vec3Near(sibling->GetWorldPosition(), {0.f, 2.f, 0.f});
+        };
+
+        CHECK(group->SetParent(target, true));
+        CHECK(isInPlace());
+        Unique<Node> detached = group->Detach(true);
+        CHECK(isInPlace());
+        CHECK(target->AddChild(std::move(detached), true) == group);
+        CHECK(isInPlace());
+    }
+    ECS::Shutdown();
+}
+
 // A scale of 0 makes a matrix without an inverse: nothing may turn into NaN.
 static void TestTransformZeroScale()
 {
@@ -1860,6 +1888,31 @@ static void TestLightBlockShadowSlots()
     ECS::Shutdown();
 }
 
+// The default light stands in only where the scene has no light at all: turning the lights of a scene off leaves it dark.
+static void TestDefaultLightOnlyWithoutLights()
+{
+    LightManager& lightManager = LightManager::GetInstance();
+    lightManager.Clear();
+    LightBlockData lightBlock = {};
+    ShadowCasterList casters;
+
+    lightManager.BuildLightBlock(lightBlock, casters);
+    CHECK(lightBlock.Counts.x == 1 && lightBlock.Ambient.w == 1.f);
+
+    {
+        const auto check = [&](auto* light) {
+            light->SetEnabled(false);
+            lightBlock = {};
+            lightManager.BuildLightBlock(lightBlock, casters);
+            CHECK(lightBlock.Counts.x + lightBlock.Counts.y + lightBlock.Counts.z == 0 && lightBlock.Ambient.w == 0.f);
+            ECS::Shutdown();
+        };
+        check(AddLightAt<DirectionalLightComponent>(glm::vec3(0.f)));
+        check(AddLightAt<PointLightComponent>(glm::vec3(0.f)));
+        check(AddLightAt<SpotLightComponent>(glm::vec3(0.f)));
+    }
+}
+
 // A mesh is skipped in a shadow map only when no point of it can be drawn there: checked on random boxes, moved by random
 // matrices, against the clip space position of points all over each box.
 static void TestShadowCascadeSplits()
@@ -2262,6 +2315,7 @@ int main(int argc, char** argv)
         {"ActorOfDestroyedEntity", TestActorOfDestroyedEntity},
         {"NodeHierarchy", TestNodeHierarchy},
         {"NodeTransform", TestNodeTransform},
+        {"ReparentWithoutTransform", TestReparentWithoutTransform},
         {"TransformZeroScale", TestTransformZeroScale},
         {"TransformRotationEuler", TestTransformRotationEuler},
         {"TransformRotationEulerFollows", TestTransformRotationEulerFollows},
@@ -2272,6 +2326,7 @@ int main(int argc, char** argv)
         {"CubeMapLayoutsAgree", TestCubeMapLayoutsAgree},
         {"SceneSkybox", TestSceneSkybox},
         {"LightBlockShadowSlots", TestLightBlockShadowSlots},
+        {"DefaultLightOnlyWithoutLights", TestDefaultLightOnlyWithoutLights},
         {"ShadowCascadeSplits", TestShadowCascadeSplits},
         {"ShadowSliceSphere", TestShadowSliceSphere},
         {"ShadowCascadeFit", TestShadowCascadeFit},

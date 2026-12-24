@@ -55,6 +55,16 @@ namespace CoreEngine
         mJustReleased[button] = true;
     }
 
+    void WxMouseInput::MoveTo(float x, float y)
+    {
+        if (mHasPosition)
+        {
+            SetDelta(GetDeltaX() + x - GetPositionX(), GetDeltaY() + y - GetPositionY());
+        }
+        SetPosition(x, y);
+        mHasPosition = true;
+    }
+
     void WxMouseInput::Update()
     {
         for (auto button : MouseInput::sMouseButtons)

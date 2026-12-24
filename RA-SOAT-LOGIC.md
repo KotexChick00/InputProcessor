@@ -1,6 +1,6 @@
 # Rà soát logic nghiệp vụ
 
-Ngày 2026-12-23, ở commit `d7a66dc`. Phạm vi: đọc hết mã của `Core/`, `Domain/`, `Editor/` và `main.cpp`; không gồm `tests/`, `examples/` và thư viện ngoài. Đợt này chỉ ghi lại phát hiện. Sau đó mười bảy lỗi đã được sửa, mỗi lỗi kèm test: năm lỗi ở mục "Sửa trước", rồi N2, N3, N4, rồi L7 và L8, rồi L6, L14, T6, T2, T3, T4 và N8, rồi T5; phần mô tả bên dưới, số dòng và số liệu vẫn là của commit trên.
+Ngày 2026-12-23, ở commit `d7a66dc`. Phạm vi: đọc hết mã của `Core/`, `Domain/`, `Editor/` và `main.cpp`; không gồm `tests/`, `examples/` và thư viện ngoài. Đợt này chỉ ghi lại phát hiện. Sau đó hai mươi lăm lỗi đã được sửa, mỗi lỗi kèm test: năm lỗi ở mục "Sửa trước", rồi N2, N3, N4, rồi L7 và L8, rồi L6, L14, T6, T2, T3, T4 và N8, rồi T5, rồi L4, rồi N7, rồi L9, rồi L11, rồi L10, rồi N6, rồi T8; phần mô tả bên dưới, số dòng và số liệu vẫn là của commit trên.
 
 - **T**: trái lý thuyết đồ họa hoặc animation.
 - **N**: trái với cách đa số người dùng làm, hoặc với các phần mềm quen thuộc như Unity và Blender.
@@ -30,14 +30,14 @@ Lúc rà soát Editor chưa có undo, nên L1, L2, N1 và N3 đều không lấy
 | L1 | Cao | (đã sửa) Gõ số trong Inspector rồi bấm sang node khác: số ghi vào node mới | Chạy |
 | L2 | Cao | (đã sửa) Kéo key trên timeline qua key khác: key kia mất | Chạy |
 | L3 | Cao | (đã sửa) Model lớn, thường là file milimét, không hiện sau khi mở | Chạy |
-| L4 | Vừa | Cú nhấn thứ hai khi bấm nhanh bị mất | Chạy |
+| L4 | Vừa | (đã sửa) Cú nhấn thứ hai khi bấm nhanh bị mất | Chạy |
 | L5 | Vừa | `CheckIsSinglePressed` trong `OnFixedUpdate` bị sót hoặc bị đếm đôi | Chạy |
 | L6 | Vừa | (đã sửa) Tỉ lệ bằng 0 sinh NaN và làm hỏng vị trí của node con | Chạy |
 | L7 | Vừa | (đã sửa) `Actor` của vật đã hủy trỏ sang vật mới | Chạy |
 | L8 | Vừa | (đã sửa) Đổi tên hoặc đổi cha của node làm track animation ngừng chạy | Chạy |
-| L9 | Vừa | Add Track cho chọn thuộc tính Phong trên vật liệu PBR | Chạy |
-| L10 | Vừa | `MeshConfigComponent` mặc định làm mesh vẽ đè lên mọi thứ | Chạy |
-| L11 | Vừa | Sau khi mất focus, độ dời chuột nhảy vọt | Chạy |
+| L9 | Vừa | (đã sửa) Add Track cho chọn thuộc tính Phong trên vật liệu PBR | Chạy |
+| L10 | Vừa | (đã sửa) `MeshConfigComponent` mặc định làm mesh vẽ đè lên mọi thứ | Chạy |
+| L11 | Vừa | (đã sửa) Sau khi mất focus, độ dời chuột nhảy vọt | Chạy |
 | L12 | Vừa | Sửa ảnh trên đĩa rồi nạp lại vẫn thấy ảnh cũ; texture không được giải phóng | Chạy một phần |
 | L13 | Thấp | Giới hạn component ghi là 4096, thực tế là 10 048 | Chạy |
 | L14 | Thấp | (đã sửa) Mesh lật gương bị cắt nhầm mặt khi không có `MeshConfigComponent` | Chạy |
@@ -53,7 +53,7 @@ Lúc rà soát Editor chưa có undo, nên L1, L2, N1 và N3 đều không lấy
 | T5 | Vừa | (đã sửa) Bóng của đèn Directional biến mất khi camera lùi xa | Chạy |
 | T6 | Vừa | (đã sửa) Hướng của đèn và camera sai khi node cha có tỉ lệ âm hoặc không đều | Chạy |
 | T7 | Vừa | `CrossFade` giữa lúc đang chuyển làm tư thế nhảy | Chạy |
-| T8 | Vừa | Đổi cha của node không có transform làm node con dịch chỗ | Chạy |
+| T8 | Vừa | (đã sửa) Đổi cha của node không có transform làm node con dịch chỗ | Chạy |
 | T9 | Thấp | Exit Time bằng 0 trên clip lặp phải chờ hết một vòng | Chạy |
 | T10 | Thấp | Animate FOV biến camera trực giao thành phối cảnh | Chạy |
 | T11 | Thấp | Bóng của đèn Spot bị cắt khi nửa góc nón trên 85° | Đọc |
@@ -63,8 +63,8 @@ Lúc rà soát Editor chưa có undo, nên L1, L2, N1 và N3 đều không lấy
 | N3 | Cao | (đã sửa) Preview, Play hoặc bấm vào key ghi đè cảnh; Stop không trả lại | Chạy |
 | N4 | Cao | (đã sửa) Đóng cửa sổ bỏ cả cảnh mà không hỏi | Chạy |
 | N5 | Vừa | Kéo Opacity không có tác dụng | Chạy |
-| N6 | Vừa | Tắt ngọn đèn duy nhất thì cảnh sáng lên | Chạy |
-| N7 | Vừa | Camera ở trong phòng thì không chọn được đồ vật bên trong | Chạy |
+| N6 | Vừa | (đã sửa) Tắt ngọn đèn duy nhất thì cảnh sáng lên | Chạy |
+| N7 | Vừa | (đã sửa) Camera ở trong phòng thì không chọn được đồ vật bên trong | Chạy |
 | N8 | Vừa | (đã sửa) Gõ góc Y = 120, chọn lại node thì thấy 180, 60, 180 | Chạy |
 | N9 | Vừa | Nhánh đã thu gọn trong Hierarchy tự bung ra | Chạy |
 | N10 | Vừa | Không xem được qua node Camera | Đọc |
@@ -74,7 +74,7 @@ Lúc rà soát Editor chưa có undo, nên L1, L2, N1 và N3 đều không lấy
 | N14 | Thấp | Các điểm nhỏ khác trong Editor | Đọc |
 | N15 | Thấp | Kéo chuột xoay camera của `DomainDemo` ngược chiều với Editor | Đọc |
 
-Tổng: 46 mục, gồm 9 Cao, 21 Vừa, 16 Thấp. Đã sửa cả 9 mục Cao, 7 mục Vừa và 1 mục Thấp; còn 29 mục: 14 Vừa, 15 Thấp.
+Tổng: 46 mục, gồm 9 Cao, 21 Vừa, 16 Thấp. Đã sửa cả 9 mục Cao, 15 mục Vừa và 1 mục Thấp; còn 21 mục: 6 Vừa, 15 Thấp.
 
 ## L. Dễ gây lỗi
 
@@ -108,6 +108,7 @@ Tổng: 46 mục, gồm 9 Cao, 21 Vừa, 16 Thấp. Đã sửa cả 9 mục Cao,
 - **Nguyên nhân:** Windows gửi cú nhấn thứ hai thành thông điệp bấm đúp (`wxEVT_*_DCLICK`), nhưng mã chỉ gắn `wxEVT_*_DOWN`.
 - **Dẫn chứng:** `Editor/Window/WxEditorViewportCanvas.cpp:120`, `Core/Window/Wx/WxWindow.cpp:64-72`. Timeline cũng chỉ gắn `LEFT_DOWN` (`Editor/Panels/TimelineCtrl.cpp:23`, chỉ đọc).
 - **Hướng sửa:** gắn thêm `*_DCLICK` vào cùng hàm xử lý.
+- **Đã sửa:** hai canvas gắn thêm `*_DCLICK` vào hàm xử lý nhấn chuột, timeline gắn `LEFT_DCLICK`. Test: `InputApplication::CheckDoubleClickPresses`, `EditorSceneApplication::CheckDoubleClickPresses` và `CheckDoubleClickDragsKey` (`test_wx_integration`).
 
 ### L5. Phím bấm một lần đọc sai trong `OnFixedUpdate` (Vừa)
 
@@ -154,6 +155,7 @@ Tổng: 46 mục, gồm 9 Cao, 21 Vừa, 16 Thấp. Đã sửa cả 9 mục Cao,
 - **Nguyên nhân:** `IsAvailableOn` chỉ kiểm có `MeshMaterialComponent`, không kiểm loại dữ liệu.
 - **Dẫn chứng:** `Core/Systems/Animation/Property/ComponentProperty.hpp:24`, `Core/Systems/Animation/Property/BuiltInAnimatableProperties.cpp:25-31`, `Editor/Panels/AnimationPanel.cpp:583`.
 - **Hướng sửa:** cho thuộc tính vật liệu một điều kiện kiểm loại dữ liệu riêng.
+- **Đã sửa:** `ComponentProperty` nhận thêm một điều kiện tùy chọn cho `IsAvailableOn`; thuộc tính `Material.*` kiểm loại dữ liệu vật liệu, nên Add Track không còn liệt kê thuộc tính Phong trên vật liệu PBR và ngược lại. `Get`/`Set` giữ nguyên (đọc 0, không ghi gì), nên track có sẵn chạy như cũ; track đã ghi sai loại trước đây không bị xóa. Test: `AnimatablePropertyOfOtherMaterial` (`test_animation`).
 
 ### L10. `MeshConfigComponent` mặc định vẽ đè lên mọi thứ (Vừa)
 
@@ -161,6 +163,7 @@ Tổng: 46 mục, gồm 9 Cao, 21 Vừa, 16 Thấp. Đã sửa cả 9 mục Cao,
 - **Nguyên nhân:** hàm tạo mặc định tắt kiểm tra độ sâu. Editor không bị, vì nó truyền cấu hình của renderer; mã client thì dễ mắc.
 - **Dẫn chứng:** `Core/Systems/Renderer/Components/MeshConfigComponent.hpp`, `Core/Systems/Renderer/RendererPrimitives.hpp:110-115`.
 - **Hướng sửa:** bỏ hàm tạo mặc định, hoặc cho nó bật kiểm tra độ sâu và ghi độ sâu.
+- **Đã sửa:** `MeshConfigComponent` tạo mặc định thì kiểm tra độ sâu (`Less`) và ghi độ sâu; hàm tạo nhận `RendererConfiguration` không đổi. Đổi theo đó: `NodeTreeReader` không còn cảnh báo khi mesh trong suốt ghi `ReadAndWrite`, vì renderer luôn vẽ nó với độ sâu chỉ đọc; `ComponentRecordersRoundTrip` đổi bước sửa độ sâu sang `ReadOnly`. Test: `LightApplication::CheckDefaultMeshConfigKeepsDepth` (`test_wx_integration`): trước khi sửa điểm ảnh đỏ 0, sau khi sửa 255.
 
 ### L11. Độ dời chuột nhảy vọt sau khi mất focus (Vừa)
 
@@ -168,6 +171,7 @@ Tổng: 46 mục, gồm 9 Cao, 21 Vừa, 16 Thấp. Đã sửa cả 9 mục Cao,
 - **Nguyên nhân:** `ResetInput` thay cả đối tượng chuột, nên vị trí cũ thành (0, 0). Lần di chuyển đầu tiên sau khi mở chương trình cũng vậy. Kéo bằng nút chuột không bị, vì khi nhấn nút độ dời được đặt lại; camera đọc độ dời mà không cần giữ nút thì bị.
 - **Dẫn chứng:** `Core/Window/Wx/WxWindow.cpp:101-103` và `:305-321`. Cửa sổ của Editor đã xử lý đúng.
 - **Hướng sửa:** nhớ "chưa có vị trí" như `WxEditorMouseInput`.
+- **Đã sửa:** `WxMouseInput::MoveTo` chỉ cộng độ dời khi đã có vị trí trước đó, và canvas của engine dùng nó cho cả di chuyển lẫn nhấn nút. `ResetInput` tạo đối tượng mới nên vị trí cũ được quên: lần di chuyển đầu sau khi mất focus, và lần đầu sau khi mở chương trình, có độ dời (0, 0). Test: `InputApplication::CheckNoJumpAfterFocusLoss` (`test_wx_integration`).
 
 ### L12. Ảnh cũ và texture không được giải phóng (Vừa)
 
@@ -263,6 +267,7 @@ Tổng: 46 mục, gồm 9 Cao, 21 Vừa, 16 Thấp. Đã sửa cả 9 mục Cao,
 - **Đã thử:** node nhóm không có transform chứa một node con ở x = 1. Đưa nhóm vào dưới node ở x = 10 với `keepWorldTransform = true`: node con nhảy tới x = 11.
 - **Nguyên nhân:** chỉ vị trí của chính node được giữ, không xét node con có transform.
 - **Dẫn chứng:** `Core/Scene/Node.cpp:191-211`. Node tạo trong Editor luôn có transform; chỉ gặp khi client tạo node hoặc người dùng gỡ component Transform.
+- **Đã sửa:** `Node` giữ ma trận thế giới của những `TransformComponent` cần đứng yên: của chính node, hoặc nếu node không có (hay đang tắt) thì của các node con gần nhất có transform. Áp cho `SetParent`, `AddChild` và `Detach`. Test: `ReparentWithoutTransform` (`test_core`).
 
 ### T9 đến T12 (Thấp)
 
@@ -319,6 +324,7 @@ Tổng: 46 mục, gồm 9 Cao, 21 Vừa, 16 Thấp. Đã sửa cả 9 mục Cao,
 - **Nguyên nhân:** không còn đèn bật thì đèn mặc định 0,8 lx thay vào. Tài liệu có nêu, nhưng Editor không có chỗ tắt.
 - **Dẫn chứng:** `Core/Systems/Renderer/LightManager.cpp:63-64` và `:168-172`.
 - **Hướng sửa:** chỉ dùng đèn mặc định khi cảnh không có component đèn nào, kể cả đèn đang tắt; thêm ô bật/tắt ở panel Lighting.
+- **Đã sửa:** đèn mặc định chỉ thay vào khi cảnh không có component đèn nào, kể cả đèn đang tắt; tắt ngọn đèn duy nhất thì cảnh tối đi. Một file glTF có đèn đều bị ẩn (`visible: false`) vì vậy cũng không được thêm đèn mặc định. **Chưa làm** ô bật/tắt đèn mặc định ở panel Lighting. Test: `DefaultLightOnlyWithoutLights` (`test_core`), `EnvironmentApplication::CheckDefaultLight` (`test_wx_integration`, đổi theo hành vi mới).
 
 ### N7. Không chọn được đồ vật khi camera ở trong phòng (Vừa)
 
@@ -326,6 +332,7 @@ Tổng: 46 mục, gồm 9 Cao, 21 Vừa, 16 Thấp. Đã sửa cả 9 mục Cao,
 - **Nguyên nhân:** tia bắt đầu bên trong hộp bao thì khoảng cách là 0, luôn gần nhất. Chọn theo hộp bao là giới hạn đã biết; trường hợp này nặng hơn vì chặn mọi vật khác.
 - **Dẫn chứng:** `Editor/Viewport/ViewportPicker.cpp:91` và `:116`.
 - **Hướng sửa:** khi gốc tia ở trong hộp, dùng khoảng cách tới mặt ra hoặc xếp vật đó sau cùng; tốt hơn là thử từng tam giác.
+- **Đã sửa:** tia bắt đầu trong hộp thì `IntersectBox` trả khoảng cách tới chỗ tia ra khỏi hộp. Bấm vào ghế chọn được ghế, bấm vào chỗ trống vẫn chọn phòng. Vẫn chọn theo hộp bao, chưa thử từng tam giác. Test: `ViewportPickerFromInside` (`test_editor`).
 
 ### N8. Góc quay hiện khác góc đã gõ (Vừa)
 

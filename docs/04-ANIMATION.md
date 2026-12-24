@@ -71,6 +71,8 @@ Các thuộc tính có sẵn được đăng ký trong `Property/BuiltInAnimatab
 | `Material.Metallic`, `Material.Roughness`, `Material.EmissiveStrength` | `float` | như trên |
 | `Camera.FovY` | `float` | đặt camera về phép chiếu phối cảnh |
 
+Thuộc tính `Material.*` chỉ có trên vật liệu đúng loại: Add Track của Editor không liệt kê thuộc tính Phong trên vật liệu PBR, và ngược lại. Đó là điều kiện tùy chọn đưa cho `Register`.
+
 Mỗi thuộc tính là một `ComponentProperty<TComponent, T>` giữ một cặp hàm đọc/ghi. Track chỉ biết thuộc tính qua interface, nên clip, máy trạng thái và Editor không cần biết `TransformComponent` hay đèn là gì.
 
 ## 3. Clip, track và key
