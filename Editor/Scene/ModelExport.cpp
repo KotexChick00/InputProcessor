@@ -1,5 +1,6 @@
 #include <Editor/Scene/ModelExport.hpp>
 #include <Logger/Logger.hpp>
+#include <Model/Formats/MeshFlattener.hpp>
 #include <Model/Exporters/SceneExporterFactory.hpp>
 #include <Model/NodeTreeReader.hpp>
 #include <string_view>
@@ -37,7 +38,8 @@ namespace Editor
         }
         result.Succeeded = exporter->ExportScene(scene, path.c_str());
         result.NodeCount = scene.Nodes.size();
-        result.MeshCount = scene.CountMeshes();
+        // A format that keeps only the shape writes no hidden mesh.
+        result.MeshCount = result.HoldsScene ? scene.CountMeshes() : Model::CountShownMeshes(scene);
         return result;
     }
 

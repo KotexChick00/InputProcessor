@@ -246,6 +246,44 @@ static void TestModelExportStlSkin()
     ECS::Shutdown();
 }
 
+// A format that keeps only the shape reports the meshes it wrote, and says nothing about clips it writes none of.
+static void TestModelExportShapeOnlyReport()
+{
+    const std::filesystem::path folder = std::filesystem::temp_directory_path() / "ip_model_export_shape_report";
+    std::filesystem::remove_all(folder);
+    std::filesystem::create_directories(folder);
+    {
+        const Unique<Node> root = Node::Create("Scene");
+        Node* cube = root->CreateChild("cube");
+        NodePresets::Apply(*cube, NodePreset::Cube);
+        Node* sphere = root->CreateChild("sphere");
+        NodePresets::Apply(*sphere, NodePreset::Sphere);
+        sphere->GetComponent<MeshComponent>()->SetEnabled(false);
+        AnimationEditing::AddDefaultAnimator(*cube)
+            ->GetController()
+            ->GetClips()
+            .front()
+            ->AddTrack<glm::vec3>("", "Transform.Position")
+            ->AddKey(0.0f, glm::vec3(1.0f, 0.0f, 0.0f));
+        cube->GetComponent<AnimatorComponent>()->SetSpeed(2.0f); // a setting a file can't hold
+
+        const auto hasWarning = [](const ModelExportResult& result, std::string_view text) {
+            return std::ranges::any_of(result.Warnings, [&](const std::string& warning) {
+                return warning.find(text) != std::string::npos;
+            });
+        };
+        const ModelExportResult stl = ModelExport::Save((folder / "a.stl").string(), *root, TextureLibrary());
+        CHECK(stl.Succeeded && stl.MeshCount == 1);
+        CHECK(!hasWarning(stl, "only the clips"));
+        CHECK(hasWarning(stl, "its animator is not exported"));
+        const ModelExportResult glb = ModelExport::Save((folder / "a.glb").string(), *root, TextureLibrary());
+        CHECK(glb.Succeeded && glb.MeshCount == 2);
+        CHECK(hasWarning(glb, "only the clips"));
+    }
+    std::filesystem::remove_all(folder);
+    ECS::Shutdown();
+}
+
 std::vector<TestCase> GetModelExportTests()
 {
     return {
@@ -256,5 +294,6 @@ std::vector<TestCase> GetModelExportTests()
         {"ModelExportAddExtensionStl", TestModelExportAddExtensionStl},
         {"ModelExportStl", TestModelExportStl},
         {"ModelExportStlSkin", TestModelExportStlSkin},
+        {"ModelExportShapeOnlyReport", TestModelExportShapeOnlyReport},
     };
 }

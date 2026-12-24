@@ -203,12 +203,16 @@ namespace Model {
 						Warn(*node, "its animator has no clip that can be exported");
 						continue;
 					}
+					// Định dạng chỉ giữ hình khối không ghi clip nào, nên câu cho nó không nói về clip đã ghi.
 					if (HasOtherStates(*animator, clips)) {
 						Warn(
-							*node, "the state machine and the settings of its animator are not exported, only the clips"
+							*node,
+							mPose
+								? "its animator is not exported"
+								: "the state machine and the settings of its animator are not exported, only the clips"
 						);
 					}
-					if (!isFirst) {
+					if (!isFirst && !mPose) {
 						Warn(
 							*node,
 							"its clips are exported next to those of another animator: opened again, a single animator has them all"
@@ -461,7 +465,8 @@ namespace Model {
 				if (const auto* config = GetEnabled<CoreEngine::MeshConfigComponent>(node, "mesh configuration")) {
 					if (HasOtherRenderStates(*config)) Warn(node, "some of its render states (depth, stencil, blending, culling or draw order) are not exported");
 					if (config->BlendOptions.Enabled) {
-						if (result.Material.Alpha == AlphaMode::Mask) Warn(node, "it is transparent, so its alpha cutoff is not exported");
+						if (result.Material.Alpha == AlphaMode::Mask && !mPose)
+							Warn(node, "it is transparent, so its alpha cutoff is not exported");
 						result.Material.Alpha = AlphaMode::Blend;
 					}
 					if (config->CullFaceOptions.Enabled && config->CullFaceOptions.CullFaceMode == CoreEngine::CullFaceMode::Back) result.Material.Sides = FaceSides::Single;
