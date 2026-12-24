@@ -29,10 +29,15 @@ namespace Model {
 		return indices;
 	}
 
-	// true: scene đọc từ file FBX.
-	inline bool IsFbx(const aiScene& scene) {
+	// true: tên định dạng mà Assimp ghi cho scene có chứa name.
+	inline bool IsSourceFormat(const aiScene& scene, const char* name) {
 		aiString format;
 		return scene.mMetaData && scene.mMetaData->Get(AI_METADATA_SOURCE_FORMAT, format)
-			&& std::string(format.C_Str()).find("FBX") != std::string::npos;
+			&& std::string(format.C_Str()).find(name) != std::string::npos;
+	}
+
+	// true: scene đọc từ file FBX.
+	inline bool IsFbx(const aiScene& scene) {
+		return IsSourceFormat(scene, "FBX");
 	}
 }

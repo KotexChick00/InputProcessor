@@ -10,8 +10,8 @@ namespace Model {
 	namespace {
 		constexpr float DefaultAspectRatio = 16.0f / 9.0f; // khi file không nêu, để đổi góc ngang sang góc dọc
 
-		// nullopt khi engine không vẽ được góc nhìn này. unit: số mét của một đơn vị độ dài của camera.
-		std::optional<ImportedCamera> ToCamera(const aiCamera& source, bool isFbx, float unit) {
+		// nullopt khi engine không vẽ được góc nhìn này. clipUnit: số mét của một đơn vị của mặt cắt.
+		std::optional<ImportedCamera> ToCamera(const aiCamera& source, bool isFbx, float clipUnit) {
 			// FBX cho nửa góc nhìn ngang, các định dạng khác cho cả góc.
 			const float half = isFbx ? source.mHorizontalFOV : source.mHorizontalFOV / 2.0f;
 			const float aspect = source.mAspect > 0.0f ? source.mAspect : DefaultAspectRatio;
@@ -19,8 +19,8 @@ namespace Model {
 			ImportedCamera camera;
 			camera.FovY = 2.0f * std::atan(std::tan(half) / aspect);
 			camera.AspectRatio = source.mAspect > 0.0f ? source.mAspect : 0.0f;
-			camera.NearClip = source.mClipPlaneNear * unit;
-			camera.FarClip = source.mClipPlaneFar * unit;
+			camera.NearClip = source.mClipPlaneNear * clipUnit;
+			camera.FarClip = source.mClipPlaneFar * clipUnit;
 			// Viết ngược phép so để NaN cũng bị loại. ImportedCamera coi FarClip 0 là không giới hạn, còn Assimp thì không.
 			const bool canBeDrawn = camera.FovY >= glm::radians(1.0f) && camera.FarClip > camera.NearClip;
 			if (!canBeDrawn || !camera.IsValid()) return std::nullopt;
@@ -40,18 +40,28 @@ namespace Model {
 			return glm::length(glm::vec3(rotation.x, rotation.y, rotation.z)) < 1e-6f && rotation.w > 0.0f;
 		}
 
-		// FBX ghi mặt cắt của camera theo đơn vị của file, mà aiProcess_GlobalScale không đổi camera.
-		float MetersPerUnit(const aiScene& scene, bool isFbx) {
+		// Camera của FBX ghi độ dài theo đơn vị của file, mà aiProcess_GlobalScale không đổi camera.
+		float FbxMetersPerUnit(const aiScene& scene) {
 			float centimeters = 0.0f;
-			if (isFbx && scene.mMetaData && scene.mMetaData->Get("UnitScaleFactor", centimeters) && centimeters > 0.0f)
+			if (scene.mMetaData && scene.mMetaData->Get("UnitScaleFactor", centimeters) && centimeters > 0.0f)
 				return centimeters / 100.0f;
 			return 1.0f;
+		}
+
+		// Assimp để <unit meter> của COLLADA ở transform của node gốc (cùng phép xoay trục), nên mặt cắt của camera còn
+		// theo đơn vị của file. Vị trí của camera là trong node, đã chịu scale đó.
+		float ColladaMetersPerUnit(const aiScene& scene) {
+			if (!IsSourceFormat(scene, "Collada") || !scene.mRootNode) return 1.0f;
+			const aiMatrix4x4& root = scene.mRootNode->mTransformation;
+			const float meters = aiVector3D(root.a1, root.b1, root.c1).Length();
+			return meters > 0.0f ? meters : 1.0f;
 		}
 	}
 
 	void AssimpCameraReader::Read(const aiScene& scene, const NodeIndices& nodes, ImportedScene& result) {
 		const bool isFbx = IsFbx(scene);
-		const float unit = MetersPerUnit(scene, isFbx);
+		const float positionUnit = isFbx ? FbxMetersPerUnit(scene) : 1.0f;
+		const float clipUnit = isFbx ? positionUnit : ColladaMetersPerUnit(scene);
 		for (unsigned int i = 0; i < scene.mNumCameras; i++) {
 			const aiCamera& source = *scene.mCameras[i];
 			const std::string name = source.mName.C_Str();
@@ -61,7 +71,7 @@ namespace Model {
 				continue;
 			}
 			const int index = found->second;
-			const std::optional<ImportedCamera> camera = ToCamera(source, isFbx, unit);
+			const std::optional<ImportedCamera> camera = ToCamera(source, isFbx, clipUnit);
 			const std::optional<glm::quat> rotation = ToRotation(source);
 			if (!camera || !rotation) {
 				result.Warn(
@@ -70,7 +80,8 @@ namespace Model {
 				continue;
 			}
 
-			const glm::vec3 position = glm::vec3(source.mPosition.x, source.mPosition.y, source.mPosition.z) * unit;
+			const glm::vec3 position =
+				glm::vec3(source.mPosition.x, source.mPosition.y, source.mPosition.z) * positionUnit;
 			if (IsNoRotation(*rotation) && glm::length(position) < 1e-6f) {
 				ImportedNode& node = result.Nodes[index];
 				if (node.Camera) {

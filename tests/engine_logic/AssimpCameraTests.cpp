@@ -3,6 +3,7 @@
 #include "TestHelpers.hpp"
 #include <Model/Importers/AssimpModelImporter/AssimpCameraReader.hpp>
 #include <Model/Importers/AssimpModelImporter/AssimpSceneImporter.hpp>
+#include <assimp/commonMetaData.h>
 #include <assimp/scene.h>
 #include <glm/gtc/constants.hpp>
 #include <algorithm>
@@ -105,6 +106,28 @@ Connections:  { C: "OO",200,0
         std::cout << "  -> COLLADA camera PASS!\n";
     }
 
+    // <unit meter> của COLLADA đổi mặt cắt của camera sang mét, dù trục nào của file hướng lên.
+    void TestSceneImportCameraColladaUnit()
+    {
+        std::cout << "[RUN] Clip planes of a COLLADA camera in meters...\n";
+        for (const char* up : {"Y_UP", "Z_UP"})
+        {
+            std::string text = CameraDae;
+            const auto replace = [&text](const std::string& from, const std::string& to) {
+                const size_t at = text.find(from);
+                assert(at != std::string::npos);
+                text.replace(at, from.size(), to);
+            };
+            replace("meter=\"1\"", "meter=\"0.01\"");
+            replace("Y_UP", up);
+            replace("<znear>0.5</znear><zfar>50</zfar>", "<znear>50</znear><zfar>5000</zfar>");
+            const auto scene = ImportText("cam.dae", text.c_str(), 1000);
+            const Model::ImportedCamera& camera = CameraOf(Find(*scene, "eye"));
+            assert(FloatEqual(camera.NearClip, 0.5f) && FloatEqual(camera.FarClip, 50.0f));
+        }
+        std::cout << "  -> COLLADA camera units PASS!\n";
+    }
+
     void TestSceneImportCameraFbx()
     {
         std::cout << "[RUN] Reading the camera of an FBX file...\n";
@@ -192,6 +215,30 @@ Connections:  { C: "OO",200,0
         std::cout << "  -> Camera cases PASS!\n";
     }
 
+    // Chỉ COLLADA để đơn vị của file ở transform của node gốc: scale ở gốc của file khác không đổi mặt cắt.
+    void TestSceneImportCameraRootScale()
+    {
+        std::cout << "[RUN] A scaled root node and the clip planes...\n";
+        const auto nearClipUnderScaledRoot = [](const char* format) {
+            aiScene scene; // giải phóng camera, node và metadata
+            scene.mRootNode = new aiNode("root");
+            aiMatrix4x4::Scaling(aiVector3D(0.01f, 0.01f, 0.01f), scene.mRootNode->mTransformation);
+            scene.mMetaData = aiMetadata::Alloc(1);
+            scene.mMetaData->Set(0, AI_METADATA_SOURCE_FORMAT, aiString(format));
+            scene.mNumCameras = 1;
+            scene.mCameras = new aiCamera*[1]{new aiCamera(MakeCamera("eye"))};
+            scene.mCameras[0]->mHorizontalFOV = glm::quarter_pi<float>(); // FBX đọc là nửa góc: π/2 thì không vẽ được
+            Model::ImportedScene result;
+            result.Nodes.emplace_back().Name = "eye";
+            Model::AssimpCameraReader::Read(scene, {{"eye", 0}}, result);
+            return CameraOf(result.Nodes[0]).NearClip;
+        };
+        assert(FloatEqual(nearClipUnderScaledRoot("Collada Importer"), 0.005f));
+        assert(FloatEqual(nearClipUnderScaledRoot("Autodesk FBX Importer"), 0.5f));
+        assert(FloatEqual(nearClipUnderScaledRoot("Blender 3D Studio Scene Importer"), 0.5f));
+        std::cout << "  -> Scaled root PASS!\n";
+    }
+
     void TestSceneImportCameraFlattened()
     {
         std::cout << "[RUN] Cameras of a model merged into one node...\n";
@@ -206,8 +253,10 @@ std::vector<TestCase> GetAssimpCameraTests()
 {
     return {
         {"SceneImportCameraCollada", TestSceneImportCameraCollada},
+        {"SceneImportCameraColladaUnit", TestSceneImportCameraColladaUnit},
         {"SceneImportCameraFbx", TestSceneImportCameraFbx},
         {"SceneImportCameraCases", TestSceneImportCameraCases},
+        {"SceneImportCameraRootScale", TestSceneImportCameraRootScale},
         {"SceneImportCameraFlattened", TestSceneImportCameraFlattened},
     };
 }
