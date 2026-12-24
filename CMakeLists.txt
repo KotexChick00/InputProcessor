@@ -93,9 +93,11 @@ foreach(test_name IN ITEMS test_core test_animation test_engine_logic test_wx_in
         target_compile_options(${test_name} PRIVATE -UNDEBUG)
     endif()
 endforeach()
-# The tests of test_engine_logic, one file per subject; tests/test_engine_logic.cpp only runs them.
-file(GLOB ENGINE_LOGIC_TEST_SOURCES CONFIGURE_DEPENDS tests/engine_logic/*.cpp)
-target_sources(test_engine_logic PRIVATE ${ENGINE_LOGIC_TEST_SOURCES})
+# The tests of each of these, one file per subject in tests/<folder>/; tests/test_<folder>.cpp only runs them.
+foreach(folder IN ITEMS core animation engine_logic)
+    file(GLOB TEST_FOLDER_SOURCES CONFIGURE_DEPENDS tests/${folder}/*.cpp)
+    target_sources(test_${folder} PRIVATE ${TEST_FOLDER_SOURCES})
+endforeach()
 # test_wx_integration also runs the Editor with its real window and panels, built from its sources without its main().
 if(INPUTPROCESSOR_BUILD_EDITOR)
     set(EDITOR_WINDOW_SOURCES ${EDITOR_SOURCES})
@@ -106,7 +108,8 @@ if(INPUTPROCESSOR_BUILD_EDITOR)
     target_link_libraries(test_wx_integration PRIVATE ${EDITOR_WX_LIBRARIES})
 endif()
 # Editor logic that needs no window or GL (primitives, presets, picking, gizmo math), built from the Editor sources.
-add_executable(test_editor tests/test_editor.cpp
+file(GLOB EDITOR_TEST_SOURCES CONFIGURE_DEPENDS tests/editor/*.cpp)
+add_executable(test_editor tests/test_editor.cpp ${EDITOR_TEST_SOURCES}
     Editor/Animation/AnimationEditing.cpp Editor/Animation/AnimatorGraphLayout.cpp Editor/Animation/AnimatorSelection.cpp Editor/Animation/TrackTargets.cpp Editor/Assets/TextureLibrary.cpp Editor/Gizmo/GizmoMeshes.cpp Editor/Gizmo/LightGizmo.cpp Editor/Gizmo/SelectionBoundsGizmo.cpp
     Editor/Gizmo/TransformGizmo.cpp Editor/History/ComponentRecorders.cpp Editor/History/ControllerRecord.cpp Editor/History/HistoryStack.cpp
     Editor/History/SceneHistory.cpp Editor/History/SceneNodeIds.cpp Editor/History/SceneRecord.cpp Editor/History/SceneStep.cpp

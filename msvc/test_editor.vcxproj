@@ -56,6 +56,17 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="$(IPRoot)tests\test_editor.cpp" />
+    <ClCompile Include="$(IPRoot)tests\editor\AnimationTests.cpp" />
+    <ClCompile Include="$(IPRoot)tests\editor\ComponentRecordersTests.cpp" />
+    <ClCompile Include="$(IPRoot)tests\editor\ControllerRecordTests.cpp" />
+    <ClCompile Include="$(IPRoot)tests\editor\GizmoTests.cpp" />
+    <ClCompile Include="$(IPRoot)tests\editor\HistoryStackTests.cpp" />
+    <ClCompile Include="$(IPRoot)tests\editor\ModelExportTests.cpp" />
+    <ClCompile Include="$(IPRoot)tests\editor\ModelImportTests.cpp" />
+    <ClCompile Include="$(IPRoot)tests\editor\SceneHistoryTests.cpp" />
+    <ClCompile Include="$(IPRoot)tests\editor\ScenePrimitivesTests.cpp" />
+    <ClCompile Include="$(IPRoot)tests\editor\TextureTests.cpp" />
+    <ClCompile Include="$(IPRoot)tests\editor\ViewportTests.cpp" />
     <ClCompile Include="$(IPRoot)Editor\Animation\AnimationEditing.cpp" />
     <ClCompile Include="$(IPRoot)Editor\Animation\AnimatorGraphLayout.cpp" />
     <ClCompile Include="$(IPRoot)Editor\Animation\AnimatorSelection.cpp" />
