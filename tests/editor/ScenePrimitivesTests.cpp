@@ -84,6 +84,50 @@ static void TestMeshPrimitives()
     CHECK(MeshPrimitives::MakeSphere(8, 4).IsValid() && MeshPrimitives::MakeCylinder(6).IsValid());
 }
 
+// A solid is closed: every edge is shared by two triangles running it in opposite directions. Positions are compared
+// exactly, because an exported file (STL) has nothing but them to join its triangles.
+static void CheckClosed(const MeshData& mesh)
+{
+    using Point = std::array<float, 3>;
+    std::map<std::pair<Point, Point>, int> edges;
+    for (size_t i = 0; i + 2 < mesh.Indices.size(); i += 3)
+    {
+        std::array<Point, 3> corners{};
+        for (size_t corner = 0; corner < 3; ++corner)
+        {
+            const glm::vec3& position = mesh.Positions[mesh.Indices[i + corner]];
+            corners[corner] = {position.x, position.y, position.z};
+        }
+        // A triangle collapsed at a pole of the sphere has no edge of its own.
+        if (corners[0] == corners[1] || corners[1] == corners[2] || corners[2] == corners[0])
+        {
+            continue;
+        }
+        for (size_t corner = 0; corner < 3; ++corner)
+        {
+            ++edges[{corners[corner], corners[(corner + 1) % 3]}];
+        }
+    }
+
+    int openEdges = 0;
+    for (const auto& [edge, uses] : edges)
+    {
+        const auto opposite = edges.find({edge.second, edge.first});
+        openEdges += opposite != edges.end() && opposite->second == uses ? 0 : 1;
+    }
+    CHECK(!edges.empty());
+    CHECK(openEdges == 0);
+}
+
+static void TestMeshPrimitivesClosed()
+{
+    CheckClosed(MeshPrimitives::MakeCube());
+    CheckClosed(MeshPrimitives::MakeSphere());
+    CheckClosed(MeshPrimitives::MakeSphere(7, 5));
+    CheckClosed(MeshPrimitives::MakeCylinder());
+    CheckClosed(MeshPrimitives::MakeCylinder(13));
+}
+
 // A normal map picked in the Inspector works on the primitives: they have tangents along their texture coordinates.
 static void TestMeshPrimitivesTangents()
 {
@@ -275,6 +319,7 @@ std::vector<TestCase> GetScenePrimitivesTests()
 {
     return {
         {"MeshPrimitives", TestMeshPrimitives},
+        {"MeshPrimitivesClosed", TestMeshPrimitivesClosed},
         {"MeshPrimitivesTangents", TestMeshPrimitivesTangents},
         {"NodePresets", TestNodePresets},
         {"NodeBounds", TestNodeBounds},

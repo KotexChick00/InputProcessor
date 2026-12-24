@@ -92,6 +92,13 @@ namespace Editor
         return mesh;
     }
 
+    // The angle of a segment around the Y axis, radians. The last vertex of a ring is at the angle of the first one, not
+    // at 2 pi, whose sine isn't 0: the two must share one position, or the solid is open along the seam.
+    static float GetSegmentAngle(unsigned int segment, unsigned int segments)
+    {
+        return static_cast<float>(segment % segments) / segments * 2.0f * glm::pi<float>();
+    }
+
     MeshData MeshPrimitives::MakeSphere(unsigned int segments, unsigned int rings)
     {
         MeshData mesh;
@@ -106,7 +113,7 @@ namespace Editor
             for (unsigned int segment = 0; segment <= segments; ++segment)
             {
                 const float u = static_cast<float>(segment) / segments;
-                const float azimuth = u * 2.0f * pi;
+                const float azimuth = GetSegmentAngle(segment, segments);
                 const glm::vec3 normal(radius * std::sin(azimuth), std::cos(polar), radius * std::cos(azimuth));
                 AddVertex(mesh, normal * 0.5f, normal, {u, 1.0f - v});
             }
@@ -129,13 +136,12 @@ namespace Editor
     MeshData MeshPrimitives::MakeCylinder(unsigned int segments)
     {
         MeshData mesh;
-        const float pi = glm::pi<float>();
 
         // Side
         for (unsigned int segment = 0; segment <= segments; ++segment)
         {
             const float u = static_cast<float>(segment) / segments;
-            const float angle = u * 2.0f * pi;
+            const float angle = GetSegmentAngle(segment, segments);
             const glm::vec3 normal(std::sin(angle), 0.0f, std::cos(angle));
             AddVertex(mesh, normal * 0.5f + glm::vec3(0.0f, 0.5f, 0.0f), normal, {u, 1.0f});
             AddVertex(mesh, normal * 0.5f - glm::vec3(0.0f, 0.5f, 0.0f), normal, {u, 0.0f});
@@ -154,7 +160,7 @@ namespace Editor
             AddVertex(mesh, normal * 0.5f, normal, {0.5f, 0.5f});
             for (unsigned int segment = 0; segment <= segments; ++segment)
             {
-                const float angle = static_cast<float>(segment) / segments * 2.0f * pi;
+                const float angle = GetSegmentAngle(segment, segments);
                 const glm::vec3 offset(std::sin(angle) * 0.5f, 0.0f, std::cos(angle) * 0.5f);
                 AddVertex(mesh, offset + normal * 0.5f, normal, {0.5f + offset.x, 0.5f + offset.z});
             }
