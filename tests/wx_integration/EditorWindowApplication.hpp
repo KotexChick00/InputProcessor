@@ -2,6 +2,7 @@
 #include "../ActiveAssert.hpp"
 #include <Application/Application.hpp>
 #include <Editor/EditorApplication.hpp>
+#include <Editor/Panels/HierarchyPanel.hpp>
 #include <Editor/Panels/InspectorPanel.hpp>
 #include <Editor/Panels/LightingPanel.hpp>
 #include <Editor/Window/WxEditorWindow.hpp>
@@ -14,9 +15,12 @@
 #include <wx/propgrid/propgrid.h>
 #include <wx/textctrl.h>
 #include <wx/toplevel.h>
+#include <wx/treectrl.h>
 #include <algorithm>
 #include <cmath>
 #include <iostream>
+#include <string>
+#include <vector>
 
 // The Editor with its real window and panels: what only goes wrong when a property grid, the selection and the editor
 // camera work together. A panel is rebuilt between two frames, so every step waits a few of them for the one before.
@@ -61,6 +65,28 @@ public:
             CheckDeleteSelectsNothing();
             CheckFocusShowsTheWholeNode();
             CheckSkyLightingFields();
+            CreateBranches();
+            break;
+        case 5: CollapseBranchesThenRename(); break;
+        case 6:
+            CheckBranchesStayCollapsed();
+            DeleteNode(FindNode("Closed"));
+            break;
+        case 7: Undo(); break;
+        case 8:
+            // The node is a new one, the branch is the one the user closed
+            CheckBranchesStayCollapsed();
+            CreateNode(Editor::NodePreset::Empty, FindNode("Closed"));
+            break;
+        case 9:
+            // A node added to a closed branch is selected, so it is shown
+            assert(GetTree()->IsExpanded(FindItem("Closed")));
+            GetTree()->Collapse(GetTree()->GetRootItem());
+            Select(nullptr);
+            assert(RenameNode(FindNode("Other"), "Last"));
+            break;
+        case 10:
+            assert(!GetTree()->IsExpanded(GetTree()->GetRootItem()));
             // wx frees the validators of its number fields when it ends, but goes on using them when the next window of
             // this process starts it again (static s_ptr in WX_PG_DOGETVALIDATOR_ENTRY). So these are never freed.
             wxPGGlobalVars->m_arrValidators.clear();
@@ -72,6 +98,89 @@ public:
     }
 
 private:
+    // Closed > Inner > Leaf, Open > Child, and a node beside them.
+    void CreateBranches()
+    {
+        CoreEngine::Node* closed = CreateNamed("Closed", nullptr);
+        CreateNamed("Leaf", CreateNamed("Inner", closed));
+        CreateNamed("Child", CreateNamed("Open", nullptr));
+        CreateNamed("Beside", nullptr);
+    }
+
+    CoreEngine::Node* CreateNamed(const std::string& name, CoreEngine::Node* parent)
+    {
+        CoreEngine::Node* node = CreateNode(Editor::NodePreset::Empty, parent);
+        assert(RenameNode(node, name));
+        return node;
+    }
+
+    void CollapseBranchesThenRename()
+    {
+        Select(nullptr);
+        GetTree()->Collapse(FindItem("Inner"));
+        GetTree()->Collapse(FindItem("Closed"));
+        assert(RenameNode(FindNode("Beside"), "Other"));
+    }
+
+    // Leaves them as it found them.
+    void CheckBranchesStayCollapsed()
+    {
+        wxTreeCtrl* tree = GetTree();
+        assert(!tree->IsExpanded(FindItem("Closed")) && tree->IsExpanded(FindItem("Open")));
+        tree->Expand(FindItem("Closed"));
+        assert(!tree->IsExpanded(FindItem("Inner"))); // Closed inside a closed branch
+        tree->Collapse(FindItem("Closed"));
+    }
+
+    // A child of the scene root, or null.
+    CoreEngine::Node* FindNode(const std::string& name)
+    {
+        for (const auto& child : GetSceneRoot()->GetChildren())
+        {
+            if (child->GetName() == name)
+            {
+                return child.get();
+            }
+        }
+        return nullptr;
+    }
+
+    static wxTreeCtrl* GetTree()
+    {
+        Editor::HierarchyPanel* hierarchy = nullptr;
+        for (wxWindow* window : wxTopLevelWindows)
+        {
+            hierarchy = hierarchy != nullptr ? hierarchy : FindWindow<Editor::HierarchyPanel>(window);
+        }
+        assert(hierarchy);
+        auto* tree = FindWindow<wxTreeCtrl>(hierarchy);
+        assert(tree);
+        return tree;
+    }
+
+    static wxTreeItemId FindItem(const wxString& name)
+    {
+        const wxTreeCtrl* tree = GetTree();
+        std::vector<wxTreeItemId> open{tree->GetRootItem()};
+        while (!open.empty())
+        {
+            const wxTreeItemId item = open.back();
+            open.pop_back();
+            if (tree->GetItemText(item) == name)
+            {
+                return item;
+            }
+            wxTreeItemIdValue cookie;
+            for (wxTreeItemId child = tree->GetFirstChild(item, cookie); child.IsOk();
+                 child = tree->GetNextChild(item, cookie))
+            {
+                open.push_back(child);
+            }
+        }
+        assert(false && "no such item");
+        return wxTreeItemId();
+    }
+
     CoreEngine::Node* CreateCube(float positionX)
     {
         CoreEngine::Node* node = CreateNode(Editor::NodePreset::Cube, GetSceneRoot());

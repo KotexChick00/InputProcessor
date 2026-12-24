@@ -40,6 +40,8 @@ namespace Editor
         CORE_FORCE_INLINE CoreEngine::Node* GetSceneRoot() const { return mSceneRoot.get(); }
         // True when node is in the scene tree (a panel may hold a pointer to a node destroyed since).
         bool ContainsNode(const CoreEngine::Node* node) const;
+        // What a panel remembers a node by: unlike a pointer it survives Undo and Redo making the node again.
+        SceneNodeId GetNodeId(const CoreEngine::Node& node) { return mHistory.GetNodeId(node); }
         // Replaces the scene with a new one: empty (only the ground grid shows), or the sample content when
         // withDefaultContent.
         void NewScene(bool withDefaultContent = false);

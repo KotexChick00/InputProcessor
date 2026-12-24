@@ -32,6 +32,7 @@ namespace Editor
         std::string GetRedoName() const { return mStack.GetRedoName(); }
         // The topmost node the last Undo or Redo made again, null when it made none.
         CoreEngine::Node* GetRestoredNode() const { return mRecord.GetRestoredNode(); }
+        SceneNodeId GetNodeId(const CoreEngine::Node& node) { return mRecord.GetNodeId(node); }
 
         // Whether the scene holds edits that are in no file (HistoryStack::IsClean).
         bool IsChanged() const { return !mStack.IsClean(); }

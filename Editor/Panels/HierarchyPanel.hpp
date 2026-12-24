@@ -1,6 +1,8 @@
 #pragma once
+#include <Editor/History/SceneNodeIds.hpp>
 #include <wx/panel.h>
 #include <wx/treectrl.h>
+#include <unordered_set>
 
 namespace CoreEngine
 {
@@ -21,7 +23,7 @@ namespace Editor
 
         // Null detaches (the tree is cleared).
         void SetEditor(EditorApplication* editor);
-        // Rebuilds the tree from the scene and shows the selection.
+        // Rebuilds the tree from the scene and shows the selection. The branches the user closed stay closed.
         void Rebuild();
         // Selects the editor's selected node in the tree (without notifying the editor back).
         void ShowSelection();
@@ -30,6 +32,9 @@ namespace Editor
     private:
         void AddItems(const wxTreeItemId& parentItem, CoreEngine::Node& node);
         wxTreeItemId FindItem(const wxTreeItemId& from, const CoreEngine::Node* node) const;
+        // Adds to mCollapsed, or takes out of it, every branch of the tree as it is now.
+        void RememberCollapsed(const wxTreeItemId& item);
+        void CollapseRemembered(const wxTreeItemId& item);
         // The live node of the item, or null.
         CoreEngine::Node* GetNode(const wxTreeItemId& item) const;
         // The "+ Add" button: a new node at the root, like the Create menu. "Add Child" of a node's own menu makes a
@@ -48,6 +53,7 @@ namespace Editor
         EditorApplication* mEditor = nullptr; // Borrowed
         wxTreeCtrl* mTree = nullptr;
         CoreEngine::Node* mDragged = nullptr;
+        std::unordered_set<SceneNodeId> mCollapsed; // Also of deleted nodes: an undo brings their branch back closed
         bool mSyncing = false; // Set while the tree is changed by code: its selection events are ignored
     };
 }
