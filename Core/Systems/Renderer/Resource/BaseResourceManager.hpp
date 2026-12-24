@@ -61,6 +61,14 @@ namespace CoreEngine
         virtual ICubeMap* CreateCubeMapFromFile(const std::string& file) = 0;
         // The six faces already decoded (used by the ICubeMapLayoutHandlers). Null when faces isn't valid.
         virtual ICubeMap* CreateCubeMapFromFaces(const CubeMapFaceImages& faces) = 0;
+        // The same from faces in linear light, kept as floats (with mipmaps). Null when faces isn't valid.
+        virtual ICubeMap* CreateCubeMapFromHdrFaces(const CubeMapHdrFaces& faces) = 0;
+        // source filtered with the lobe of the PBR shader's specular term, for the environment lighting (Real-Time
+        // Rendering 4, 10.5.1): mip level 0 is a mirror, the last one roughness 1, the ones between spread evenly. Linear.
+        virtual ICubeMap* CreatePrefilteredCubeMap(ICubeMap& source) = 0;
+        // A width x height table of two floats per texel (rg, rows from v = 0), filtered bilinearly and clamped to its
+        // edges. Null when it can't be created.
+        virtual ITexture* CreateFloatTexture(unsigned int width, unsigned int height, const float* rg) = 0;
         virtual IUniformBuffer* CreateUniformBuffer() = 0;
         // Framebuffers are created by BaseFrameBufferManager (RendererSystem::GetFrameBufferManager()).
     };

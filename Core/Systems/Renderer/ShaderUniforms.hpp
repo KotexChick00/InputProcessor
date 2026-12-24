@@ -28,6 +28,7 @@ namespace CoreEngine
     // samplerCube of the skybox shader, bound to SKYBOX_TEXTURE_UNIT.
     inline constexpr const char* SHADER_UNIFORM_SKYBOX = "uSkybox";
     inline constexpr unsigned int SKYBOX_TEXTURE_UNIT = 0;
+    inline constexpr const char* SHADER_UNIFORM_SKYBOX_LINEAR = "uSkyboxLinear"; // bool
 
     // Set for every mesh whose shader declares it: the output alpha then covers the samples of a cutout's edge
     // (lit shaders, BaseRendererCommand::SetAlphaToCoverage).
@@ -48,13 +49,26 @@ namespace CoreEngine
     inline constexpr const char* SHADER_UNIFORM_SHADOW_ALPHA_TEXTURE = "uAlphaTexture";                 // sampler2D
     // Lit shaders: the directional/spot shadow atlas (sampler2D) and one of its texels in uv (vec2), the point light
     // cubemaps (samplerCubeArray, a cubemap per slot). The samplers always point at their own texture unit, so they never share
-    // one with a sampler of another type; material textures stay below the first shadow unit.
+    // one with a sampler of another type; material textures stay below FIRST_RESERVED_TEXTURE_UNIT.
     inline constexpr const char* SHADER_UNIFORM_SHADOW_ATLAS = "uShadowAtlas";
     inline constexpr const char* SHADER_UNIFORM_SHADOW_TEXEL_SIZE = "uShadowTexelSize";
     inline constexpr const char* SHADER_UNIFORM_POINT_SHADOW_MAPS = "uPointShadowMaps";
     inline constexpr unsigned int POINT_SHADOW_TEXTURE_UNIT = 14;
     inline constexpr unsigned int SHADOW_ATLAS_TEXTURE_UNIT = 15;
     inline constexpr unsigned int FIRST_SHADOW_TEXTURE_UNIT = POINT_SHADOW_TEXTURE_UNIT;
+    // Environment lighting of the PBR shader: the filtered cubemap and the BRDF table. The material textures take the
+    // units below them.
+    inline constexpr unsigned int PREFILTERED_TEXTURE_UNIT = 12;
+    inline constexpr unsigned int BRDF_LUT_TEXTURE_UNIT = 13;
+    inline constexpr unsigned int FIRST_RESERVED_TEXTURE_UNIT = PREFILTERED_TEXTURE_UNIT;
+
+    inline constexpr const char* SHADER_UNIFORM_ENVIRONMENT = "uEnvironment"; // bool
+    inline constexpr const char* SHADER_UNIFORM_ENVIRONMENT_INTENSITY = "uEnvironmentIntensity";
+    inline constexpr const char* SHADER_UNIFORM_IRRADIANCE = "uIrradiance"; // vec3[9]
+    inline constexpr const char* SHADER_UNIFORM_PREFILTERED_MAP = "uPrefilteredMap";
+    inline constexpr const char* SHADER_UNIFORM_PREFILTERED_MAX_LEVEL = "uPrefilteredMaxLevel";
+    inline constexpr const char* SHADER_UNIFORM_BRDF_LUT = "uBrdfLut";
+    inline constexpr int PREFILTERED_LEVEL_COUNT = 5; // Mip levels of the filtered environment, roughness 0 to 1
 
     // Lines of the built-in lit shaders replaced by the ISoftShadowStrategy's functions when it is compiled.
     inline constexpr const char* SHADER_SAMPLE_SHADOW_MARKER = "// @SAMPLE_SHADOW";

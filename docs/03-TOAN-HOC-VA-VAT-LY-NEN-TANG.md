@@ -660,7 +660,20 @@ kim_loại   = phản_chiếu · (F với F₀ = màu_nền)
 
 **Ambient** được coi là môi trường một màu, sáng đều từ mọi phía. Bề mặt trắng phản chiếu lại toàn bộ. Kim loại phản chiếu màu môi trường nhân màu của nó, nên không bị đen dù chưa có ảnh môi trường. Ở rìa vật, độ phản chiếu tăng theo `F₀ + (max(1 − roughness, F₀) − F₀)(1 − n·v)⁵` (9.18): bề mặt càng nhám thì rìa càng ít sáng lên. Màu ambient trong Editor là màu hiển thị, nên shader giải mã nó trước (`^2,2`).
 
-**Các texture.** Metallic-roughness: kênh G nhân với roughness, kênh B nhân với metallic. Occlusion: kênh R chỉ bớt **ambient**, không bớt ánh sáng của đèn. Emissive: cộng thêm vào ánh sáng ra, nhân `EmissiveStrength`.
+**Ánh sáng từ ảnh môi trường (IBL).** Khi cảnh có skybox, nó thay cho ambient. Ánh sáng phản chiếu là tích phân trên nửa cầu `∫ L(l) f(l, v) (n·l) dl`, được tách thành hai phần tính sẵn (split-sum, *Real-Time Rendering* 4, mục 10.5.2; Karis 2013):
+
+```
+phản_chiếu ≈ L_lọc(r, roughness) · (F₀·a + b)                                  (10.1)
+khuếch_tán = màu_nền · E(n)/π · (1 − (0,04·a + b))                              (10.2)
+E(n)/π     ≈ Σ_{i=1..9} c_i · Y_i(n)                                            (10.3)
+```
+
+- `L_lọc`: môi trường làm mờ theo thùy GGX quanh hướng phản xạ `r`, coi `n = v = r`. Lấy mẫu theo `D` (mục 10.5.1); mỗi mẫu đọc mức mip có texel phủ đúng góc khối của mẫu (Křivánek và Colbert) để bớt nhiễu.
+- `a`, `b`: tích phân của BRDF theo `(n·v, roughness)` khi môi trường trắng, lưu thành bảng 2 chiều.
+- `c_i`: chiếu môi trường lên 9 hàm spherical harmonics bậc 0 đến 2 rồi nhân hệ số của hàm cosin (Ramamoorthi và Hanrahan 2001; mục 10.6.1).
+- Kim loại lấy `F₀ = màu_nền` và không có phần khuếch tán. Với môi trường một màu, các công thức trên cho đúng màu đó trên mặt trắng nhám, giống ambient.
+
+**Các texture.** Metallic-roughness: kênh G nhân với roughness, kênh B nhân với metallic. Occlusion: kênh R chỉ bớt **ambient** (hoặc ánh sáng môi trường), không bớt ánh sáng của đèn. Emissive: cộng thêm vào ánh sáng ra, nhân `EmissiveStrength`.
 
 **Cuối shader:** `màu = mã_hóa(nén(ánh_sáng · 2^EV))`, với nén là Reinhard nếu bật và mã hóa là `x^(1/2,2)`.
 
@@ -697,6 +710,8 @@ Chi tiết cài đặt:
 | Lambert | `E = I cos θ / d²`, `max(N·L,0)` | 12 | `Shade` |
 | Phong | `max(V·R,0)^shininess` | 13 | `Shade` |
 | Phân bố GGX | `α²/((n·h)²(α²−1)+1)²` | 19 | `Shade` (PBR) |
+| Split-sum (IBL) | `L_lọc(r, α) · (F₀·a + b)` | 19 | `ShadeEnvironment`, `IntegrateBrdf` |
+| Spherical harmonics | `E(n)/π = Σ c_i Y_i(n)` | 19 | `ProjectIrradiance` |
 | Fresnel (Schlick) | `F₀ + (1−F₀)(1−v·h)⁵` | 19 | `Shade` (PBR) |
 | Mã hóa màu | `x^(1/2,2)` | 16, 19 | `ToDisplay` |
 | Suy giảm có cửa sổ | `clamp(1−(d/r)⁴)²/max(d²,0,0001)` | 14 | `Attenuation` |
@@ -709,7 +724,7 @@ Chi tiết cài đặt:
 
 Những thứ **chưa** có, để biết khi nhìn một hình vẽ ra có vẻ "không đúng":
 
-- **Không có ánh sáng gián tiếp**: chỉ có ambient hằng số. Vật liệu PBR chưa có ánh sáng từ ảnh môi trường (IBL), nên kim loại chỉ phản chiếu đèn và một màu.
+- **Ánh sáng gián tiếp chỉ đến từ bầu trời** (PBR, mục 19) hoặc ambient hằng số: vật trong cảnh không hắt sáng và không phản chiếu nhau. Phong chỉ có ambient.
 - **Phong chiếu sáng trên giá trị đã mã hóa gamma** (mục 16), không bảo toàn năng lượng và không có Fresnel: nó có thể phản xạ nhiều hơn năng lượng nhận vào. PBR thì không mắc các lỗi này (mục 19).
 - **Trộn alpha trên màu đã mã hóa** (mục 16), với cả hai loại vật liệu.
 - **Không có framebuffer HDR**: giá trị > 1 bị cắt, trừ khi bật tone mapping Reinhard hoặc giảm phơi sáng (tài liệu 02, mục Renderer).
@@ -725,6 +740,7 @@ Những thứ **chưa** có, để biết khi nhìn một hình vẽ ra có vẻ
 - Eric Lengyel. *Mathematics for 3D Game Programming and Computer Graphics*. Ma trận pháp tuyến, phép chiếu, độ chính xác độ sâu.
 - Brian Karis. *Real Shading in Unreal Engine 4*, SIGGRAPH 2013 (cửa sổ suy giảm khoảng cách).
 - Joey de Vries. *LearnOpenGL* (learnopengl.com): ánh sáng Phong, UBO và std140, trộn alpha, gamma.
+- Ravi Ramamoorthi, Pat Hanrahan. *An Efficient Representation for Irradiance Environment Maps*. SIGGRAPH 2001.
 - Khronos Group. *glTF 2.0 Specification*, Appendix B: BRDF Implementation (vật liệu metallic-roughness).
 - Bui Tuong Phong. *Illumination for Computer Generated Pictures*. Communications of the ACM, 1975 (mô hình Phong).
 - Thomas Porter, Tom Duff. *Compositing Digital Images*. SIGGRAPH 1984 (toán tử "over").

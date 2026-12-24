@@ -104,7 +104,7 @@ namespace CoreEngine
 
     void LightManager::BuildLightBlock(LightBlockData& lightBlock, ShadowCasterList& casters)
     {
-        lightBlock.Ambient = glm::vec4(mAmbient.Red, mAmbient.Green, mAmbient.Blue, 1.f);
+        lightBlock.Ambient = glm::vec4(mAmbient.Red, mAmbient.Green, mAmbient.Blue, 0.f);
         lightBlock.Counts = glm::ivec4(0);
         casters.Clear();
         const bool shadows = mShadowSettings.Enabled;
@@ -176,6 +176,7 @@ namespace CoreEngine
         if (!hasLights && mUseDefaultLight)
         {
             AddDirectionalLight(lightBlock, mDefaultLight, mDefaultLightDirection);
+            lightBlock.Ambient.w = 1.f;
         }
     }
 

@@ -14,6 +14,7 @@
 class TestTexture : public CoreEngine::ITexture {
 public:
     void Config(const CoreEngine::TextureConfiguration&) override {}
+    void SetTexture(const std::string&, unsigned int, CoreEngine::IShader*) override { }
     CoreEngine::TextureID GetTextureId() const override { return 1; }
 };
 
@@ -35,6 +36,9 @@ public:
     CoreEngine::ICubeMap* CreateCubeMapFromFile(const std::string&) override { return nullptr; }
     CoreEngine::ICubeMap* CreateCubeMapFromFaces(const CoreEngine::CubeMapFaceImages&) override { return nullptr; }
     CoreEngine::IUniformBuffer* CreateUniformBuffer() override { return nullptr; }
+    CoreEngine::ICubeMap* CreateCubeMapFromHdrFaces(const CoreEngine::CubeMapHdrFaces&) override { return nullptr; }
+    CoreEngine::ICubeMap* CreatePrefilteredCubeMap(CoreEngine::ICubeMap&) override { return nullptr; }
+    CoreEngine::ITexture* CreateFloatTexture(unsigned int, unsigned int, const float*) override { return nullptr; }
     CoreEngine::ITexture* CreateTexture(
         const std::string& path,
         CoreEngine::TextureColorSpace = CoreEngine::TextureColorSpace::Linear,
@@ -65,6 +69,7 @@ public:
     CoreEngine::TextureConfiguration Applied;
     CoreEngine::TextureColorSpace ColorSpace = CoreEngine::TextureColorSpace::Linear;
     void Config(const CoreEngine::TextureConfiguration& config) override { Applied = config; }
+    void SetTexture(const std::string&, unsigned int, CoreEngine::IShader*) override { }
     CoreEngine::TextureID GetTextureId() const override { return 1; }
 };
 

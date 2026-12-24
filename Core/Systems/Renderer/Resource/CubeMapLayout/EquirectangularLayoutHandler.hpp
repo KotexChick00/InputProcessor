@@ -17,12 +17,19 @@ namespace CoreEngine
         // top, in the cubemap convention of the graphics APIs.
         static glm::vec3 GetFaceDirection(CubeMapFace face, int column, int row, int size);
 
+        // The faces of a panorama in linear light (three floats per pixel, rows from the top), laid out and sampled like
+        // the ones of an 8 bit panorama. Invalid (IsValid) when pixels is null or the size isn't 2:1.
+        static CubeMapHdrFaces CreateHdrFaces(const float* pixels, int width, int height);
+
     protected:
         bool CanHandle(const CubeMapSourceImage& image) const override;
         ICubeMap* Create(const CubeMapSourceImage& image, BaseResourceManager& resources) const override;
 
     private:
-        // Bilinear sample of the panorama at direction, written as image.Channels bytes to output.
-        static void Sample(const CubeMapSourceImage& image, const glm::vec3& direction, unsigned char* output);
+        // Bilinear sample of a width x height panorama at direction, written as channels values to output.
+        template <typename Value>
+        static void Sample(
+            const Value* pixels, int width, int height, int channels, const glm::vec3& direction, Value* output
+        );
     };
 }

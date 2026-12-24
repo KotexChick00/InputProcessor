@@ -1,5 +1,6 @@
 #include <Systems/Renderer/RendererSystem.hpp>
 #include <Systems/Renderer/CameraManager.hpp>
+#include <Systems/Renderer/Environment/BrdfLut.hpp>
 #include <Systems/Renderer/LightManager.hpp>
 #include <Systems/Renderer/ShaderUniforms.hpp>
 #include <Systems/Renderer/Components/CameraComponent.hpp>
@@ -21,6 +22,10 @@ namespace CoreEngine
     static const glm::vec3 DEFAULT_VIEW_POSITION = glm::vec3(0.f, 0.f, 1.f);
     // The skybox cube: 12 triangles
     static constexpr unsigned int SKYBOX_INDEX_COUNT = 36;
+    // Faces of the skybox the irradiance is projected from: nine coefficients need no more
+    static constexpr unsigned int IRRADIANCE_FACE_SIZE = 64;
+    static constexpr unsigned int BRDF_LUT_SIZE = 64;
+    static constexpr unsigned int BRDF_LUT_SAMPLE_COUNT = 256;
 
     // The entity's T when it has one and it is enabled, else null.
     template <typename T>
@@ -70,6 +75,7 @@ namespace CoreEngine
         {
             state.Camera->SetViewportSize(mConfiguration.ViewPortOptions.Width, mConfiguration.ViewPortOptions.Height);
         }
+        UpdateEnvironment(skybox);
         UpdateSoftShadowStrategy(LightManager::GetInstance().GetShadowSettings());
         UploadLights(meshes, state.Camera);
         mFrameUniformShaders.clear();
@@ -261,6 +267,10 @@ namespace CoreEngine
             mSkyboxShader->SetUniformMatrix4fv(SHADER_UNIFORM_PROJECTION, glm::value_ptr(projection));
         }
         skybox.CubeMap->SetCubeMap(SHADER_UNIFORM_SKYBOX, SKYBOX_TEXTURE_UNIT, mSkyboxShader);
+        if (mSkyboxShader->HasUniform(SHADER_UNIFORM_SKYBOX_LINEAR))
+        {
+            mSkyboxShader->SetUniform1i(SHADER_UNIFORM_SKYBOX_LINEAR, skybox.CubeMap->IsLinear() ? 1 : 0);
+        }
 
         // Seen from inside: no culling; no depth, so the scene covers it
         mPlatform->ApplyRenderStates(DepthOptions{}, StencilOptions{}, BlendOptions{}, CullFaceOptions{});
@@ -292,8 +302,73 @@ namespace CoreEngine
             ApplyToneMapping(shader, state.Camera);
             ApplyLightBlock(shader);
             ApplyShadows(shader);
+            ApplyEnvironment(shader);
             mFrameUniformShaders.push_back(shader);
         }
+    }
+
+    void RendererSystem::UpdateEnvironment(const SkyboxComponent* skybox)
+    {
+        mEnvironment = nullptr;
+        const EnvironmentSettings& settings = LightManager::GetInstance().GetEnvironmentSettings();
+        mEnvironmentIntensity = std::max(settings.Intensity, 0.f);
+        if (!settings.Enabled || skybox == nullptr)
+        {
+            return;
+        }
+
+        const auto [entry, isNew] = mEnvironments.try_emplace(skybox->CubeMap->GetSerial());
+        Environment& environment = entry->second;
+        if (isNew)
+        {
+            CubeMapHdrFaces faces;
+            if (skybox->CubeMap->ReadFaces(IRRADIANCE_FACE_SIZE, faces))
+            {
+                environment.Irradiance = ProjectIrradiance(faces);
+                environment.Prefiltered = GetResourceManager()->CreatePrefilteredCubeMap(*skybox->CubeMap);
+            }
+            if (mBrdfLut == nullptr)
+            {
+                const std::vector<float> lut = CreateBrdfLut(BRDF_LUT_SIZE, BRDF_LUT_SAMPLE_COUNT);
+                mBrdfLut = GetResourceManager()->CreateFloatTexture(BRDF_LUT_SIZE, BRDF_LUT_SIZE, lut.data());
+            }
+            if (environment.Prefiltered == nullptr || mBrdfLut == nullptr)
+            {
+                IP_ENGINE_WARN("RendererSystem: the skybox gives no light, the PBR materials keep the ambient");
+            }
+        }
+        if (environment.Prefiltered != nullptr && mBrdfLut != nullptr)
+        {
+            mEnvironment = &environment;
+        }
+    }
+
+    void RendererSystem::ApplyEnvironment(IShader* shader)
+    {
+        if (!shader->HasUniform(SHADER_UNIFORM_ENVIRONMENT))
+        {
+            return;
+        }
+
+        // The samplers always have their own units: two types of sampler on one unit make every draw fail
+        shader->SetUniform1i(SHADER_UNIFORM_PREFILTERED_MAP, static_cast<int>(PREFILTERED_TEXTURE_UNIT));
+        shader->SetUniform1i(SHADER_UNIFORM_BRDF_LUT, static_cast<int>(BRDF_LUT_TEXTURE_UNIT));
+        shader->SetUniform1i(SHADER_UNIFORM_ENVIRONMENT, mEnvironment != nullptr ? 1 : 0);
+        if (mEnvironment == nullptr)
+        {
+            return;
+        }
+
+        shader->SetUniform1f(SHADER_UNIFORM_ENVIRONMENT_INTENSITY, mEnvironmentIntensity);
+        shader->SetUniform1f(SHADER_UNIFORM_PREFILTERED_MAX_LEVEL, static_cast<float>(PREFILTERED_LEVEL_COUNT - 1));
+        for (size_t index = 0; index < mEnvironment->Irradiance.size(); ++index)
+        {
+            const glm::vec3& term = mEnvironment->Irradiance[index];
+            const std::string name = std::string(SHADER_UNIFORM_IRRADIANCE) + "[" + std::to_string(index) + "]";
+            shader->SetUniform3f(name, term.x, term.y, term.z);
+        }
+        mEnvironment->Prefiltered->SetCubeMap(SHADER_UNIFORM_PREFILTERED_MAP, PREFILTERED_TEXTURE_UNIT, shader);
+        mBrdfLut->SetTexture(SHADER_UNIFORM_BRDF_LUT, BRDF_LUT_TEXTURE_UNIT, shader);
     }
 
     void RendererSystem::ApplyCamera(IShader* shader, const CameraComponent* camera)

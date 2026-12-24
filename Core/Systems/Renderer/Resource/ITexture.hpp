@@ -78,6 +78,10 @@ namespace CoreEngine
         // may be shared: ask that function for one with the other sampler instead.
         virtual void Config(const TextureConfiguration& config) = 0;
 
+        // Binds the texture to a unit and points the sampler2D of the shader at it (the shader is left in use). Units from
+        // FIRST_RESERVED_TEXTURE_UNIT on are never used by the material textures.
+        virtual void SetTexture(const std::string& samplerName, unsigned int textureIdx, IShader* shader) = 0;
+
         virtual TextureID GetTextureId() const = 0;
     };
 }

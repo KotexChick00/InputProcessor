@@ -16,6 +16,7 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 
 | Luật (xếp theo lần thay đổi gần nhất, mới nhất trên cùng) | Thêm ở | Đổi ở |
 |---|---|---|
+| Cảnh có skybox thì ánh sáng của nó thay ambient trên vật liệu PBR (split-sum), vật liệu đó không nhận đèn mặc định; giữ `IrradianceSH`, `BrdfLut`, `HdrPanoramaFaces`, `EnvironmentApplication` đạt; texture unit 12, 13 của môi trường (mục "Core architecture", Renderer và Colors of the materials) | commit này (`117b4d6`) | chưa có |
 | Vật liệu có alpha cutoff dùng alpha-to-coverage khi vẽ đa mẫu; giữ các kiểm tra cutout của `MsaaApplication` đạt (mục "Core architecture", Material alpha) | commit này (`bc62fea`) | chưa có |
 | MSAA: cảnh vẽ vào `IFrameMultisampleBuffer` rồi resolve ra cửa sổ; giữ `MsaaApplication` và `ShadowMapFailureApplication` đạt (mục "Core architecture", Renderer) | commit này (`41ad73c`) | chưa có |
 | Thuộc tính chỉ là dạng khác của giá trị component đang giữ thì nối bằng `SetStored`; phần component giữ mà giá trị đó không nói được thì nối bằng `SetCompanion` (mục "Core architecture", Animation, Properties) | commit này (`44ac7ff`) | commit này (`3562788`) (thêm: `SetCompanion`) |
@@ -69,6 +70,25 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 | Editor chỉ chạm hệ thống ở `TextureLibrary` (sau đó thêm `GridGizmo`) | `58d28d1` (AnTruong204) | `013afc2` (ghi rõ `ImportModel` đi qua `TextureLibrary`) |
 | Chỉ Editor (tool) được dùng `SystemManager::GetSystem<T>()` | `ba81bb0` | `013afc2` (giới hạn vào đúng hai chỗ) |
 | Phân tầng `Core/` ← `Domain/` ← `Editor/` | `ba81bb0` (khi đó chỉ có `Core/`, `Domain/`, Editor là tool trên `Core/`) | `013afc2`, commit này (`9471549`) (Editor được dùng `Domain/` ở thêm một chỗ: `ModelExport`; header chung cũng không được chứa RapidJSON) |
+
+---
+
+## commit này (`117b4d6`): ánh sáng môi trường từ skybox cho vật liệu PBR
+
+Loại: **đổi thiết kế** và **thêm luật** (mục "Core architecture", Renderer và Colors of the materials; mục "Build & test", "Editor").
+
+Commit gốc của mô tả Renderer: `a2f09f9`. Commit code đi kèm (làm trước): `59e7539`.
+
+| | Trước | Sau (commit này (`117b4d6`)) |
+|---|---|---|
+| Ánh sáng gián tiếp của vật liệu PBR | (`a2f09f9`) ambient của cảnh, coi như môi trường một màu | cảnh có skybox thì ánh sáng của bầu trời (split-sum) thay ambient; không có skybox thì như cũ. Phong không đổi |
+| Đèn mặc định (cảnh không có đèn) | (`a2f09f9`) chiếu cả Phong và PBR | vật liệu PBR đang được bầu trời chiếu thì không nhận đèn mặc định; Phong và cảnh không có skybox như cũ |
+| Ảnh cubemap | chỉ ảnh 8 bit | thêm `.hdr` panorama 2:1, cubemap số thực |
+| Cài đặt chung của cảnh | ambient, tone mapping, `ShadowSettings` | thêm `EnvironmentSettings` (bật/tắt, cường độ) |
+| Texture unit của vật liệu | dưới unit của bóng (0..13) | dưới `FIRST_RESERVED_TEXTURE_UNIT` (0..11); 12, 13 là của môi trường |
+| Test phải giữ đạt | không có | `IrradianceSH`, `BrdfLut`, `HdrPanoramaFaces`, `EnvironmentApplication` |
+
+Đối chiếu: luật "không dựng đường vẽ song song" và "The client never sees the systems" giữ nguyên (vẫn là `RendererSystem`, cài đặt ở `LightManager`). Câu "ambient là môi trường một màu" được sửa thêm trường hợp có skybox. Luật texture unit của bóng được sửa thêm unit của môi trường. Không thấy luật nào khác mâu thuẫn.
 
 ---
 

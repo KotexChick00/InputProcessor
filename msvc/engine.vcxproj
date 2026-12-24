@@ -83,6 +83,8 @@
     <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Components\MeshComponent.cpp" />
     <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Components\MeshTangentGenerator.cpp" />
     <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Components\SkyboxComponent.cpp" />
+    <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Environment\BrdfLut.cpp" />
+    <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Environment\IrradianceSH.cpp" />
     <ClCompile Include="$(IPRoot)Core\Systems\Renderer\LightManager.cpp" />
     <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Material\BaseLitMaterialData.cpp" />
     <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Material\PbrMaterialData.cpp" />
@@ -225,6 +227,9 @@
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Components\SkyboxComponent.hpp" />
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Components\SpotLightComponent.hpp" />
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\DefaultShaderType.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Environment\BrdfLut.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Environment\EnvironmentSettings.hpp" />
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Environment\IrradianceSH.hpp" />
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\IRendererPlatform.hpp" />
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\LightData.hpp" />
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\LightManager.hpp" />

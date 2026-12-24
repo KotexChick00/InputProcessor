@@ -1,5 +1,7 @@
 #include <Systems/Renderer/Opengl/OpenglResourceManager.hpp>
 #include <Systems/Renderer/Resource/CubeMapLayout/CubeMapLayoutChain.hpp>
+#include <Systems/Renderer/Resource/CubeMapLayout/EquirectangularLayoutHandler.hpp>
+#include <Systems/Renderer/Opengl/OpenglDefaultShaders.hpp>
 #include <Logger/Logger.hpp>
 #include <stb_image.h>
 #include <string>
@@ -233,6 +235,25 @@ namespace CoreEngine
         int width = 0;
         int height = 0;
         int channels = 0;
+        // An HDR image keeps its range: only the panorama layout
+        if (stbi_is_hdr(file.c_str()) != 0)
+        {
+            float* radiance = stbi_loadf(file.c_str(), &width, &height, &channels, 3);
+            if (radiance == nullptr)
+            {
+                IP_ENGINE_ERROR("OpenglResourceManager: failed to load the cubemap image '{}'", file);
+                return nullptr;
+            }
+            const CubeMapHdrFaces faces = EquirectangularLayoutHandler::CreateHdrFaces(radiance, width, height);
+            stbi_image_free(radiance);
+            if (!faces.IsValid())
+            {
+                IP_ENGINE_ERROR("OpenglResourceManager: '{}' ({}x{}) isn't a 2:1 panorama", file, width, height);
+                return nullptr;
+            }
+            return CreateCubeMapFromHdrFaces(faces);
+        }
+
         unsigned char* pixels = stbi_load(file.c_str(), &width, &height, &channels, 0);
         if (pixels == nullptr)
         {
@@ -263,6 +284,31 @@ namespace CoreEngine
     ICubeMap* OpenglResourceManager::CreateCubeMapFromFaces(const CubeMapFaceImages& faces)
     {
         return OpenglCubeMap::FromFaces(faces);
+    }
+
+    ICubeMap* OpenglResourceManager::CreateCubeMapFromHdrFaces(const CubeMapHdrFaces& faces)
+    {
+        return OpenglCubeMap::FromHdrFaces(faces);
+    }
+
+    ICubeMap* OpenglResourceManager::CreatePrefilteredCubeMap(ICubeMap& source)
+    {
+        if (mEnvironmentFilterShader == nullptr)
+        {
+            mEnvironmentFilterShader = CreateShaderFromSources(
+                DEFAULT_ENVIRONMENT_FILTER_VERTEX_SHADER, DEFAULT_ENVIRONMENT_FILTER_FRAGMENT_SHADER
+            );
+        }
+        if (mEnvironmentFilterShader == nullptr)
+        {
+            return nullptr;
+        }
+        return OpenglCubeMap::CreatePrefiltered(source, *mEnvironmentFilterShader);
+    }
+
+    ITexture* OpenglResourceManager::CreateFloatTexture(unsigned int width, unsigned int height, const float* rg)
+    {
+        return OpenglTexture::FromFloats(width, height, rg);
     }
 
     IUniformBuffer* OpenglResourceManager::CreateUniformBuffer()

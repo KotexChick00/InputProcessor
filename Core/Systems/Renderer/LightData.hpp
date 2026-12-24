@@ -48,7 +48,7 @@ namespace CoreEngine
 
     struct LightBlockData
     {
-        glm::vec4 Ambient; // rgb: scene ambient
+        glm::vec4 Ambient; // rgb: scene ambient, a: 1 when the block holds the default light (the scene has none)
         glm::ivec4 Counts; // x: directional, y: point, z: spot, w: directional/spot shadow tiles
         DirectionalLightData Directional[MAX_DIRECTIONAL_LIGHTS];
         PointLightData Point[MAX_POINT_LIGHTS];

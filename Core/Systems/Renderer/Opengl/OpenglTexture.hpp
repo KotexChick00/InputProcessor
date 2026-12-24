@@ -19,6 +19,7 @@ namespace CoreEngine
         GLuint GetOpenglId() const;
 
         void Config(const TextureConfiguration& config) override;
+        void SetTexture(const std::string& samplerName, unsigned int textureIdx, IShader* shader) override;
 
         TextureID GetTextureId() const override;
 
@@ -30,6 +31,8 @@ namespace CoreEngine
         static OpenglTexture* FromFile(
             const std::string& file, TextureColorSpace colorSpace, const TextureConfiguration& sampler
         );
+        // BaseResourceManager::CreateFloatTexture
+        static OpenglTexture* FromFloats(unsigned int width, unsigned int height, const float* rg);
         static OpenglTexture* FromMemory(
             const unsigned char* data,
             unsigned int size,

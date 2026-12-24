@@ -53,6 +53,20 @@ namespace CoreEngine
         glBindTexture(GL_TEXTURE_2D, 0);
     }
 
+    void OpenglTexture::SetTexture(const std::string& samplerName, unsigned int textureIdx, IShader* shader)
+    {
+        if (mTextureIdx == 0 || shader == nullptr)
+        {
+            IP_ENGINE_ERROR("Cannot bind a texture to uniform '{}'", samplerName);
+            return;
+        }
+
+        glActiveTexture(GL_TEXTURE0 + textureIdx);
+        glBindTexture(GL_TEXTURE_2D, mTextureIdx);
+        shader->Use();
+        shader->SetUniform1i(samplerName, static_cast<int>(textureIdx));
+    }
+
     TextureID OpenglTexture::GetTextureId() const
     {
         return static_cast<TextureID>(mTextureIdx);
@@ -92,6 +106,37 @@ namespace CoreEngine
             return nullptr;
         }
         return Upload(pixels, width, height, colorSpace, sampler);
+    }
+
+    OpenglTexture* OpenglTexture::FromFloats(unsigned int width, unsigned int height, const float* rg)
+    {
+        if (width == 0 || height == 0 || rg == nullptr)
+        {
+            IP_ENGINE_ERROR("Cannot create a float texture of {}x{}", width, height);
+            return nullptr;
+        }
+
+        GLuint id = 0;
+        glGenTextures(1, &id);
+        glBindTexture(GL_TEXTURE_2D, id);
+        glTexImage2D(
+            GL_TEXTURE_2D,
+            0,
+            GL_RG16F,
+            static_cast<GLsizei>(width),
+            static_cast<GLsizei>(height),
+            0,
+            GL_RG,
+            GL_FLOAT,
+            rg
+        );
+        glBindTexture(GL_TEXTURE_2D, 0);
+        const TextureConfiguration sampler(
+            WrapMethod::ClampToEdge, WrapMethod::ClampToEdge, MinFilterMethod::BiLinear, MagFilterMethod::BiLinear
+        );
+        auto* texture = new OpenglTexture(id, sampler);
+        OpenglResourceManager::GetInstance()->InsertTexture(texture);
+        return texture;
     }
 
     OpenglTexture* OpenglTexture::Upload(
