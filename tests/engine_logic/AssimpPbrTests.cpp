@@ -5,7 +5,7 @@
 #include <Model/Formats/Gltf/GltfSceneExporter.hpp>
 #include <Model/Fallback/Assimp/AssimpMaterialReader.hpp>
 #include <Model/Fallback/Assimp/AssimpSceneImporter.hpp>
-#include <Model/Fallback/Assimp/MetallicRoughnessPacker.hpp>
+#include <Model/Formats/MetallicRoughnessPacker.hpp>
 #include <Model/ModelNodeBuilder.hpp>
 #include <Model/NodeTreeReader.hpp>
 #include <assimp/scene.h>

@@ -447,16 +447,10 @@
     <ClCompile Include="$(IPRoot)Domain\Model\Fallback\Assimp\AssimpSkinReader.cpp">
       <Filter>Domain\Model\Fallback\Assimp</Filter>
     </ClCompile>
-    <ClCompile Include="$(IPRoot)Domain\Model\Fallback\Assimp\MetallicRoughnessPacker.cpp">
-      <Filter>Domain\Model\Fallback\Assimp</Filter>
-    </ClCompile>
     <ClCompile Include="$(IPRoot)Domain\Model\Formats\Gltf\GltfAccessorReader.cpp">
       <Filter>Domain\Model\Formats\Gltf</Filter>
     </ClCompile>
     <ClCompile Include="$(IPRoot)Domain\Model\Formats\Gltf\GltfAnimationReader.cpp">
-      <Filter>Domain\Model\Formats\Gltf</Filter>
-    </ClCompile>
-    <ClCompile Include="$(IPRoot)Domain\Model\Formats\Gltf\GltfImageFile.cpp">
       <Filter>Domain\Model\Formats\Gltf</Filter>
     </ClCompile>
     <ClCompile Include="$(IPRoot)Domain\Model\Formats\Gltf\GltfMeshReader.cpp">
@@ -477,7 +471,13 @@
     <ClCompile Include="$(IPRoot)Domain\Model\Formats\Gltf\GltfWriter.cpp">
       <Filter>Domain\Model\Formats\Gltf</Filter>
     </ClCompile>
+    <ClCompile Include="$(IPRoot)Domain\Model\Formats\ImageFile.cpp">
+      <Filter>Domain\Model\Formats</Filter>
+    </ClCompile>
     <ClCompile Include="$(IPRoot)Domain\Model\Formats\MeshFlattener.cpp">
+      <Filter>Domain\Model\Formats</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Domain\Model\Formats\MetallicRoughnessPacker.cpp">
       <Filter>Domain\Model\Formats</Filter>
     </ClCompile>
     <ClCompile Include="$(IPRoot)Domain\Model\Formats\PendingFiles.cpp">
@@ -486,7 +486,13 @@
     <ClCompile Include="$(IPRoot)Domain\Model\Formats\Ply\PlyReader.cpp">
       <Filter>Domain\Model\Formats\Ply</Filter>
     </ClCompile>
+    <ClCompile Include="$(IPRoot)Domain\Model\Formats\Ply\PlySceneExporter.cpp">
+      <Filter>Domain\Model\Formats\Ply</Filter>
+    </ClCompile>
     <ClCompile Include="$(IPRoot)Domain\Model\Formats\Ply\PlySceneImporter.cpp">
+      <Filter>Domain\Model\Formats\Ply</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Domain\Model\Formats\Ply\PlyWriter.cpp">
       <Filter>Domain\Model\Formats\Ply</Filter>
     </ClCompile>
     <ClCompile Include="$(IPRoot)Domain\Model\Formats\PolygonTriangulator.cpp">
@@ -1067,9 +1073,6 @@
     <ClInclude Include="$(IPRoot)Domain\Model\Fallback\Assimp\AssimpSkinReader.hpp">
       <Filter>Domain\Model\Fallback\Assimp</Filter>
     </ClInclude>
-    <ClInclude Include="$(IPRoot)Domain\Model\Fallback\Assimp\MetallicRoughnessPacker.hpp">
-      <Filter>Domain\Model\Fallback\Assimp</Filter>
-    </ClInclude>
     <ClInclude Include="$(IPRoot)Domain\Model\Formats\AsciiNumber.hpp">
       <Filter>Domain\Model\Formats</Filter>
     </ClInclude>
@@ -1083,9 +1086,6 @@
       <Filter>Domain\Model\Formats\Gltf</Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Domain\Model\Formats\Gltf\GltfError.hpp">
-      <Filter>Domain\Model\Formats\Gltf</Filter>
-    </ClInclude>
-    <ClInclude Include="$(IPRoot)Domain\Model\Formats\Gltf\GltfImageFile.hpp">
       <Filter>Domain\Model\Formats\Gltf</Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Domain\Model\Formats\Gltf\GltfMeshReader.hpp">
@@ -1106,10 +1106,16 @@
     <ClInclude Include="$(IPRoot)Domain\Model\Formats\Gltf\GltfWriter.hpp">
       <Filter>Domain\Model\Formats\Gltf</Filter>
     </ClInclude>
+    <ClInclude Include="$(IPRoot)Domain\Model\Formats\ImageFile.hpp">
+      <Filter>Domain\Model\Formats</Filter>
+    </ClInclude>
     <ClInclude Include="$(IPRoot)Domain\Model\Formats\MeshExportOptions.hpp">
       <Filter>Domain\Model\Formats</Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Domain\Model\Formats\MeshFlattener.hpp">
+      <Filter>Domain\Model\Formats</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Domain\Model\Formats\MetallicRoughnessPacker.hpp">
       <Filter>Domain\Model\Formats</Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Domain\Model\Formats\PendingFiles.hpp">
@@ -1124,7 +1130,13 @@
     <ClInclude Include="$(IPRoot)Domain\Model\Formats\Ply\PlyReader.hpp">
       <Filter>Domain\Model\Formats\Ply</Filter>
     </ClInclude>
+    <ClInclude Include="$(IPRoot)Domain\Model\Formats\Ply\PlySceneExporter.hpp">
+      <Filter>Domain\Model\Formats\Ply</Filter>
+    </ClInclude>
     <ClInclude Include="$(IPRoot)Domain\Model\Formats\Ply\PlySceneImporter.hpp">
+      <Filter>Domain\Model\Formats\Ply</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Domain\Model\Formats\Ply\PlyWriter.hpp">
       <Filter>Domain\Model\Formats\Ply</Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Domain\Model\Formats\PolygonTriangulator.hpp">

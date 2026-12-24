@@ -1,10 +1,10 @@
 #include <Logger/Logger.hpp>
 #include <Model/Formats/Gltf/GltfDocument.hpp>
 #include <Model/Formats/Gltf/GltfError.hpp>
-#include <Model/Formats/Gltf/GltfImageFile.hpp>
 #include <Model/Formats/Gltf/GltfSceneExporter.hpp>
 #include <Model/Formats/Gltf/GltfUri.hpp>
 #include <Model/Formats/Gltf/GltfWriter.hpp>
+#include <Model/Formats/ImageFile.hpp>
 #include <Model/Formats/PendingFiles.hpp>
 #include <Model/Utf8Path.hpp>
 
@@ -17,13 +17,11 @@
 #include <cstring>
 #include <exception>
 #include <filesystem>
-#include <format>
 #include <fstream>
 #include <map>
 #include <set>
 #include <span>
 #include <string_view>
-#include <system_error>
 #include <unordered_map>
 #include <utility>
 
@@ -63,34 +61,14 @@ namespace Model {
 			return index;
 		}
 
-		// Hai tên file có thể là một trên Windows khi chuỗi này giống nhau. Hệ thống file so chữ hoa và thường của cả chữ ngoài
-		// ASCII, nên mọi cụm chữ đó coi như giống nhau: tệ nhất là một tên được thêm số không cần thiết.
-		std::string FoldFileName(const std::string& name) {
-			std::string folded;
-			for (const char character : name) {
-				if (static_cast<unsigned char>(character) >= 0x80) {
-					if (folded.empty() || folded.back() != '?') folded += '?';
-				}
-				else {
-					folded += character >= 'A' && character <= 'Z' ? static_cast<char>(character - 'A' + 'a') : character;
-				}
-			}
-			return folded;
-		}
-
 		// Đổi một ImportedScene thành GltfDocument cùng các ảnh của nó. Ném GltfError khi cảnh có thứ không ghi được.
 		class DocumentBuilder {
 		public:
 			// textureFolder: thư mục ảnh, nằm cạnh file .gltf; rỗng thì ảnh được nhúng vào buffer.
-			DocumentBuilder(const ImportedScene& scene, const std::filesystem::path& textureFolder) : mScene(scene), mTextureFolder(PathToUtf8(textureFolder.filename())) {
-				if (textureFolder.empty()) return;
-				for (const ImportedTexture& texture : scene.Textures) {
-					if (texture.EmbeddedBytes) continue;
-					const std::filesystem::path source = PathFromUtf8(texture.Source);
-					std::error_code error;
-					if (std::filesystem::equivalent(source.parent_path(), textureFolder, error)) mSourcesInFolder.emplace_back(FoldFileName(PathToUtf8(source.filename())), texture.Source);
-				}
-			}
+			DocumentBuilder(const ImportedScene& scene, const std::filesystem::path& textureFolder)
+				: mScene(scene)
+				, mTextureFolder(PathToUtf8(textureFolder.filename()))
+				, mImageFolder(textureFolder, scene.Textures) {}
 
 			GltfDocument Build() {
 				if (mScene.Nodes.empty()) throw GltfError("the scene has no nodes");
@@ -107,7 +85,7 @@ namespace Model {
 				return std::move(mDocument);
 			}
 
-			const std::vector<GltfImageFile>& GetImages() const { return mImages; }
+			const std::vector<ImageFile>& GetImages() const { return mImageFolder.Images(); }
 
 		private:
 			[[noreturn]] void Fail(const std::string& reason) const { throw GltfError("node '" + mNodeName + "' " + reason); }
@@ -450,7 +428,7 @@ namespace Model {
 				const auto source = std::find_if(mScene.Textures.begin(), mScene.Textures.end(), [&](const ImportedTexture& known) { return known.Texture == texture; });
 				if (source == mScene.Textures.end()) Fail("has a texture whose image is unknown");
 				GltfTexture result;
-				result.Source = AddImage(GltfImageFile::Load(*source), source->Source);
+				result.Source = AddImage(ImageFile::Load(*source), source->Source);
 				const GltfSampler sampler = ToGltf(source->Sampler);
 				// Cách lấy mẫu mặc định của engine cũng là của importer khi file không nêu sampler.
 				if (sampler != ToGltf(CoreEngine::TextureConfiguration())) result.Sampler = FindOrAdd(mDocument.Samplers, sampler);
@@ -458,18 +436,10 @@ namespace Model {
 			}
 
 			// source: ImportedTexture::Source của ảnh này.
-			int AddImage(GltfImageFile image, const std::string& source) {
-				for (size_t i = 0; i < mImages.size(); ++i) {
-					if (*mImages[i].Bytes == *image.Bytes) return static_cast<int>(i);
-				}
-				const size_t dot = image.Name.rfind('.');
-				const std::string stem = image.Name.substr(0, dot), extension = image.Name.substr(dot);
-				const auto isTaken = [&] {
-					const std::string name = FoldFileName(image.Name);
-					return std::any_of(mImages.begin(), mImages.end(), [&](const GltfImageFile& other) { return FoldFileName(other.Name) == name; }) ||
-						std::any_of(mSourcesInFolder.begin(), mSourcesInFolder.end(), [&](const auto& other) { return other.first == name && other.second != source; });
-				};
-				for (int i = 1; isTaken(); ++i) image.Name = std::format("{}_{}{}", stem, i, extension);
+			int AddImage(ImageFile loaded, const std::string& source) {
+				const int index = mImageFolder.Add(std::move(loaded), source);
+				if (static_cast<size_t>(index) < mDocument.Images.size()) return index; // ảnh đã ghi
+				const ImageFile& image = mImageFolder.Images()[static_cast<size_t>(index)];
 
 				GltfImage result;
 				if (mTextureFolder.empty()) {
@@ -481,8 +451,7 @@ namespace Model {
 					result.Uri = GltfUri::Encode(mTextureFolder + "/" + image.Name);
 				}
 				mDocument.Images.push_back(std::move(result));
-				mImages.push_back(std::move(image));
-				return static_cast<int>(mImages.size()) - 1;
+				return index;
 			}
 
 			void AddAnimation(const ImportedAnimation& source) {
@@ -638,11 +607,8 @@ namespace Model {
 
 			const ImportedScene& mScene;
 			std::string mTextureFolder; // tên của thư mục ảnh
-			// Tên (qua FoldFileName) và đường dẫn các ảnh nguồn đang nằm trong thư mục ảnh. Ảnh khác không được ghi đè chúng: cảnh
-			// vẫn đọc ảnh từ đó ở lần xuất sau.
-			std::vector<std::pair<std::string, std::string>> mSourcesInFolder;
+			ImageFolder mImageFolder; // ảnh cùng thứ tự với GltfDocument::Images
 			GltfDocument mDocument;
-			std::vector<GltfImageFile> mImages; // cùng thứ tự với GltfDocument::Images
 			std::map<const CoreEngine::ITexture*, int> mTextures;
 			// Mã băm của các byte -> vai trò (xem AddAccessor) và chỉ số của accessor giữ chúng.
 			std::unordered_multimap<size_t, std::pair<std::string, int>> mWrittenAccessors;
@@ -666,7 +632,8 @@ namespace Model {
 			DocumentBuilder builder(scene, textureFolder);
 			GltfDocument document = builder.Build();
 			if (!builder.GetImages().empty()) files.CreateFolder(textureFolder);
-			for (const GltfImageFile& image : builder.GetImages()) files.Add(textureFolder / PathFromUtf8(image.Name), std::as_bytes(std::span(*image.Bytes)));
+			for (const ImageFile& image : builder.GetImages())
+				files.Add(textureFolder / PathFromUtf8(image.Name), std::as_bytes(std::span(*image.Bytes)));
 			if (!document.Buffers.empty()) {
 				document.Buffers[0].Uri = GltfUri::Encode(stem + ".bin");
 				files.Add(directory / PathFromUtf8(stem + ".bin"), std::as_bytes(std::span(document.Buffers[0].Data)));

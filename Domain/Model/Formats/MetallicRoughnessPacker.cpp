@@ -1,6 +1,6 @@
 #include "MetallicRoughnessPacker.hpp"
 
-// Phần hiện thực của stb_image ở OpenglTexture.cpp, của stb_image_write ở GltfImageFile.cpp.
+// Phần hiện thực của stb_image ở OpenglTexture.cpp, của stb_image_write ở ImageFile.cpp.
 #include <stb_image.h>
 #include <stb_image_write.h>
 
