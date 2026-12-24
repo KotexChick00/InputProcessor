@@ -284,6 +284,44 @@ static void TestModelExportShapeOnlyReport()
     ECS::Shutdown();
 }
 
+static void TestModelExportPly()
+{
+    CHECK(ModelExport::AddExtension("D:/scene", ".ply") == "D:/scene.ply");
+    CHECK(ModelExport::AddExtension("D:/a.PLY", ".glb") == "D:/a.PLY");
+
+    const std::filesystem::path folder = std::filesystem::temp_directory_path() / "ip_model_export_ply";
+    std::filesystem::remove_all(folder);
+    std::filesystem::create_directories(folder);
+    {
+        const Unique<Node> root = Node::Create("Scene");
+        Node* cube = root->CreateChild("cube");
+        NodePresets::Apply(*cube, NodePreset::Cube);
+        cube->GetComponent<TransformComponent>()->SetPosition(glm::vec3(0.0f, 2.0f, 0.0f));
+        glm::vec3 minimum, maximum;
+        CHECK(NodeBounds::GetWorldBounds(*cube, minimum, maximum));
+
+        const Model::MeshExportOptions metersYUp{Model::LengthUnit::Meter, Model::UpAxis::Y};
+        for (const Model::MeshExportOptions& options : {Model::MeshExportOptions{}, metersYUp})
+        {
+            const std::string path = (folder / "cube.ply").string();
+            const ModelExportResult saved = ModelExport::Save(path, *cube, TextureLibrary(), options);
+            CHECK(saved.Succeeded && !saved.HoldsScene && saved.MeshCount == 1);
+
+            const Unique<Node> again = Node::Create("Again");
+            const ModelImportResult opened = ModelImport::Load(path, *again, "", nullptr, 1000);
+            CHECK(opened.Root != nullptr && opened.MeshCount == 1 && opened.TriangleCount == 12);
+            glm::vec3 openedMinimum, openedMaximum;
+            if (opened.Root != nullptr && NodeBounds::GetWorldBounds(*opened.Root, openedMinimum, openedMaximum))
+            {
+                CHECK(NearlyEqual(minimum, openedMinimum));
+                CHECK(NearlyEqual(maximum, openedMaximum));
+            }
+        }
+    }
+    std::filesystem::remove_all(folder);
+    ECS::Shutdown();
+}
+
 std::vector<TestCase> GetModelExportTests()
 {
     return {
@@ -295,5 +333,6 @@ std::vector<TestCase> GetModelExportTests()
         {"ModelExportStl", TestModelExportStl},
         {"ModelExportStlSkin", TestModelExportStlSkin},
         {"ModelExportShapeOnlyReport", TestModelExportShapeOnlyReport},
+        {"ModelExportPly", TestModelExportPly},
     };
 }

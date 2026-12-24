@@ -1,5 +1,7 @@
 #include <Model/Exporters/SceneExporterFactory.hpp>
 #include <Model/Formats/Gltf/GltfSceneExporter.hpp>
+#include <Model/Formats/Ply/PlySceneExporter.hpp>
+#include <Model/Formats/Stl/StlSceneExporter.hpp>
 #include <Model/Utf8Path.hpp>
 
 namespace Model {
@@ -10,11 +12,15 @@ namespace Model {
 		}
 		if (extension == ".gltf" || extension == ".glb") return SceneExporterSpec::Gltf;
 		if (extension == ".stl") return SceneExporterSpec::Stl;
+		if (extension == ".ply") return SceneExporterSpec::Ply;
 		return std::nullopt;
 	}
 
-	std::unique_ptr<ISceneExporter> SceneExporterFactory::Create(SceneExporterSpec spec, const StlExportOptions& stl) {
-		if (spec == SceneExporterSpec::Stl) return std::make_unique<StlSceneExporter>(stl);
+	std::unique_ptr<ISceneExporter> SceneExporterFactory::Create(
+		SceneExporterSpec spec, const MeshExportOptions& mesh
+	) {
+		if (spec == SceneExporterSpec::Stl) return std::make_unique<StlSceneExporter>(mesh);
+		if (spec == SceneExporterSpec::Ply) return std::make_unique<PlySceneExporter>(mesh);
 		return std::make_unique<GltfSceneExporter>();
 	}
 }
