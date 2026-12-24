@@ -374,7 +374,7 @@ Hình vẽ của đồ thị và thanh thời gian không có test tự động:
 
 ## 11. Giới hạn đã biết
 
-- **Skin chỉ đọc từ glTF/GLB** ([tài liệu 02](02-KIEN-TRUC-MA-NGUON.md#skinning)): model FBX, DAE có xương hiện ở tư thế gốc và đứng yên, vì animation của định dạng ngoài glTF cũng chưa được đọc. Chưa có morph target.
+- **Chưa có** morph target.
 - **Mới lưu được một phần ra đĩa**: File > Export Scene ghi các track vị trí, góc xoay và tỉ lệ của clip vào file glTF ([tài liệu 02](02-KIEN-TRUC-MA-NGUON.md#exporter-gltf)). Track khác và máy trạng thái (tham số, điều kiện, transition, tốc độ) mất khi đóng chương trình.
 - **Không có** blend tree, nhiều lớp (layer), sự kiện trong clip.
 - Không ngắt được một lần chuyển đang dở bằng transition khác; chỉ `Play(state)` và `CrossFade` từ code làm được.
