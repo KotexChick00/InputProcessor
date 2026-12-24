@@ -6,6 +6,7 @@
 #include <Model/Formats/PolygonTriangulator.hpp>
 #include <Model/Importers/SceneImporterFactory.hpp>
 #include <iostream>
+#include <limits>
 
 namespace
 {
@@ -571,6 +572,74 @@ static void TestPlyImportFactory()
     std::cout << "  -> PLY factory PASS!\n";
 }
 
+// Khối bao của mọi đỉnh trong các mesh.
+static std::pair<glm::vec3, glm::vec3> BoundsOf(const Model::ImportedScene& scene)
+{
+    glm::vec3 minimum(std::numeric_limits<float>::max()), maximum(std::numeric_limits<float>::lowest());
+    for (const Model::ImportedNode& node : scene.Nodes)
+    {
+        for (const Model::ImportedMesh& mesh : node.Meshes)
+        {
+            for (const glm::vec3& position : mesh.Data.Positions)
+            {
+                minimum = glm::min(minimum, position);
+                maximum = glm::max(maximum, position);
+            }
+        }
+    }
+    return {minimum, maximum};
+}
+
+// File của chương trình khác (nguồn và giấy phép ở README.md cạnh chúng). Số tam giác lấy từ header của file.
+static void TestPlyImportSampleFiles()
+{
+    struct Sample
+    {
+        const char* File;
+        size_t Triangles; // 0: đám mây điểm
+        bool HasCoordinates;
+        bool HasColors;
+    };
+    const Sample samples[] = {
+        {"features/ply/cube.ply", 12, false, false}, // 6 tứ giác
+        {"features/ply/cube_binary.ply", 12, false, false},
+        {"features/ply/cube_binary_header_with_RN_newline.ply", 12, false, false},
+        {"features/ply/cube_binary_starts_with_nl.ply", 12, false, false},
+        {"features/ply/cube_blender_uv.ply", 12, true, false},
+        {"features/ply/cube_blender_uv_meshlab.ply", 12, true, false},
+        {"features/ply/float-color.ply", 1, false, true},
+        {"features/ply/multi.ply", 2, true, true},
+        {"features/ply/points.ply", 0, false, false},
+        {"features/ply/tet.ply", 4, false, false},
+        {"models/ply/Wuson.ply", 3732, true, false},
+    };
+    for (const Sample& sample : samples)
+    {
+        std::cout << "  " << sample.File << "\n";
+        const std::string file = ToUtf8(std::filesystem::path(TEST_ASSET_DIR) / sample.File);
+        const auto scene = Model::PlySceneImporter().ImportScene(file.c_str(), 1000);
+        assert(scene);
+        if (sample.Triangles == 0)
+        {
+            assert(scene->CountMeshes() == 0 && HasWarning(*scene, "point cloud"));
+            continue;
+        }
+        const Model::ImportedMesh& mesh = OnlyMesh(scene);
+        assert(mesh.Data.GetIndexCount() == 3 * sample.Triangles);
+        assert(mesh.Data.TextureCoordinates.empty() != sample.HasCoordinates);
+        assert(mesh.HasVertexColors == sample.HasColors);
+        // Đọc lệch một byte trong file nhị phân thì khối bao khác hẳn.
+        const auto assimp = Model::AssimpSceneImporter(nullptr).ImportScene(file.c_str(), 1000);
+        assert(assimp);
+        const auto ours = BoundsOf(*scene), theirs = BoundsOf(*assimp);
+        assert(Vec3Equal(ours.first, theirs.first) && Vec3Equal(ours.second, theirs.second));
+    }
+    // Header khai một list cho mỗi đỉnh mà các dòng dữ liệu không có.
+    const std::string broken = ToUtf8(std::filesystem::path(TEST_ASSET_DIR) / "features/ply/issue623.ply");
+    assert(Model::PlySceneImporter().ImportScene(broken.c_str(), 1000) == nullptr);
+    std::cout << "  -> PLY sample files PASS!\n";
+}
+
 std::vector<TestCase> GetPlyImportTests()
 {
     return {
@@ -586,5 +655,6 @@ std::vector<TestCase> GetPlyImportTests()
         {"PlyImportTextureFile", TestPlyImportTextureFile},
         {"PlyImportOwnHeader", TestPlyImportOwnHeader},
         {"PlyImportFactory", TestPlyImportFactory},
+        {"PlyImportSampleFiles", TestPlyImportSampleFiles},
     };
 }
