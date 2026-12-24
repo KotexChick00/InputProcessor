@@ -210,6 +210,42 @@ static void TestModelExportStl()
     ECS::Shutdown();
 }
 
+// A skinned mesh exported alone to STL is written where its joints, which are not below it, put it.
+static void TestModelExportStlSkin()
+{
+    const std::filesystem::path folder = std::filesystem::temp_directory_path() / "ip_model_export_stl_skin";
+    std::filesystem::remove_all(folder);
+    std::filesystem::create_directories(folder);
+    {
+        const Unique<Node> root = Node::Create("Scene");
+        const SkinnedStrip strip = MakeSkinnedStrip(*root);
+        strip.Joint1->GetComponent<TransformComponent>()->SetPosition(glm::vec3(0.0f, 1.0f, 5.0f));
+
+        const std::string path = (folder / "strip.stl").string();
+        const ModelExportResult saved = ModelExport::Save(path, *strip.Mesh, TextureLibrary());
+        CHECK(saved.Succeeded && !saved.HoldsScene);
+        CHECK(std::ranges::count(saved.Warnings, "a skinned mesh is written in the pose of its joints") == 1);
+        CHECK(std::ranges::none_of(saved.Warnings, [](const std::string& warning) {
+            return warning.find("not all of its joints") != std::string::npos;
+        }));
+
+        const Unique<Node> again = Node::Create("Again");
+        const ModelImportResult opened = ModelImport::Load(path, *again, "", nullptr, 1000);
+        CHECK(opened.Root != nullptr);
+        glm::vec3 minimum, maximum;
+        if (opened.Root != nullptr && NodeBounds::GetWorldBounds(*opened.Root, minimum, maximum))
+        {
+            CHECK(NearlyEqual(minimum, glm::vec3(-0.5f, 0.0f, 0.0f)));
+            CHECK(NearlyEqual(maximum, glm::vec3(0.5f, 3.0f, 5.0f)));
+        }
+
+        // glTF holds the scene; its skin needs the joints in the file, so this one is written without it.
+        CHECK(ModelExport::Save((folder / "strip.glb").string(), *strip.Mesh, TextureLibrary()).HoldsScene);
+    }
+    std::filesystem::remove_all(folder);
+    ECS::Shutdown();
+}
+
 std::vector<TestCase> GetModelExportTests()
 {
     return {
@@ -219,5 +255,6 @@ std::vector<TestCase> GetModelExportTests()
         {"ModelExportAddExtension", TestModelExportAddExtension},
         {"ModelExportAddExtensionStl", TestModelExportAddExtensionStl},
         {"ModelExportStl", TestModelExportStl},
+        {"ModelExportStlSkin", TestModelExportStlSkin},
     };
 }

@@ -12,6 +12,8 @@ namespace Editor
         bool Succeeded = false; // False (logged) when the file can't be written; an older file is left as it was
         size_t NodeCount = 0;   // Nodes and meshes in the file
         size_t MeshCount = 0;
+        bool HoldsScene =
+            true; // False for a format that keeps only the shape (STL): the file doesn't stand for the scene
         std::vector<std::string> Warnings; // What the scene has that the file can't hold (already logged)
     };
 

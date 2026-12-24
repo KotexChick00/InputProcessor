@@ -731,7 +731,7 @@ flowchart LR
 
 `StlReader` nhận cả ASCII lẫn binary: file có cỡ đúng `84 + 50 × số tam giác` là binary, kể cả khi header bắt đầu bằng `solid`. `StlSceneImporter` cho mỗi tam giác ba đỉnh riêng, một solid thành một node, nhiều solid thành một node gốc và các node con. Màu theo tam giác (VisCAM/SolidView, Materialise `COLOR=`) thành vertex color. File STL không ghi đơn vị nên số trong file được coi là mét, trừ file do engine ghi: header của nó nói đơn vị và trục lên, và importer đổi ngược lại.
 
-`StlSceneExporter` gộp mọi mesh đang hiện theo toạ độ cảnh (mesh có skin ở tư thế hiện tại), tính facet normal từ ba đỉnh, đảo thứ tự đỉnh khi ma trận lật hình, và ghi binary. Vật liệu, màu, đèn, camera, animation và cây node không vào được STL; `ISceneExporter::FindDropped` nêu từng thứ. Không có mesh đang hiện, đỉnh không hữu hạn hoặc không ghi được file thì `ExportScene` trả `false` và file cũ còn nguyên.
+`StlSceneExporter` gộp mọi mesh đang hiện theo toạ độ cảnh (mesh có skin ở tư thế hiện tại), tính facet normal từ ba đỉnh, đảo thứ tự đỉnh khi ma trận lật hình, và ghi binary. Vật liệu, màu, đèn, camera, animation và cây node không vào được STL; `ISceneExporter::FindDropped` nêu từng thứ. Vì STL chỉ giữ hình khối (`ISceneExporter::HoldsScene` trả `false`), xuất STL không được tính là đã lưu cảnh, và `NodeTreeReader` đặt sẵn đỉnh của mesh skin theo khớp, kể cả khớp nằm ngoài phần được xuất. Không có mesh đang hiện, đỉnh không hữu hạn hoặc không ghi được file thì `ExportScene` trả `false` và file cũ còn nguyên.
 
 ### Exporter glTF
 

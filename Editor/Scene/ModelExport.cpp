@@ -13,16 +13,19 @@ namespace Editor
         const Model::StlExportOptions& stl
     )
     {
-        const Model::ImportedScene scene =
-            Model::NodeTreeReader::Read(node, [&textures](CoreEngine::ITexture* texture) {
-                const TextureOrigin origin = textures.GetOrigin(texture);
-                return Model::ImportedTexture{texture, origin.Source, origin.EmbeddedBytes, origin.Sampler};
-            });
         // A path without a known extension makes a .gltf
         const auto spec = Model::SceneExporterFactory::GetSpec(path).value_or(Model::SceneExporterSpec::Gltf);
         const auto exporter = Model::SceneExporterFactory::Create(spec, stl);
+        const auto findTexture = [&textures](CoreEngine::ITexture* texture) {
+            const TextureOrigin origin = textures.GetOrigin(texture);
+            return Model::ImportedTexture{texture, origin.Source, origin.EmbeddedBytes, origin.Sampler};
+        };
+        const Model::ImportedScene scene = Model::NodeTreeReader::Read(
+            node, findTexture, exporter->HoldsScene() ? Model::SkinExport::Joints : Model::SkinExport::Pose
+        );
 
         ModelExportResult result;
+        result.HoldsScene = exporter->HoldsScene();
         result.Warnings = scene.Warnings;
         for (const std::string& warning : exporter->FindDropped(scene))
         {

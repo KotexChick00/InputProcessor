@@ -68,6 +68,45 @@ static void TestStlImportAsciiRefused()
     std::cout << "  -> Broken ASCII STL PASS!\n";
 }
 
+// File mà chương trình khác ghi hơi lệch chuẩn vẫn đọc được, như trước đây qua Assimp.
+static void TestStlImportAsciiLenient()
+{
+    const auto read = [](const std::string& text) {
+        return Model::StlReader::Read(StlBytes(text));
+    };
+    const std::string facet =
+        "facet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 1 0 0\nvertex 0 1 0\n"
+        "endloop\nendfacet\n";
+    const auto solid = [&](const std::string& body) {
+        return "solid x\n" + body + "endsolid x\n";
+    };
+
+    // Số ngoài khoảng của float: quá nhỏ thành 0, quá lớn thành vô cực (importer bỏ tam giác đó).
+    const auto extreme = read(solid(
+        "facet normal 1.2e-50 0 1\nouter loop\nvertex 1e-46 0 0\nvertex 1e40 -1e40 0\nvertex 0,5 1 0\n"
+        "endloop\nendfacet\n"
+    ));
+    const Model::StlTriangle& triangle = extreme.Solids.at(0).Triangles.at(0);
+    assert(triangle.Normal == glm::vec3(0, 0, 1) && triangle.Vertices[0] == glm::vec3(0));
+    assert(std::isinf(triangle.Vertices[1].x) && triangle.Vertices[1].y < 0);
+    assert(triangle.Vertices[2] == glm::vec3(0.5f, 1, 0)); // dấu phẩy thập phân
+
+    std::string carriageReturns = solid(facet);
+    std::ranges::replace(carriageReturns, '\n', '\r');
+    const auto old = read(carriageReturns);
+    assert(old.Solids.at(0).Name == "x" && old.Solids[0].Triangles.size() == 1);
+
+    const auto commented = read(solid("color 0.5 0.5 0.5\n; made by hand\n" + facet + "info\n" + facet));
+    assert(commented.Solids.at(0).Triangles.size() == 2 && commented.Warnings.size() == 1);
+
+    const auto unclosed = read("solid a\n" + facet + "solid b\n" + facet + "endsolid b\n");
+    assert(unclosed.Solids.size() == 2 && unclosed.Solids[1].Name == "b" && unclosed.Warnings.size() == 1);
+
+    // Mảnh của một facet nằm ngoài facet: file hỏng.
+    assert(IsRefused(solid(facet + "vertex 1 1 1\n")));
+    std::cout << "  -> Lenient ASCII STL PASS!\n";
+}
+
 static void TestStlImportScene()
 {
     const glm::vec3 zero(0.0f);
@@ -233,6 +272,7 @@ std::vector<TestCase> GetStlImportTests()
         {"StlImportDetection", TestStlImportDetection},
         {"StlImportAscii", TestStlImportAscii},
         {"StlImportAsciiRefused", TestStlImportAsciiRefused},
+        {"StlImportAsciiLenient", TestStlImportAsciiLenient},
         {"StlImportScene", TestStlImportScene},
         {"StlImportColors", TestStlImportColors},
         {"StlImportOwnHeader", TestStlImportOwnHeader},

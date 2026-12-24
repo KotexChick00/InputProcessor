@@ -210,6 +210,43 @@ static void TestStlExportDropped()
     std::cout << "  -> STL export dropped PASS!\n";
 }
 
+// Tên, cây node, normal mượt, toạ độ texture và vẽ hai mặt cũng không vào được STL.
+static void TestStlExportDroppedShape()
+{
+    const Model::StlSceneExporter exporter;
+    const auto dropped = [&](const Model::ImportedScene& scene) {
+        return exporter.FindDropped(scene);
+    };
+    const auto only = [&](const Model::ImportedScene& scene, const char* message) {
+        return dropped(scene) == std::vector<std::string>{message};
+    };
+    const char* tree = "STL has no scene tree: the meshes are written as one solid without names";
+
+    Model::ImportedScene named = Triangle();
+    named.Nodes[0].Name = "lid";
+    assert(only(named, tree));
+
+    Model::ImportedScene nested = Triangle();
+    nested.Nodes.insert(nested.Nodes.begin(), Model::ImportedNode{});
+    nested.Nodes[1].Parent = 0;
+    assert(only(nested, tree));
+
+    Model::ImportedScene flat = Triangle();
+    flat.Nodes[0].Meshes[0].Data.Normals.assign(3, {0, 0, 1});
+    assert(dropped(flat).empty());
+    flat.Nodes[0].Meshes[0].Data.Normals[1] = {1, 0, 0};
+    assert(only(flat, "STL holds one normal per triangle: smooth shading is not written"));
+
+    Model::ImportedScene mapped = Triangle();
+    mapped.Nodes[0].Meshes[0].Data.TextureCoordinates.assign(3, {0, 0});
+    assert(only(mapped, "STL holds no texture coordinates"));
+
+    Model::ImportedScene sided = Triangle();
+    sided.Nodes[0].Meshes[0].Material.Sides = Model::FaceSides::Double;
+    assert(only(sided, "STL holds no materials or textures"));
+    std::cout << "  -> STL export dropped shape PASS!\n";
+}
+
 static void TestStlExportReadByAssimp()
 {
     Model::ImportedScene scene = Triangle();
@@ -251,6 +288,7 @@ std::vector<TestCase> GetStlExportTests()
         {"StlExportRefused", TestStlExportRefused},
         {"StlExportOverwrite", TestStlExportOverwrite},
         {"StlExportDropped", TestStlExportDropped},
+        {"StlExportDroppedShape", TestStlExportDroppedShape},
         {"StlExportReadByAssimp", TestStlExportReadByAssimp},
     };
 }

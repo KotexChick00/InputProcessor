@@ -409,7 +409,7 @@ namespace Editor
             mWindow->SetStatusText(std::format("Couldn't export '{}'", path));
             return false;
         }
-        if (&node == mSceneRoot.get() && result.Warnings.empty())
+        if (&node == mSceneRoot.get() && result.HoldsScene && result.Warnings.empty())
         {
             mHistory.MarkSaved();
             mSceneFile = path;

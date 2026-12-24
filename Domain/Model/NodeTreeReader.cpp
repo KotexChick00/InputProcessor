@@ -9,6 +9,7 @@
 #include <Systems/Renderer/Components/PointLightComponent.hpp>
 #include <Systems/Renderer/Components/SkyboxComponent.hpp>
 #include <Systems/Renderer/Skinning/JointComponent.hpp>
+#include <Systems/Renderer/Skinning/SkinPose.hpp>
 #include <Systems/Renderer/Skinning/SkinnedMeshComponent.hpp>
 #include <Systems/Renderer/Components/SpotLightComponent.hpp>
 #include <Systems/Renderer/Material/PbrMaterialData.hpp>
@@ -66,7 +67,10 @@ namespace Model {
 
 		class TreeReader {
 		public:
-			explicit TreeReader(const NodeTreeReader::TextureLookup& findTexture) : mFindTexture(findTexture) {}
+			TreeReader(const NodeTreeReader::TextureLookup& findTexture, SkinExport skins)
+				: mFindTexture(findTexture) {
+				if (skins == SkinExport::Pose) mPose = CoreEngine::SkinPose::Collect();
+			}
 
 			// Gốc của cảnh thường là một node rỗng, chỉ để giữ các node khác. Nó chỉ thành một node của file khi mang thứ xuất được.
 			void AddRoot(const Node& root) {
@@ -216,6 +220,11 @@ namespace Model {
 			// Gọi sau khi mọi node đã được thêm. Tới đây ImportedMesh::Skin là số trong mSkins; một skin chỉ được ghi khi mọi
 			// khớp của nó nằm trong các node được xuất, và số của mesh được đổi sang số trong ImportedScene::Skins.
 			void AddSkins() {
+				if (mPose) {
+					if (mHasPosedMesh)
+						mResult.Warnings.emplace_back("a skinned mesh is written in the pose of its joints");
+					return;
+				}
 				std::vector<std::vector<int>> joints(mSkins.size());
 				for (size_t i = 0; i < mSkins.size(); ++i) joints[i].assign(mSkins[i]->InverseBindMatrices.size(), -1);
 				ReadJoints(joints);
@@ -439,10 +448,13 @@ namespace Model {
 				result.Name = node.GetName();
 				result.Data = mesh->GetMeshData();
 				const auto* skinned = GetEnabled<CoreEngine::SkinnedMeshComponent>(node, "skin");
-				if (skinned && skinned->GetSkin() && result.Data.HasJoints()) {
+				std::optional<CoreEngine::SkinPalette> palette;
+				if (mPose && mesh->IsEnabled()) palette = mPose->FindPalette(*mesh);
+				if (palette) {
+					ApplyPose(result.Data, *palette);
+				} else if (!mPose && skinned && skinned->GetSkin() && result.Data.HasJoints()) {
 					result.Skin = AddSkin(skinned->GetSkin().get());
-				}
-				else {
+				} else {
 					ClearJoints(result.Data);
 				}
 				ReadMaterial(node, result);
@@ -455,7 +467,38 @@ namespace Model {
 					if (config->CullFaceOptions.Enabled && config->CullFaceOptions.CullFaceMode == CoreEngine::CullFaceMode::Back) result.Material.Sides = FaceSides::Single;
 					result.CastShadows = config->CastShadows;
 				}
-				target.Meshes.push_back(std::move(result));
+				if (!palette) {
+					target.Meshes.push_back(std::move(result));
+					return;
+				}
+				// Đỉnh đã theo toạ độ cảnh: không nằm dưới transform nào nữa.
+				ImportedNode posed;
+				posed.Name = result.Name;
+				posed.Meshes.push_back(std::move(result));
+				mResult.Nodes.push_back(std::move(posed));
+				mHasPosedMesh = true;
+			}
+
+			// Đặt đỉnh theo các khớp như vertex shader, rồi mesh thôi là mesh có skin.
+			static void ApplyPose(CoreEngine::MeshData& data, const CoreEngine::SkinPalette& palette) {
+				for (size_t vertex = 0; vertex < data.Positions.size(); ++vertex) {
+					glm::mat4 matrix(0.0f);
+					for (int i = 0; i < 4; ++i) {
+						const float weight = data.JointWeights[vertex][i];
+						const float index = data.JointIndices[vertex][i];
+						if (weight == 0.0f) continue;
+						if (!(index >= 0.0f && index < static_cast<float>(palette.JointMatrices.size()))) continue;
+						matrix += palette.JointMatrices[static_cast<size_t>(index)] * weight;
+					}
+					data.Positions[vertex] = glm::vec3(matrix * glm::vec4(data.Positions[vertex], 1.0f));
+				}
+				if (palette.Mirrored) {
+					data.FillDefaultIndices();
+					for (size_t first = 0; first + 3 <= data.Indices.size(); first += 3) {
+						std::swap(data.Indices[first + 1], data.Indices[first + 2]);
+					}
+				}
+				ClearJoints(data);
 			}
 
 			void ReadMaterial(const Node& node, ImportedMesh& mesh) {
@@ -559,12 +602,16 @@ namespace Model {
 			std::unordered_map<const Node*, int> mIndices; // chỉ số trong mResult.Nodes
 			std::vector<std::pair<const Node*, const CoreEngine::AnimatorComponent*>> mAnimators;
 			std::vector<const CoreEngine::Skin*> mSkins; // skin của các mesh đã đọc
+			std::optional<CoreEngine::SkinPose> mPose; // có khi đọc theo SkinExport::Pose
+			bool mHasPosedMesh = false;
 			ImportedScene mResult;
 		};
 	}
 
-	ImportedScene NodeTreeReader::Read(const CoreEngine::Node& root, const TextureLookup& findTexture) {
-		TreeReader reader(findTexture);
+	ImportedScene NodeTreeReader::Read(
+		const CoreEngine::Node& root, const TextureLookup& findTexture, SkinExport skins
+	) {
+		TreeReader reader(findTexture, skins);
 		if (root.IsRoot()) reader.AddRoot(root);
 		else reader.AddSingleNode(root);
 		reader.AddSkins();

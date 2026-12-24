@@ -3,9 +3,11 @@
 
 #include <algorithm>
 #include <charconv>
+#include <cmath>
 #include <cstring>
 #include <format>
 #include <limits>
+#include <string>
 #include <string_view>
 #include <system_error>
 
@@ -44,7 +46,7 @@ namespace Model {
 
 			// Phần còn lại của dòng đang đọc, bỏ khoảng trắng hai đầu.
 			std::string_view RestOfLine() {
-				const size_t end = std::min(mText.find('\n', mPosition), mText.size());
+				const size_t end = std::min(mText.find_first_of("\r\n", mPosition), mText.size());
 				std::string_view rest = mText.substr(mPosition, end - mPosition);
 				mPosition = end;
 				while (!rest.empty() && IsSpace(rest.front())) rest.remove_prefix(1);
@@ -62,7 +64,8 @@ namespace Model {
 		bool IsAscii(std::string_view text) {
 			Tokens tokens(text);
 			if (!IsKeyword(tokens.Next(), "solid")) return false;
-			for (size_t line = text.find('\n'); line != std::string_view::npos; line = text.find('\n', line + 1)) {
+			for (size_t line = text.find_first_of("\r\n"); line != std::string_view::npos;
+				line = text.find_first_of("\r\n", line + 1)) {
 				const std::string_view first = Tokens(text.substr(line + 1, 64)).Next();
 				if (IsKeyword(first, "facet") || IsKeyword(first, "endsolid")) return true;
 			}
@@ -79,15 +82,27 @@ namespace Model {
 			}
 		}
 
+		// Đọc qua double: số ngoài khoảng của float thành 0 hoặc vô cực, không làm hỏng cả file. Dấu phẩy thập phân được
+		// nhận như trước đây qua Assimp.
 		float ReadNumber(Tokens& tokens) {
 			const std::string_view token = tokens.Next();
-			const std::string_view digits = token.starts_with('+') ? token.substr(1) : token;
-			float value = 0.0f;
+			std::string_view digits = token.starts_with('+') ? token.substr(1) : token;
+			std::string withPoint;
+			if (digits.find(',') != std::string_view::npos) {
+				withPoint = digits;
+				std::ranges::replace(withPoint, ',', '.');
+				digits = withPoint;
+			}
+			double value = 0.0;
 			const auto [end, error] = std::from_chars(digits.data(), digits.data() + digits.size(), value);
 			if (error != std::errc() || end != digits.data() + digits.size()) {
 				throw StlError(std::format("'{}' is not a number", token.substr(0, 32)));
 			}
-			return value;
+			if (std::abs(value) > std::numeric_limits<float>::max()) {
+				const float infinity = std::numeric_limits<float>::infinity();
+				return value > 0.0 ? infinity : -infinity;
+			}
+			return static_cast<float>(value);
 		}
 
 		glm::vec3 ReadVector(Tokens& tokens) {
@@ -116,25 +131,46 @@ namespace Model {
 			return triangle;
 		}
 
+		bool IsFacetPart(std::string_view token) {
+			for (const std::string_view keyword : { "normal", "outer", "loop", "vertex", "endloop", "endfacet" }) {
+				if (IsKeyword(token, keyword)) return true;
+			}
+			return false;
+		}
+
 		StlDocument ReadAscii(std::string_view text) {
 			StlDocument document;
 			Tokens tokens(text);
 			std::string_view token = tokens.Next();
+			bool hasUnknownLines = false;
 			while (IsKeyword(token, "solid")) {
 				StlSolid& solid = document.Solids.emplace_back();
 				solid.Name = tokens.RestOfLine();
-				for (token = tokens.Next(); IsKeyword(token, "facet"); token = tokens.Next()) {
-					solid.Triangles.push_back(ReadFacet(tokens));
+				for (token = tokens.Next(); !token.empty(); token = tokens.Next()) {
+					if (IsKeyword(token, "facet")) {
+						solid.Triangles.push_back(ReadFacet(tokens));
+						continue;
+					}
+					if (IsKeyword(token, "endsolid") || IsKeyword(token, "solid")) break;
+					if (IsFacetPart(token)) {
+						throw StlError(std::format("'facet' or 'endsolid' is expected, not '{}'", token));
+					}
+					tokens.RestOfLine(); // color, chú thích... mà chương trình khác chèn vào
+					hasUnknownLines = true;
 				}
 				if (token.empty()) {
 					document.Warnings.push_back("'endsolid' is missing at the end of the file");
 					break;
 				}
-				if (!IsKeyword(token, "endsolid")) {
-					throw StlError(std::format("'facet' or 'endsolid' is expected, not '{}'", token.substr(0, 32)));
+				if (IsKeyword(token, "solid")) {
+					document.Warnings.emplace_back("'endsolid' is missing before the next solid");
+					continue;
 				}
 				tokens.RestOfLine();
 				token = tokens.Next();
+			}
+			if (hasUnknownLines) {
+				document.Warnings.emplace_back("lines between the facets that are not STL are ignored");
 			}
 			if (!token.empty() && !IsKeyword(token, "solid")) {
 				document.Warnings.push_back("the text after the last solid is ignored");

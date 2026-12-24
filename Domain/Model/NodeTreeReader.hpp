@@ -5,6 +5,14 @@
 #include <functional>
 
 namespace Model {
+	// Mesh có skin được đọc thế nào. Joints: kèm skin và các khớp, cho định dạng giữ được chúng. Pose: đỉnh đã đặt theo
+	// các khớp, như renderer đang vẽ (khớp ở đâu trong cảnh cũng tính), thành một node gốc không transform; cho định dạng
+	// chỉ giữ hình khối (normal và tangent của mesh đó không được đổi theo).
+	enum class SkinExport {
+		Joints,
+		Pose
+	};
+
 	// Chiều ngược của ModelNodeBuilder: đọc cây Node (TransformComponent, MeshComponent, vật liệu, đèn, camera, clip của AnimatorComponent)
 	// thành ImportedScene, để một ISceneExporter ghi ra file.
 	//
@@ -24,6 +32,8 @@ namespace Model {
 		// root không phải gốc của cảnh: chỉ nó và cây con của nó được đọc, ở đúng chỗ của nó trong cảnh. Mỗi node cha làm nó
 		// dời, xoay hay co giãn thành một node rỗng ở trên. Không gộp chúng thành một transform, vì tỉ lệ không đều của node
 		// cha có thể làm xiên node con.
-		static ImportedScene Read(const CoreEngine::Node& root, const TextureLookup& findTexture);
+		static ImportedScene Read(
+			const CoreEngine::Node& root, const TextureLookup& findTexture, SkinExport skins = SkinExport::Joints
+		);
 	};
 }

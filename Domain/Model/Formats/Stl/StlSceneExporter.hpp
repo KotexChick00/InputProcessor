@@ -28,6 +28,7 @@ namespace Model {
 
 		// false khi không có mesh đang hiện, một đỉnh không hữu hạn, hoặc không ghi được file.
 		bool ExportScene(const ImportedScene& scene, const char* file) override;
+		bool HoldsScene() const override { return false; }
 		std::vector<std::string> FindDropped(const ImportedScene& scene) const override;
 
 	private:

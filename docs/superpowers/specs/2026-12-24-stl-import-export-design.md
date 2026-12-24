@@ -88,7 +88,8 @@ Gọi `n` là số 4 byte ở offset 80. Xét theo thứ tự:
 ### ASCII
 
 - Từ khóa không phân biệt hoa thường; chấp nhận CRLF, tab, ký hiệu mũ, dấu `+`.
-- Số đọc bằng `std::from_chars`, không phụ thuộc locale.
+- Số đọc bằng `std::from_chars`, không phụ thuộc locale. Số ngoài khoảng của `float` thành 0 hoặc vô cực; dấu phẩy thập phân được nhận.
+- Xuống dòng bằng CR cũng được. Dòng lạ giữa các facet (color, chú thích) bị bỏ, có cảnh báo. Thiếu `endsolid` trước `solid` kế tiếp: cảnh báo, vẫn đọc.
 - Tên solid là phần còn lại của dòng `solid`. File được có nhiều solid.
 - Thiếu `endsolid` ở cuối file: cảnh báo, vẫn đọc.
 - Facet không đủ đúng 3 đỉnh, hoặc hết file giữa một facet: từ chối.
@@ -133,7 +134,9 @@ Thất bại (file cũ còn nguyên):
 - Một đỉnh sau biến đổi không hữu hạn (nêu tên node).
 - Hơn `UINT32_MAX` tam giác, hoặc không ghi được file.
 
-Cảnh báo, mỗi loại một lần: mesh và node bị ẩn; vật liệu khác mặc định hoặc có texture; vertex color; đèn; camera; animation; skin (ghi ở tư thế hiện tại); cây node và tên node.
+Cảnh báo, mỗi loại một lần: mesh và node bị ẩn; vật liệu khác mặc định hoặc có texture; vertex color; đèn; camera; animation; skin (ghi ở tư thế hiện tại); toạ độ texture; normal mượt; cây node và tên node.
+
+Xuất STL không được tính là đã lưu cảnh.
 
 ## Test
 
