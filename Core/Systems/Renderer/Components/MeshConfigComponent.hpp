@@ -10,6 +10,8 @@ namespace CoreEngine
     // after it. An entity without it (or with it disabled) is drawn with the renderer's RendererConfiguration.
     struct CORE_API MeshConfigComponent : public ECS::IComponent
     {
+        // Tests and writes depth, like a scene that is drawn right: adding the component to change one state must not make
+        // the mesh draw over everything in front of it.
         MeshConfigComponent() = default;
 
         // Starts from the renderer's states (e.g. GetConfiguration().RendererConfig in the Application), so only the changes need to be set.
@@ -21,7 +23,7 @@ namespace CoreEngine
         {
         }
 
-        CoreEngine::DepthOptions DepthOptions;
+        CoreEngine::DepthOptions DepthOptions{true, DepthPassFunc::Less, DepthOperation::ReadAndWrite};
         CoreEngine::StencilOptions StencilOptions;
         CoreEngine::BlendOptions BlendOptions;
         CoreEngine::CullFaceOptions CullFaceOptions;

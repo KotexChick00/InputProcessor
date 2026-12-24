@@ -30,8 +30,9 @@ namespace Model {
 			const CoreEngine::BlendOptions& blend = config.BlendOptions;
 			const CoreEngine::DepthOptions& depth = config.DepthOptions;
 			const bool isAlphaBlending = blend.SourceFactorRGBFunc == CoreEngine::BlendRGBFactorFunc::SourceAlpha && blend.DestinationFactorRGBFunc == CoreEngine::BlendRGBFactorFunc::OneMinusSourceAlpha;
-			const auto depthOperation = blend.Enabled ? CoreEngine::DepthOperation::ReadOnly : CoreEngine::DepthOperation::ReadAndWrite;
-			return !depth.Enabled || depth.PassFunc != CoreEngine::DepthPassFunc::Less || depth.Operation != depthOperation || config.StencilOptions.Enabled || config.RenderOrder != 0 ||
+			// Renderer luôn vẽ mesh trong suốt với độ sâu chỉ đọc, nên giá trị ghi trong component không đổi gì.
+			const bool isDepthWriteOff = !blend.Enabled && depth.Operation != CoreEngine::DepthOperation::ReadAndWrite;
+			return !depth.Enabled || depth.PassFunc != CoreEngine::DepthPassFunc::Less || isDepthWriteOff || config.StencilOptions.Enabled || config.RenderOrder != 0 ||
 				(blend.Enabled && !isAlphaBlending) || (config.CullFaceOptions.Enabled && config.CullFaceOptions.CullFaceMode != CoreEngine::CullFaceMode::Back);
 		}
 

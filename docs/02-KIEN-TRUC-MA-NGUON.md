@@ -411,7 +411,7 @@ Vai trò:
 | `SkyboxComponent` | cubemap của bầu trời; chỉ skybox của Node **gốc** được vẽ |
 | `MeshComponent` | `MeshData` phía CPU + vertex/index buffer phía GPU; cờ bẩn để nạp lại |
 | `MeshMaterialComponent` | shader (null = shader dựng sẵn mà dữ liệu vật liệu yêu cầu: Phong hoặc PBR) + `IMaterialData` |
-| `MeshConfigComponent` | trạng thái render **riêng của mesh này** (depth, stencil, blend, cull) + `RenderOrder` + `CastShadows` |
+| `MeshConfigComponent` | trạng thái render **riêng của mesh này** (depth, stencil, blend, cull) + `RenderOrder` + `CastShadows`; tạo không kèm cấu hình của renderer thì vẫn kiểm tra và ghi độ sâu |
 
 Quy ước thuộc tính đỉnh (`MeshData.hpp`): vị trí = location 0, pháp tuyến 1, UV 2, màu 3, tangent 4 (`xyz` theo chiều U, `w` là phía của bitangent). Tất cả shader dùng chung quy ước này. Mesh tự dựng có UV gọi `MeshTangentGenerator::Generate` để dùng được normal map; mesh không có tangent thì shader bỏ qua normal map.
 

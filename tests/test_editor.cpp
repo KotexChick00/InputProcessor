@@ -537,7 +537,7 @@ static void TestComponentRecordersRoundTrip()
     CheckRecorder<MeshConfigComponent>(
         "Render States",
         {
-            [](MeshConfigComponent& config) { config.DepthOptions.Operation = DepthOperation::ReadAndWrite; },
+            [](MeshConfigComponent& config) { config.DepthOptions.Operation = DepthOperation::ReadOnly; },
             [](MeshConfigComponent& config) { config.StencilOptions.ReferenceValue = 5; },
             [](MeshConfigComponent& config) { config.BlendOptions.Enabled = true; },
             [](MeshConfigComponent& config) { config.CullFaceOptions.CullFaceMode = CullFaceMode::Front; },

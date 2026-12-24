@@ -472,8 +472,41 @@ public:
         mViewerTransform->SetPosition(viewerPosition);
     }
 
+    // A MeshConfigComponent made without the renderer's configuration tests and writes depth: it is added to change
+    // one state (here CastShadows), and the mesh stays behind what is in front of it.
+    void CheckDefaultMeshConfigKeepsDepth()
+    {
+        const glm::vec3 viewerPosition = mViewerTransform->GetPosition();
+        mViewerTransform->SetPosition(glm::vec3(0, 3, 0));
+        auto* planeMesh = mPlane.GetComponent<CoreEngine::MeshComponent>();
+        planeMesh->SetEnabled(false);
+
+        const auto createColored = [](float height, const CoreEngine::ColorRGBA& color) {
+            CoreEngine::MeshData data = ShadowApplication::CreatePlane(4);
+            data.Colors.assign(data.Positions.size(), color);
+            CoreEngine::ECS::Actor actor = CoreEngine::ECS::CreateActor();
+            actor.AddComponent<CoreEngine::TransformComponent>()->SetPosition(glm::vec3(0, height, 0));
+            actor.AddComponent<CoreEngine::MeshComponent>(std::move(data));
+            return actor;
+        };
+        const CoreEngine::ECS::Actor upper = createColored(1.0f, CoreEngine::ColorRGBA(1, 0, 0));
+        CoreEngine::ECS::Actor lower = createColored(0.0f, CoreEngine::ColorRGBA(0, 0, 0));
+        lower.AddComponent<CoreEngine::MeshConfigComponent>()->CastShadows = false;
+        Render();
+        const int red = Read(glm::vec3(0));
+        std::cout << "  a mesh with a default configuration behind another: " << red << ", expected 255\n"
+                  << std::flush;
+        assert(red >= 250);
+
+        upper.GetComponent<CoreEngine::MeshComponent>()->SetEnabled(false);
+        lower.GetComponent<CoreEngine::MeshComponent>()->SetEnabled(false);
+        planeMesh->SetEnabled(true);
+        mViewerTransform->SetPosition(viewerPosition);
+    }
+
     void OnLoopClient() override {
         if (checked) return;
+        CheckDefaultMeshConfigKeepsDepth();
         CheckOrthographicTransparentOrder();
         CheckOrthographicViewDirection();
         CheckMirroredCulling();

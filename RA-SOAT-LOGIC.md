@@ -1,6 +1,6 @@
 # Rà soát logic nghiệp vụ
 
-Ngày 2026-12-23, ở commit `d7a66dc`. Phạm vi: đọc hết mã của `Core/`, `Domain/`, `Editor/` và `main.cpp`; không gồm `tests/`, `examples/` và thư viện ngoài. Đợt này chỉ ghi lại phát hiện. Sau đó hai mươi hai lỗi đã được sửa, mỗi lỗi kèm test: năm lỗi ở mục "Sửa trước", rồi N2, N3, N4, rồi L7 và L8, rồi L6, L14, T6, T2, T3, T4 và N8, rồi T5, rồi L4, rồi N7, rồi L9, rồi L11; phần mô tả bên dưới, số dòng và số liệu vẫn là của commit trên.
+Ngày 2026-12-23, ở commit `d7a66dc`. Phạm vi: đọc hết mã của `Core/`, `Domain/`, `Editor/` và `main.cpp`; không gồm `tests/`, `examples/` và thư viện ngoài. Đợt này chỉ ghi lại phát hiện. Sau đó hai mươi ba lỗi đã được sửa, mỗi lỗi kèm test: năm lỗi ở mục "Sửa trước", rồi N2, N3, N4, rồi L7 và L8, rồi L6, L14, T6, T2, T3, T4 và N8, rồi T5, rồi L4, rồi N7, rồi L9, rồi L11, rồi L10; phần mô tả bên dưới, số dòng và số liệu vẫn là của commit trên.
 
 - **T**: trái lý thuyết đồ họa hoặc animation.
 - **N**: trái với cách đa số người dùng làm, hoặc với các phần mềm quen thuộc như Unity và Blender.
@@ -36,7 +36,7 @@ Lúc rà soát Editor chưa có undo, nên L1, L2, N1 và N3 đều không lấy
 | L7 | Vừa | (đã sửa) `Actor` của vật đã hủy trỏ sang vật mới | Chạy |
 | L8 | Vừa | (đã sửa) Đổi tên hoặc đổi cha của node làm track animation ngừng chạy | Chạy |
 | L9 | Vừa | (đã sửa) Add Track cho chọn thuộc tính Phong trên vật liệu PBR | Chạy |
-| L10 | Vừa | `MeshConfigComponent` mặc định làm mesh vẽ đè lên mọi thứ | Chạy |
+| L10 | Vừa | (đã sửa) `MeshConfigComponent` mặc định làm mesh vẽ đè lên mọi thứ | Chạy |
 | L11 | Vừa | (đã sửa) Sau khi mất focus, độ dời chuột nhảy vọt | Chạy |
 | L12 | Vừa | Sửa ảnh trên đĩa rồi nạp lại vẫn thấy ảnh cũ; texture không được giải phóng | Chạy một phần |
 | L13 | Thấp | Giới hạn component ghi là 4096, thực tế là 10 048 | Chạy |
@@ -74,7 +74,7 @@ Lúc rà soát Editor chưa có undo, nên L1, L2, N1 và N3 đều không lấy
 | N14 | Thấp | Các điểm nhỏ khác trong Editor | Đọc |
 | N15 | Thấp | Kéo chuột xoay camera của `DomainDemo` ngược chiều với Editor | Đọc |
 
-Tổng: 46 mục, gồm 9 Cao, 21 Vừa, 16 Thấp. Đã sửa cả 9 mục Cao, 12 mục Vừa và 1 mục Thấp; còn 24 mục: 9 Vừa, 15 Thấp.
+Tổng: 46 mục, gồm 9 Cao, 21 Vừa, 16 Thấp. Đã sửa cả 9 mục Cao, 13 mục Vừa và 1 mục Thấp; còn 23 mục: 8 Vừa, 15 Thấp.
 
 ## L. Dễ gây lỗi
 
@@ -163,6 +163,7 @@ Tổng: 46 mục, gồm 9 Cao, 21 Vừa, 16 Thấp. Đã sửa cả 9 mục Cao,
 - **Nguyên nhân:** hàm tạo mặc định tắt kiểm tra độ sâu. Editor không bị, vì nó truyền cấu hình của renderer; mã client thì dễ mắc.
 - **Dẫn chứng:** `Core/Systems/Renderer/Components/MeshConfigComponent.hpp`, `Core/Systems/Renderer/RendererPrimitives.hpp:110-115`.
 - **Hướng sửa:** bỏ hàm tạo mặc định, hoặc cho nó bật kiểm tra độ sâu và ghi độ sâu.
+- **Đã sửa:** `MeshConfigComponent` tạo mặc định thì kiểm tra độ sâu (`Less`) và ghi độ sâu; hàm tạo nhận `RendererConfiguration` không đổi. Đổi theo đó: `NodeTreeReader` không còn cảnh báo khi mesh trong suốt ghi `ReadAndWrite`, vì renderer luôn vẽ nó với độ sâu chỉ đọc; `ComponentRecordersRoundTrip` đổi bước sửa độ sâu sang `ReadOnly`. Test: `LightApplication::CheckDefaultMeshConfigKeepsDepth` (`test_wx_integration`): trước khi sửa điểm ảnh đỏ 0, sau khi sửa 255.
 
 ### L11. Độ dời chuột nhảy vọt sau khi mất focus (Vừa)
 
