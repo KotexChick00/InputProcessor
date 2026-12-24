@@ -101,15 +101,7 @@ namespace CoreEngine
             double xPos = static_cast<double>(evt.GetX());
             double yPos = static_cast<double>(evt.GetY());
 
-            auto mouseInput = mOwner->GetInput().MouseInput;
-            if (mouseInput)
-            {
-                float dx = static_cast<float>(xPos - mouseInput->GetPositionX());
-                float dy = static_cast<float>(yPos - mouseInput->GetPositionY());
-                mouseInput->SetDelta(mouseInput->GetDeltaX() + dx, mouseInput->GetDeltaY() + dy);
-                mouseInput->SetPosition(static_cast<float>(xPos),
-                                        static_cast<float>(yPos));
-            }
+            MoveMouse(xPos, yPos);
 
             auto cb = mOwner->GetMouseMoveEventCallback();
             if (cb) cb({xPos, yPos});
@@ -133,8 +125,7 @@ namespace CoreEngine
 
             SetFocus();
             if (!HasCapture()) CaptureMouse();
-            if (auto* mouse = mOwner->GetInput().MouseInput)
-                mouse->SetPosition(evt.GetX(), evt.GetY());
+            MoveMouse(evt.GetX(), evt.GetY());
 
             // Notify input object
             MouseButton inputBtn = ToInputMouseButton(btn);
@@ -308,6 +299,17 @@ namespace CoreEngine
             evt.Skip();
         }
 
+        void MoveMouse(double x, double y)
+        {
+            if (auto* mouseInput = mOwner->GetInput().MouseInput)
+            {
+                auto* wxMouse = dynamic_cast<WxMouseInput*>(mouseInput);
+                CORE_ASSERT(wxMouse != nullptr && "WxEngineCanvas expects a WxMouseInput");
+                if (wxMouse) wxMouse->MoveTo(static_cast<float>(x), static_cast<float>(y));
+            }
+        }
+
+        // New objects: they hold nothing, and no position for the next move to be measured from.
         void ResetInput()
         {
             if (!mOwner) return;

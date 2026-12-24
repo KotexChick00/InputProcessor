@@ -224,6 +224,7 @@ public:
             canvas->GetEventHandler()->ProcessEvent(resize);
             auto viewport = GetRenderer()->GetConfig().ViewPortOptions;
             assert(width == viewport.Width && height == viewport.Height && width > 0 && height > 0);
+            CheckNoJumpAfterFocusLoss();
         } else {
             CheckDoubleClickPresses();
             wxKeyEvent key(wxEVT_KEY_DOWN);
@@ -275,6 +276,18 @@ public:
     }
 
 private:
+    // The position from before the focus was lost is forgotten: the first move after it has nothing to be measured from.
+    void CheckNoJumpAfterFocusLoss()
+    {
+        wxMouseEvent move(wxEVT_MOTION);
+        move.SetPosition({200, 100});
+        canvas->GetEventHandler()->ProcessEvent(move);
+        assert(GetInput().MouseInput->GetDeltaX() == 0 && GetInput().MouseInput->GetDeltaY() == 0);
+        move.SetPosition({203, 101});
+        canvas->GetEventHandler()->ProcessEvent(move);
+        assert(GetInput().MouseInput->GetDeltaX() == 3 && GetInput().MouseInput->GetDeltaY() == 1);
+    }
+
     // Windows sends the second press of a fast double click as a double-click event: it is a press all the same.
     void CheckDoubleClickPresses()
     {

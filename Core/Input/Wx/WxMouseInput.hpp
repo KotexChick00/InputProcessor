@@ -23,6 +23,9 @@ namespace CoreEngine
         // Called by WxWindow event handlers
         void NotifyButtonDown(MouseButton button);
         void NotifyButtonUp(MouseButton button);
+        // The pointer is at (x, y) pixels: adds how far it went to the delta. The first position has nothing to be
+        // measured from and adds nothing.
+        void MoveTo(float x, float y);
 
         // Called in EndFrame()
         void Update();
@@ -34,5 +37,6 @@ namespace CoreEngine
         // Set on a released -> pressed transition, cleared by Update(). Keeps a click whose button-down and
         // button-up both arrive within one frame (otherwise "held now && not held last frame" misses it).
         std::unordered_map<MouseButton, bool> mPressedThisFrame;
+        bool mHasPosition = false;
     };
 } // namespace CoreEngine
