@@ -413,7 +413,7 @@ Vai trò:
 | `MeshMaterialComponent` | shader (null = shader dựng sẵn mà dữ liệu vật liệu yêu cầu: Phong hoặc PBR) + `IMaterialData` |
 | `MeshConfigComponent` | trạng thái render **riêng của mesh này** (depth, stencil, blend, cull) + `RenderOrder` + `CastShadows`; tạo không kèm cấu hình của renderer thì vẫn kiểm tra và ghi độ sâu |
 
-Quy ước thuộc tính đỉnh (`MeshData.hpp`): vị trí = location 0, pháp tuyến 1, UV 2, màu 3, tangent 4 (`xyz` theo chiều U, `w` là phía của bitangent). Tất cả shader dùng chung quy ước này. Mesh tự dựng có UV gọi `MeshTangentGenerator::Generate` để dùng được normal map; mesh không có tangent thì shader bỏ qua normal map.
+Quy ước thuộc tính đỉnh (`MeshData.hpp`): vị trí = location 0, pháp tuyến 1, UV 2, màu 3, tangent 4 (`xyz` theo chiều U, `w` là phía của bitangent), chỉ số khớp 5, trọng số khớp 6. Tất cả shader dùng chung quy ước này. Mesh tự dựng có UV gọi `MeshTangentGenerator::Generate` để dùng được normal map; mesh không có tangent thì shader bỏ qua normal map.
 
 Các đối tượng OpenGL (`OpenglVertexBuffer`, `OpenglShader`, ...) được cấp từ `MemoryChunkManager` của `OpenglResourceManager` thông qua `operator new/delete` riêng của lớp, nên `delete` thường vẫn giải phóng đúng.
 
@@ -456,6 +456,20 @@ flowchart TD
 7. Bind buffer, `DrawIndex(Triangles, indexCount)`.
 
 Mesh lật gương (định thức của ma trận model âm) đảo chiều các tam giác. Khi đang cắt mặt, bằng `MeshConfigComponent` hay bằng trạng thái chung của renderer, `DrawMesh` đảo chiều mặt trước cho riêng lần vẽ đó.
+
+### Skinning
+
+Mesh có khung xương được biến dạng trong vertex shader. Dữ liệu nằm ở ba chỗ:
+
+- `Skin` (dùng chung, không sửa): tên và một ma trận bind nghịch đảo cho mỗi khớp.
+- `JointComponent` trên node khớp: node này là khớp số mấy của skin nào. `SkinnedMeshComponent` trên node mesh: mesh đi theo skin nào.
+- `MeshData::JointIndices` (location 5) và `JointWeights` (location 6): tối đa bốn khớp cho một đỉnh.
+
+`SkinPose::Collect()` đọc transform thế giới của mọi khớp một lần, rồi cho ra bảng ma trận (`khớp × bind nghịch đảo`) và hộp bao theo tư thế của từng mesh. Renderer và Editor (chọn bằng chuột, khung chọn, Focus) cùng dùng nó, nên nơi vẽ và nơi chọn không lệch nhau. `SkinBuffers` đưa bảng ma trận vào UBO `JointBlock` (binding 1, tối đa `MAX_SKIN_JOINTS = 256` khớp) cho shader chính và shader bóng.
+
+Transform của chính node mesh bị bỏ qua khi mesh đang đi theo khớp, như đặc tả glTF. Mesh được vẽ như mesh thường ở tư thế bind khi: thiếu mảng khớp, skin quá 256 khớp, `SkinnedMeshComponent` bị tắt, hoặc vật liệu có shader riêng.
+
+Khi xuất glTF, skin chỉ được ghi khi mọi khớp của nó nằm trong phần được xuất; nếu không, mesh được ghi không có skin, kèm cảnh báo.
 
 ### Frustum culling
 
@@ -697,7 +711,8 @@ flowchart LR
 - **Camera chính.** Khi chưa ai gọi `CameraManager::SetMainCamera`, renderer lấy camera đang bật đầu tiên, có thể là camera của model. Editor và `DomainDemo` tự chọn camera chính nên không bị ảnh hưởng.
 - **Vật liệu** thành `ImportedPbr`: màu nền, metallic, roughness, normal, occlusion, emissive (kèm `KHR_materials_emissive_strength`) và `KHR_materials_unlit`. Thành `ImportedPhong` chỉ khi có khối vật liệu trong `extras.InputProcessor`, hoặc khi vật liệu chỉ có `KHR_materials_pbrSpecularGlossiness` (vẽ gần đúng bằng diffuse và texture specular; occlusion và emissive của nó bị bỏ).
 - **Một ảnh, hai không gian màu.** Ảnh vừa là màu vừa là số đo thành hai texture; exporter gộp lại thành một ảnh vì so theo nội dung.
-- **Không đọc**: skin, morph target, điểm và đường, bộ UV thứ hai, `KHR_texture_transform`, các phần mở rộng vật liệu khác (clearcoat, transmission...). Phần nào người dùng cần biết thì có một mục trong `ImportedScene::Warnings`.
+- **Skin** (`skins`, `JOINTS_0`, `WEIGHTS_0`) thành `ImportedScene::Skins` và `ImportedMesh::Skin`; mỗi lần mở một file có bộ `Skin` riêng. Không đọc, kèm cảnh báo: `JOINTS_1`, skin quá 256 khớp, skin có khớp nằm ngoài scene, và mọi skin khi model bị gộp thành một node.
+- **Không đọc**: morph target, điểm và đường, bộ UV thứ hai, `KHR_texture_transform`, các phần mở rộng vật liệu khác (clearcoat, transmission...). Phần nào người dùng cần biết thì có một mục trong `ImportedScene::Warnings`.
 - **Normal và tangent theo đặc tả**: thiếu `NORMAL` thì tính normal phẳng và bỏ `TANGENT` của file; thiếu `TANGENT` thì `MeshTangentGenerator` tính.
 - **Ảnh.** URI tương đối (kể cả bắt đầu bằng `../`) được tìm bằng `TexturePathResolver`. URI là đường dẫn mạng, đường dẫn tuyệt đối hay `http:` không được mở; importer chỉ tìm tên file của nó cạnh model. Ảnh không đọc được chỉ làm mất texture đó, kèm cảnh báo.
 - **Cường độ đèn** nằm riêng ở `ImportedLight::Intensity`. Assimp thì nhân sẵn vào `Color`.
@@ -875,7 +890,7 @@ sequenceDiagram
     E->>W: SetStatusText("Opened ...")
 ```
 
-Kéo thả file model vào cửa sổ Editor đi đúng đường này (`wxEVT_DROP_FILES` gọi `ImportModel`). Model mới được thêm **dưới gốc cảnh** (`mSceneRoot`), với tên không trùng. Thất bại thì node cha không đổi và thanh trạng thái báo lỗi. File có phần không đọc được (morph target, skin, extension bị bỏ qua...) thì thanh trạng thái thêm `N warnings (see the log)`, nội dung nằm trong log.
+Kéo thả file model vào cửa sổ Editor đi đúng đường này (`wxEVT_DROP_FILES` gọi `ImportModel`). Model mới được thêm **dưới gốc cảnh** (`mSceneRoot`), với tên không trùng. Thất bại thì node cha không đổi và thanh trạng thái báo lỗi. File có phần không đọc được (morph target, extension bị bỏ qua...) thì thanh trạng thái thêm `N warnings (see the log)`, nội dung nằm trong log.
 
 Texture của material do importer tự tạo qua resource manager, còn `TextureLibrary` chỉ nhớ nguồn của texture do nó nạp. Vì thế importer ghi thêm nguồn của từng texture vào `ImportedScene::Textures` (`ImportedTexture::Source`: đường dẫn file đã tìm được, hoặc nhãn ảnh nhúng như `embedded image 0`, không chứa ký tự cấm trong tên file vì ô chọn file của property grid từ chối chúng), `ModelImport::Load` trả từng texture cùng `TextureOrigin` của nó trong `ModelImportResult::Textures` (nguồn, byte ảnh nhúng và cách lấy mẫu, để xuất lại), và `ImportModel` đăng ký chúng bằng `TextureLibrary::Register`: nhờ đó ô Diffuse/Specular Texture của Inspector hiện được nguồn của texture model nhập.
 
@@ -998,4 +1013,4 @@ Sửa trong `TexturePathResolver::Resolve` (hai importer dùng chung) / danh sá
 - **Hủy theo đúng thứ tự**: buffer GPU phải được giải phóng khi context GL còn sống ([mục 3](#3-vòng-đời-ứng-dụng)).
 - **Đường importer cũ** (`AssimpModelImporter`, `RenderModel`): chỉ test và example không build còn dùng; không mở rộng.
 - **Tài liệu cũ**: `docs/sua-loi-input-wx.md` là báo cáo lỗi có ngày, giữ nguyên làm lịch sử.
-- **Chưa có** xương/skin, đọc animation từ file ngoài glTF, vẽ điểm và đường, opacity texture, build Release và CI (xem [mục 15 của tài liệu 01](01-LY-THUYET-NEN-TANG.md#15-giới-hạn-đã-biết)).
+- **Chưa có** morph target, đọc animation và skin từ file ngoài glTF, vẽ điểm và đường, opacity texture, build Release và CI (xem [mục 15 của tài liệu 01](01-LY-THUYET-NEN-TANG.md#15-giới-hạn-đã-biết)).

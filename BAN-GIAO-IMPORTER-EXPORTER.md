@@ -68,7 +68,7 @@ Thử ngày 2026-12-22 với bản `vcpkg-debug` của code ở `242d0f0`. File 
 - **`AnimationTrack::AddKey` gộp hai key cách nhau không quá 0,0001 giây.**
 - **Nội suy được lấy mẫu thành key tuyến tính** khi bên kia không có kiểu đó: `CUBICSPLINE` lúc nhập; `Ease*`, góc Euler và track trộn nhiều kiểu lúc xuất.
 - **Chỉ xuất được track vị trí, góc xoay và tỉ lệ.** Máy trạng thái, tham số và track khác bị bỏ kèm cảnh báo. Cảnh có hai animator thì mở lại chỉ còn một.
-- **File có skin vẫn có clip nhưng hình không đổi**, ví dụ `Fox.gltf`: khớp xương chuyển động, mesh thì chưa theo (B3).
+- **Skin chỉ đọc từ glTF/GLB** (B3). FBX và DAE có xương vẫn đứng yên ở tư thế gốc.
 - **`Node` không có trạng thái ẩn.** `visible: false` thành mesh và đèn bị tắt ở cả cây con. Lúc xuất, cây con còn thứ đang hiện thì phần bị tắt ra một node con tên `<tên node> (hidden)`.
 - **Exporter gộp ảnh trùng nội dung**, nên số texture có thể giảm sau khi xuất rồi mở lại. `NodeVisibilityTest` có 8 ảnh nhưng chỉ 6 ảnh khác nhau.
 - **`ImportedCamera::AspectRatio` bằng 0 nghĩa là file không nêu tỉ lệ**, và exporter không ghi `aspectRatio`. `CameraComponent` không nhớ điều này, nên `NodeTreeReader` coi camera phối cảnh theo khung nhìn còn tỉ lệ ban đầu (1) là không nêu. File nêu đúng `aspectRatio: 1` vì thế mất trường này khi mở rồi xuất lại (trong các file mẫu chỉ có `Cameras.gltf` của Khronos).
@@ -83,7 +83,7 @@ Cột "File mẫu" là số file có dùng tính năng đó, trên 113 file mẫ
 |---|---|---|---|
 | B1 | Vật liệu PBR | 38 metallic-roughness, 33 emissive, 20 occlusion | **Đã xong** |
 | B2 | Bộ UV thứ hai, `KHR_texture_transform` | 3 và 6 | Cao |
-| B3 | Skin | 7 | Vừa |
+| B3 | Skin | 7 | **Đã xong** (glTF/GLB) |
 | B4 | Morph target | 4 | Vừa |
 | B5 | Điểm và đường | 2 | Thấp |
 | B6 | Giữ tên vật liệu | 89 | Thấp |
@@ -121,18 +121,12 @@ Cách làm ở [docs/02](docs/02-KIEN-TRUC-MA-NGUON.md) (mục "Hai loại vật
 
 Xem [BAN-GIAO-TEXTURE-TRANSFORM.md](BAN-GIAO-TEXTURE-TRANSFORM.md): công thức, chỗ cần sửa, câu hỏi cho chủ repo, test. Đoạn GLSL trong đặc tả của extension này xoay ngược chiều, đừng chép.
 
-### B3. Skin
+### B3. Skin (đã xong cho glTF/GLB)
 
-**Hiện nay.** Chỉ đếm và cảnh báo (`GltfReader.cpp:563`, `GltfSceneImporter.cpp:182`). Animation của khớp xương đã đọc được nhờ A2.
+Cách làm ở [docs/02](docs/02-KIEN-TRUC-MA-NGUON.md) (mục "Skinning"), thiết kế ở [docs/superpowers/specs](docs/superpowers/specs/2026-12-24-skinning-design.md).
 
-**Cần làm ở importer.** Đọc `skins`, `inverseBindMatrices`, `JOINTS_0`, `WEIGHTS_0`; xuất ngược lại. Phần skinning trong shader, kể cả shader bóng, cần thiết kế riêng.
-
-**Bẫy.**
-
-- `DuplicateVertex` (`MeshTangentGenerator.cpp:51`) nhân đôi đỉnh nhưng chỉ chép vị trí, UV, màu và normal. Thêm thuộc tính mới vào `MeshData` mà quên chỗ này thì mảng khớp xương lệch với đỉnh.
-- `GltfMeshReader` bỏ đỉnh không dùng và tách đỉnh khi file thiếu normal: thuộc tính mới phải đi cùng.
-
-**Xong khi.** `SimpleSkin`, `RiggedSimple`, `RiggedFigure`, `CesiumMan`, `Fox`, `BrainStem`, `RecursiveSkeletons` đúng.
+- Đã kiểm bằng mắt với `Fox.glb`. Chưa kiểm với `SimpleSkin`, `RiggedSimple`, `RiggedFigure`, `CesiumMan`, `BrainStem`, `RecursiveSkeletons`: repo chưa có các file này.
+- Chưa làm: skin của FBX/DAE, `JOINTS_1`, dual quaternion.
 
 ### B4. Morph target
 
@@ -152,7 +146,7 @@ Importer bỏ và cảnh báo (`GltfSceneImporter.cpp:381`), vì renderer chỉ 
 
 ### Thứ tự đề xuất
 
-B2; sau đó B3, B4 (cần một thiết kế riêng), rồi B5, B6. IBL nằm ở bước 4 của `BAN-GIAO-GLTF.md`.
+B2; sau đó B4 (cần một thiết kế riêng), rồi B5, B6. IBL nằm ở bước 4 của `BAN-GIAO-GLTF.md`.
 
 ## 6. Nhóm C: cần thêm thư viện
 
