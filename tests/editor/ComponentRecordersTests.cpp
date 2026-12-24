@@ -4,7 +4,6 @@
 using namespace CoreEngine;
 using namespace Editor;
 
-// A borrowed pointer of a component (a texture, a shader...): the tests only compare it.
 // Checks the recorder of T. Every edit sets one field to a value that neither a new component nor the start has, so a
 // field the recorder doesn't read or doesn't write fails here.
 template <typename T>

@@ -2,8 +2,6 @@
 
 namespace CoreEngine
 {
-    // Shader of the meshes without a MeshMaterialComponent: vertex color (attribute 3, RGBA), transformed by
-    // the pipeline matrices (ShaderUniforms.hpp, identity until set).
     // What the vertex shaders of meshes share, put between their #version and MAX_SKIN_JOINTS and the shader itself
     // (OpenglRendererPlatform): a skinned mesh's vertex follows up to four joints.
     inline constexpr const char* SKINNING_VERTEX_INPUTS = R"(
@@ -48,6 +46,8 @@ vec3 SkinDirection(mat3 m, vec3 direction)
 }
 )";
 
+    // Shader of the meshes without a MeshMaterialComponent: vertex color (attribute 3, RGBA), transformed by
+    // the pipeline matrices (ShaderUniforms.hpp, identity until set).
     inline constexpr const char* DEFAULT_VERTEX_COLOR_VERTEX_SHADER = R"(
 layout(location = 0) in vec3 aPosition;
 layout(location = 3) in vec4 aColor;
