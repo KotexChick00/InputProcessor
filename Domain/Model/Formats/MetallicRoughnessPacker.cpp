@@ -5,6 +5,7 @@
 #include <stb_image_write.h>
 
 #include <algorithm>
+#include <cmath>
 #include <limits>
 
 namespace Model {
@@ -23,6 +24,19 @@ namespace Model {
 				return Pixels.get()[row * Width + column];
 			}
 		};
+
+		// nullptr khi không ghi được.
+		std::shared_ptr<const ByteVector> EncodePng(int width, int height, int channels, const ByteVector& pixels) {
+			auto png = std::make_shared<ByteVector>();
+			const auto append = [](void* target, void* data, int size) {
+				const auto* begin = static_cast<const unsigned char*>(data);
+				auto& bytes = *static_cast<ByteVector*>(target);
+				bytes.insert(bytes.end(), begin, begin + size);
+			};
+			if (!stbi_write_png_to_func(append, png.get(), width, height, channels, pixels.data(), width * channels))
+				return nullptr;
+			return png;
+		}
 
 		GrayImage Decode(const ByteVector* bytes) {
 			GrayImage image;
@@ -60,14 +74,37 @@ namespace Model {
 				pixels.push_back(metal.Sample(x, y, width, height));
 			}
 		}
+		return EncodePng(width, height, 3, pixels);
+	}
 
-		auto png = std::make_shared<ByteVector>();
-		const auto append = [](void* target, void* data, int size) {
-			const auto* begin = static_cast<const unsigned char*>(data);
-			auto& bytes = *static_cast<ByteVector*>(target);
-			bytes.insert(bytes.end(), begin, begin + size);
+	std::optional<MetallicRoughnessPacker::Maps> MetallicRoughnessPacker::Split(
+		const std::vector<unsigned char>& packed, float metallic, float roughness
+	) {
+		if (packed.empty() || packed.size() > static_cast<size_t>(std::numeric_limits<int>::max())) return std::nullopt;
+		const int length = static_cast<int>(packed.size());
+		int width = 0, height = 0, channels = 0;
+		// Cỡ được xem trước khi giải mã, để ảnh quá lớn không được cấp phát.
+		if (!stbi_info_from_memory(packed.data(), length, &width, &height, &channels) || width > MaxSize
+			|| height > MaxSize)
+			return std::nullopt;
+		stbi_set_flip_vertically_on_load(false); // như Decode
+		const std::unique_ptr<stbi_uc, decltype(&stbi_image_free)> pixels(
+			stbi_load_from_memory(packed.data(), length, &width, &height, &channels, 3), &stbi_image_free
+		);
+		if (!pixels) return std::nullopt;
+
+		const auto extract = [&](int channel, float factor) {
+			// NaN thành 0.
+			const float scale = factor > 0.0f ? std::min(factor, 1.0f) : 0.0f;
+			ByteVector gray(static_cast<size_t>(width) * static_cast<size_t>(height));
+			for (size_t i = 0; i < gray.size(); ++i) {
+				const float value = static_cast<float>(pixels.get()[i * 3 + static_cast<size_t>(channel)]) * scale;
+				gray[i] = static_cast<unsigned char>(std::lround(value));
+			}
+			return EncodePng(width, height, 1, gray);
 		};
-		if (!stbi_write_png_to_func(append, png.get(), width, height, 3, pixels.data(), width * 3)) return nullptr;
-		return png;
+		Maps maps{ extract(2, metallic), extract(1, roughness) };
+		if (!maps.Metallic || !maps.Roughness) return std::nullopt;
+		return maps;
 	}
 }

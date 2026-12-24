@@ -15,19 +15,6 @@
 
 namespace Model {
 	namespace {
-		bool HasNormals(const ImportedMesh& mesh) {
-			return !mesh.Data.Positions.empty() && mesh.Data.Normals.size() == mesh.Data.Positions.size();
-		}
-
-		bool HasCoordinates(const ImportedMesh& mesh) {
-			return !mesh.Data.Positions.empty() && mesh.Data.TextureCoordinates.size() == mesh.Data.Positions.size();
-		}
-
-		bool HasColors(const ImportedMesh& mesh) {
-			return mesh.HasVertexColors && !mesh.Data.Positions.empty()
-				&& mesh.Data.Colors.size() == mesh.Data.Positions.size();
-		}
-
 		// Màu đỉnh nhân màu nền, đã mã hoá gamma như màu của vật liệu Phong, mỗi kênh 0..255.
 		std::array<double, 4> ColorOf(const ImportedMesh& mesh, size_t vertex) {
 			glm::vec4 color = mesh.Material.BaseColor;
@@ -44,15 +31,6 @@ namespace Model {
 				result[static_cast<size_t>(i)] = std::round(value * 255.0);
 			}
 			return result;
-		}
-
-		// Normal theo ma trận nghịch đảo chuyển vị (đúng cả khi có shear hay lật hình), (0, 0, 0) khi ma trận suy biến.
-		glm::vec3 TransformNormal(const glm::mat3& linear, const glm::vec3& normal) {
-			const glm::dmat3 matrix(linear);
-			if (glm::determinant(matrix) == 0.0) return glm::vec3(0.0f);
-			const glm::dvec3 result = glm::transpose(glm::inverse(matrix)) * glm::dvec3(normal);
-			const double length = glm::length(result);
-			return length > 0.0 && std::isfinite(length) ? glm::vec3(result / length) : glm::vec3(0.0f);
 		}
 
 		void AddProperties(PlyElement& element, std::initializer_list<const char*> names, PlyType type) {

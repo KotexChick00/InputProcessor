@@ -28,7 +28,8 @@ int main(int argc, char** argv)
           GetStlExportTests,
           GetPlyImportTests,
           GetPlyExportTests,
-          GetObjImportTests})
+          GetObjImportTests,
+          GetObjExportTests})
     {
         const std::vector<TestCase> group = getTests();
         tests.insert(tests.end(), group.begin(), group.end());

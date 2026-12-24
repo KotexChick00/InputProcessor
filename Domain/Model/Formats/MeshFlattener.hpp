@@ -24,6 +24,14 @@ namespace Model {
 		const glm::mat3& LinearOf(size_t vertex) const { return Linear[Linear.size() == 1 ? 0 : vertex]; }
 	};
 
+	// Mesh có giá trị đó cho mọi đỉnh. HasColors: và màu đỉnh được dùng.
+	bool HasNormals(const ImportedMesh& mesh);
+	bool HasCoordinates(const ImportedMesh& mesh);
+	bool HasColors(const ImportedMesh& mesh);
+
+	// Normal theo ma trận nghịch đảo chuyển vị (đúng cả khi có shear hay lật hình), (0, 0, 0) khi ma trận suy biến.
+	glm::vec3 TransformNormal(const glm::mat3& linear, const glm::vec3& normal);
+
 	// Node hiện khi nó và mọi node cha đều hiện.
 	std::vector<bool> FindShownNodes(const ImportedScene& scene);
 	size_t CountShownMeshes(const ImportedScene& scene);

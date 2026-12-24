@@ -128,26 +128,37 @@ namespace Model {
 			const std::filesystem::path source = PathFromUtf8(texture.Source);
 			std::error_code error;
 			if (std::filesystem::equivalent(source.parent_path(), folder, error))
-				mSourcesInFolder.emplace_back(FoldFileName(PathToUtf8(source.filename())), texture.Source);
+				mSourcesInFolder.emplace(FoldFileName(PathToUtf8(source.filename())), texture.Source);
 		}
 	}
 
 	int ImageFolder::Add(ImageFile image, const std::string& source) {
-		for (size_t i = 0; i < mImages.size(); ++i) {
-			if (*mImages[i].Bytes == *image.Bytes) return static_cast<int>(i);
+		const size_t hash =
+			std::hash<std::string_view>()({ reinterpret_cast<const char*>(image.Bytes->data()), image.Bytes->size() });
+		const auto [first, last] = mByContent.equal_range(hash);
+		for (auto known = first; known != last; ++known) {
+			if (*mImages[static_cast<size_t>(known->second)].Bytes == *image.Bytes) return known->second;
 		}
 		const size_t dot = image.Name.rfind('.');
 		const std::string stem = image.Name.substr(0, dot), extension = image.Name.substr(dot);
-		const auto isTaken = [&] {
-			const std::string name = FoldFileName(image.Name);
-			return std::any_of(mImages.begin(), mImages.end(), [&](const ImageFile& other) {
-				return FoldFileName(other.Name) == name;
-			}) || std::any_of(mSourcesInFolder.begin(), mSourcesInFolder.end(), [&](const auto& other) {
-				return other.first == name && other.second != source;
-			});
+		// Tên bị giữ bởi một ảnh đã thêm, hoặc bởi một ảnh nguồn khác đang ở trong thư mục.
+		const auto isTaken = [&](const std::string& name) {
+			if (mNames.contains(name)) return true;
+			const auto [begin, end] = mSourcesInFolder.equal_range(name);
+			return std::any_of(begin, end, [&](const auto& other) { return other.second != source; });
 		};
-		for (int i = 1; isTaken(); ++i) image.Name = std::format("{}_{}{}", stem, i, extension);
+		std::string folded = FoldFileName(image.Name);
+		if (isTaken(folded)) {
+			// Số nhỏ hơn số đã nhớ đều đã bị giữ: không thử lại từ 1 cho mỗi ảnh trùng tên.
+			int& next = mNextNumbers.try_emplace(folded, 1).first->second;
+			do {
+				image.Name = std::format("{}_{}{}", stem, next++, extension);
+				folded = FoldFileName(image.Name);
+			} while (isTaken(folded));
+		}
+		mNames.insert(folded);
 		mImages.push_back(std::move(image));
+		mByContent.emplace(hash, static_cast<int>(mImages.size()) - 1);
 		return static_cast<int>(mImages.size()) - 1;
 	}
 }

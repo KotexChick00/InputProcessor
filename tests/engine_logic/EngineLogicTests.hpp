@@ -29,3 +29,4 @@ std::vector<TestCase> GetStlImportTests();
 std::vector<TestCase> GetPlyImportTests();
 std::vector<TestCase> GetPlyExportTests();
 std::vector<TestCase> GetObjImportTests();
+std::vector<TestCase> GetObjExportTests();

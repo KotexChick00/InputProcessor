@@ -11,6 +11,7 @@ namespace Model {
 		Gltf, // GltfSceneExporter: .gltf, .glb
 		Stl,  // StlSceneExporter: .stl
 		Ply,  // PlySceneExporter: .ply
+		Obj,  // ObjSceneExporter: .obj
 	};
 
 	class SceneExporterFactory {

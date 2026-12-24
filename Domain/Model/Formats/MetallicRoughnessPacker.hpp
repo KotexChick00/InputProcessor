@@ -1,5 +1,6 @@
 #pragma once
 #include <memory>
+#include <optional>
 #include <vector>
 
 namespace Model {
@@ -17,5 +18,12 @@ namespace Model {
 		);
 		// false: bytes không phải ảnh giải mã được.
 		static bool CanRead(const std::vector<unsigned char>& bytes);
+
+		struct Maps {
+			std::shared_ptr<const std::vector<unsigned char>> Metallic, Roughness; // PNG xám
+		};
+		// Tách ảnh đã ghép (G = roughness, B = metallic), mỗi kênh nhân hệ số của nó (kẹp vào 0..1). Rỗng khi không giải
+		// mã được, ảnh rộng hoặc cao quá MaxSize pixel, hoặc không ghi được PNG.
+		static std::optional<Maps> Split(const std::vector<unsigned char>& packed, float metallic, float roughness);
 	};
 }

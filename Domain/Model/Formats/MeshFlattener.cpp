@@ -74,6 +74,27 @@ namespace Model {
 		}
 	}
 
+	bool HasNormals(const ImportedMesh& mesh) {
+		return !mesh.Data.Positions.empty() && mesh.Data.Normals.size() == mesh.Data.Positions.size();
+	}
+
+	bool HasCoordinates(const ImportedMesh& mesh) {
+		return !mesh.Data.Positions.empty() && mesh.Data.TextureCoordinates.size() == mesh.Data.Positions.size();
+	}
+
+	bool HasColors(const ImportedMesh& mesh) {
+		return mesh.HasVertexColors && !mesh.Data.Positions.empty()
+			&& mesh.Data.Colors.size() == mesh.Data.Positions.size();
+	}
+
+	glm::vec3 TransformNormal(const glm::mat3& linear, const glm::vec3& normal) {
+		const glm::dmat3 matrix(linear);
+		if (glm::determinant(matrix) == 0.0) return glm::vec3(0.0f);
+		const glm::dvec3 result = glm::transpose(glm::inverse(matrix)) * glm::dvec3(normal);
+		const double length = glm::length(result);
+		return length > 0.0 && std::isfinite(length) ? glm::vec3(result / length) : glm::vec3(0.0f);
+	}
+
 	std::vector<bool> FindShownNodes(const ImportedScene& scene) {
 		std::vector<bool> shown(scene.Nodes.size());
 		for (size_t i = 0; i < scene.Nodes.size(); ++i) {

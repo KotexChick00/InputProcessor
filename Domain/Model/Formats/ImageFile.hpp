@@ -5,7 +5,8 @@
 #include <memory>
 #include <optional>
 #include <string>
-#include <utility>
+#include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace Model {
@@ -36,7 +37,12 @@ namespace Model {
 	private:
 		// Tên (qua FoldFileName) và đường dẫn các ảnh nguồn đang nằm trong thư mục ảnh. Ảnh khác không được ghi đè chúng: cảnh
 		// vẫn đọc ảnh từ đó ở lần xuất sau.
-		std::vector<std::pair<std::string, std::string>> mSourcesInFolder;
+		std::unordered_multimap<std::string, std::string> mSourcesInFolder;
 		std::vector<ImageFile> mImages;
+		// Các bảng tra của mImages (cảnh có thể mang rất nhiều ảnh, tìm lần lượt thì như treo): mã băm của byte -> chỉ số, và
+		// tên (qua FoldFileName) của chúng. mNextNumbers: số sẽ thử tiếp khi một tên bị giữ lại được xin.
+		std::unordered_multimap<size_t, int> mByContent;
+		std::unordered_set<std::string> mNames;
+		std::unordered_map<std::string, int> mNextNumbers;
 	};
 }
