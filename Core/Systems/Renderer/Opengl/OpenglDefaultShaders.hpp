@@ -453,16 +453,19 @@ struct Material
     vec4 Ambient;
     vec4 Diffuse;
     vec4 Specular;
+    vec4 Emissive;
     float Shininess;
     float AlphaCutoff;
     bool DoubleSided;
     bool UseVertexColor;
     bool HasDiffuseTexture;
     bool HasSpecularTexture;
+    bool HasEmissiveTexture;
     bool HasNormalTexture;
     float NormalScale;
     sampler2D DiffuseTexture;
     sampler2D SpecularTexture;
+    sampler2D EmissiveTexture;
     sampler2D NormalTexture;
 };
 
@@ -519,12 +522,18 @@ void main()
         baseColor *= texture(uMaterial.DiffuseTexture, vTextureCoordinate);
     }
 
+    vec3 emissive = uMaterial.Emissive.rgb;
+    if (uMaterial.HasEmissiveTexture)
+    {
+        emissive *= texture(uMaterial.EmissiveTexture, vTextureCoordinate).rgb;
+    }
+
     float alpha = AlphaTest(baseColor.a, uMaterial.AlphaCutoff);
 
     // No normals: unlit
     if (dot(vNormal, vNormal) < 1e-8)
     {
-        FragColor = vec4(baseColor.rgb, alpha);
+        FragColor = vec4(baseColor.rgb + emissive, alpha);
         return;
     }
 
@@ -537,6 +546,7 @@ void main()
     Surface surface = Surface(normals.Shading, ViewDirection(vFragPosition), baseColor.rgb, specularColor);
     vec3 color = uAmbient.rgb * uMaterial.Ambient.rgb * baseColor.rgb;
     color += ShadeLights(surface, normals.Mesh);
+    color += emissive;
     FragColor = vec4(ToDisplay(color), alpha);
 }
 )";

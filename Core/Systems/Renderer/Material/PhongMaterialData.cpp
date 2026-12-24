@@ -14,6 +14,7 @@ namespace CoreEngine
         SetColorUniform(shader, PHONG_UNIFORM_MATERIAL_DIFFUSE, Diffuse);
         SetColorUniform(shader, PHONG_UNIFORM_MATERIAL_SPECULAR, Specular);
         shader.SetUniform1f(PHONG_UNIFORM_MATERIAL_SHININESS, Shininess);
+        SetColorUniform(shader, PHONG_UNIFORM_MATERIAL_EMISSIVE, Emissive);
         SetOptionalTexture(
             shader, PHONG_UNIFORM_MATERIAL_HAS_DIFFUSE_TEXTURE, PHONG_UNIFORM_MATERIAL_DIFFUSE_TEXTURE, DiffuseTexture
         );
@@ -22,6 +23,12 @@ namespace CoreEngine
             PHONG_UNIFORM_MATERIAL_HAS_SPECULAR_TEXTURE,
             PHONG_UNIFORM_MATERIAL_SPECULAR_TEXTURE,
             SpecularTexture
+        );
+        SetOptionalTexture(
+            shader,
+            PHONG_UNIFORM_MATERIAL_HAS_EMISSIVE_TEXTURE,
+            PHONG_UNIFORM_MATERIAL_EMISSIVE_TEXTURE,
+            EmissiveTexture
         );
     }
 

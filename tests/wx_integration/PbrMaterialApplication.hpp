@@ -10,6 +10,7 @@
 #include <Systems/Renderer/Components/MeshMaterialComponent.hpp>
 #include <Systems/Renderer/LightManager.hpp>
 #include <Systems/Renderer/Material/PbrMaterialData.hpp>
+#include <Systems/Renderer/Material/PhongMaterialData.hpp>
 #include <Systems/Renderer/RendererSystem.hpp>
 #include <Systems/Transform/TransformComponent.hpp>
 #include <glm/gtc/matrix_transform.hpp>
@@ -154,6 +155,34 @@ public:
         metal.BaseColor = CoreEngine::ColorRGBA(0.5f, 0.5f, 0.5f);
         metal.Metallic = 1.0f;
         Check("grey metal, roughness 1", RenderAndRead(), glm::ivec3(99));
+    }
+
+    // A Phong material that reflects nothing shows its emissive color as it is (gamma encoded), times the texture, also on
+    // a mesh without normals.
+    void CheckPhongEmissive()
+    {
+        const glm::vec3 up(0, 1, 0);
+        SetNormal(up);
+        SetSun(up, 1.0f);
+        auto& material =
+            plane.GetComponent<CoreEngine::MeshMaterialComponent>()
+                ->EmplaceMaterialData<CoreEngine::PhongMaterialData>();
+        material.Diffuse = CoreEngine::ColorRGBA(0, 0, 0);
+        material.Specular = CoreEngine::ColorRGBA(0, 0, 0);
+        material.Emissive = CoreEngine::ColorRGBA(0.5f, 0.25f, 0.0f);
+        Check("phong emissive", RenderAndRead(), {128, 64, 0});
+        material.EmissiveTexture = CreateTexture({128, 255, 40, 255}, CoreEngine::TextureColorSpace::Linear);
+        material.Emissive = CoreEngine::ColorRGBA(1.0f, 0.5f, 1.0f);
+        Check("phong emissive texture", RenderAndRead(), {128, 128, 40});
+        material.EmissiveTexture = nullptr;
+        material.Emissive = CoreEngine::ColorRGBA(0, 0, 0);
+        Check("phong without emissive", RenderAndRead(), {0, 0, 0});
+        plane.GetComponent<CoreEngine::MeshComponent>()->EditMeshData([](CoreEngine::MeshData& data) {
+            data.Normals.clear();
+        });
+        material.Emissive = CoreEngine::ColorRGBA(0.5f, 0.0f, 0.0f);
+        Check("phong emissive, no normals", RenderAndRead(), {128, 0, 0});
+        SetNormal(up);
     }
 
     void CheckReflection()
@@ -414,6 +443,7 @@ public:
     {
         if (checked) return;
         CheckByHand();
+        CheckPhongEmissive();
         CheckReflection();
         CheckTextures();
         CheckAmbientAndEmissive();

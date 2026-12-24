@@ -36,6 +36,37 @@ namespace CoreEngine
             );
         }
 
+        // "Material.Emissive" is a field of both kinds of material: the one of the component's material (const for a const
+        // component), null on another kind.
+        template <typename TComponent>
+        auto FindEmissive(TComponent& component)
+        {
+            if (auto* phong = component.template GetMaterialDataAs<PhongMaterialData>())
+            {
+                return &phong->Emissive;
+            }
+            auto* pbr = component.template GetMaterialDataAs<PbrMaterialData>();
+            return pbr != nullptr ? &pbr->Emissive : nullptr;
+        }
+
+        void RegisterMaterialEmissive(AnimatablePropertyRegistry& registry)
+        {
+            registry.Register<MeshMaterialComponent, ColorRGBA>(
+                "Material.Emissive",
+                [](const MeshMaterialComponent& component) {
+                    const ColorRGBA* emissive = FindEmissive(component);
+                    return emissive != nullptr ? *emissive : ColorRGBA();
+                },
+                [](MeshMaterialComponent& component, const ColorRGBA& value) {
+                    if (ColorRGBA* emissive = FindEmissive(component))
+                    {
+                        *emissive = value;
+                    }
+                },
+                [](const MeshMaterialComponent& component) { return FindEmissive(component) != nullptr; }
+            );
+        }
+
         // Color and Intensity, shared by the three light components.
         template <typename TLight>
         void RegisterLightColor(AnimatablePropertyRegistry& registry, const std::string& prefix)
@@ -74,7 +105,7 @@ namespace CoreEngine
         RegisterMaterialField(registry, "Material.BaseColor", &PbrMaterialData::BaseColor);
         RegisterMaterialField(registry, "Material.Metallic", &PbrMaterialData::Metallic);
         RegisterMaterialField(registry, "Material.Roughness", &PbrMaterialData::Roughness);
-        RegisterMaterialField(registry, "Material.Emissive", &PbrMaterialData::Emissive);
+        RegisterMaterialEmissive(registry);
         RegisterMaterialField(registry, "Material.EmissiveStrength", &PbrMaterialData::EmissiveStrength);
 
         // --- Camera ---
