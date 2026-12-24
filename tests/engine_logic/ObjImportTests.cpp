@@ -1112,7 +1112,7 @@ static void TestObjImportDamagedLines()
     std::cout << "  -> OBJ damaged lines PASS!\n";
 }
 
-// Từ chối đúng vật liệu nào, hai lần: ảnh ghép không tạo được.
+// Resource manager không tạo được texture nào từ bộ nhớ, nên ảnh metallic-roughness đã ghép không dùng được.
 class NoPackedResources : public ImageResources
 {
 public:

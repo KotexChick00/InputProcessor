@@ -18,6 +18,7 @@
 #include <wx/notebook.h>
 #include <wx/choicdlg.h>
 #include <wx/filedlg.h>
+#include <wx/filename.h>
 #include <stdexcept>
 
 namespace Editor
@@ -516,14 +517,13 @@ namespace Editor
             wxString names;
             for (const std::string& name : replaced)
             {
-                names += "\n" + wxString::FromUTF8(name.c_str());
+                // A folder stays: only the files of the same names in it are overwritten.
+                const wxString entry = wxString::FromUTF8(name.c_str());
+                const bool isFolder = wxDirExists(wxFileName(path).GetPathWithSep() + entry);
+                names += "\n" + (isFolder ? "files in the folder " + entry : entry);
             }
             if (wxMessageBox(
-                    wxString::Format(
-                        "The export also writes these, which already exist next to '%s':\n%s\n\nReplace them?",
-                        path,
-                        names
-                    ),
+                    wxString::Format("Exporting to '%s' may replace:\n%s\n\nExport anyway?", path, names),
                     title,
                     wxYES_NO | wxNO_DEFAULT | wxICON_QUESTION,
                     mFrame
