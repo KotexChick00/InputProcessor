@@ -474,7 +474,13 @@
     <ClCompile Include="$(IPRoot)Domain\Model\Formats\Stl\StlReader.cpp">
       <Filter>Domain\Model\Formats\Stl</Filter>
     </ClCompile>
+    <ClCompile Include="$(IPRoot)Domain\Model\Formats\Stl\StlSceneExporter.cpp">
+      <Filter>Domain\Model\Formats\Stl</Filter>
+    </ClCompile>
     <ClCompile Include="$(IPRoot)Domain\Model\Formats\Stl\StlSceneImporter.cpp">
+      <Filter>Domain\Model\Formats\Stl</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Domain\Model\Formats\Stl\StlWriter.cpp">
       <Filter>Domain\Model\Formats\Stl</Filter>
     </ClCompile>
     <ClCompile Include="$(IPRoot)Domain\Model\Importers\SceneImporterFactory.cpp">
@@ -1085,7 +1091,13 @@
     <ClInclude Include="$(IPRoot)Domain\Model\Formats\Stl\StlReader.hpp">
       <Filter>Domain\Model\Formats\Stl</Filter>
     </ClInclude>
+    <ClInclude Include="$(IPRoot)Domain\Model\Formats\Stl\StlSceneExporter.hpp">
+      <Filter>Domain\Model\Formats\Stl</Filter>
+    </ClInclude>
     <ClInclude Include="$(IPRoot)Domain\Model\Formats\Stl\StlSceneImporter.hpp">
+      <Filter>Domain\Model\Formats\Stl</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Domain\Model\Formats\Stl\StlWriter.hpp">
       <Filter>Domain\Model\Formats\Stl</Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Domain\Model\IBoundingBox.hpp">

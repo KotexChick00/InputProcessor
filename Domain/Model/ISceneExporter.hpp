@@ -1,11 +1,16 @@
 #pragma once
 #include <Model/ImportedScene.hpp>
 
+#include <string>
+#include <vector>
+
 namespace Model {
 	class ISceneExporter {
 	public:
 		virtual ~ISceneExporter() = default;
 		// Ghi scene ra file (đường dẫn UTF-8), đè lên file đã có. false, có log, khi không ghi được; khi đó file cũ còn nguyên.
 		virtual bool ExportScene(const ImportedScene& scene, const char* file) = 0;
+		// Những thứ trong scene mà định dạng này không giữ được, mỗi loại một câu.
+		virtual std::vector<std::string> FindDropped(const ImportedScene& /*scene*/) const { return {}; }
 	};
 }

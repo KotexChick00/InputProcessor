@@ -65,6 +65,7 @@
     <ClCompile Include="$(IPRoot)tests\engine_logic\NormalMapTests.cpp" />
     <ClCompile Include="$(IPRoot)tests\engine_logic\SceneImportMaterialTests.cpp" />
     <ClCompile Include="$(IPRoot)tests\engine_logic\SceneImportTests.cpp" />
+    <ClCompile Include="$(IPRoot)tests\engine_logic\StlExportTests.cpp" />
     <ClCompile Include="$(IPRoot)tests\engine_logic\StlImportTests.cpp" />
   </ItemGroup>
   <ItemGroup>

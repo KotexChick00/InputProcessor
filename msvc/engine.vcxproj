@@ -149,7 +149,9 @@
     <ClCompile Include="$(IPRoot)Domain\Model\Formats\Gltf\GltfWriter.cpp" />
     <ClCompile Include="$(IPRoot)Domain\Model\Formats\PendingFiles.cpp" />
     <ClCompile Include="$(IPRoot)Domain\Model\Formats\Stl\StlReader.cpp" />
+    <ClCompile Include="$(IPRoot)Domain\Model\Formats\Stl\StlSceneExporter.cpp" />
     <ClCompile Include="$(IPRoot)Domain\Model\Formats\Stl\StlSceneImporter.cpp" />
+    <ClCompile Include="$(IPRoot)Domain\Model\Formats\Stl\StlWriter.cpp" />
     <ClCompile Include="$(IPRoot)Domain\Model\Importers\SceneImporterFactory.cpp" />
     <ClCompile Include="$(IPRoot)Domain\Model\Importers\TexturePathResolver.cpp" />
     <ClCompile Include="$(IPRoot)Domain\Model\ModelNodeBuilder.cpp" />
@@ -354,7 +356,9 @@
     <ClInclude Include="$(IPRoot)Domain\Model\Formats\Stl\StlDocument.hpp" />
     <ClInclude Include="$(IPRoot)Domain\Model\Formats\Stl\StlError.hpp" />
     <ClInclude Include="$(IPRoot)Domain\Model\Formats\Stl\StlReader.hpp" />
+    <ClInclude Include="$(IPRoot)Domain\Model\Formats\Stl\StlSceneExporter.hpp" />
     <ClInclude Include="$(IPRoot)Domain\Model\Formats\Stl\StlSceneImporter.hpp" />
+    <ClInclude Include="$(IPRoot)Domain\Model\Formats\Stl\StlWriter.hpp" />
     <ClInclude Include="$(IPRoot)Domain\Model\IBoundingBox.hpp" />
     <ClInclude Include="$(IPRoot)Domain\Model\IMaterial.hpp" />
     <ClInclude Include="$(IPRoot)Domain\Model\IRenderResourceFactory.hpp" />
