@@ -401,7 +401,10 @@ namespace Editor
             Select(selection);
             mDragNode = node;
             mDragOffset = mMouse - GetNodeRect(node).GetPosition();
-            CaptureMouse();
+            if (!HasCapture()) // The middle button may be panning
+            {
+                CaptureMouse();
+            }
             return;
         }
 

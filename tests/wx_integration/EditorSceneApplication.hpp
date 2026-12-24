@@ -1386,6 +1386,14 @@ private:
         send(wxEVT_MOTION, empty - pan, true);
         send(wxEVT_LEFT_UP, empty - pan, true);
         assert(isStateAt(box));
+
+        // One capture serves both buttons: a press on a box while the middle button pans takes no second one
+        send(wxEVT_MIDDLE_DOWN, empty, false);
+        send(wxEVT_LEFT_DOWN, box, false);
+        send(wxEVT_LEFT_UP, box, false);
+        assert(graph->HasCapture()); // The middle button still pans
+        send(wxEVT_MIDDLE_UP, empty, false);
+        assert(!graph->HasCapture());
     }
 
     // ----- Undo and Redo of animation edits -----
