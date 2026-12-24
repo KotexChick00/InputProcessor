@@ -16,8 +16,8 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 
 | Luật (xếp theo lần thay đổi gần nhất, mới nhất trên cùng) | Thêm ở | Đổi ở |
 |---|---|---|
-| Mesh ngoài khung nhìn của camera chính không được vẽ, trừ mesh có shader riêng; bóng của nó vẫn vẽ; giữ `ViewFrustum` và `CullingApplication` đạt (mục "Core architecture", Renderer) | commit này (hash chờ điền) | chưa có |
-| Mô tả Renderer (mục "Core architecture") | `a2f09f9` | commit này (`01c8307`) (mô tả: skybox, bóng, framebuffer tách ba loại, depth không stencil), commit này (0b64af1) (mô tả: vật MASK chỉ đổ bóng phần đặc), commit này (6b665bf) (mô tả: framebuffer độ sâu có stencil tùy chọn), commit này (1064adc) (mô tả: mọi đèn của `LightBlock` đều có chỗ cho bóng, atlas và mảng cubemap nở theo số đèn, `LightFrustum`, texture unit 14–15, phơi sáng và tone mapping), commit này (`0a9c9c1`) (mô tả: vật liệu tự chọn shader dựng sẵn Phong hay PBR, cả hai biên dịch theo từng kiểu lọc bóng), commit này (hash chờ điền) (mô tả: `LightFrustum` thành `ViewFrustum`, frustum culling) |
+| Mesh ngoài khung nhìn của camera chính không được vẽ, trừ mesh có shader riêng; bóng của nó vẫn vẽ; giữ `ViewFrustum` và `CullingApplication` đạt (mục "Core architecture", Renderer) | commit này (`2877ca2`) | chưa có |
+| Mô tả Renderer (mục "Core architecture") | `a2f09f9` | commit này (`01c8307`) (mô tả: skybox, bóng, framebuffer tách ba loại, depth không stencil), commit này (0b64af1) (mô tả: vật MASK chỉ đổ bóng phần đặc), commit này (6b665bf) (mô tả: framebuffer độ sâu có stencil tùy chọn), commit này (1064adc) (mô tả: mọi đèn của `LightBlock` đều có chỗ cho bóng, atlas và mảng cubemap nở theo số đèn, `LightFrustum`, texture unit 14–15, phơi sáng và tone mapping), commit này (`0a9c9c1`) (mô tả: vật liệu tự chọn shader dựng sẵn Phong hay PBR, cả hai biên dịch theo từng kiểu lọc bóng), commit này (`2877ca2`) (mô tả: `LightFrustum` thành `ViewFrustum`, frustum culling) |
 | Cảnh có skybox thì ánh sáng của nó thay ambient trên vật liệu PBR (split-sum), vật liệu đó không nhận đèn mặc định; giữ `IrradianceSH`, `BrdfLut`, `HdrPanoramaFaces`, `EnvironmentApplication` đạt; texture unit 12, 13 của môi trường (mục "Core architecture", Renderer và Colors of the materials) | commit này (`117b4d6`) | chưa có |
 | Vật liệu có alpha cutoff dùng alpha-to-coverage khi vẽ đa mẫu; giữ các kiểm tra cutout của `MsaaApplication` đạt (mục "Core architecture", Material alpha) | commit này (`bc62fea`) | chưa có |
 | MSAA: cảnh vẽ vào `IFrameMultisampleBuffer` rồi resolve ra cửa sổ; giữ `MsaaApplication` và `ShadowMapFailureApplication` đạt (mục "Core architecture", Renderer) | commit này (`41ad73c`) | chưa có |
@@ -74,13 +74,13 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 
 ---
 
-## commit này (hash chờ điền): view frustum culling cho camera
+## commit này (`2877ca2`): view frustum culling cho camera
 
 Loại: **đổi thiết kế** và **thêm luật** (mục "Core architecture", Renderer).
 
 Commit gốc của mô tả Renderer: `a2f09f9`. Commit code đi kèm (làm trước): `612e23b`.
 
-| | Trước | Sau (commit này (hash chờ điền)) |
+| | Trước | Sau (commit này (`2877ca2`)) |
 |---|---|---|
 | Mesh ngoài khung nhìn của camera | (`a2f09f9`) mọi mesh được bật đều được vẽ | không vẽ khi hộp bao nằm hẳn ngoài; mesh có shader riêng vẫn luôn vẽ; lượt vẽ bóng không đổi |
 | Lớp kiểm khung nhìn (mô tả) | (`1064adc`) `LightFrustum` trong `Shadow/`, chỉ cho bóng | `ViewFrustum` trong `Systems/Renderer/`, cho cả bóng và camera |
