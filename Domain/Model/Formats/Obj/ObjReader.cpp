@@ -94,7 +94,7 @@ namespace Model {
 			static size_t ReadNumbers(std::string_view rest, std::array<float, N>& values) {
 				size_t count = 0;
 				for (std::string_view word = NextObjWord(rest); !word.empty(); word = NextObjWord(rest)) {
-					const std::optional<double> number = ParseNumber(word);
+					const std::optional<double> number = ParseLenientNumber(word);
 					if (!number) throw ObjError(std::format("'{}' is not a number", QuoteObjText(word)));
 					if (count < N) values[count] = NarrowToFloat(*number);
 					++count;

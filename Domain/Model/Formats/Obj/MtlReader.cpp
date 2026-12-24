@@ -9,17 +9,26 @@
 
 namespace Model {
 	namespace {
+		// Từ khóa và tên tùy chọn của MTL không phân biệt hoa thường (như Assimp), nên được so bằng chữ thường.
+		std::string ToLowerAscii(std::string_view text) {
+			std::string lower(text);
+			for (char& character : lower) {
+				if (character >= 'A' && character <= 'Z') character = static_cast<char>(character - 'A' + 'a');
+			}
+			return lower;
+		}
+
 		// Bỏ mà không cảnh báo: engine không dùng và hầu như file nào cũng có.
 		bool IsSilent(std::string_view keyword) {
 			static constexpr std::string_view Keywords[] = {
-				"Ka", "map_Ka", "map_Ns", "disp", "refl", "Ni", "Tf", "illum", "sharpness"
+				"ka", "map_ka", "map_ns", "disp", "refl", "ni", "tf", "illum", "sharpness"
 			};
 			return std::ranges::find(Keywords, keyword) != std::end(Keywords);
 		}
 
 		// Số hữu hạn; rỗng khi word không phải số như vậy.
 		std::optional<float> ReadFinite(std::string_view word) {
-			const std::optional<double> number = ParseNumber(word);
+			const std::optional<double> number = ParseLenientNumber(word);
 			if (!number) return std::nullopt;
 			const float value = NarrowToFloat(*number);
 			if (!std::isfinite(value)) return std::nullopt;
@@ -34,8 +43,9 @@ namespace Model {
 
 			void ReadLine(std::string_view rest) {
 				const std::string_view keyword = NextObjWord(rest);
-				if (keyword.empty() || IsSilent(keyword)) return;
-				if (keyword == "newmtl") {
+				const std::string lower = ToLowerAscii(keyword);
+				if (keyword.empty() || IsSilent(lower)) return;
+				if (lower == "newmtl") {
 					StartMaterial(TrimObjText(rest));
 				} else if (mMaterial) {
 					ReadStatement(keyword, rest);
@@ -64,22 +74,22 @@ namespace Model {
 
 			void ReadStatement(std::string_view keyword, std::string_view rest) {
 				ObjMaterial& material = *mMaterial;
-				const bool isBump = keyword == "bump" || keyword == "map_Bump" || keyword == "map_bump";
-				if (keyword == "Kd") ReadColor(keyword, rest, material.Diffuse);
-				else if (keyword == "Ks") ReadColor(keyword, rest, material.Specular);
-				else if (keyword == "Ke") ReadColor(keyword, rest, material.Emissive);
-				else if (keyword == "Ns") ReadValue(keyword, rest, material.Shininess);
-				else if (keyword == "d") ReadDissolve(rest, material.Dissolve);
-				else if (keyword == "Tr") ReadValue(keyword, rest, material.Transparency);
-				else if (keyword == "Pm") ReadValue(keyword, rest, material.Metallic);
-				else if (keyword == "Pr") ReadValue(keyword, rest, material.Roughness);
-				else if (keyword == "map_Kd") ReadTexture(keyword, rest, material.DiffuseMap);
-				else if (keyword == "map_Ks") ReadTexture(keyword, rest, material.SpecularMap);
-				else if (keyword == "map_Ke") ReadTexture(keyword, rest, material.EmissiveMap);
-				else if (keyword == "norm" || keyword == "map_Kn") ReadTexture(keyword, rest, material.NormalMap);
-				else if (isBump) ReadTexture(keyword, rest, material.BumpMap);
-				else if (keyword == "map_Pm") ReadTexture(keyword, rest, material.MetallicMap);
-				else if (keyword == "map_Pr") ReadTexture(keyword, rest, material.RoughnessMap);
+				const std::string lower = ToLowerAscii(keyword);
+				if (lower == "kd") ReadColor(keyword, rest, material.Diffuse);
+				else if (lower == "ks") ReadColor(keyword, rest, material.Specular);
+				else if (lower == "ke") ReadColor(keyword, rest, material.Emissive);
+				else if (lower == "ns") ReadValue(keyword, rest, material.Shininess);
+				else if (lower == "d") ReadDissolve(rest, material.Dissolve);
+				else if (lower == "tr") ReadValue(keyword, rest, material.Transparency);
+				else if (lower == "pm") ReadValue(keyword, rest, material.Metallic);
+				else if (lower == "pr") ReadValue(keyword, rest, material.Roughness);
+				else if (lower == "map_kd") ReadTexture(keyword, rest, material.DiffuseMap);
+				else if (lower == "map_ks") ReadTexture(keyword, rest, material.SpecularMap);
+				else if (lower == "map_ke") ReadTexture(keyword, rest, material.EmissiveMap);
+				else if (lower == "norm" || lower == "map_kn") ReadTexture(keyword, rest, material.NormalMap);
+				else if (lower == "bump" || lower == "map_bump") ReadTexture(keyword, rest, material.BumpMap);
+				else if (lower == "map_pm") ReadTexture(keyword, rest, material.MetallicMap);
+				else if (lower == "map_pr") ReadTexture(keyword, rest, material.RoughnessMap);
 				else Warn(std::format("'{}' of a material is not read", QuoteObjText(keyword)));
 			}
 
@@ -111,7 +121,7 @@ namespace Model {
 
 			void ReadDissolve(std::string_view rest, std::optional<float>& value) {
 				std::string_view afterOption = rest;
-				if (NextObjWord(afterOption) == "-halo") {
+				if (ToLowerAscii(NextObjWord(afterOption)) == "-halo") {
 					Warn("'d -halo' is read as a plain 'd'");
 					rest = afterOption;
 				}
@@ -119,13 +129,14 @@ namespace Model {
 			}
 
 			// "-o", "-s", "-t": một tới ba số. Số thứ hai và ba không lấy từ cuối dòng, vì đó là tên file.
+			// NaN và vô cực ở đây vẫn là số, không phải đầu tên file.
 			void ReadTransform(std::string_view option, std::string_view& rest) {
-				const float neutral = option == "-s" ? 1.0f : 0.0f;
+				const double neutral = ToLowerAscii(option) == "-s" ? 1.0 : 0.0;
 				int count = 0;
 				bool isDefault = true;
 				for (; count < 3; ++count) {
 					std::string_view after = rest;
-					const std::optional<float> number = ReadFinite(NextObjWord(after));
+					const std::optional<double> number = ParseLenientNumber(NextObjWord(after));
 					if (!number || (count > 0 && TrimObjText(after).empty())) break;
 					isDefault = isDefault && *number == neutral;
 					rest = after;
@@ -140,24 +151,25 @@ namespace Model {
 			// Đọc một tùy chọn cùng đối số khỏi rest; false khi rest bắt đầu bằng tên file.
 			bool ReadOption(std::string_view& rest, ObjTexture& texture) {
 				std::string_view after = rest;
-				const std::string_view option = NextObjWord(after);
+				const std::string_view written = NextObjWord(after);
+				const std::string option = ToLowerAscii(written);
 				if (option == "-clamp") {
 					const std::string_view value = NextObjWord(after);
 					texture.Clamp = value == "on";
-					if (value != "on" && value != "off") WarnOption(option);
+					if (value != "on" && value != "off") WarnOption(written);
 				} else if (option == "-bm") {
 					const std::optional<float> scale = ReadFinite(NextObjWord(after));
 					if (scale) texture.BumpScale = *scale;
-					else WarnOption(option);
+					else WarnOption(written);
 				} else if (option == "-o" || option == "-s" || option == "-t") {
-					ReadTransform(option, after);
+					ReadTransform(written, after);
 				} else if (option == "-mm") {
 					const std::optional<float> base = ReadFinite(NextObjWord(after));
 					const std::optional<float> gain = ReadFinite(NextObjWord(after));
-					if (base != 0.0f || gain != 1.0f) WarnOption(option);
+					if (base != 0.0f || gain != 1.0f) WarnOption(written);
 				} else if (option == "-imfchan" || option == "-type") {
 					NextObjWord(after);
-					WarnOption(option);
+					WarnOption(written);
 				} else if (option == "-blendu" || option == "-blendv" || option == "-cc" || option == "-boost"
 					|| option == "-texres") {
 					NextObjWord(after);

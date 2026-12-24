@@ -232,6 +232,65 @@ static void TestObjImportMtlTextures()
     std::cout << "  -> OBJ material textures PASS!\n";
 }
 
+static void TestObjImportNumbers()
+{
+    // Số ngoài khoảng của double và cách MSVC cũ in NaN, vô cực: đọc như PlyReader, không từ chối file.
+    const auto document = Read(
+        "v 1e999 -1e999 1e-400\nv 1.#QNAN -1.#IND 1.#INF\nv -1.#INF00 +1.#SNAN 0\n"
+        "vt 1.#QNAN0 1e999\nvn 0 0 -1.#IND\n"
+    );
+    assert(std::isinf(document.Positions[0].x) && document.Positions[0].x > 0.0f);
+    assert(std::isinf(document.Positions[0].y) && document.Positions[0].y < 0.0f && document.Positions[0].z == 0.0f);
+    assert(std::isnan(document.Positions[1].x) && std::isnan(document.Positions[1].y));
+    assert(
+        std::isinf(document.Positions[1].z) && std::isinf(document.Positions[2].x) && document.Positions[2].x < 0.0f
+    );
+    assert(std::isnan(document.Positions[2].y) && std::isnan(document.Coordinates[0].x));
+    assert(std::isinf(document.Coordinates[0].y) && std::isnan(document.Normals[0].z));
+    for (const char* bad : {"v a 0 0\n", "v 1.#FOO 0 0\n", "v 1e999x 0 0\n", "v 1.# 0 0\n"})
+    {
+        assert(IsRefused(bad));
+    }
+
+    // MTL: quá nhỏ thành 0; vô cực và NaN không dùng được cho vật liệu, nhưng vẫn là số khi đứng sau "-o".
+    std::vector<Model::ObjMaterial> materials;
+    std::vector<std::string> warnings;
+    ReadMtl("newmtl a\nNs 1e-400\nmap_Kd -o 1.#QNAN 1e999 0 x.png\n", materials, warnings);
+    assert(materials[0].Shininess == 0.0f && Map(materials[0].DiffuseMap).File == "x.png" && warnings.size() == 1);
+    ReadMtl("newmtl b\nKd 1e999 0 0\nPm 1.#QNAN\n", materials, warnings);
+    assert(!materials[1].Diffuse && !materials[1].Metallic && warnings.size() == 3);
+    std::cout << "  -> OBJ numbers PASS!\n";
+}
+
+static void TestObjImportMtlKeywordCase()
+{
+    // Từ khóa và tên tùy chọn của MTL không phân biệt hoa thường, như Assimp.
+    std::vector<Model::ObjMaterial> materials;
+    std::vector<std::string> warnings;
+    ReadMtl(
+        "NewMtl A\nKD 1\nks 0 0 0\nKE 1\nns 5\nD -HALO 0.5\nTR 0.5\npm 1\nPR 1\n"
+        "MAP_KD -CLAMP on -BLENDU on my.png\nmap_ks s.png\nMap_Ke e.png\nMAP_KN n.png\nMap_Bump -BM 2 h.png\n"
+        "MAP_PM m.png\nmap_pr r.png\nKA 1\nMAP_KA a.png\nMAP_NS a.png\nILLUM 2\nSHARPNESS 1\n",
+        materials,
+        warnings
+    );
+    assert(materials.size() == 1 && materials[0].Name == "A" && warnings.size() == 1); // -HALO
+    const Model::ObjMaterial& material = materials[0];
+    assert(material.Diffuse && material.Specular && material.Emissive && material.Shininess == 5.0f);
+    assert(material.Dissolve == 0.5f && material.Transparency == 0.5f);
+    assert(material.Metallic == 1.0f && material.Roughness == 1.0f);
+    assert(Map(material.DiffuseMap).File == "my.png" && Map(material.DiffuseMap).Clamp);
+    assert(Map(material.SpecularMap).File == "s.png" && Map(material.EmissiveMap).File == "e.png");
+    assert(Map(material.NormalMap).File == "n.png" && Map(material.BumpMap).File == "h.png");
+    assert(Map(material.BumpMap).BumpScale == 2.0f);
+    assert(Map(material.MetallicMap).File == "m.png" && Map(material.RoughnessMap).File == "r.png");
+
+    warnings.clear();
+    ReadMtl("newmtl b\nmap_kd -O 1 -S 2 -T 1 -MM 1 1 -IMFCHAN r -TYPE sphere x.png\n", materials, warnings);
+    assert(Map(materials[1].DiffuseMap).File == "x.png" && warnings.size() == 6);
+    std::cout << "  -> OBJ material keyword case PASS!\n";
+}
+
 std::vector<TestCase> GetObjImportTests()
 {
     return {
@@ -239,5 +298,7 @@ std::vector<TestCase> GetObjImportTests()
         {"ObjImportReaderRefused", TestObjImportReaderRefused},
         {"ObjImportMtlReader", TestObjImportMtlReader},
         {"ObjImportMtlTextures", TestObjImportMtlTextures},
+        {"ObjImportNumbers", TestObjImportNumbers},
+        {"ObjImportMtlKeywordCase", TestObjImportMtlKeywordCase},
     };
 }
