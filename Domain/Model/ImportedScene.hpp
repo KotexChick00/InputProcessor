@@ -88,6 +88,14 @@ namespace Model {
 		ImportedMaterial Material;
 		bool HasVertexColors = false;
 		bool CastShadows = true;
+		int Skin = -1; // chỉ số trong ImportedScene::Skins; -1: mesh cứng
+	};
+
+	// Bộ khớp mà các mesh được skin đi theo (MeshData::JointIndices là chỉ số trong Joints).
+	struct ImportedSkin {
+		std::string Name;
+		std::vector<int> Joints; // chỉ số trong ImportedScene::Nodes
+		std::vector<glm::mat4> InverseBindMatrices; // một ma trận mỗi khớp
 	};
 
 	// true: TRS đọc ra từ matrix (ghép lại thành recomposed) làm mất một phần của nó, tức matrix có shear. Mỗi cột của phần
@@ -162,6 +170,7 @@ namespace Model {
 	// Kết quả đọc file theo cây node. Node cha luôn đứng trước node con trong Nodes.
 	struct ImportedScene {
 		std::vector<ImportedNode> Nodes;
+		std::vector<ImportedSkin> Skins; // rỗng khi Flattened
 		// true: file quá nhiều node nên đã gộp thành 1 node với đỉnh/đèn theo toạ độ thế giới.
 		bool Flattened = false;
 		// Rỗng khi Flattened: không còn node để chuyển động.

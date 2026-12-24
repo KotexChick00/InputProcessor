@@ -69,7 +69,7 @@ void TestGltfReaderReadsFixtures() {
     assert(embedded.Buffers[0].Data[image.ByteOffset] == 0x89 && embedded.Buffers[0].Data[image.ByteOffset + 1] == 'P');
 
     const GltfDocument fox = GltfReader::ReadFile(assets / "models/gltf/Fox.gltf"); // .bin nằm ở file riêng
-    assert(fox.SkinCount == 1 && fox.Animations.size() == 3 && fox.Cameras.empty());
+    assert(fox.Skins.size() == 1 && fox.Animations.size() == 3 && fox.Cameras.empty());
     assert(fox.Meshes[0].Primitives[0].Attributes.contains("JOINTS_0") && !fox.Buffers[0].Data.empty());
 
     const GltfDocument masked = GltfReader::ReadFile(assets / "features/gltf/alpha_modes_mask.gltf");

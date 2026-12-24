@@ -130,6 +130,20 @@ namespace Model {
 		return ReadValues<float>(*this, mDocument, accessor, [normalized = source.Normalized](auto value) { return ToFloat(value, normalized); });
 	}
 
+	std::vector<glm::mat4> GltfAccessorReader::ReadMatrices(int accessor) const {
+		const GltfAccessor& source = mDocument.Accessors[static_cast<size_t>(accessor)];
+		if (source.Type != GltfAccessorType::Mat4 || source.ComponentType != GltfComponentType::Float) {
+			throw GltfError(std::format("accessors[{}]: matrices must be floats of type MAT4", accessor));
+		}
+		// Cột của MAT4 số thực không có phần đệm, nên đọc như 16 số liền nhau.
+		const std::vector<float> values = ReadValues<float>(*this, mDocument, accessor, [](auto value) {
+			return ToFloat(value, false);
+		});
+		std::vector<glm::mat4> matrices(values.size() / 16);
+		for (size_t i = 0; i < matrices.size(); ++i) matrices[i] = glm::make_mat4(values.data() + i * 16);
+		return matrices;
+	}
+
 	std::vector<unsigned int> GltfAccessorReader::ReadIndices(int accessor) const {
 		const GltfAccessor& source = mDocument.Accessors[static_cast<size_t>(accessor)];
 		if (source.Type != GltfAccessorType::Scalar || source.Normalized || !IsUnsignedInteger(source.ComponentType)) {

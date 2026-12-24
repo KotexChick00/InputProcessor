@@ -55,6 +55,7 @@
     <ClCompile Include="$(IPRoot)tests\engine_logic\GltfFileTests.cpp" />
     <ClCompile Include="$(IPRoot)tests\engine_logic\GltfImportTests.cpp" />
     <ClCompile Include="$(IPRoot)tests\engine_logic\GltfMaterialTests.cpp" />
+    <ClCompile Include="$(IPRoot)tests\engine_logic\GltfSkinTests.cpp" />
     <ClCompile Include="$(IPRoot)tests\engine_logic\MaterialTests.cpp" />
     <ClCompile Include="$(IPRoot)tests\engine_logic\NodeTreeTests.cpp" />
     <ClCompile Include="$(IPRoot)tests\engine_logic\NormalMapTests.cpp" />

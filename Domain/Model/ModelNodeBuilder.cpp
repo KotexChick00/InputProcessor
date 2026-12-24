@@ -4,6 +4,8 @@
 #include <Systems/Renderer/Components/CameraComponent.hpp>
 #include <Systems/Renderer/Components/DirectionalLightComponent.hpp>
 #include <Systems/Renderer/Components/MeshComponent.hpp>
+#include <Systems/Renderer/Skinning/JointComponent.hpp>
+#include <Systems/Renderer/Skinning/SkinnedMeshComponent.hpp>
 #include <Systems/Renderer/Components/MeshConfigComponent.hpp>
 #include <Systems/Renderer/Components/MeshMaterialComponent.hpp>
 #include <Systems/Renderer/Components/PointLightComponent.hpp>
@@ -73,8 +75,12 @@ namespace Model {
 			return result;
 		}
 
-		void AddMesh(Node& node, const ImportedMesh& mesh) {
+		using Skins = std::vector<Shared<const CoreEngine::Skin>>;
+
+		void AddMesh(Node& node, const ImportedMesh& mesh, const Skins& skins) {
 			node.AddComponent<CoreEngine::MeshComponent>(mesh.Data);
+			if (mesh.Skin >= 0)
+				node.AddComponent<CoreEngine::SkinnedMeshComponent>(skins[static_cast<size_t>(mesh.Skin)]);
 			node.AddComponent<CoreEngine::MeshMaterialComponent>(CreateMaterial(mesh));
 
 			// Mesh không cần trạng thái riêng thì vẽ với trạng thái của renderer.
@@ -219,6 +225,19 @@ namespace Model {
 			}
 		}
 
+		// Node nào làm khớp số mấy của skin nào. Một node có thể là khớp của nhiều skin.
+		void AddJoints(const ImportedScene& scene, const std::vector<Node*>& nodes, const Skins& skins) {
+			for (size_t i = 0; i < scene.Skins.size(); ++i) {
+				const std::vector<int>& joints = scene.Skins[i].Joints;
+				for (size_t index = 0; index < joints.size(); ++index) {
+					Node& node = *nodes[static_cast<size_t>(joints[index])];
+					CoreEngine::JointComponent* joint = node.GetComponent<CoreEngine::JointComponent>();
+					if (!joint) joint = node.AddComponent<CoreEngine::JointComponent>();
+					joint->AddBinding({ skins[i], static_cast<unsigned int>(index) });
+				}
+			}
+		}
+
 		// Mỗi animation thành một clip và một state của cùng một AnimatorController; state đầu là mặc định.
 		void AddAnimations(const ImportedScene& scene, const std::vector<Node*>& nodes) {
 			if (scene.Animations.empty()) return;
@@ -271,6 +290,12 @@ namespace Model {
 		if (scene.Nodes.empty()) return nullptr;
 
 		std::vector<Node*> nodes(scene.Nodes.size(), nullptr);
+		Skins skins;
+		for (const ImportedSkin& imported : scene.Skins) {
+			skins.push_back(
+				std::make_shared<CoreEngine::Skin>(CoreEngine::Skin{ imported.Name, imported.InverseBindMatrices })
+			);
+		}
 		std::vector<bool> isHidden(scene.Nodes.size()); // ẩn vì chính nó hoặc vì một node cha
 		for (size_t i = 0; i < scene.Nodes.size(); i++) {
 			const ImportedNode& imported = scene.Nodes[i];
@@ -288,13 +313,13 @@ namespace Model {
 			}
 
 			if (imported.Meshes.size() == 1) {
-				AddMesh(*node, imported.Meshes[0]);
+				AddMesh(*node, imported.Meshes[0], skins);
 			} else {
 				for (size_t m = 0; m < imported.Meshes.size(); m++) {
 					const ImportedMesh& mesh = imported.Meshes[m];
 					Node* child = node->CreateChild(mesh.Name.empty() ? std::format("{}_mesh{}", name, m) : mesh.Name);
 					child->AddComponent<TransformComponent>();
-					AddMesh(*child, mesh);
+					AddMesh(*child, mesh, skins);
 				}
 			}
 			AddLights(*node, imported);
@@ -304,6 +329,7 @@ namespace Model {
 				!imported.IsVisible || (imported.Parent >= 0 && isHidden[static_cast<size_t>(imported.Parent)]);
 			if (isHidden[i]) HideContent(*node); // các node con của file chưa được thêm
 		}
+		AddJoints(scene, nodes, skins);
 		AddAnimations(scene, nodes);
 		return nodes[0];
 	}

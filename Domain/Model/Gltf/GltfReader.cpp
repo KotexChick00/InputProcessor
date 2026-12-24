@@ -245,6 +245,7 @@ namespace Model {
 			node.Children = object.GetIndices("children", nodeCount);
 			node.Mesh = object.GetIndex("mesh", document.Meshes.size());
 			node.Camera = object.GetIndex("camera", document.Cameras.size());
+			node.Skin = object.GetIndex("skin", document.Skins.size());
 			if (const auto light = object.FindExtension("KHR_lights_punctual"))
 				node.Light = light->GetRequiredIndex("light", document.Lights.size());
 
@@ -280,6 +281,20 @@ namespace Model {
 			primitive.Mode = static_cast<GltfPrimitiveMode>(mode);
 			primitive.HasMorphTargets = object.GetArraySize("targets") > 0;
 			return primitive;
+		}
+
+		GltfSkin ReadSkin(const JsonObject& object, size_t nodeCount, size_t accessorCount) {
+			GltfSkin skin;
+			skin.Name = object.GetString("name");
+			skin.Joints = object.GetIndices("joints", nodeCount);
+			if (skin.Joints.empty()) object.Fail("joints", "is empty");
+			std::vector<int> sorted = skin.Joints;
+			std::sort(sorted.begin(), sorted.end());
+			if (std::adjacent_find(sorted.begin(), sorted.end()) != sorted.end())
+				object.Fail("joints", "lists a node twice");
+			skin.InverseBindMatrices = object.GetIndex("inverseBindMatrices", accessorCount);
+			skin.Skeleton = object.GetIndex("skeleton", nodeCount);
+			return skin;
 		}
 
 		GltfAccessor ReadAccessor(const JsonObject& object, size_t bufferViewCount) {
@@ -560,7 +575,6 @@ namespace Model {
 			GltfDocument document;
 			document.ExtensionsUsed = root.GetStrings("extensionsUsed");
 			document.ExtensionsRequired = root.GetStrings("extensionsRequired");
-			document.SkinCount = root.GetArraySize("skins");
 
 			// Mỗi phần cần số phần tử của phần nó trỏ tới, nên phần được trỏ tới đọc trước.
 			document.Buffers = root.ReadArray("buffers", [&, first = true](const JsonObject& object) mutable {
@@ -585,6 +599,9 @@ namespace Model {
 			if (const auto extension = root.FindExtension("KHR_lights_punctual")) document.Lights = extension->ReadArray("lights", ReadLight);
 			document.Cameras = root.ReadArray("cameras", ReadCamera);
 			const size_t nodeCount = root.GetArraySize("nodes");
+			document.Skins = root.ReadArray("skins", [&](const JsonObject& object) {
+				return ReadSkin(object, nodeCount, document.Accessors.size());
+			});
 			document.Nodes = root.ReadArray("nodes", [&](const JsonObject& object) {
 				return ReadNode(object, nodeCount, document);
 			});

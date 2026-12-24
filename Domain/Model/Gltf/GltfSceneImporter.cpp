@@ -8,6 +8,7 @@
 #include <Model/Gltf/GltfUri.hpp>
 #include <Model/Importers/TexturePathResolver.hpp>
 #include <Model/Utf8Path.hpp>
+#include <Systems/Renderer/Skinning/Skin.hpp>
 
 #include <glm/gtc/matrix_transform.hpp>
 
@@ -149,6 +150,7 @@ namespace Model {
 					AddFlattenedContent();
 				}
 				else {
+					AddSkins();
 					for (size_t i = 0; i < mSources.size(); ++i) {
 						if (mSources[i] < 0) continue;
 						const GltfNode& node = mDocument.Nodes[static_cast<size_t>(mSources[i])];
@@ -172,7 +174,6 @@ namespace Model {
 			}
 
 			void ReportSkippedParts() {
-				if (mDocument.SkinCount > 0) Warn(std::format("{} skin(s) are not read, the meshes stay in their bind pose", mDocument.SkinCount));
 				if (mDocument.Scenes.size() > 1) Warn(std::format("only scene {} of {} is read", mDocument.Scene, mDocument.Scenes.size()));
 			}
 
@@ -215,7 +216,92 @@ namespace Model {
 				}
 			}
 
+			// Số của node trong mResult->Nodes theo số trong file, -1: ngoài scene.
+			std::vector<int> ImportedIndices() const {
+				std::vector<int> result(mDocument.Nodes.size(), -1);
+				for (size_t i = 0; i < mSources.size(); ++i) {
+					if (mSources[i] >= 0) result[static_cast<size_t>(mSources[i])] = static_cast<int>(i);
+				}
+				return result;
+			}
+
+			// Các skin mà một mesh của scene dùng. mSkins[i]: số trong mResult->Skins của skin i của file, -1 khi không đọc.
+			void AddSkins() {
+				mSkins.assign(mDocument.Skins.size(), -1);
+				std::vector<bool> isUsed(mDocument.Skins.size());
+				for (const int source : mSources) {
+					if (source < 0) continue;
+					const GltfNode& node = mDocument.Nodes[static_cast<size_t>(source)];
+					if (node.Mesh >= 0 && node.Skin >= 0) isUsed[static_cast<size_t>(node.Skin)] = true;
+				}
+				const std::vector<int> importedNodes = ImportedIndices();
+				for (size_t i = 0; i < mDocument.Skins.size(); ++i) {
+					if (!isUsed[i]) continue;
+					const GltfSkin& source = mDocument.Skins[i];
+					ImportedSkin skin;
+					skin.Name = source.Name.empty() ? std::format("skins[{}]", i) : source.Name;
+					if (source.Joints.size() > CoreEngine::MAX_SKIN_JOINTS) {
+						Warn(
+							std::format(
+								"skin '{}' has {} joints (limit {}), so its meshes stay in their bind pose",
+								skin.Name,
+								source.Joints.size(),
+								CoreEngine::MAX_SKIN_JOINTS
+							)
+						);
+						continue;
+					}
+					for (const int joint : source.Joints)
+						skin.Joints.push_back(importedNodes[static_cast<size_t>(joint)]);
+					if (std::find(skin.Joints.begin(), skin.Joints.end(), -1) != skin.Joints.end()) {
+						Warn(
+							"skin '" + skin.Name
+							+ "' has joints outside the scene, so its meshes stay in their bind pose"
+						);
+						continue;
+					}
+					ReadInverseBindMatrices(source, skin);
+					mSkins[i] = static_cast<int>(mResult->Skins.size());
+					mResult->Skins.push_back(std::move(skin));
+				}
+			}
+
+			void ReadInverseBindMatrices(const GltfSkin& source, ImportedSkin& skin) const {
+				if (source.InverseBindMatrices < 0) {
+					skin.InverseBindMatrices.assign(skin.Joints.size(), glm::mat4(1.0f));
+					return;
+				}
+				skin.InverseBindMatrices = GltfAccessorReader(mDocument).ReadMatrices(source.InverseBindMatrices);
+				if (skin.InverseBindMatrices.size() < skin.Joints.size()) {
+					throw GltfError(
+						std::format(
+							"accessors[{}]: {} matrices for {} joints",
+							source.InverseBindMatrices,
+							skin.InverseBindMatrices.size(),
+							skin.Joints.size()
+						)
+					);
+				}
+				skin.InverseBindMatrices.resize(skin.Joints.size());
+				for (const glm::mat4& matrix : skin.InverseBindMatrices) {
+					for (int column = 0; column < 4; ++column) {
+						if (glm::any(glm::isnan(matrix[column])) || glm::any(glm::isinf(matrix[column]))) {
+							throw GltfError(
+								std::format(
+									"accessors[{}]: an inverse bind matrix is not finite", source.InverseBindMatrices
+								)
+							);
+						}
+					}
+				}
+			}
+
 			void AddFlattenedContent() {
+				const auto skinCount = std::count_if(mSources.begin(), mSources.end(), [&](int source) {
+					return source >= 0 && mDocument.Nodes[static_cast<size_t>(source)].Skin >= 0;
+				});
+				if (skinCount > 0)
+					Warn(std::format("{} skin(s) are not read, because the nodes are merged into one", skinCount));
 				ImportedNode flat;
 				flat.Name = mResult->Nodes[0].Name;
 				std::vector<bool> isHidden(mSources.size());
@@ -258,12 +344,7 @@ namespace Model {
 					);
 					return;
 				}
-				std::vector<int> importedNodes(
-					mDocument.Nodes.size(), -1
-				); // chỉ số trong mResult->Nodes, -1: ngoài scene
-				for (size_t i = 0; i < mSources.size(); ++i) {
-					if (mSources[i] >= 0) importedNodes[static_cast<size_t>(mSources[i])] = static_cast<int>(i);
-				}
+				const std::vector<int> importedNodes = ImportedIndices();
 				for (size_t i = 0; i < mDocument.Animations.size(); ++i) {
 					const GltfAnimation& source = mDocument.Animations[i];
 					const std::string name = source.Name.empty() ? std::format("animations[{}]", i) : source.Name;
@@ -375,7 +456,18 @@ namespace Model {
 						continue;
 					}
 					ImportedMesh result;
-					result.Data = GltfMeshReader::Read(mDocument, primitive, transform);
+					const int skin = node.Skin >= 0 && !mSkins.empty() ? mSkins[static_cast<size_t>(node.Skin)] : -1;
+					const size_t jointCount = skin >= 0 ? mResult->Skins[static_cast<size_t>(skin)].Joints.size() : 0;
+					GltfSkinIssues issues;
+					result.Data = GltfMeshReader::Read(mDocument, primitive, transform, jointCount, &issues);
+					if (issues.ExtraInfluences)
+						Warn("a skin uses a second set of joints (JOINTS_1), only 4 joints per vertex are read");
+					if (issues.ZeroWeights)
+						Warn("some vertices have no skin weight, they follow the first joint of their skin");
+					if (issues.BadWeights) Warn("some skin weights are negative or not numbers, they are taken as 0");
+					if (result.Data.HasJoints()) result.Skin = skin;
+					else if (skin >= 0 && !result.Data.IsEmpty())
+						Warn("mesh '" + meshName + "' has a skin but no JOINTS_0, it stays in its bind pose");
 					if (result.Data.IsEmpty()) {
 						Warn("mesh '" + meshName + "' has a part without triangles, which is skipped");
 						continue;
@@ -542,6 +634,7 @@ namespace Model {
 			CoreEngine::BaseResourceManager* mResourceManager;
 			std::unique_ptr<ImportedScene> mResult = std::make_unique<ImportedScene>();
 			std::vector<int> mSources;
+			std::vector<int> mSkins; // rỗng khi gộp node hoặc chưa đọc skin
 			std::vector<glm::mat4> mWorldMatrices; // cùng thứ tự với Nodes
 			// Những gì đã đọc, để vật liệu và ảnh dùng chung chỉ được tạo một lần. Ảnh nạp lỗi cũng được nhớ (Texture là nullptr).
 			std::vector<std::optional<ImportedMaterial>> mMaterials;

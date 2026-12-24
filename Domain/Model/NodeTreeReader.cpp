@@ -8,6 +8,7 @@
 #include <Systems/Renderer/Components/MeshMaterialComponent.hpp>
 #include <Systems/Renderer/Components/PointLightComponent.hpp>
 #include <Systems/Renderer/Components/SkyboxComponent.hpp>
+#include <Systems/Renderer/Skinning/SkinnedMeshComponent.hpp>
 #include <Systems/Renderer/Components/SpotLightComponent.hpp>
 #include <Systems/Renderer/Material/PbrMaterialData.hpp>
 #include <Systems/Renderer/Material/PhongMaterialData.hpp>
@@ -232,6 +233,7 @@ namespace Model {
 
 			void ReportSkippedComponents(const Node& node) {
 				ReportSkipped<CoreEngine::SkyboxComponent>(node, "skybox");
+				ReportSkipped<CoreEngine::SkinnedMeshComponent>(node, "skin");
 				ReportSkipped<CoreEngine::ScriptComponent>(node, "scripts");
 				if (const auto* animator = GetEnabled<CoreEngine::AnimatorComponent>(node, "animator"))
 					mAnimators.emplace_back(&node, animator);

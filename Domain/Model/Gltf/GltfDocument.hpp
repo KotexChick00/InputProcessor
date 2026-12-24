@@ -41,6 +41,7 @@ namespace Model {
 		int Mesh = -1;
 		int Light = -1;                  // KHR_lights_punctual
 		int Camera = -1;
+		int Skin = -1;
 		bool IsVisible = true;           // KHR_node_visibility; false ẩn cả các node con
 		std::optional<glm::mat4> Matrix; // có thì thay cho Translation, Rotation, Scale
 		glm::vec3 Translation{ 0.0f };
@@ -51,6 +52,15 @@ namespace Model {
 		std::optional<bool> CastLightShadows;
 
 		bool operator==(const GltfNode&) const = default;
+	};
+
+	struct GltfSkin {
+		std::string Name;
+		std::vector<int> Joints;      // các node làm khớp, không trùng nhau
+		int InverseBindMatrices = -1; // accessor MAT4; không có: mọi ma trận là đơn vị
+		int Skeleton = -1;            // node gốc của khung xương
+
+		bool operator==(const GltfSkin&) const = default;
 	};
 
 	struct GltfPrimitive {
@@ -299,9 +309,9 @@ namespace Model {
 		std::vector<GltfLight> Lights;
 		std::vector<GltfCamera> Cameras;
 		std::vector<GltfAnimation> Animations;
+		std::vector<GltfSkin> Skins;
 		std::vector<std::string> ExtensionsUsed;
 		std::vector<std::string> ExtensionsRequired;
-		size_t SkinCount = 0; // chỉ đếm để báo là không được đọc
 
 		bool operator==(const GltfDocument&) const = default;
 	};

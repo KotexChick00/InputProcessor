@@ -42,7 +42,8 @@ class GlbBuilder {
 public:
     template <typename T>
     int Add(const std::vector<T>& values, Model::GltfComponentType componentType, const std::string& type, bool normalized = false) {
-        static const std::map<std::string, size_t> ComponentCounts{ { "SCALAR", 1 }, { "VEC2", 2 }, { "VEC3", 3 }, { "VEC4", 4 } };
+        static const std::map<std::string, size_t> ComponentCounts{
+            {"SCALAR", 1}, {"VEC2", 2}, {"VEC3", 3}, {"VEC4", 4}, {"MAT4", 16}};
         const size_t size = values.size() * sizeof(T);
         mViews += (mCount ? "," : "") + std::format(R"({{"buffer":0,"byteOffset":{},"byteLength":{}}})", mData.size(), size);
         mAccessors += (mCount ? "," : "") + std::format(R"({{"bufferView":{},"componentType":{},"count":{},"type":"{}","normalized":{}}})", mCount,

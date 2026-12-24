@@ -200,7 +200,10 @@ void TestGltfImportNodes() {
     assert(!load("invalid.gltf") && !load("missing.gltf"));
     // Tính năng không đọc được phải được báo.
     const auto fox = Model::GltfSceneImporter(nullptr).ImportScene((std::filesystem::path(TEST_ASSET_DIR) / "models/gltf/Fox.gltf").string().c_str(), 1000);
-    assert(fox->Animations.size() == 3 && !HasWarning(*fox, "animation") && HasWarning(*fox, "skin"));
+    assert(
+        fox->Animations.size() == 3 && !HasWarning(*fox, "animation") && !HasWarning(*fox, "skin") &&
+        fox->Skins.size() == 1
+    );
     std::cout << "  -> glTF nodes PASS!\n";
 }
 
