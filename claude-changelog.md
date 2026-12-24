@@ -16,6 +16,7 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 
 | Luật (xếp theo lần thay đổi gần nhất, mới nhất trên cùng) | Thêm ở | Đổi ở |
 |---|---|---|
+| Định dạng engine tự đọc, ghi ở `Domain/Model/Formats/<Format>/`; `Domain/Model/Fallback/Assimp/` chỉ là fallback (mục "Design principle", "Model importers") | commit này (hash chờ điền) | chưa có |
 | glTF/GLB đọc bằng `GltfSceneImporter`, định dạng khác bằng Assimp; chọn qua `SceneImporterFactory`; giữ `Gltf*` đạt (mục "Design principle") | commit này (`9471549`) | commit này (`19c9264`) (nêu rõ thứ gì có cảnh báo), commit này (`6c8106e`) (animation của node, camera và scene được chọn không còn bị bỏ), commit này (`0a9c9c1`) (vật liệu glTF giữ đủ metallic, roughness, occlusion, emissive; chỉ file dùng Phong mới bỏ occlusion và emissive), commit này (`5ba8329`) (importer Assimp cũng ghi `Warnings`), commit này (`6020a0d`) (map độ trong suốt, gồ ghề, phát sáng mà importer Assimp bỏ cũng có cảnh báo), commit này (`074f84a`) (thêm: màu phát sáng cũng có cảnh báo), commit này (`600a5f5`) (skin không còn bị bỏ; chỉ phần skin không đọc được mới cảnh báo), commit này (`f5ab05c`) (thêm: skin có inverse bind matrix không affine cũng bị bỏ kèm cảnh báo), commit này (`eae1b63`) (importer Assimp đọc camera, animation, skin và emissive; map emissive của specular-glossiness được đọc) |
 | Skinning: `Skin` dùng chung, `SkinPose` là nguồn vị trí duy nhất của mesh skin, location 5/6, `JointBlock` binding 1, 256 khớp; giữ `SkinPose*`, `GltfImportSkin*`, `GltfExportSkin`, `ViewportPickerSkinned`, `SelectionBoundsSkinned`, `ModelImportSkin`, `SceneHistorySkin`, `SkinningApplication` đạt (mục "Design principle") | commit này (`600a5f5`) | commit này (`eae1b63`) (không còn chỉ cho glTF; giữ thêm `SceneImportSkin*`) |
 | Animation, camera của file model và node ẩn của glTF: `ImportedScene` chỉ giữ dữ liệu thô, model mở ra không tự phát, kiểu nội suy bên kia không có thì lấy mẫu thành key tuyến tính, `visible: false` tắt mesh và đèn của cả cây con (mục "Design principle") | commit này (`6c8106e`) | commit này (`eae1b63`) (animation và camera của mọi định dạng; importer Assimp không lấy mẫu; giữ thêm `SceneImportCamera*`, `SceneImportAnimation*`) |
@@ -73,6 +74,22 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 | Editor chỉ chạm hệ thống ở `TextureLibrary` (sau đó thêm `GridGizmo`) | `58d28d1` (AnTruong204) | `013afc2` (ghi rõ `ImportModel` đi qua `TextureLibrary`) |
 | Chỉ Editor (tool) được dùng `SystemManager::GetSystem<T>()` | `ba81bb0` | `013afc2` (giới hạn vào đúng hai chỗ) |
 | Phân tầng `Core/` ← `Domain/` ← `Editor/` | `ba81bb0` (khi đó chỉ có `Core/`, `Domain/`, Editor là tool trên `Core/`) | `013afc2`, commit này (`9471549`) (Editor được dùng `Domain/` ở thêm một chỗ: `ModelExport`; header chung cũng không được chứa RapidJSON) |
+
+---
+
+## commit này (hash chờ điền): thư mục định dạng của engine và Assimp fallback
+
+Loại: **thêm luật** và **đổi mô tả** đường dẫn (mục "Design principle", "Model importers").
+
+Commit code đi kèm (làm trước): `27f110a`.
+
+| | Trước | Sau (commit này (hash chờ điền)) |
+|---|---|---|
+| Thư mục glTF | (`9471549`) `Domain/Model/Gltf/` | `Domain/Model/Formats/Gltf/` |
+| Thư mục bộ đọc Assimp | `Domain/Model/Importers/AssimpModelImporter/` | `Domain/Model/Fallback/Assimp/` |
+| Chỗ của định dạng engine tự làm | không quy định | `Domain/Model/Formats/<Format>/`; Assimp chỉ là fallback cho định dạng engine không hỗ trợ |
+
+Đối chiếu: luật "file glTF mà importer từ chối không được thử lại bằng Assimp" vẫn đúng; fallback theo định dạng, không theo lỗi đọc.
 
 ---
 
