@@ -20,20 +20,19 @@ namespace Model {
 			return world;
 		}
 
-		// Ma trận đưa một đỉnh về toạ độ cảnh: của node, hoặc của các khớp khi mesh có skin dùng được.
-		glm::mat4 VertexMatrix(
-			const ImportedScene& scene,
-			const std::vector<glm::mat4>& world,
-			const ImportedMesh& mesh,
-			size_t vertex,
-			const glm::mat4& nodeMatrix
-		) {
+		// Mesh có skin dùng được: đỉnh nằm theo các khớp, không theo node.
+		bool IsSkinned(const ImportedScene& scene, const ImportedMesh& mesh) {
 			const CoreEngine::MeshData& data = mesh.Data;
-			const bool isSkinned = mesh.Skin >= 0 && static_cast<size_t>(mesh.Skin) < scene.Skins.size()
+			return mesh.Skin >= 0 && static_cast<size_t>(mesh.Skin) < scene.Skins.size()
 				&& data.JointIndices.size() == data.Positions.size()
 				&& data.JointWeights.size() == data.Positions.size();
-			if (!isSkinned) return nodeMatrix;
+		}
 
+		// Ma trận đưa một đỉnh của mesh có skin về toạ độ cảnh.
+		glm::mat4 SkinMatrix(
+			const ImportedScene& scene, const std::vector<glm::mat4>& world, const ImportedMesh& mesh, size_t vertex
+		) {
+			const CoreEngine::MeshData& data = mesh.Data;
 			const ImportedSkin& skin = scene.Skins[static_cast<size_t>(mesh.Skin)];
 			glm::mat4 result(0.0f);
 			for (int i = 0; i < 4; ++i) {
@@ -69,7 +68,7 @@ namespace Model {
 						throw FlattenError("a vertex of node '" + flat.Node->Name + "' is not a finite number");
 					}
 				}
-				if (glm::determinant(flat.Linear[corners[0]]) < 0.0f) std::swap(corners[1], corners[2]);
+				if (glm::determinant(flat.LinearOf(corners[0])) < 0.0f) std::swap(corners[1], corners[2]);
 				flat.Triangles.push_back(corners);
 			}
 		}
@@ -103,11 +102,13 @@ namespace Model {
 			for (const ImportedMesh& mesh : scene.Nodes[i].Meshes) {
 				FlatMesh flat{ &scene.Nodes[i], &mesh, {}, {}, {} };
 				flat.Positions.reserve(mesh.Data.Positions.size());
-				flat.Linear.reserve(mesh.Data.Positions.size());
+				const bool isSkinned = IsSkinned(scene, mesh);
+				flat.Linear.reserve(isSkinned ? mesh.Data.Positions.size() : 1);
+				if (!isSkinned) flat.Linear.emplace_back(world[i]);
 				for (size_t vertex = 0; vertex < mesh.Data.Positions.size(); ++vertex) {
-					const glm::mat4 matrix = VertexMatrix(scene, world, mesh, vertex, world[i]);
+					const glm::mat4 matrix = isSkinned ? SkinMatrix(scene, world, mesh, vertex) : world[i];
 					flat.Positions.emplace_back(matrix * glm::vec4(mesh.Data.Positions[vertex], 1.0f));
-					flat.Linear.emplace_back(matrix);
+					if (isSkinned) flat.Linear.emplace_back(matrix);
 				}
 				AddTriangles(flat);
 				if (!flat.Triangles.empty()) meshes.push_back(std::move(flat));

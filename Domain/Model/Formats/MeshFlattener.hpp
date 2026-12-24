@@ -17,8 +17,11 @@ namespace Model {
 		const ImportedNode* Node = nullptr;
 		const ImportedMesh* Mesh = nullptr;
 		std::vector<glm::vec3> Positions; // một cho mỗi đỉnh của mesh; mesh có skin ở tư thế các khớp
-		std::vector<glm::mat3> Linear; // phần 3x3 của ma trận đã đặt mỗi đỉnh, để biến đổi normal
+		// Phần 3x3 của ma trận đã đặt đỉnh, để biến đổi normal: một cho mỗi đỉnh khi mesh có skin, không thì một chung.
+		std::vector<glm::mat3> Linear;
 		std::vector<std::array<unsigned int, 3>> Triangles; // đã đảo chiều khi ma trận lật hình
+
+		const glm::mat3& LinearOf(size_t vertex) const { return Linear[Linear.size() == 1 ? 0 : vertex]; }
 	};
 
 	// Node hiện khi nó và mọi node cha đều hiện.

@@ -133,7 +133,7 @@ Số phần tử và số đếm list được so với phần còn lại của 
 - Màu: kiểu nguyên chia cho giá trị lớn nhất của kiểu (`uchar` 255, `ushort` 65535), số âm thành 0; kiểu thực giữ nguyên và kẹp vào 0..1. Màu là màu đã mã hóa gamma, dùng thẳng cho Phong. `alpha` không tự bật blending.
 - Màu theo mặt được dùng khi đỉnh không có màu: đỉnh mang màu khác nhau ở các mặt được tách. Đỉnh đã có màu thì màu đỉnh thắng, màu mặt bị bỏ, có cảnh báo. Đa giác được chia thì mọi tam giác của nó giữ màu đó.
 - UV có gốc dưới-trái, như Assimp đang đưa ra. `texcoord` theo mặt thắng UV theo đỉnh; đỉnh mang UV khác nhau ở các mặt được tách. List sai độ dài: bỏ UV của mặt đó, cảnh báo.
-- Đa giác hơn 3 đỉnh được chia bằng ear clipping trên mặt phẳng của nó, nên đa giác lõm đúng hình; đa giác tự cắt hoặc suy biến chia hình quạt. Mặt dưới 3 đỉnh bị bỏ, có cảnh báo.
+- Đa giác hơn 3 đỉnh được chia bằng ear clipping trên mặt phẳng của nó, nên đa giác lõm đúng hình; đa giác tự cắt hoặc suy biến chia hình quạt. Đa giác lõm hơn 10000 đỉnh cũng chia quạt, có cảnh báo, vì ear clipping tốn thời gian theo bình phương số đỉnh. Mặt dưới 3 đỉnh bị bỏ, có cảnh báo.
 - Element `tristrips`: chỉ số `-1` bắt đầu dải mới; chiều đảo xen kẽ; tam giác suy biến bị bỏ.
 - Normal lấy từ file, chuẩn hóa lại; normal bằng 0 hoặc không hữu hạn được tính từ các mặt của đỉnh. File không có normal: mỗi tam giác đỉnh riêng, normal phẳng.
 - Đỉnh có tọa độ NaN hoặc vô cực: bỏ các mặt dùng nó, cảnh báo. Không còn mặt nào thì từ chối.

@@ -50,7 +50,7 @@ namespace Editor
         // materials and lights), selects it and frames it with the camera. A file with several scenes: the user chooses one.
         // False (logged, shown in the status bar) when the file can't be read; true when the user cancelled that choice.
         bool ImportModel(const std::string& path);
-        // Writes the scene to a .glb, .gltf or .stl file (see ModelExport; stl is for the last one). False (logged, shown in the status bar) when it
+        // Writes the scene to a .glb, .gltf, .stl or .ply file (see ModelExport; mesh is for the last two). False (logged, shown in the status bar) when it
         // can't be written. Stops the animations first: the file gets the scene, not the pose they are in.
         bool ExportScene(const std::string& path, const Model::MeshExportOptions& mesh = {});
         // The same for the selected node and its subtree, which keep their place in the scene. False when none is selected.

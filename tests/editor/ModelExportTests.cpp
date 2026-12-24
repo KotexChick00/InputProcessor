@@ -322,6 +322,34 @@ static void TestModelExportPly()
     ECS::Shutdown();
 }
 
+// What the export dialog gives: the chosen path and the index of the chosen file type.
+static void TestModelExportDialogChoice()
+{
+    const auto isMeters = [](const ModelExport::Target& target) {
+        return target.Mesh.Unit == Model::LengthUnit::Meter && target.Mesh.Up == Model::UpAxis::Y;
+    };
+    const auto isForPrinting = [](const ModelExport::Target& target) {
+        return target.Mesh.Unit == Model::LengthUnit::Millimeter && target.Mesh.Up == Model::UpAxis::Z;
+    };
+    // The order of the dialog: .glb, .gltf, STL mm, STL m, PLY m, PLY mm.
+    CHECK(ModelExport::Resolve("D:/scene", 0).File == "D:/scene.glb");
+    CHECK(ModelExport::Resolve("D:/scene", 2).File == "D:/scene.stl");
+    CHECK(isForPrinting(ModelExport::Resolve("D:/scene", 2)));
+    CHECK(isMeters(ModelExport::Resolve("D:/scene", 3)));
+    CHECK(ModelExport::Resolve("D:/scene", 4).File == "D:/scene.ply");
+    CHECK(isMeters(ModelExport::Resolve("D:/scene", 4)));
+    CHECK(isForPrinting(ModelExport::Resolve("D:/scene", 5)));
+    // An extension typed under another file type takes the unit of the first type with that extension.
+    CHECK(ModelExport::Resolve("D:/scene.ply", 0).File == "D:/scene.ply");
+    CHECK(isMeters(ModelExport::Resolve("D:/scene.ply", 0)));
+    CHECK(isMeters(ModelExport::Resolve("D:/scene.PLY", 2)));
+    CHECK(isForPrinting(ModelExport::Resolve("D:/scene.stl", 0)));
+    CHECK(isForPrinting(ModelExport::Resolve("D:/scene.stl", 4)));
+    // No file type chosen, or one out of range.
+    CHECK(ModelExport::Resolve("D:/scene", -1).File == "D:/scene.glb");
+    CHECK(ModelExport::Resolve("D:/scene", 99).File == "D:/scene.ply");
+}
+
 std::vector<TestCase> GetModelExportTests()
 {
     return {
@@ -334,5 +362,6 @@ std::vector<TestCase> GetModelExportTests()
         {"ModelExportStlSkin", TestModelExportStlSkin},
         {"ModelExportShapeOnlyReport", TestModelExportShapeOnlyReport},
         {"ModelExportPly", TestModelExportPly},
+        {"ModelExportDialogChoice", TestModelExportDialogChoice},
     };
 }

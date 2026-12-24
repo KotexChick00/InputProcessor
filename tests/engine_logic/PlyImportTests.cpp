@@ -568,6 +568,62 @@ static void TestPlyImportSkippedValues()
     std::cout << "  -> PLY skipped values PASS!\n";
 }
 
+// Đa giác lõm quá nhiều đỉnh chia quạt và có cảnh báo, không chia tai (thời gian tăng theo bình phương).
+static void TestPlyImportHugePolygon()
+{
+    constexpr int Corners = 10001;
+    std::vector<glm::vec3> ring;
+    std::string rows, face = std::to_string(Corners);
+    for (int i = 0; i < Corners; ++i)
+    {
+        const float angle = 6.2831853f * static_cast<float>(i) / Corners;
+        const float radius = i == 0 ? 10.0f : 1000.0f; // một đỉnh lõm vào
+        ring.emplace_back(radius * std::cos(angle), radius * std::sin(angle), 0.0f);
+        rows += std::to_string(ring.back().x) + " " + std::to_string(ring.back().y) + " 0\n";
+        face += " " + std::to_string(i);
+    }
+    bool isTooLarge = false;
+    assert(Model::TriangulatePolygon(ring, &isTooLarge).size() == Corners - 2 && isTooLarge);
+    const std::vector<glm::vec3> arrow{{0, 0, 0}, {2, 1, 0}, {0, 2, 0}, {1, 1, 0}};
+    isTooLarge = false;
+    assert(Model::TriangulatePolygon(arrow, &isTooLarge).size() == 2 && !isTooLarge);
+
+    const auto scene = ImportPly(Ply(
+        "ascii",
+        "element vertex " + std::to_string(Corners) +
+            "\nproperty float x\nproperty float y\nproperty float z\nelement face 1\n"
+            "property list uint int vertex_indices\n",
+        rows + face + "\n"
+    ));
+    assert(OnlyMesh(scene).Data.Indices.size() == 3 * (Corners - 2) && HasWarning(*scene, "as a fan"));
+    std::cout << "  -> PLY huge polygon PASS!\n";
+}
+
+// File có cả face lẫn tristrips, hai bộ tên UV, hai element vertex.
+static void TestPlyImportMixedElements()
+{
+    const auto both = ImportPly(Ply(
+        "ascii",
+        SquareElements("", "", true, 1) + "element tristrips 1\nproperty list int int vertex_indices\n",
+        SquareVertices() + "3 0 1 2\n3 0 2 3\n"
+    ));
+    assert(OnlyMesh(both).Data.Indices.size() == 6 && both->Warnings.empty());
+
+    const auto twoSets = ImportPly(Ply(
+        "ascii",
+        SquareElements("property float s\nproperty float t\nproperty float u\nproperty float v\n"),
+        SquareVertices({"0 0 1 1", "1 0 1 1", "1 1 1 1", "0 1 1 1"}) + SquareFaces
+    ));
+    assert(OnlyMesh(twoSets).Data.TextureCoordinates.at(1) == glm::vec2(1.0f, 0.0f));
+    assert(HasWarning(*twoSets, "not read: u, v"));
+
+    const auto twice = ImportPly(Ply(
+        "ascii", SquareElements("") + "element vertex 1\nproperty float x\n", SquareVertices() + SquareFaces + "5\n"
+    ));
+    assert(OnlyMesh(twice).Data.Positions.size() == 4 && HasWarning(*twice, "element 'vertex' is not read"));
+    std::cout << "  -> PLY mixed elements PASS!\n";
+}
+
 static void TestPlyImportTextureFile()
 {
     const std::string uvProperties = "property float s\nproperty float t\n";
@@ -750,5 +806,7 @@ std::vector<TestCase> GetPlyImportTests()
         {"PlyImportUnusualNumbers", TestPlyImportUnusualNumbers},
         {"PlyImportDroppedData", TestPlyImportDroppedData},
         {"PlyImportSkippedValues", TestPlyImportSkippedValues},
+        {"PlyImportHugePolygon", TestPlyImportHugePolygon},
+        {"PlyImportMixedElements", TestPlyImportMixedElements},
     };
 }

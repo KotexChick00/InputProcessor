@@ -47,10 +47,17 @@ namespace Model {
 	std::vector<std::byte> PlyWriter::Write(const PlyDocument& document) {
 		std::string header = "ply\nformat binary_little_endian 1.0\n";
 		for (const std::string& comment : document.Comments) header += "comment " + comment + "\n";
+		size_t dataSize = 0;
 		for (const PlyElement& element : document.Elements) {
 			header += "element " + element.Name + " " + std::to_string(element.Count) + "\n";
 			for (const PlyProperty& property : element.Properties) {
 				CheckSizes(element, property);
+				if (property.CountType) {
+					const size_t items = property.Offsets.back() - property.Offsets.front();
+					dataSize += element.Count * PlyTypeSize(*property.CountType) + items * PlyTypeSize(property.Type);
+				} else {
+					dataSize += element.Count * PlyTypeSize(property.Type);
+				}
 				header += "property ";
 				if (property.CountType) header += std::string("list ") + TypeName(*property.CountType) + " ";
 				header += std::string(TypeName(property.Type)) + " " + property.Name + "\n";
@@ -59,7 +66,7 @@ namespace Model {
 		header += "end_header\n";
 
 		std::vector<std::byte> bytes;
-		bytes.reserve(header.size());
+		bytes.reserve(header.size() + dataSize);
 		for (const char character : header) bytes.push_back(static_cast<std::byte>(character));
 		for (const PlyElement& element : document.Elements) {
 			for (size_t item = 0; item < element.Count; ++item) {

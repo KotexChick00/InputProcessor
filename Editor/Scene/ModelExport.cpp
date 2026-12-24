@@ -3,6 +3,8 @@
 #include <Model/Formats/MeshFlattener.hpp>
 #include <Model/Exporters/SceneExporterFactory.hpp>
 #include <Model/NodeTreeReader.hpp>
+#include <algorithm>
+#include <iterator>
 #include <string_view>
 
 namespace Editor
@@ -41,6 +43,42 @@ namespace Editor
         // A format that keeps only the shape writes no hidden mesh.
         result.MeshCount = result.HoldsScene ? scene.CountMeshes() : Model::CountShownMeshes(scene);
         return result;
+    }
+
+    ModelExport::Target ModelExport::Resolve(const std::string& path, int filter)
+    {
+        struct FileType
+        {
+            const char* Extension;
+            Model::MeshExportOptions Mesh;
+        };
+        // The "m, Y up" types keep the unit and axes of the scene; the other STL and PLY ones are for printing.
+        constexpr Model::MeshExportOptions ForPrinting{};
+        constexpr Model::MeshExportOptions AsInScene{Model::LengthUnit::Meter, Model::UpAxis::Y};
+        static constexpr FileType Types[] = {
+            {".glb", ForPrinting},
+            {".gltf", ForPrinting},
+            {".stl", ForPrinting},
+            {".stl", AsInScene},
+            {".ply", AsInScene},
+            {".ply", ForPrinting},
+        };
+        const FileType& chosen = Types[std::clamp(filter, 0, static_cast<int>(std::size(Types)) - 1)];
+        Target target{AddExtension(path, chosen.Extension), chosen.Mesh};
+
+        const auto spec = Model::SceneExporterFactory::GetSpec(target.File);
+        const auto isOfFile = [&spec](const FileType& type) {
+            return Model::SceneExporterFactory::GetSpec(std::string("file") + type.Extension) == spec;
+        };
+        if (!isOfFile(chosen))
+        {
+            const auto* const first = std::ranges::find_if(Types, isOfFile);
+            if (first != std::end(Types))
+            {
+                target.Mesh = first->Mesh;
+            }
+        }
+        return target;
     }
 
     std::string ModelExport::AddExtension(const std::string& path, const std::string& extension)

@@ -21,6 +21,18 @@ namespace Editor
     class ModelExport
     {
     public:
+        // What the export dialog asks for: the file to write (UTF-8) and, for .stl and .ply, its unit and up axis.
+        struct Target
+        {
+            std::string File;
+            Model::MeshExportOptions Mesh;
+        };
+
+        // path as the user chose it, filter the index of the file type chosen in the dialog (the order of its filters: glb,
+        // gltf, STL mm Z up, STL m Y up, PLY m Y up, PLY mm Z up). An extension typed under another file type takes the
+        // unit and axes of the first type with that extension.
+        static Target Resolve(const std::string& path, int filter);
+
         // path is UTF-8: .stl and .ply make a binary file in the unit and up axis of mesh, .glb one glTF file; any other
         // extension a .gltf with a .bin and a texture folder next to it.
         // node is the scene root for the whole scene; any other node is written alone with its subtree, where it stands in

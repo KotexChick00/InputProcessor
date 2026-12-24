@@ -3,7 +3,9 @@
 #include "TestResources.hpp"
 #include "EngineLogicTests.hpp"
 #include <Model/Fallback/Assimp/AssimpSceneImporter.hpp>
+#include <Model/Formats/MeshFlattener.hpp>
 #include <Model/Formats/Ply/PlySceneExporter.hpp>
+#include <Model/Formats/Ply/PlyWriter.hpp>
 #include <iostream>
 #include <limits>
 
@@ -345,6 +347,31 @@ static void TestPlyExportOtherReaders()
     std::cout << "  -> PLY export read by other readers PASS!\n";
 }
 
+// Xuất file lớn không giữ bộ nhớ thừa.
+static void TestPlyExportMemory()
+{
+    std::string rows;
+    for (int i = 0; i < 100; ++i)
+    {
+        rows += "1\n";
+    }
+    const Model::PlyDocument document = ReadPly(Ply(
+        "ascii",
+        "element vertex 100\nproperty float x\nelement face 1\n"
+        "property list uchar int vertex_indices\n",
+        rows + "3 0 1 2\n"
+    ));
+    const std::vector<std::byte> bytes = Model::PlyWriter::Write(document);
+    assert(bytes.capacity() == bytes.size());
+
+    // Mesh không có skin chỉ cần một ma trận, không phải một cho mỗi đỉnh.
+    const Model::ImportedScene scene = FullTriangle();
+    const std::vector<Model::FlatMesh> flat = Model::FlattenMeshes(scene);
+    assert(flat.size() == 1 && flat[0].Positions.size() == 3 && flat[0].Linear.size() == 1);
+    assert(flat[0].LinearOf(2) == glm::mat3(1.0f));
+    std::cout << "  -> PLY export memory PASS!\n";
+}
+
 std::vector<TestCase> GetPlyExportTests()
 {
     return {
@@ -354,5 +381,6 @@ std::vector<TestCase> GetPlyExportTests()
         {"PlyExportRefused", TestPlyExportRefused},
         {"PlyExportDropped", TestPlyExportDropped},
         {"PlyExportOtherReaders", TestPlyExportOtherReaders},
+        {"PlyExportMemory", TestPlyExportMemory},
     };
 }

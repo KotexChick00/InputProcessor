@@ -98,7 +98,7 @@ namespace Model {
 					for (int i = 0; i < 3; ++i) add(position[i]);
 					if (hasNormals) {
 						const glm::vec3 normal =
-							ToFileSpace(TransformNormal(flat.Linear[vertex], data.Normals[vertex]), turnOnly);
+							ToFileSpace(TransformNormal(flat.LinearOf(vertex), data.Normals[vertex]), turnOnly);
 						for (int i = 0; i < 3; ++i) add(normal[i]);
 					}
 					if (hasCoordinates) {

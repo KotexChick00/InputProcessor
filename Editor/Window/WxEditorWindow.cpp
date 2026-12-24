@@ -54,6 +54,7 @@ namespace Editor
         const char* const ControlsHelp = "Viewport: RMB + mouse look, WASD move, Q/E down/up, Shift faster | MMB orbit, Shift + MMB pan, "
                                          "wheel zoom | LMB select / drag handles (Ctrl snaps) | W move, E rotate, R scale, F focus, Del delete";
         const char* const ModelWildcard = "3D models (*.gltf;*.glb;*.fbx;*.obj;*.dae;*.3ds;*.stl;*.ply)|*.gltf;*.glb;*.fbx;*.obj;*.dae;*.3ds;*.stl;*.ply|All files (*.*)|*.*";
+        // ModelExport::Resolve takes the index of a type in this order
         const char* const ExportWildcard =
             "glTF Binary (*.glb)|*.glb|glTF (*.gltf)|*.gltf|"
             "STL for 3D printing, mm, Z up (*.stl)|*.stl|STL, m, Y up (*.stl)|*.stl|"
@@ -496,14 +497,8 @@ namespace Editor
             return;
         }
         const std::string chosen(dialog.GetPath().ToUTF8().data());
-        // In the order of ExportWildcard
-        const char* const extensions[] = {".glb", ".gltf", ".stl", ".stl", ".ply", ".ply"};
-        const int filter = std::clamp(dialog.GetFilterIndex(), 0, static_cast<int>(std::size(extensions)) - 1);
-        const std::string file = ModelExport::AddExtension(chosen, extensions[filter]);
-        // The "m, Y up" choices keep the unit and axes of the scene; the other STL and PLY ones are for printing.
-        const Model::MeshExportOptions meshOptions = filter == 3 || filter == 4
-            ? Model::MeshExportOptions{Model::LengthUnit::Meter, Model::UpAxis::Y}
-            : Model::MeshExportOptions{};
+        const ModelExport::Target target = ModelExport::Resolve(chosen, dialog.GetFilterIndex());
+        const std::string& file = target.File;
         const wxString path = wxString::FromUTF8(file.c_str());
         // The dialog asked before replacing the file it knows of, not the one with the extension added.
         if (file != chosen && wxFileExists(path) &&
@@ -513,7 +508,7 @@ namespace Editor
         {
             return;
         }
-        if (!(onlySelected ? mEditor->ExportSelected(file, meshOptions) : mEditor->ExportScene(file, meshOptions)))
+        if (!(onlySelected ? mEditor->ExportSelected(file, target.Mesh) : mEditor->ExportScene(file, target.Mesh)))
         {
             wxMessageBox(
                 wxString::Format("Couldn't export '%s'. See the log for details.", path),

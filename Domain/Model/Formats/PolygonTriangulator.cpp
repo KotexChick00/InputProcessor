@@ -6,6 +6,8 @@
 
 namespace Model {
 	namespace {
+		constexpr size_t MaxEarClippingCorners = 10000;
+
 		// Âm khi c ở bên phải đường a -> b.
 		double Cross(const glm::dvec2& a, const glm::dvec2& b, const glm::dvec2& c) {
 			return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
@@ -56,7 +58,7 @@ namespace Model {
 		}
 	}
 
-	std::vector<std::array<std::uint32_t, 3>> TriangulatePolygon(std::span<const glm::vec3> corners) {
+	std::vector<std::array<std::uint32_t, 3>> TriangulatePolygon(std::span<const glm::vec3> corners, bool* isTooLarge) {
 		std::vector<std::array<std::uint32_t, 3>> triangles;
 		if (corners.size() < 3) return triangles;
 		triangles.reserve(corners.size() - 2);
@@ -65,7 +67,12 @@ namespace Model {
 		std::iota(rest.begin(), rest.end(), 0u);
 		const std::vector<glm::dvec2> points = Project(corners);
 		// Đa giác lồi (phần lớn các mặt) chia quạt được ngay.
-		if (!points.empty() && !IsConvex(points)) {
+		bool isConcave = !points.empty() && !IsConvex(points);
+		if (isConcave && corners.size() > MaxEarClippingCorners) {
+			isConcave = false;
+			if (isTooLarge) *isTooLarge = true;
+		}
+		if (isConcave) {
 			size_t at = 0;
 			size_t tried = 0;
 			while (rest.size() > 3 && tried < rest.size()) {

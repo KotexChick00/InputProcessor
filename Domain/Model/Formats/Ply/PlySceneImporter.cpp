@@ -15,8 +15,8 @@
 #include <bit>
 #include <cmath>
 #include <limits>
-#include <map>
 #include <optional>
+#include <unordered_map>
 #include <unordered_set>
 
 namespace Model {
@@ -31,6 +31,17 @@ namespace Model {
 		};
 
 		using Triangle = std::array<Corner, 3>;
+
+		// Đỉnh của file cùng UV và màu của một góc: góc trùng khóa dùng chung một đỉnh.
+		using CornerKey = std::array<std::uint32_t, 7>;
+
+		struct CornerKeyHash {
+			size_t operator()(const CornerKey& key) const {
+				std::uint64_t hash = 14695981039346656037ULL; // FNV-1a
+				for (const std::uint32_t value : key) hash = (hash ^ value) * 1099511628211ULL;
+				return static_cast<size_t>(hash);
+			}
+		};
 
 		// Tên thuộc tính importer đọc.
 		constexpr std::array<std::string_view, 3> PositionNames{ "x", "y", "z" };
@@ -285,8 +296,14 @@ namespace Model {
 					}
 					positions.clear();
 					for (const Corner& corner : corners) positions.push_back(mPositions[corner.Vertex]);
-					for (const std::array<std::uint32_t, 3>& part : TriangulatePolygon(positions)) {
+					bool isTooLarge = false;
+					for (const std::array<std::uint32_t, 3>& part : TriangulatePolygon(positions, &isTooLarge)) {
 						AddTriangle({ corners[part[0]], corners[part[1]], corners[part[2]] });
+					}
+					if (isTooLarge) {
+						mResult->Warn(
+							"concave faces with too many corners are split as a fan: they may come out wrong"
+						);
 					}
 				}
 			}
@@ -446,7 +463,7 @@ namespace Model {
 					}
 					resize(count);
 					std::vector<bool> isWritten(count);
-					std::map<std::array<std::uint32_t, 7>, std::uint32_t> split;
+					std::unordered_map<CornerKey, std::uint32_t, CornerKeyHash> split;
 					for (const Triangle& triangle : mTriangles) {
 						for (const Corner& corner : triangle) {
 							std::uint32_t at = slots[corner.Vertex];
@@ -454,7 +471,7 @@ namespace Model {
 								const glm::vec2 uv = corner.Coordinates.value_or(glm::vec2(-0.0f));
 								const CoreEngine::ColorRGBA color =
 									corner.Color.value_or(CoreEngine::ColorRGBA(1.0f, 1.0f, 1.0f));
-								const std::array<std::uint32_t, 7> key{ corner.Vertex,
+								const CornerKey key{ corner.Vertex,
 									std::bit_cast<std::uint32_t>(uv.x),
 									std::bit_cast<std::uint32_t>(uv.y),
 									std::bit_cast<std::uint32_t>(color.Red),
