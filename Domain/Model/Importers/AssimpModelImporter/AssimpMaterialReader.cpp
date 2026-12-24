@@ -242,16 +242,29 @@ namespace Model {
 		auto roughnessBytes = roughness ? ReadImage(roughness->Path, roughness->Embedded) : nullptr;
 		auto packed = MetallicRoughnessPacker::Pack(metallicBytes.get(), roughnessBytes.get());
 		if (!packed) { // bỏ ảnh không giải mã được, ghép phần còn lại
-			if (metallic && !MetallicRoughnessPacker::Pack(metallicBytes.get(), nullptr)) {
+			if (metallic && !MetallicRoughnessPacker::CanRead(*metallicBytes)) {
 				WarnUnreadable(mesh, metallic->Path);
 				metallicBytes = nullptr;
 			}
-			if (roughness && !MetallicRoughnessPacker::Pack(nullptr, roughnessBytes.get())) {
+			if (roughness && !MetallicRoughnessPacker::CanRead(*roughnessBytes)) {
 				WarnUnreadable(mesh, roughness->Path);
 				roughnessBytes = nullptr;
 			}
 			packed = MetallicRoughnessPacker::Pack(metallicBytes.get(), roughnessBytes.get());
-			if (!packed) return image;
+			if (!packed) {
+				// Còn ảnh đọc được mà vẫn không ghép được: quá lớn, hoặc không ghi được.
+				if (metallicBytes || roughnessBytes) {
+					mResult.Warn(
+						std::format(
+							"material '{}': its metallic and roughness maps can't be combined into one image of at "
+							"most {} pixels on a side, so they are not used",
+							mScene.mMaterials[mesh.mMaterialIndex]->GetName().C_Str(),
+							MetallicRoughnessPacker::MaxSize
+						)
+					);
+				}
+				return image;
+			}
 		}
 
 		const std::string source = std::format("metallic roughness image {}", mPackedImages.size() - 1);

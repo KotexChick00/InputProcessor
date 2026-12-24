@@ -25,18 +25,23 @@ namespace
 {
     using Bytes = std::vector<unsigned char>;
 
-    // PNG xám size x size, mọi pixel bằng value.
-    Bytes GrayPng(int size, unsigned char value)
+    // PNG xám width x height, mọi pixel bằng value.
+    Bytes GrayPng(int width, int height, unsigned char value)
     {
-        const Bytes pixels(static_cast<size_t>(size) * size, value);
+        const Bytes pixels(static_cast<size_t>(width) * height, value);
         Bytes png;
         const auto append = [](void* target, void* data, int count) {
             const auto* begin = static_cast<const unsigned char*>(data);
             static_cast<Bytes*>(target)->insert(static_cast<Bytes*>(target)->end(), begin, begin + count);
         };
-        const int isWritten = stbi_write_png_to_func(append, &png, size, size, 1, pixels.data(), size);
+        const int isWritten = stbi_write_png_to_func(append, &png, width, height, 1, pixels.data(), width);
         assert(isWritten);
         return png;
+    }
+
+    Bytes GrayPng(int size, unsigned char value)
+    {
+        return GrayPng(size, size, value);
     }
 
     void WriteBytes(const std::filesystem::path& file, const Bytes& bytes)
@@ -413,6 +418,45 @@ namespace
         std::cout << "  -> Packing PASS!\n";
     }
 
+    // Ảnh ghép rộng bằng ảnh rộng hơn và cao bằng ảnh cao hơn: hai ảnh nhỏ có thể cho một ảnh khổng lồ. Quá 16384 mỗi
+    // chiều thì không ghép, vật liệu giữ hệ số của file.
+    void TestSceneImportPbrPackTooLarge()
+    {
+        std::cout << "[RUN] Refusing a packed image that is too large...\n";
+        constexpr int TooLong = 16385;
+        const Bytes wide = GrayPng(TooLong, 1, 200), tall = GrayPng(1, TooLong, 50);
+        assert(!Model::MetallicRoughnessPacker::Pack(&wide, &tall));
+        assert(!Model::MetallicRoughnessPacker::Pack(&wide, nullptr));
+        assert(!Model::MetallicRoughnessPacker::Pack(nullptr, &tall));
+
+        // Cả hai map, rồi chỉ một map quá dài: ảnh đọc được nên lời cảnh báo không nói là không đọc được.
+        for (const bool hasBoth : {true, false})
+        {
+            const auto scene = MakeScene({wide, tall}, 1);
+            aiMaterial& source = *scene->mMaterials[0];
+            const aiString name("huge");
+            source.AddProperty(&name, AI_MATKEY_NAME);
+            const float metallic = 0.3f, roughness = 0.6f;
+            source.AddProperty(&metallic, 1, AI_MATKEY_METALLIC_FACTOR);
+            source.AddProperty(&roughness, 1, AI_MATKEY_ROUGHNESS_FACTOR);
+            SetMap(source, aiTextureType_METALNESS, "*0");
+            if (hasBoth)
+            {
+                SetMap(source, aiTextureType_DIFFUSE_ROUGHNESS, "*1");
+            }
+            ExportResources resources;
+            Model::ImportedScene result;
+            Model::AssimpMaterialReader reader(&resources, *scene, "", result);
+            const Model::ImportedMaterial material = ReadMaterial(reader, 0);
+            const Model::ImportedPbr& pbr = PbrOf(material);
+            assert(!pbr.MetallicRoughnessTexture && result.Textures.empty());
+            assert(pbr.Metallic == metallic && pbr.Roughness == roughness);
+            assert(result.Warnings.size() == 1);
+            assert(HasWarning(result, "material 'huge': its metallic and roughness maps can't be combined"));
+        }
+        std::cout << "  -> Too large packed image PASS!\n";
+    }
+
     // Ảnh ghép không có file nào: export phải lấy được nó từ ImportedScene::Textures.
     void TestSceneImportPbrPackedExport()
     {
@@ -482,6 +526,7 @@ std::vector<TestCase> GetAssimpPbrTests()
         {"SceneImportPbrObj", TestSceneImportPbrObj},
         {"SceneImportPbrEmbedded", TestSceneImportPbrEmbedded},
         {"MetallicRoughnessPack", TestMetallicRoughnessPack},
+        {"SceneImportPbrPackTooLarge", TestSceneImportPbrPackTooLarge},
         {"SceneImportPbrPackedExport", TestSceneImportPbrPackedExport},
     };
 }

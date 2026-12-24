@@ -38,6 +38,10 @@ namespace Model {
 		}
 	}
 
+	bool MetallicRoughnessPacker::CanRead(const std::vector<unsigned char>& bytes) {
+		return Decode(&bytes).Pixels != nullptr;
+	}
+
 	std::shared_ptr<const std::vector<unsigned char>> MetallicRoughnessPacker::Pack(
 		const std::vector<unsigned char>* metallic, const std::vector<unsigned char>* roughness
 	) {
@@ -46,6 +50,7 @@ namespace Model {
 
 		const int width = std::max(metal.Width, rough.Width);
 		const int height = std::max(metal.Height, rough.Height);
+		if (width > MaxSize || height > MaxSize) return nullptr; // trước mọi cấp phát cho ảnh ghép
 		ByteVector pixels;
 		pixels.reserve(static_cast<size_t>(width) * height * 3);
 		for (int y = 0; y < height; y++) {
