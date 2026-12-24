@@ -77,12 +77,12 @@ Ba nguyên tắc dựng nên toàn bộ thiết kế:
 | `Core/Systems/Transform/` | `TransformComponent` | `CoreEngine` |
 | `Core/Systems/Script/` | `Script`, `ScriptComponent`, `ScriptSystem` | `CoreEngine` |
 | `Core/Systems/Animation/` | `AnimationSystem`, `AnimatorComponent`, `AnimationClip`, `AnimationTrack`; `Property/` (thuộc tính animate được), `Interpolation/` (kiểu nội suy), `StateMachine/` (`AnimatorController`, state, transition, điều kiện). Chi tiết: [tài liệu 04](04-ANIMATION.md) | `CoreEngine` |
-| `Core/Systems/Renderer/` | `RendererSystem`, `IRendererPlatform`, `CameraManager`, `LightManager`, `LightData`, `ShaderUniforms` | `CoreEngine` |
+| `Core/Systems/Renderer/` | `RendererSystem`, `IRendererPlatform`, `CameraManager`, `LightManager`, `LightData`, `ShaderUniforms`, `ViewFrustum` | `CoreEngine` |
 | `.../Renderer/Components/` | `MeshComponent`, `MeshData`, `MeshMaterialComponent`, `MeshConfigComponent`, `CameraComponent`, 3 loại đèn, `SkyboxComponent` | `CoreEngine` |
 | `.../Renderer/Material/` | `IMaterialData`, `BaseLitMaterialData` (phần chung), `PhongMaterialData`, `PbrMaterialData`, tên uniform | `CoreEngine` |
 | `.../Renderer/Resource/` | interface tài nguyên: `IShader`, `ITexture`, `IVertexBuffer`, `IIndexBuffer`, `IUniformBuffer`, `ICubeMap`, framebuffer (`IFrameBuffer` và `IFrameColorBuffer`, `IFrameDepthBuffer`, `IFrameDepthCubeBuffer`, `IFrameMultisampleBuffer`, `IFrameTextureAttachment`), `BaseResourceManager`, `BaseFrameBufferManager` | `CoreEngine` |
 | `.../Renderer/Resource/CubeMapLayout/` | nhận dạng bố cục cubemap từ một ảnh (chuỗi trách nhiệm): chữ thập ngang 4:3, chữ thập dọc 3:4, panorama 2:1 | `CoreEngine` |
-| `.../Renderer/Shadow/` | `ShadowRenderer`, `ShadowCaster`, `ShadowCascades`, `LightFrustum`, `ShadowSettings`, `ISoftShadowStrategy`; `Opengl/` (lọc Hard, PCF) | `CoreEngine` |
+| `.../Renderer/Shadow/` | `ShadowRenderer`, `ShadowCaster`, `ShadowCascades`, `ShadowSettings`, `ISoftShadowStrategy`; `Opengl/` (lọc Hard, PCF) | `CoreEngine` |
 | `.../Renderer/Opengl/` | cài đặt OpenGL: `OpenglRendererPlatform`, `OpenglResourceManager`, `OpenglShader`, `OpenglTexture`, ..., `OpenglDefaultShaders.hpp` | `CoreEngine` |
 | `Core/Window/` | `IWindow`, `IWindowVisitor`, `WindowPlatformFactory`; `Wx/WxWindow` | `CoreEngine` |
 | `Core/Input/` | `KeyboardInput`, `MouseInput`, `InputState`, `InputCodes`; `Wx/` | `CoreEngine` |
@@ -432,7 +432,9 @@ flowchart TD
     UL --> Ms["Bind framebuffer đa mẫu<br/>(SampleCount > 1), clear"]
     Ms --> Sky["Skybox của Node gốc<br/>(không depth, không cull)"]
     Sky --> Loop["Duyệt từng MeshComponent"]
-    Loop --> Cfg{"Có MeshConfig<br/>bật blending?"}
+    Loop --> Seen{"Camera thấy<br/>hộp bao?"}
+    Seen -- không --> Loop
+    Seen -- có --> Cfg{"Có MeshConfig<br/>bật blending?"}
     Cfg -- không --> Draw["DrawMesh ngay"]
     Cfg -- có --> Hold["Để sang bên kèm khoảng cách tới camera<br/>(camera trực giao: độ sâu)"]
     Draw --> Loop
@@ -454,6 +456,17 @@ flowchart TD
 7. Bind buffer, `DrawIndex(Triangles, indexCount)`.
 
 Mesh lật gương (định thức của ma trận model âm) đảo chiều các tam giác. Khi đang cắt mặt, bằng `MeshConfigComponent` hay bằng trạng thái chung của renderer, `DrawMesh` đảo chiều mặt trước cho riêng lần vẽ đó.
+
+### Frustum culling
+
+Mesh có hộp bao nằm hẳn ngoài khung nhìn của camera chính thì không được vẽ (*Real-Time Rendering* ấn bản 4, mục 19.4).
+
+- Phép thử là `ViewFrustum` (`Systems/Renderer/`), dùng chung với bóng đổ: sáu mặt phẳng lấy từ `projection * view` (mục 22.14.1), mỗi mặt chỉ thử góc hộp nằm xa nhất về phía trong (mục 22.10.1). Hộp bao theo `TransformComponent`, kể cả khi xoay, co giãn, lật gương hay xô lệch (`WorldBox::FromMesh`). Mesh ở gần góc khung nhìn có thể được giữ dù không thấy, không bao giờ bị bỏ khi thấy được.
+- Không có camera thì khung nhìn là khối clip `-1..1`, đúng với ma trận đơn vị mà shader nhận.
+- **Mesh có shader riêng** (`MeshMaterialComponent::GetShader()` khác null) không bao giờ bị loại: shader có thể đặt đỉnh ở chỗ không liên quan tới hộp bao. Lưới nền của Editor là một trường hợp.
+- Chỉ áp cho lượt vẽ cảnh. Lượt vẽ bóng có phép loại riêng theo khung nhìn của đèn, nên vật camera không thấy vẫn đổ bóng vào khung hình.
+- Danh sách phẳng: mỗi mesh thử một lần mỗi frame, chưa có cây phân cấp. Với 2000 khối hộp (bản Release, cửa sổ 1280×720, MSAA 4, không bóng), khi 1560 khối ở ngoài khung thì một frame từ khoảng 4,4 ms còn 1,45 ms; khi tất cả ở trong khung thì tăng khoảng 0,1 ms.
+- `RendererSystem::GetDrawnMeshCount()` và `GetCulledMeshCount()` cho biết số mesh đã vẽ và đã bỏ của frame trước. Kiểm bằng `ViewFrustum` (`test_core`) và `CullingApplication` (`test_wx_integration`).
 
 ### Hai loại vật liệu
 
@@ -496,7 +509,7 @@ Cảnh được vẽ với `RendererConfiguration::SampleCount` mẫu mỗi pixe
 
 - Đèn nào trong `LightBlock` bật `CastShadows` cũng có bóng, `LightManager::BuildLightBlock` cấp chỗ theo thứ tự component: đèn Directional mỗi đèn **một ô của atlas độ sâu cho mỗi cascade** (1 đến `MAX_SHADOW_CASCADES = 4`), rồi đèn Spot mỗi đèn một ô (`MAX_SHADOW_MAPS = 24`), đèn Point mỗi đèn **một cubemap trong một mảng cubemap độ sâu** (`MAX_POINT_SHADOW_MAPS = 16`, lưu khoảng cách / range; Spot cũng lưu như vậy).
 - Thêm đèn không làm bóng mất chi tiết: mỗi ô rộng `AtlasSize / 2`, atlas nở từ 2×2 sang 4×2, 4×3, 4×4 rồi 6×4 ô khi cần quá 4, 8, 12, 16 ô; chỉ khi `AtlasSize = 8192` và cần hơn 16 ô thì ô nhỏ lại (2730) để atlas không vượt 16384 texel. Mảng cubemap cũng nở theo số đèn. Cả hai chỉ nở, không co lại cho tới khi đổi kích thước trong `ShadowSettings`. Bộ nhớ ở kích thước mặc định: atlas 64 MB (một đèn Directional), 128, 192, 256 hoặc tối đa 384 MB (4 đèn Directional và 8 đèn Spot), thêm 24 MB cho mỗi đèn Point. Mỗi đèn Directional vẽ độ sâu một lượt cho mỗi cascade.
-- Mỗi mesh chỉ vẽ vào shadow map nhìn thấy nó: `LightFrustum` so hộp bao của mesh với sáu mặt phẳng của khối chiếu (từng mặt cubemap với đèn Point), chỉ bỏ mesh nằm hẳn bên ngoài nên ảnh không đổi. Chi phí tăng theo số đèn bật bóng: cảnh 226 mesh (440 nghìn tam giác), GPU tích hợp, bản tối ưu, 16 đèn Point có bóng tốn 31 ms mỗi khung hình, 4 đèn tốn 8,5 ms, không bóng 1,7 ms.
+- Mỗi mesh chỉ vẽ vào shadow map nhìn thấy nó: `ViewFrustum` so hộp bao của mesh với sáu mặt phẳng của khối chiếu (từng mặt cubemap với đèn Point), chỉ bỏ mesh nằm hẳn bên ngoài nên ảnh không đổi. Chi phí tăng theo số đèn bật bóng: cảnh 226 mesh (440 nghìn tam giác), GPU tích hợp, bản tối ưu, 16 đèn Point có bóng tốn 31 ms mỗi khung hình, 4 đèn tốn 8,5 ms, không bóng 1,7 ms.
 - `ShadowRenderer` vẽ các mesh đục có `CastShadows` (mesh blending không bao giờ đổ bóng) rồi ghi `ShadowMatrices`/`ShadowTiles` vào `LightBlock`. Bias cộng thêm một **normal offset** để bóng không tách khỏi vật (peter-panning): theo độ rộng bộ lọc với atlas, chỉ một texel với đèn point.
 - Bộ lọc PCF của đèn point rộng hơn nhiều (mặc định 0,01 rad, khoảng 7 cm ở cách đèn 4 m), nên nếu nhấc điểm tra theo cả độ rộng đó thì mép bóng bị kéo lùi. Thay vào đó mỗi mẫu so với chỗ tia của nó gặp **mặt phẳng của bề mặt** (receiver plane), nên mép bóng đứng yên khi chỉnh độ mờ. Mẫu trúng chỗ thấp sát bề mặt (chân tường, chân vật) chỉ tính theo mức pixel đó nằm trong bóng, nếu không chân tường phía được chiếu sáng sẽ có vệt tối.
 - **Cascaded shadow maps** (đèn Directional, `ShadowCascades`; công thức ở tài liệu 03, mục 5): khung nhìn của camera chính được cắt theo độ sâu thành `CascadeCount` lát, mỗi lát một shadow map riêng, nên bóng gần camera và bóng xa đều đủ texel và không mất khi camera lùi xa. Khoảng được cắt chạy từ near tới far của camera, thu lại theo hộp bao các mesh hiện bóng (material dùng shader lit, hoặc shader riêng có `uShadowAtlas`) và chặn bởi `DirectionalDistance` (độ sâu xa nhất có bóng, mặc định 1000 m). Mỗi lát được bao bằng một mặt cầu và dịch theo số nguyên texel để mép bóng không rung; mặt near của đèn kéo lùi tới vật đổ bóng ở phía đèn. Shader lấy cascade đầu tiên chứa điểm và pha sang cascade kế trong dải 10% sát viền. Camera trực giao chia đều; không có camera thì mọi cascade là vùng bán kính 15 m quanh gốc tọa độ.
