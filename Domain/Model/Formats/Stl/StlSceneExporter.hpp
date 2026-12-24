@@ -1,23 +1,11 @@
 #pragma once
+#include <Model/Formats/MeshExportOptions.hpp>
 #include <Model/ISceneExporter.hpp>
 
 namespace Model {
-	enum class StlLengthUnit {
-		Meter,
-		Millimeter
-	};
-
-	// Trục hướng lên của file.
-	enum class StlUpAxis {
-		Y,
-		Z
-	};
-
-	// Mặc định hợp với phần mềm in 3D.
-	struct StlExportOptions {
-		StlLengthUnit Unit = StlLengthUnit::Millimeter;
-		StlUpAxis Up = StlUpAxis::Z;
-	};
+	using StlLengthUnit = LengthUnit;
+	using StlUpAxis = UpAxis;
+	using StlExportOptions = MeshExportOptions;
 
 	// Ghi ImportedScene ra file STL binary. STL chỉ có tam giác: mọi mesh đang hiện được gộp lại theo toạ độ cảnh, mesh có
 	// skin ở tư thế các khớp hiện tại. Facet normal tính từ ba đỉnh sau biến đổi.

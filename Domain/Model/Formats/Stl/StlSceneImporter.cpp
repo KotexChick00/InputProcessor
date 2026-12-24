@@ -1,4 +1,5 @@
 #include <Logger/Logger.hpp>
+#include <Model/Formats/ReadFileBytes.hpp>
 #include <Model/Formats/Stl/StlError.hpp>
 #include <Model/Formats/Stl/StlReader.hpp>
 #include <Model/Formats/Stl/StlSceneImporter.hpp>
@@ -7,23 +8,11 @@
 #include <cmath>
 #include <cstring>
 #include <format>
-#include <fstream>
 #include <optional>
 #include <string_view>
 
 namespace Model {
 	namespace {
-		std::vector<std::byte> ReadBytes(const std::filesystem::path& path) {
-			std::ifstream stream(path, std::ios::binary | std::ios::ate);
-			const std::streamoff size = stream ? static_cast<std::streamoff>(stream.tellg()) : -1;
-			if (size < 0) throw StlError("the file can't be opened");
-			std::vector<std::byte> bytes(static_cast<size_t>(size));
-			stream.seekg(0);
-			stream.read(reinterpret_cast<char*>(bytes.data()), size);
-			if (!stream) throw StlError("the file can't be read");
-			return bytes;
-		}
-
 		bool IsFinite(const glm::vec3& value) {
 			return std::isfinite(value.x) && std::isfinite(value.y) && std::isfinite(value.z);
 		}
@@ -206,7 +195,7 @@ namespace Model {
 
 	std::unique_ptr<ImportedScene> StlSceneImporter::ImportScene(const char* file, size_t maxEntities) {
 		try {
-			const std::vector<std::byte> bytes = ReadBytes(PathFromUtf8(file));
+			const std::vector<std::byte> bytes = ReadFileBytes(PathFromUtf8(file));
 			const StlDocument document = StlReader::Read(bytes);
 			auto result = SceneBuilder(document, maxEntities).Build();
 			for (const std::string& warning : result->Warnings) {

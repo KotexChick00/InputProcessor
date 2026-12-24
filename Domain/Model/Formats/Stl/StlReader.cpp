@@ -1,3 +1,4 @@
+#include <Model/Formats/AsciiNumber.hpp>
 #include <Model/Formats/Stl/StlError.hpp>
 #include <Model/Formats/Stl/StlReader.hpp>
 
@@ -86,23 +87,9 @@ namespace Model {
 		// nhận như trước đây qua Assimp.
 		float ReadNumber(Tokens& tokens) {
 			const std::string_view token = tokens.Next();
-			std::string_view digits = token.starts_with('+') ? token.substr(1) : token;
-			std::string withPoint;
-			if (digits.find(',') != std::string_view::npos) {
-				withPoint = digits;
-				std::ranges::replace(withPoint, ',', '.');
-				digits = withPoint;
-			}
-			double value = 0.0;
-			const auto [end, error] = std::from_chars(digits.data(), digits.data() + digits.size(), value);
-			if (error != std::errc() || end != digits.data() + digits.size()) {
-				throw StlError(std::format("'{}' is not a number", token.substr(0, 32)));
-			}
-			if (std::abs(value) > std::numeric_limits<float>::max()) {
-				const float infinity = std::numeric_limits<float>::infinity();
-				return value > 0.0 ? infinity : -infinity;
-			}
-			return static_cast<float>(value);
+			const std::optional<double> value = ParseNumber(token);
+			if (!value) throw StlError(std::format("'{}' is not a number", token.substr(0, 32)));
+			return NarrowToFloat(*value);
 		}
 
 		glm::vec3 ReadVector(Tokens& tokens) {

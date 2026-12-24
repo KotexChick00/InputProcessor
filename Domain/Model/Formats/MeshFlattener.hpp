@@ -1,0 +1,31 @@
+#pragma once
+#include <Model/ImportedScene.hpp>
+
+#include <array>
+#include <stdexcept>
+
+namespace Model {
+	// Cảnh không gộp được thành tam giác.
+	class FlattenError : public std::runtime_error {
+	public:
+		explicit FlattenError(const std::string& message)
+			: std::runtime_error(message) {}
+	};
+
+	// Một mesh đang hiện, đưa về toạ độ cảnh (mét, Y lên). Đỉnh dùng chung được giữ.
+	struct FlatMesh {
+		const ImportedNode* Node = nullptr;
+		const ImportedMesh* Mesh = nullptr;
+		std::vector<glm::vec3> Positions; // một cho mỗi đỉnh của mesh; mesh có skin ở tư thế các khớp
+		std::vector<glm::mat3> Linear; // phần 3x3 của ma trận đã đặt mỗi đỉnh, để biến đổi normal
+		std::vector<std::array<unsigned int, 3>> Triangles; // đã đảo chiều khi ma trận lật hình
+	};
+
+	// Node hiện khi nó và mọi node cha đều hiện.
+	std::vector<bool> FindShownNodes(const ImportedScene& scene);
+	size_t CountShownMeshes(const ImportedScene& scene);
+
+	// Mọi mesh đang hiện có tam giác, theo thứ tự node. Ném FlattenError khi một tam giác dùng chỉ số ngoài khoảng hoặc
+	// đỉnh không hữu hạn, và khi không có tam giác nào.
+	std::vector<FlatMesh> FlattenMeshes(const ImportedScene& scene);
+}
