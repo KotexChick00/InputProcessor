@@ -70,7 +70,8 @@ Sửa:
 - `GltfSceneExporter.cpp`: dùng `PendingFiles` chung.
 - `Editor/Scene/ModelExport`: lấy exporter từ factory; `AddExtension` giữ nguyên đường dẫn có đuôi `.gltf`, `.glb`, `.stl`.
 - `WxEditorWindow`: `ExportWildcard` thêm hai mục `STL for 3D printing, mm, Z up (*.stl)` và `STL, m, Y up (*.stl)`; đuôi và tùy chọn theo bộ lọc đang chọn.
-- `Utf8Path.hpp`: nhận hàm đọc tên không phải UTF-8 theo Latin-1 đang nằm trong `TexturePathResolver.cpp`, để hai nơi dùng chung.
+- `Utf8Path.hpp`: thêm `NameToUtf8` cho tên solid: UTF-8 hợp lệ thì giữ nguyên, không thì đọc theo Latin-1.
+- `ISceneExporter`: thêm `FindDropped(scene)` để exporter báo những thứ định dạng của nó không giữ được.
 - `CMakeLists.txt`, `msvc/generate.py`: thêm thư mục mới.
 
 ## Đọc
