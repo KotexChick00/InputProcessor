@@ -138,7 +138,10 @@ namespace Editor
                 wxPGProperty* category = mGrid->Append(new wxPropertyCategory(name, "Category." + name));
                 category->SetClientData(inspector.get());
                 PropertyBuilder builder(*mGrid, category, name);
-                builder.AddBool(EnabledField, inspector->IsEnabled(*node));
+                if (inspector->CanDisable())
+                {
+                    builder.AddBool(EnabledField, inspector->IsEnabled(*node));
+                }
                 inspector->Populate(builder, *node);
             }
             mGrid->ExpandAll();

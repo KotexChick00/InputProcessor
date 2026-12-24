@@ -22,6 +22,7 @@ namespace Editor
     public:
         const char* GetName() const override { return "Joint"; }
         bool CanAdd() const override { return false; }
+        bool CanDisable() const override { return false; }
         void Add(CoreEngine::Node&) override { }
         void Populate(PropertyBuilder& builder, const CoreEngine::Node& node) override;
         bool Apply(CoreEngine::Node&, const PropertyChange&) override { return false; }

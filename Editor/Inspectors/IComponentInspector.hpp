@@ -22,6 +22,8 @@ namespace Editor
         // Adds the component with default values.
         virtual void Add(CoreEngine::Node& node) = 0;
         virtual void Remove(CoreEngine::Node& node) = 0;
+        // False for a component that nothing turns off: the panel shows no Enabled box.
+        virtual bool CanDisable() const { return true; }
         virtual bool IsEnabled(const CoreEngine::Node& node) const = 0;
         virtual void SetEnabled(CoreEngine::Node& node, bool enabled) = 0;
 
