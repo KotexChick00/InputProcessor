@@ -509,6 +509,29 @@ namespace Editor
         {
             return;
         }
+        // Nor did it ask about the files and folders written beside it (the .mtl of an .obj, the .bin of a .gltf...).
+        const std::vector<std::string> replaced = ModelExport::FindReplaced(file);
+        if (!replaced.empty())
+        {
+            wxString names;
+            for (const std::string& name : replaced)
+            {
+                names += "\n" + wxString::FromUTF8(name.c_str());
+            }
+            if (wxMessageBox(
+                    wxString::Format(
+                        "The export also writes these, which already exist next to '%s':\n%s\n\nReplace them?",
+                        path,
+                        names
+                    ),
+                    title,
+                    wxYES_NO | wxNO_DEFAULT | wxICON_QUESTION,
+                    mFrame
+                ) != wxYES)
+            {
+                return;
+            }
+        }
         if (!(onlySelected ? mEditor->ExportSelected(file, target.Mesh) : mEditor->ExportScene(file, target.Mesh)))
         {
             wxMessageBox(

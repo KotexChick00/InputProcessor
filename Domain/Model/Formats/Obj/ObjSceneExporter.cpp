@@ -61,6 +61,16 @@ namespace Model {
 			std::unordered_map<std::string, int> mLast;
 		};
 
+		// Tên file MTL và thư mục ảnh ghi cạnh file OBJ.
+		struct Companions {
+			std::string Library, TextureFolder;
+		};
+
+		Companions CompanionsOf(const std::filesystem::path& file) {
+			const std::string stem = ReadableFileName(PathToUtf8(file.stem()));
+			return { stem + ".mtl", stem + "_textures" };
+		}
+
 		bool IsClamp(CoreEngine::WrapMethod method) {
 			return method == CoreEngine::WrapMethod::ClampToEdge || method == CoreEngine::WrapMethod::ClampToBorder;
 		}
@@ -128,7 +138,11 @@ namespace Model {
 				result.Dissolve = source.Alpha == AlphaMode::Blend ? std::clamp(alpha, 0.0f, 1.0f) : 1.0f;
 				result.DiffuseMap = MapOf(source.BaseColorTexture);
 				result.NormalMap = MapOf(source.NormalTexture);
-				if (result.NormalMap) result.NormalMap->BumpScale = Finite(source.NormalScale);
+				if (result.NormalMap) {
+					result.NormalMap->BumpScale = Finite(source.NormalScale);
+					// Ảnh xám ghi "map_Bump" thì khi đọc bị coi là bản đồ độ cao.
+					result.NormalMap->IsNorm = IsGray(source.NormalTexture);
+				}
 				if (const auto* phong = std::get_if<ImportedPhong>(&source.Shading)) ConvertPhong(*phong, result);
 				else ConvertPbr(std::get<ImportedPbr>(source.Shading), result);
 				return result;
@@ -166,6 +180,12 @@ namespace Model {
 				// Một ảnh có thể là nhiều texture (khác cách lấy mẫu): chỉ đọc một lần.
 				const auto [entry, isNew] = mLoaded.try_emplace({ source.Source, source.EmbeddedBytes.get() });
 				if (isNew) entry->second = ImageFile::Load(source);
+				return entry->second;
+			}
+
+			bool IsGray(const CoreEngine::ITexture* texture) {
+				const auto [entry, isNew] = mIsGray.try_emplace(texture);
+				if (isNew) entry->second = ImageFile::IsGray(*Load(texture).Bytes).value_or(false);
 				return entry->second;
 			}
 
@@ -215,6 +235,7 @@ namespace Model {
 			std::unordered_map<std::string, size_t> mByContent; // chữ của vật liệu không tên -> chỉ số trong mMaterials
 			std::map<std::pair<std::string, const void*>, ImageFile> mLoaded;
 			std::unordered_map<const CoreEngine::ITexture*, ObjTexture> mMaps;
+			std::unordered_map<const CoreEngine::ITexture*, bool> mIsGray;
 			std::map<std::tuple<const CoreEngine::ITexture*, float, float>, std::pair<ObjTexture, ObjTexture>> mSplit;
 		};
 
@@ -335,9 +356,9 @@ namespace Model {
 
 		void Save(const ImportedScene& scene, const std::filesystem::path& file) {
 			const std::vector<FlatMesh> meshes = FlattenMeshes(scene);
-			const std::string stem = ReadableFileName(PathToUtf8(file.stem()));
+			const Companions companions = CompanionsOf(file);
 			const std::filesystem::path directory = file.parent_path();
-			const std::filesystem::path textureFolder = directory / PathFromUtf8(stem + "_textures");
+			const std::filesystem::path textureFolder = directory / PathFromUtf8(companions.TextureFolder);
 			MaterialBuilder materials(scene, textureFolder);
 			const ObjDocument document = BuildDocument(meshes, materials);
 
@@ -346,10 +367,9 @@ namespace Model {
 			for (const ImageFile& image : materials.GetImages()) {
 				files.Add(textureFolder / PathFromUtf8(image.Name), std::as_bytes(std::span(*image.Bytes)));
 			}
-			const std::string library = stem + ".mtl";
 			const std::string mtl = ObjWriter::WriteMtl(materials.GetMaterials());
-			files.Add(directory / PathFromUtf8(library), std::as_bytes(std::span(mtl)));
-			const std::string obj = ObjWriter::WriteObj(document, library);
+			files.Add(directory / PathFromUtf8(companions.Library), std::as_bytes(std::span(mtl)));
+			const std::string obj = ObjWriter::WriteObj(document, companions.Library);
 			files.Add(file, std::as_bytes(std::span(obj))); // sau cùng: nó trỏ tới các file kia
 			files.Commit();
 		}
@@ -361,7 +381,7 @@ namespace Model {
 		bool hasHidden = false, hasTree = false, hasOcclusion = false, hasUnlit = false, hasMask = false,
 			 hasOpaqueBlend = false, hasSingleSide = false, hasVertexAlpha = false, hasSampler = false,
 			 hasLights = false, hasCameras = false, hasSkins = false, hasNoShadow = false, hasAmbient = false,
-			 hasBlackMap = false, hasNoShininess = false;
+			 hasBlackMap = false, hasNoShininess = false, hasTangents = false;
 		const auto checkSampler = [&](const CoreEngine::ITexture* texture) {
 			const auto found = sources.find(texture);
 			hasSampler = hasSampler || (found != sources.end() && !IsSamplerKept(found->second->Sampler));
@@ -389,6 +409,9 @@ namespace Model {
 						   }));
 				checkSampler(material.BaseColorTexture);
 				checkSampler(material.NormalTexture);
+				// Mesh không có tam giác nào không được ghi.
+				hasTangents = hasTangents
+					|| (material.NormalTexture && !mesh.Data.Tangents.empty() && mesh.Data.GetIndexCount() >= 3);
 				if (const auto* phong = std::get_if<ImportedPhong>(&material.Shading)) {
 					hasAmbient = hasAmbient || phong->Ambient != ImportedPhong().Ambient;
 					hasBlackMap = hasBlackMap || (phong->SpecularTexture && phong->Specular == glm::vec3(0.0f))
@@ -431,7 +454,15 @@ namespace Model {
 		add(hasAmbient, "OBJ does not keep the ambient color of a material");
 		add(hasBlackMap, "OBJ does not keep a specular or emissive map whose color is black");
 		add(hasNoShininess, "OBJ reads a shininess of 0 back as the default one");
+		add(hasTangents,
+			"OBJ holds no tangents: they are made again when the file is opened, so a normal map may shade slightly "
+			"differently");
 		return dropped;
+	}
+
+	std::vector<std::string> ObjSceneExporter::GetCompanionNames(const char* file) const {
+		const Companions companions = CompanionsOf(PathFromUtf8(file));
+		return { companions.Library, companions.TextureFolder };
 	}
 
 	bool ObjSceneExporter::ExportScene(const ImportedScene& scene, const char* file) {

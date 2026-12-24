@@ -10,5 +10,6 @@ namespace Model {
 	class GltfSceneExporter : public ISceneExporter {
 	public:
 		bool ExportScene(const ImportedScene& scene, const char* file) override;
+		std::vector<std::string> GetCompanionNames(const char* file) const override;
 	};
 }

@@ -564,6 +564,16 @@ void TestGltfExportRestoresFiles() {
 }
 }
 
+// Tên các file và thư mục đi kèm: .gltf có .bin và thư mục ảnh, .glb không có gì.
+static void TestGltfExportCompanionNames()
+{
+    using Names = std::vector<std::string>;
+    const Model::GltfSceneExporter exporter;
+    assert((exporter.GetCompanionNames("D:/x/car.gltf") == Names{"car.bin", "car_textures"}));
+    assert(exporter.GetCompanionNames("D:/x/car.glb").empty() && exporter.GetCompanionNames("car.GLB").empty());
+    std::cout << "  -> glTF export companion names PASS!\n";
+}
+
 std::vector<TestCase> GetGltfExportTests()
 {
     return {
@@ -575,5 +585,6 @@ std::vector<TestCase> GetGltfExportTests()
         {"GltfExportAnimationProblems", TestGltfExportAnimationProblems},
         {"GltfExportKeepsSourceImages", TestGltfExportKeepsSourceImages},
         {"GltfExportRestoresFiles", TestGltfExportRestoresFiles},
+        {"GltfExportCompanionNames", TestGltfExportCompanionNames},
     };
 }

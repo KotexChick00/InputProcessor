@@ -10,6 +10,7 @@ namespace Model {
 		// hoặc không ghi được file.
 		bool ExportScene(const ImportedScene& scene, const char* file) override;
 		bool HoldsScene() const override { return false; }
+		std::vector<std::string> GetCompanionNames(const char* file) const override;
 		std::vector<std::string> FindDropped(const ImportedScene& scene) const override;
 	};
 }

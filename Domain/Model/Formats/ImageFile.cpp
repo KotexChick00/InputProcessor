@@ -138,7 +138,7 @@ namespace Model {
 		for (auto known = first; known != last; ++known) {
 			if (*mImages[static_cast<size_t>(known->second)].Bytes == *image.Bytes) return known->second;
 		}
-		const size_t dot = image.Name.rfind('.');
+		const size_t dot = std::min(image.Name.rfind('.'), image.Name.size()); // tên có thể không có đuôi
 		const std::string stem = image.Name.substr(0, dot), extension = image.Name.substr(dot);
 		// Tên bị giữ bởi một ảnh đã thêm, hoặc bởi một ảnh nguồn khác đang ở trong thư mục.
 		const auto isTaken = [&](const std::string& name) {

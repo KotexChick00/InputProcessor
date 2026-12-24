@@ -615,33 +615,56 @@ namespace Model {
 			std::string mNodeName; // node đang được ghi, để lỗi nêu tên nó
 		};
 
-		void Save(const ImportedScene& scene, const std::filesystem::path& file) {
-			const std::string stem = PathToUtf8(file.stem());
+		bool IsBinary(const std::filesystem::path& file) {
 			std::string extension = PathToUtf8(file.extension());
 			std::transform(extension.begin(), extension.end(), extension.begin(), [](char character) { return character >= 'A' && character <= 'Z' ? static_cast<char>(character - 'A' + 'a') : character; });
+			return extension == ".glb";
+		}
+
+		// Tên file .bin và thư mục ảnh ghi cạnh file .gltf.
+		struct Companions {
+			std::string Buffer, TextureFolder;
+		};
+
+		Companions CompanionsOf(const std::filesystem::path& file) {
+			const std::string stem = PathToUtf8(file.stem());
+			return { stem + ".bin", stem + "_textures" };
+		}
+
+		void Save(const ImportedScene& scene, const std::filesystem::path& file) {
 			const std::filesystem::path directory = file.parent_path();
 			PendingFiles files;
-			if (extension == ".glb") {
+			if (IsBinary(file)) {
 				const std::vector<unsigned char> glb = GltfWriter::WriteGlb(DocumentBuilder(scene, "").Build());
 				files.Add(file, std::as_bytes(std::span(glb)));
 				files.Commit();
 				return;
 			}
 
-			const std::filesystem::path textureFolder = directory / PathFromUtf8(stem + "_textures");
+			const Companions companions = CompanionsOf(file);
+			const std::filesystem::path textureFolder = directory / PathFromUtf8(companions.TextureFolder);
 			DocumentBuilder builder(scene, textureFolder);
 			GltfDocument document = builder.Build();
 			if (!builder.GetImages().empty()) files.CreateFolder(textureFolder);
 			for (const ImageFile& image : builder.GetImages())
 				files.Add(textureFolder / PathFromUtf8(image.Name), std::as_bytes(std::span(*image.Bytes)));
 			if (!document.Buffers.empty()) {
-				document.Buffers[0].Uri = GltfUri::Encode(stem + ".bin");
-				files.Add(directory / PathFromUtf8(stem + ".bin"), std::as_bytes(std::span(document.Buffers[0].Data)));
+				document.Buffers[0].Uri = GltfUri::Encode(companions.Buffer);
+				files.Add(
+					directory / PathFromUtf8(companions.Buffer), std::as_bytes(std::span(document.Buffers[0].Data))
+				);
 			}
 			const std::string json = GltfWriter::WriteJson(document);
 			files.Add(file, std::as_bytes(std::span(json))); // sau cùng: nó trỏ tới các file kia
 			files.Commit();
 		}
+	}
+
+	std::vector<std::string> GltfSceneExporter::GetCompanionNames(const char* file) const {
+		const std::filesystem::path path = PathFromUtf8(file);
+		if (IsBinary(path)) return {};
+		const Companions companions = CompanionsOf(path);
+		return { companions.Buffer, companions.TextureFolder };
 	}
 
 	bool GltfSceneExporter::ExportScene(const ImportedScene& scene, const char* file) {

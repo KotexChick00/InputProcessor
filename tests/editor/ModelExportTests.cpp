@@ -385,6 +385,53 @@ static void TestModelExportObj()
     ECS::Shutdown();
 }
 
+// The files an export would replace without the file dialog having asked about them.
+static void TestModelExportReplaced()
+{
+    using Names = std::vector<std::string>;
+    const std::filesystem::path folder = std::filesystem::temp_directory_path() / "ip_model_export_replaced";
+    std::filesystem::remove_all(folder);
+    std::filesystem::create_directories(folder);
+    const auto touch = [&](const char* name) {
+        std::ofstream(folder / name) << "old";
+    };
+    const auto replaced = [&](const char* name) {
+        return ModelExport::FindReplaced((folder / name).string());
+    };
+
+    CHECK(replaced("car.obj").empty());
+    touch("car.mtl");
+    std::filesystem::create_directory(folder / "car_textures");
+    // The model is new, so the library and the images beside it are another program's.
+    CHECK((replaced("car.obj") == Names{"car.mtl", "car_textures"}));
+    touch("car.obj");
+    CHECK(replaced("car.obj").empty()); // Exporting over its own file again
+
+    // The name of the library doesn't come from the name of the model, so it may be another model's.
+    touch("#a.obj");
+    touch("_a.mtl");
+    CHECK((replaced("#a.obj") == Names{"_a.mtl"}));
+
+    touch("car.bin");
+    CHECK((replaced("car.gltf") == Names{"car.bin", "car_textures"}));
+    touch("car.gltf");
+    CHECK(replaced("car.gltf").empty());
+    for (const char* name : {"car.glb", "car.stl", "car.ply"})
+    {
+        CHECK(replaced(name).empty());
+    }
+    std::filesystem::remove_all(folder);
+}
+
+// The two glTF file types of the export dialog.
+static void TestModelExportDialogChoiceGltf()
+{
+    CHECK(ModelExport::Resolve("D:/scene", 1).File == "D:/scene.gltf");
+    CHECK(ModelExport::Resolve("D:/scene.gltf", 0).File == "D:/scene.gltf");
+    CHECK(ModelExport::Resolve("D:/scene.glb", 1).File == "D:/scene.glb");
+    CHECK(ModelExport::Resolve("D:/scene.gltf", 6).File == "D:/scene.gltf");
+}
+
 std::vector<TestCase> GetModelExportTests()
 {
     return {
@@ -399,5 +446,7 @@ std::vector<TestCase> GetModelExportTests()
         {"ModelExportPly", TestModelExportPly},
         {"ModelExportDialogChoice", TestModelExportDialogChoice},
         {"ModelExportObj", TestModelExportObj},
+        {"ModelExportReplaced", TestModelExportReplaced},
+        {"ModelExportDialogChoiceGltf", TestModelExportDialogChoiceGltf},
     };
 }

@@ -123,7 +123,8 @@ namespace Model {
 			AddMap(text, "map_Kd", material.DiffuseMap);
 			AddMap(text, "map_Ks", material.SpecularMap);
 			AddMap(text, "map_Ke", material.EmissiveMap);
-			AddMap(text, "map_Bump", material.NormalMap ? material.NormalMap : material.BumpMap, true);
+			const std::optional<ObjTexture>& normal = material.NormalMap ? material.NormalMap : material.BumpMap;
+			AddMap(text, normal && normal->IsNorm ? "norm" : "map_Bump", normal, true);
 			AddMap(text, "map_Pm", material.MetallicMap);
 			AddMap(text, "map_Pr", material.RoughnessMap);
 		}

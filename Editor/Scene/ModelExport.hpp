@@ -45,6 +45,11 @@ namespace Editor
             const Model::MeshExportOptions& mesh = {}
         );
 
+        // The names of the files and folders that an export to path would replace although the file dialog asked about
+        // path only (the exporter's companions, e.g. the .mtl of an .obj): those that exist, when path is a new file or
+        // their name doesn't come from its name. Re-exporting over a file's own companions gives nothing.
+        static std::vector<std::string> FindReplaced(const std::string& path);
+
         // path, with extension added unless it already ends with .gltf, .glb, .stl, .ply or .obj.
         static std::string AddExtension(const std::string& path, const std::string& extension);
 

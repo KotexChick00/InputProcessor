@@ -3,7 +3,9 @@
 #include <Model/Formats/MeshFlattener.hpp>
 #include <Model/Exporters/SceneExporterFactory.hpp>
 #include <Model/NodeTreeReader.hpp>
+#include <Model/Utf8Path.hpp>
 #include <algorithm>
+#include <filesystem>
 #include <iterator>
 #include <string_view>
 
@@ -80,6 +82,28 @@ namespace Editor
             }
         }
         return target;
+    }
+
+    std::vector<std::string> ModelExport::FindReplaced(const std::string& path)
+    {
+        const auto spec = Model::SceneExporterFactory::GetSpec(path).value_or(Model::SceneExporterSpec::Gltf);
+        const std::filesystem::path file = Model::PathFromUtf8(path);
+        const std::string stem = Model::PathToUtf8(file.stem());
+        std::error_code error;
+        const bool isNew = !std::filesystem::exists(file, error);
+
+        std::vector<std::string> replaced;
+        for (const std::string& name : Model::SceneExporterFactory::Create(spec)->GetCompanionNames(path.c_str()))
+        {
+            const std::filesystem::path companion = Model::PathFromUtf8(name);
+            // "car.mtl" and "car_textures" are car.obj's own; "_a.mtl" of "#a.obj" may be another model's.
+            const bool isOwnName = Model::PathToUtf8(companion.stem()) == stem || name == stem + "_textures";
+            if ((isNew || !isOwnName) && std::filesystem::exists(file.parent_path() / companion, error))
+            {
+                replaced.push_back(name);
+            }
+        }
+        return replaced;
     }
 
     std::string ModelExport::AddExtension(const std::string& path, const std::string& extension)

@@ -48,6 +48,8 @@ namespace Model {
 		std::string File; // như file ghi, không chắc là UTF-8
 		bool Clamp = false;
 		float BumpScale = 1.0f; // -bm
+		// Chỉ ObjWriter dùng, cho normal map: ghi "norm" thay cho "map_Bump".
+		bool IsNorm = false;
 	};
 
 	// Vật liệu của file MTL. Trường rỗng: file không ghi.

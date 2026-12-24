@@ -3,6 +3,7 @@
 #include "EngineLogicTests.hpp"
 #include <Model/Exporters/SceneExporterFactory.hpp>
 #include <Model/Fallback/Assimp/AssimpSceneImporter.hpp>
+#include <Model/Formats/ImageFile.hpp>
 #include <Model/Formats/MetallicRoughnessPacker.hpp>
 #include <Model/Formats/Obj/ObjSceneExporter.hpp>
 #include <Model/Formats/Obj/ObjSceneImporter.hpp>
@@ -729,6 +730,102 @@ static void TestMetallicRoughnessSplit()
     std::cout << "  -> Metallic roughness split PASS!\n";
 }
 
+// Normal map xám được ghi "norm" (map_Bump ảnh xám không được đọc là normal map); tangent bị bỏ được báo.
+static void TestObjExportNormalMaps()
+{
+    TestTexture texture;
+    const auto scene = [&](const std::vector<unsigned char>& image) {
+        Model::ImportedScene result = FullObjTriangle();
+        Model::ImportedMaterial& material = result.Nodes[0].Meshes[0].Material;
+        material.NormalTexture = &texture;
+        material.NormalScale = 2.0f;
+        Embed(result, texture, "bumps", image);
+        return result;
+    };
+    const auto mtlOf = [](const std::filesystem::path& file) {
+        std::ifstream stream(file.parent_path() / "model.mtl", std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>());
+    };
+    const std::filesystem::path folder = EmptyFolder("ip_obj_normals");
+    const std::filesystem::path gray = ExportObj(scene(ColorPng(90, 90, 90)), folder);
+    assert(CountText(mtlOf(gray), "\nnorm -bm 2 model_textures/bumps.png\n") == 1);
+    assert(CountText(mtlOf(gray), "map_Bump") == 0);
+    ExportResources resources;
+    const auto read = ReadObj(gray, resources);
+    assert(read && read->Warnings.empty());
+    const Model::ImportedMaterial& reopened = MeshOf(*read, "triangle").Material;
+    assert(reopened.NormalTexture && reopened.NormalScale == 2.0f);
+
+    const std::filesystem::path colored = ExportObj(scene(ColorPng(128, 128, 255)), EmptyFolder("ip_obj_normals"));
+    assert(CountText(mtlOf(colored), "\nmap_Bump -bm 2 model_textures/bumps.png\n") == 1);
+    std::filesystem::remove_all(folder);
+
+    // Tangent của mesh có normal map được tạo lại khi mở file.
+    const Model::ObjSceneExporter exporter;
+    Model::ImportedScene tangents = scene(ColorPng(128, 128, 255));
+    assert(exporter.FindDropped(tangents).empty());
+    tangents.Nodes[0].Meshes[0].Data.Tangents.assign(3, {1, 0, 0, 1});
+    const std::vector<std::string> dropped = exporter.FindDropped(tangents);
+    assert(dropped.size() == 1 && dropped[0].starts_with("OBJ ") && dropped[0].find("tangents") != std::string::npos);
+    // Không có normal map, mesh không được ghi, node ẩn: không có gì để báo về tangent.
+    Model::ImportedScene plain = tangents;
+    plain.Nodes[0].Meshes[0].Material.NormalTexture = nullptr;
+    assert(exporter.FindDropped(plain).empty());
+    Model::ImportedScene empty = tangents;
+    empty.Nodes[0].Meshes[0].Data.Indices = {0, 1}; // chưa đủ một tam giác
+    assert(exporter.FindDropped(empty).empty());
+    tangents.Nodes[0].IsVisible = false;
+    assert(exporter.FindDropped(tangents).size() == 1); // chỉ còn câu về node ẩn
+    std::cout << "  -> OBJ export normal maps PASS!\n";
+}
+
+// Tên các file và thư mục đi kèm mà exporter nói đúng là những gì nó ghi.
+static void TestObjExportCompanionNames()
+{
+    using Names = std::vector<std::string>;
+    const Model::ObjSceneExporter exporter;
+    assert((exporter.GetCompanionNames("D:/x/car.obj") == Names{"car.mtl", "car_textures"}));
+    assert((exporter.GetCompanionNames("#a.obj") == Names{"_a.mtl", "_a_textures"}));
+
+    TestTexture texture;
+    Model::ImportedScene scene = FullObjTriangle();
+    scene.Nodes[0].Meshes[0].Material.BaseColorTexture = &texture;
+    Embed(scene, texture, "image", ColorPng(1, 2, 3));
+    const std::filesystem::path folder = EmptyFolder("ip_obj_companions");
+    for (const char* name : {"-car #1.obj", "car.obj"})
+    {
+        std::filesystem::remove_all(folder);
+        std::filesystem::create_directories(folder);
+        const std::string file = ToUtf8(folder / name);
+        const bool isWritten = Model::ObjSceneExporter().ExportScene(scene, file.c_str());
+        assert(isWritten);
+        Names written;
+        for (const auto& entry : std::filesystem::directory_iterator(folder))
+        {
+            if (entry.path().filename() != name) written.push_back(ToUtf8(entry.path().filename()));
+        }
+        std::ranges::sort(written);
+        Names named = exporter.GetCompanionNames(file.c_str());
+        std::ranges::sort(named);
+        assert(written == named);
+    }
+    std::filesystem::remove_all(folder);
+    std::cout << "  -> OBJ export companion names PASS!\n";
+}
+
+// Ảnh mang tên không có đuôi vẫn thêm được.
+static void TestObjExportImageWithoutExtension()
+{
+    Model::ImageFolder folder({}, {});
+    const auto image = [](unsigned char shade) {
+        return Model::ImageFile{
+            "name", "image/png", std::make_shared<const std::vector<unsigned char>>(ColorPng(shade, shade, shade))};
+    };
+    assert(folder.Add(image(1), "") == 0 && folder.Add(image(2), "") == 1); // NOLINT(clang-analyzer-cplusplus.NewDeleteLeaks): shared_ptr
+    assert(folder.Images()[0].Name == "name" && folder.Images()[1].Name == "name_1");
+    std::cout << "  -> Image without extension PASS!\n";
+}
+
 std::vector<TestCase> GetObjExportTests()
 {
     return {
@@ -739,5 +836,8 @@ std::vector<TestCase> GetObjExportTests()
         {"ObjExportDropped", TestObjExportDropped},
         {"ObjExportOtherReaders", TestObjExportOtherReaders},
         {"MetallicRoughnessSplit", TestMetallicRoughnessSplit},
+        {"ObjExportNormalMaps", TestObjExportNormalMaps},
+        {"ObjExportCompanionNames", TestObjExportCompanionNames},
+        {"ObjExportImageWithoutExtension", TestObjExportImageWithoutExtension},
     };
 }
