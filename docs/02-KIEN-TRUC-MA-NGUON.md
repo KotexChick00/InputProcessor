@@ -469,7 +469,9 @@ Mesh có khung xương được biến dạng trong vertex shader. Dữ liệu n
 
 Transform của chính node mesh bị bỏ qua khi mesh đang đi theo khớp, như đặc tả glTF. Mesh được vẽ như mesh thường ở tư thế bind khi: thiếu mảng khớp, skin quá 256 khớp, `SkinnedMeshComponent` bị tắt, hoặc vật liệu có shader riêng.
 
-Khi xuất glTF, skin chỉ được ghi khi mọi khớp của nó nằm trong phần được xuất; nếu không, mesh được ghi không có skin, kèm cảnh báo.
+Chiều mặt trước của mesh skin theo dấu định thức của node thấp nhất nằm trên mọi khớp.
+
+Khi xuất glTF, skin chỉ được ghi khi mọi khớp của nó nằm trong phần được xuất; nếu không, mesh được ghi không có skin, kèm cảnh báo. Khớp của một skin không có chung node cha (một khớp bị kéo ra gốc cảnh) thì exporter viết thêm một node rỗng bên trên, vì glTF bắt buộc, kèm cảnh báo.
 
 ### Frustum culling
 

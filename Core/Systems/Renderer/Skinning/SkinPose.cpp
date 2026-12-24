@@ -18,33 +18,87 @@ namespace CoreEngine
         return component != nullptr && component->IsEnabled() ? component : nullptr;
     }
 
+    // The world matrix of the node's entity. One without a transform stands where its nearest ancestor with one does.
+    static glm::mat4 FindWorld(ECS::EntityID entity, const Node* node)
+    {
+        const TransformComponent* transform = FindEnabled<TransformComponent>(entity);
+        for (const Node* parent = node != nullptr ? node->GetParent() : nullptr;
+             transform == nullptr && parent != nullptr;
+             parent = parent->GetParent())
+        {
+            transform = FindEnabled<TransformComponent>(parent->GetEntityID());
+        }
+        return transform != nullptr ? transform->GetModelMatrix() : glm::mat4(1.f);
+    }
+
+    static size_t CountParents(const Node* node)
+    {
+        size_t count = 0;
+        for (const Node* parent = node->GetParent(); parent != nullptr; parent = parent->GetParent())
+        {
+            ++count;
+        }
+        return count;
+    }
+
+    // The lowest node that is above both or is one of them, null for nodes of different trees.
+    static const Node* FindCommonAncestor(const Node* first, const Node* second)
+    {
+        size_t firstDepth = CountParents(first);
+        size_t secondDepth = CountParents(second);
+        for (; firstDepth > secondDepth; --firstDepth)
+        {
+            first = first->GetParent();
+        }
+        for (; secondDepth > firstDepth; --secondDepth)
+        {
+            second = second->GetParent();
+        }
+        while (first != second)
+        {
+            first = first->GetParent();
+            second = second->GetParent();
+        }
+        return first;
+    }
+
     SkinPose SkinPose::Collect()
     {
         SkinPose pose;
+        // Per skin, the lowest node above all the joint nodes seen so far
+        std::unordered_map<const Skin*, const Node*> tops;
         for (const JointComponent& component : ECS::ComponentManager::GetInstance().GetAllComponents<JointComponent>())
         {
-            Joint joint;
-            const TransformComponent* transform = FindEnabled<TransformComponent>(component.GetOwner());
             const Node* node = Node::FromEntity(component.GetOwner());
-            for (const Node* parent = node != nullptr ? node->GetParent() : nullptr; parent != nullptr;
-                 parent = parent->GetParent())
-            {
-                ++joint.Depth;
-                // A node without a transform stands where its nearest ancestor with one does
-                if (transform == nullptr)
-                {
-                    transform = FindEnabled<TransformComponent>(parent->GetEntityID());
-                }
-            }
-            joint.World = transform != nullptr ? transform->GetModelMatrix() : glm::mat4(1.f);
+            Joint joint;
+            joint.World = FindWorld(component.GetOwner(), node);
 
             for (const JointBinding& binding : component.GetBindings())
             {
-                if (binding.Skin != nullptr)
+                if (binding.Skin == nullptr || binding.Index >= binding.Skin->InverseBindMatrices.size())
                 {
-                    joint.Index = binding.Index;
-                    pose.mJoints[binding.Skin.get()].push_back(joint);
+                    continue;
                 }
+                joint.Index = binding.Index;
+                pose.mSkins[binding.Skin.get()].Joints.push_back(joint);
+                if (node != nullptr)
+                {
+                    const auto [top, isFirst] = tops.try_emplace(binding.Skin.get(), node);
+                    if (!isFirst && top->second != nullptr)
+                    {
+                        top->second = FindCommonAncestor(top->second, node);
+                    }
+                }
+            }
+        }
+
+        // glTF: the sign of that node's determinant says which side of a skinned triangle is its front
+        // NOLINTNEXTLINE(bugprone-nondeterministic-pointer-iteration-order): each skin is set on its own, any order
+        for (const auto& [skin, top] : tops)
+        {
+            if (top != nullptr)
+            {
+                pose.mSkins[skin].Mirrored = glm::determinant(glm::mat3(FindWorld(top->GetEntityID(), top))) < 0.f;
             }
         }
         return pose;
@@ -55,26 +109,17 @@ namespace CoreEngine
         SkinPalette palette;
         palette.MeshWorld = meshWorld;
         palette.JointMatrices.assign(skin.InverseBindMatrices.size(), meshWorld);
-        const auto joints = mJoints.find(&skin);
-        if (joints == mJoints.end())
+        const auto found = mSkins.find(&skin);
+        if (found == mSkins.end())
         {
             return palette;
         }
 
-        size_t highest = std::numeric_limits<size_t>::max();
-        for (const Joint& joint : joints->second)
+        for (const Joint& joint : found->second.Joints)
         {
-            if (joint.Index >= palette.JointMatrices.size())
-            {
-                continue;
-            }
             palette.JointMatrices[joint.Index] = joint.World * skin.InverseBindMatrices[joint.Index];
-            if (joint.Depth < highest)
-            {
-                highest = joint.Depth;
-                palette.Mirrored = glm::determinant(glm::mat3(joint.World)) < 0.f;
-            }
         }
+        palette.Mirrored = found->second.Mirrored;
         return palette;
     }
 

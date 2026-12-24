@@ -9,7 +9,7 @@ namespace CoreEngine
     // That a node is the joint number Index of a skin.
     struct JointBinding
     {
-        Shared<const Skin> Skin;
+        Shared<const CoreEngine::Skin> Skin;
         unsigned int Index = 0;
 
         bool operator==(const JointBinding&) const = default;

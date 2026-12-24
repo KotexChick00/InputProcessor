@@ -1,5 +1,6 @@
 #include "CoreTests.hpp"
 #include "CoreTestHelpers.hpp"
+#include <array>
 
 using namespace CoreEngine;
 
@@ -268,6 +269,33 @@ static void TestSkinPoseWinding()
     ECS::Shutdown();
 }
 
+// Two top joints side by side: the lowest node above both decides the winding, not one of them
+static void TestSkinPoseWindingSiblings()
+{
+    for (const size_t mirrored : {0, 1})
+    {
+        ECS::Shutdown();
+        {
+            const Unique<Node> root = Node::Create("Root");
+            root->AddComponent<TransformComponent>();
+            auto skin = std::make_shared<Skin>();
+            skin->InverseBindMatrices = {glm::mat4(1.f), glm::mat4(1.f)};
+            const std::array<Node*, 2> joints = {root->CreateChild("A"), root->CreateChild("B")};
+            for (unsigned int i = 0; i < joints.size(); ++i)
+            {
+                joints[i]->AddComponent<TransformComponent>();
+                joints[i]->AddComponent<JointComponent>()->AddBinding({skin, i});
+            }
+            joints[mirrored]->GetComponent<TransformComponent>()->SetScale({-1.f, 1.f, 1.f});
+            CHECK(!SkinPose::Collect().GetPalette(*skin, glm::mat4(1.f)).Mirrored);
+
+            root->GetComponent<TransformComponent>()->SetScale({-1.f, 1.f, 1.f});
+            CHECK(SkinPose::Collect().GetPalette(*skin, glm::mat4(1.f)).Mirrored);
+        }
+    }
+    ECS::Shutdown();
+}
+
 std::vector<TestCase> GetSkinningTests()
 {
     return {
@@ -275,5 +303,6 @@ std::vector<TestCase> GetSkinningTests()
         {"SkinPosePalette", TestSkinPosePalette},
         {"SkinPoseBounds", TestSkinPoseBounds},
         {"SkinPoseWinding", TestSkinPoseWinding},
+        {"SkinPoseWindingSiblings", TestSkinPoseWindingSiblings},
     };
 }

@@ -228,6 +228,7 @@ namespace Model {
 					written[i] = static_cast<int>(mResult.Skins.size());
 					mResult.Skins.push_back({ mSkins[i]->Name, std::move(joints[i]), mSkins[i]->InverseBindMatrices });
 				}
+				JoinSkinTrees();
 				for (ImportedNode& node : mResult.Nodes) {
 					for (ImportedMesh& mesh : node.Meshes) {
 						if (mesh.Skin < 0) continue;
@@ -245,6 +246,42 @@ namespace Model {
 			ImportedScene TakeResult() { return std::move(mResult); }
 
 		private:
+			// glTF đòi các khớp của một skin có chung một node cha. Khớp bị kéo ra gốc cảnh (gốc cảnh không được ghi) thì
+			// không có, nên các cây chứa khớp được đặt dưới một node rỗng. Node cha phải đứng trước node con trong Nodes, nên
+			// node này được chèn vào đầu và mọi chỉ số tăng một.
+			void JoinSkinTrees() {
+				const auto topOf = [this](int node) {
+					while (mResult.Nodes[static_cast<size_t>(node)].Parent >= 0) {
+						node = mResult.Nodes[static_cast<size_t>(node)].Parent;
+					}
+					return node;
+				};
+				std::unordered_set<int> split;
+				for (const ImportedSkin& skin : mResult.Skins) {
+					std::unordered_set<int> tops;
+					for (const int joint : skin.Joints) tops.insert(topOf(joint));
+					if (tops.size() < 2) continue;
+					split.insert(tops.begin(), tops.end());
+					mResult.Warnings.push_back(
+						"skin '" + skin.Name + "': its joints have no common parent, so an empty node is written above them"
+					);
+				}
+				if (split.empty()) return;
+
+				for (size_t i = 0; i < mResult.Nodes.size(); ++i) {
+					int& parent = mResult.Nodes[i].Parent;
+					if (parent >= 0) ++parent;
+					else if (split.contains(static_cast<int>(i))) parent = 0;
+				}
+				for (ImportedSkin& skin : mResult.Skins) {
+					for (int& joint : skin.Joints) ++joint;
+				}
+				for (auto& [node, index] : mIndices) ++index;
+				ImportedNode joined;
+				joined.Name = "skeleton";
+				mResult.Nodes.insert(mResult.Nodes.begin(), std::move(joined));
+			}
+
 			static void ClearJoints(CoreEngine::MeshData& data) {
 				data.JointIndices.clear();
 				data.JointWeights.clear();

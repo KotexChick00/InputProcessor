@@ -10,13 +10,14 @@
 namespace CoreEngine
 {
     class MeshComponent;
+    class Node;
 
     // The matrices one skinned mesh is drawn with.
     struct SkinPalette
     {
         std::vector<glm::mat4>
             JointMatrices;     // Joint's world matrix * its inverse bind matrix, in the mesh's vertex space
-        bool Mirrored = false; // The joint highest in the tree turns the winding around
+        bool Mirrored = false; // The lowest node above all joints (or the joint that is) turns the winding around
         glm::mat4 MeshWorld = glm::mat4(1.f); // Of the mesh's own node, the matrix of a joint that is missing
     };
 
@@ -44,10 +45,15 @@ namespace CoreEngine
         struct Joint
         {
             unsigned int Index = 0;
-            size_t Depth = 0; // Parents above its node
             glm::mat4 World = glm::mat4(1.f);
         };
 
-        std::unordered_map<const Skin*, std::vector<Joint>> mJoints;
+        struct SkinJoints
+        {
+            std::vector<Joint> Joints;
+            bool Mirrored = false;
+        };
+
+        std::unordered_map<const Skin*, SkinJoints> mSkins;
     };
 }

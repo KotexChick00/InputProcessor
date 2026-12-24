@@ -417,6 +417,60 @@ namespace
         }
     }
 
+    // glTF asks the joints of a skin for a common node. A joint dragged out of its model has none in the file unless the
+    // export writes one.
+    void TestGltfExportSkinSeparateTrees()
+    {
+        std::cout << "[RUN] Exporting a skin with joints in separate trees...\n";
+        const std::filesystem::path folder = std::filesystem::temp_directory_path() / "ip_gltf_export_trees";
+        std::filesystem::remove_all(folder);
+        std::filesystem::create_directories(folder);
+        ECS::Shutdown();
+        {
+            const Unique<Node> root = Node::Create("Scene");
+            const Node* model = ModelNodeBuilder::Build(*Import(SkinFile()), *root, "model");
+            const bool isMoved = model->FindChild("joint1", true)->SetParent(root.get());
+            assert(isMoved);
+            const std::vector<glm::vec3> expected = PosedVertices(*root);
+
+            const ImportedScene read = ReadTree(*root);
+            assert(HasWarning(read, "no common parent") && read.Skins.size() == 1);
+            const auto topOf = [&read](int node) {
+                while (read.Nodes[static_cast<size_t>(node)].Parent >= 0)
+                    node = read.Nodes[static_cast<size_t>(node)].Parent;
+                return node;
+            };
+            for (const int joint : read.Skins[0].Joints)
+            {
+                assert(topOf(joint) == topOf(read.Skins[0].Joints[0]));
+            }
+            for (size_t i = 0; i < read.Nodes.size(); ++i)
+            {
+                assert(read.Nodes[i].Parent < static_cast<int>(i));
+            }
+
+            const std::string file = (folder / "trees.glb").string();
+            const bool isWritten = GltfSceneExporter().ExportScene(read, file.c_str());
+            assert(isWritten);
+            ExportResources resources;
+            const auto again = FileSceneImporter(&resources).ImportScene(file.c_str(), 1000);
+            assert(again && again->Warnings.empty());
+            AssertSameSkins(read, *again);
+
+            const Unique<Node> second = Node::Create("Again");
+            ModelNodeBuilder::Build(*again, *second, "model");
+            const std::vector<glm::vec3> actual = PosedVertices(*second);
+            assert(!expected.empty() && actual.size() == expected.size());
+            for (size_t i = 0; i < actual.size(); ++i)
+            {
+                assert(glm::length(actual[i] - expected[i]) < 1e-3f);
+            }
+        }
+        ECS::Shutdown();
+        std::filesystem::remove_all(folder);
+        std::cout << "  -> glTF skin separate trees PASS!\n";
+    }
+
     void TestGltfExportSkin()
     {
         std::cout << "[RUN] Exporting skins...\n";
@@ -532,5 +586,6 @@ std::vector<TestCase> GetGltfSkinTests()
         {"GltfImportSkinWarnings", TestGltfImportSkinWarnings},
         {"GltfImportSkinDamaged", TestGltfImportSkinDamaged},
         {"GltfExportSkin", TestGltfExportSkin},
+        {"GltfExportSkinSeparateTrees", TestGltfExportSkinSeparateTrees},
     };
 }
