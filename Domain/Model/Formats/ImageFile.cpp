@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstdint>
 #include <format>
 #include <fstream>
 #include <iterator>
@@ -77,6 +78,24 @@ namespace Model {
 			}
 			return folded;
 		}
+	}
+
+	std::optional<bool> ImageFile::IsGray(const std::vector<unsigned char>& bytes) {
+		if (bytes.empty() || bytes.size() > static_cast<size_t>(std::numeric_limits<int>::max())) return std::nullopt;
+		int width = 0, height = 0, channels = 0;
+		const std::unique_ptr<stbi_uc, decltype(&stbi_image_free)> pixels(
+			stbi_load_from_memory(bytes.data(), static_cast<int>(bytes.size()), &width, &height, &channels, 3),
+			&stbi_image_free
+		);
+		if (!pixels) return std::nullopt;
+		const size_t count = static_cast<size_t>(width) * static_cast<size_t>(height);
+		std::uint64_t spread = 0;
+		for (size_t i = 0; i < count; ++i) {
+			const stbi_uc* pixel = pixels.get() + i * 3;
+			const auto [lowest, highest] = std::minmax({ pixel[0], pixel[1], pixel[2] });
+			spread += static_cast<std::uint64_t>(highest - lowest);
+		}
+		return spread < 8 * static_cast<std::uint64_t>(count);
 	}
 
 	ImageFile ImageFile::Load(const ImportedTexture& texture) {

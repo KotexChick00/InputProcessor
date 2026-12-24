@@ -3,6 +3,7 @@
 
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -16,6 +17,10 @@ namespace Model {
 
 		// Đọc ảnh gốc của texture. PNG và JPEG giữ nguyên từng byte, loại khác đổi sang PNG. Ném FileError khi không đọc được.
 		static ImageFile Load(const ImportedTexture& texture);
+
+		// Ảnh xám: trung bình trên mọi điểm ảnh của (kênh lớn nhất - kênh nhỏ nhất) trong R, G, B nhỏ hơn 8. Rỗng khi
+		// bytes không phải ảnh giải mã được.
+		static std::optional<bool> IsGray(const std::vector<unsigned char>& bytes);
 	};
 
 	// Các ảnh sẽ ghi vào một thư mục texture (rỗng: ảnh được nhúng, không có ảnh nguồn nào phải giữ).
