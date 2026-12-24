@@ -32,6 +32,31 @@ namespace Model {
 
 		using Triangle = std::array<Corner, 3>;
 
+		// Tên thuộc tính importer đọc.
+		constexpr std::array<std::string_view, 3> PositionNames{ "x", "y", "z" };
+		constexpr std::array<std::string_view, 3> NormalNames{ "nx", "ny", "nz" };
+		constexpr std::array<std::array<std::string_view, 2>, 4> CoordinateNames{
+			{ { "s", "t" }, { "u", "v" }, { "tx", "ty" }, { "texture_u", "texture_v" } }
+		};
+		constexpr std::array<std::array<std::string_view, 4>, 3> ColorNames{ {
+			{ "red", "green", "blue", "alpha" },
+			{ "diffuse_red", "diffuse_green", "diffuse_blue", "diffuse_alpha" },
+			{ "r", "g", "b", "" },
+		} };
+		constexpr std::array<std::string_view, 2> IndexNames{ "vertex_indices", "vertex_index" };
+		constexpr std::string_view FaceCoordinatesName = "texcoord";
+
+		// Chỉ giá trị của các thuộc tính này được giữ: Gaussian splat có hàng chục thuộc tính mỗi điểm mà engine không
+		// đọc.
+		bool IsImportedProperty(std::string_view element, std::string_view property) {
+			if (element != "vertex" && element != "face" && element != "tristrips") return false;
+			const auto isIn = [&](const auto& names) {
+				return std::ranges::find(names, property) != names.end();
+			};
+			return isIn(PositionNames) || isIn(NormalNames) || isIn(IndexNames) || property == FaceCoordinatesName
+				|| std::ranges::any_of(CoordinateNames, isIn) || std::ranges::any_of(ColorNames, isIn);
+		}
+
 		bool IsFinite(const glm::vec3& value) {
 			return std::isfinite(value.x) && std::isfinite(value.y) && std::isfinite(value.z);
 		}
@@ -98,12 +123,19 @@ namespace Model {
 				return &*found;
 			}
 
-			// Thuộc tính đơn (không phải list) tên name, đánh dấu là đã đọc; nullptr khi không có.
-			const PlyProperty* FindScalar(const PlyElement& element, std::string_view name) {
-				const PlyProperty* property = element.Find(name);
-				if (!property || property->CountType) return nullptr;
-				mRead.insert(property);
-				return property;
+			// Cả bộ thuộc tính đơn (không phải list) tên names, hoặc không: bộ thiếu không được đánh dấu là đã đọc, để
+			// ReportUnread nêu nó.
+			template <size_t N>
+			std::optional<std::array<const PlyProperty*, N>> FindScalars(
+				const PlyElement& element, const std::array<std::string_view, N>& names
+			) {
+				std::array<const PlyProperty*, N> found{};
+				for (size_t i = 0; i < N; ++i) {
+					found[i] = element.Find(names[i]);
+					if (!found[i] || found[i]->CountType) return std::nullopt;
+				}
+				mRead.insert(found.begin(), found.end());
+				return found;
 			}
 
 			const PlyProperty* FindList(const PlyElement& element, std::string_view name) {
@@ -115,21 +147,16 @@ namespace Model {
 
 			// List chỉ số đỉnh mà một mặt hay dải tam giác phải có.
 			const PlyProperty& IndexList(const PlyElement& element) {
-				const PlyProperty* list = FindList(element, "vertex_indices");
-				if (!list) list = FindList(element, "vertex_index");
+				const PlyProperty* list = FindList(element, IndexNames[0]);
+				if (!list) list = FindList(element, IndexNames[1]);
 				if (!list) throw PlyError("element '" + element.Name + "' has no list of vertex indices");
 				return *list;
 			}
 
 			// Rỗng khi element không có màu.
 			std::vector<CoreEngine::ColorRGBA> ReadColors(const PlyElement& element) {
-				static constexpr std::array<std::array<std::string_view, 4>, 3> Sets{ {
-					{ "red", "green", "blue", "alpha" },
-					{ "diffuse_red", "diffuse_green", "diffuse_blue", "diffuse_alpha" },
-					{ "r", "g", "b", "" },
-				} };
 				bool isPartial = false;
-				for (const auto& names : Sets) {
+				for (const auto& names : ColorNames) {
 					std::array<const PlyProperty*, 4> channels{};
 					for (size_t i = 0; i < 4; ++i) {
 						const PlyProperty* property = element.Find(names[i]);
@@ -165,10 +192,9 @@ namespace Model {
 			void ReadVertices() {
 				const PlyElement* vertices = FindElement("vertex");
 				if (!vertices || vertices->Count == 0) throw PlyError("there is no vertex");
-				const PlyProperty* x = FindScalar(*vertices, "x");
-				const PlyProperty* y = FindScalar(*vertices, "y");
-				const PlyProperty* z = FindScalar(*vertices, "z");
-				if (!x || !y || !z) throw PlyError("the vertices have no x, y and z");
+				const auto position = FindScalars(*vertices, PositionNames);
+				if (!position) throw PlyError("the vertices have no x, y and z");
+				const auto [x, y, z] = *position;
 				mPositions.reserve(vertices->Count);
 				for (size_t i = 0; i < vertices->Count; ++i) {
 					const glm::vec3 value(
@@ -177,10 +203,8 @@ namespace Model {
 					mPositions.push_back(ToEngineSpace(value, mOptions));
 				}
 
-				const PlyProperty* nx = FindScalar(*vertices, "nx");
-				const PlyProperty* ny = FindScalar(*vertices, "ny");
-				const PlyProperty* nz = FindScalar(*vertices, "nz");
-				if (nx && ny && nz) {
+				if (const auto normal = FindScalars(*vertices, NormalNames)) {
+					const auto [nx, ny, nz] = *normal;
 					const MeshExportOptions turnOnly{ LengthUnit::Meter, mOptions.Up };
 					mNormals.reserve(vertices->Count);
 					for (size_t i = 0; i < vertices->Count; ++i) {
@@ -193,13 +217,10 @@ namespace Model {
 					}
 				}
 
-				static constexpr std::pair<std::string_view, std::string_view> Names[] = {
-					{ "s", "t" }, { "u", "v" }, { "tx", "ty" }, { "texture_u", "texture_v" }
-				};
-				for (const auto& [first, second] : Names) {
-					const PlyProperty* u = FindScalar(*vertices, first);
-					const PlyProperty* v = FindScalar(*vertices, second);
-					if (!u || !v) continue;
+				for (const auto& names : CoordinateNames) {
+					const auto found = FindScalars(*vertices, names);
+					if (!found) continue;
+					const auto [u, v] = *found;
 					mCoordinates.reserve(vertices->Count);
 					for (size_t i = 0; i < vertices->Count; ++i) {
 						mCoordinates.emplace_back(FiniteOrZero(u->Values[i]), FiniteOrZero(v->Values[i]));
@@ -235,7 +256,7 @@ namespace Model {
 				if (!faces || faces->Count == 0) return;
 				mHasFaces = true;
 				const PlyProperty& indices = IndexList(*faces);
-				const PlyProperty* coordinates = FindList(*faces, "texcoord");
+				const PlyProperty* coordinates = FindList(*faces, FaceCoordinatesName);
 				std::vector<CoreEngine::ColorRGBA> colors = ReadColors(*faces);
 				if (!colors.empty() && !mColors.empty()) {
 					mResult->Warn("the vertices already have colors: the face colors are not read");
@@ -381,6 +402,12 @@ namespace Model {
 				const auto write = [&](size_t at, const Corner& corner, const glm::vec3& normal) {
 					data.Positions[at] = mPositions[corner.Vertex];
 					data.Normals[at] = normal;
+					if (corner.Coordinates && !mCoordinates.empty()
+						&& *corner.Coordinates != mCoordinates[corner.Vertex]) {
+						mResult->Warn(
+							"the faces have their own texture coordinates: the differing texture coordinates of the vertices are not read"
+						);
+					}
 					if (hasCoordinates) {
 						data.TextureCoordinates[at] = corner.Coordinates.value_or(
 							mCoordinates.empty() ? glm::vec2(0.0f) : mCoordinates[corner.Vertex]
@@ -512,7 +539,7 @@ namespace Model {
 		try {
 			const std::filesystem::path path = PathFromUtf8(file);
 			const std::vector<std::byte> bytes = ReadFileBytes(path);
-			const PlyDocument document = PlyReader::Read(bytes);
+			const PlyDocument document = PlyReader::Read(bytes, IsImportedProperty);
 			ImportedMesh mesh;
 			auto result = SceneBuilder(document).Build(mesh);
 			if (!mesh.Data.IsEmpty()) {

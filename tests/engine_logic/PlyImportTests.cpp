@@ -477,6 +477,97 @@ static void TestPlyImportShapes()
     std::cout << "  -> PLY shapes PASS!\n";
 }
 
+// Số mà chương trình khác ghi (MSVC cũ in NaN là "1.#QNAN") không làm cả file bị từ chối.
+static void TestPlyImportUnusualNumbers()
+{
+    const std::string elements =
+        "element vertex 4\nproperty float x\nproperty float y\nproperty float z\n"
+        "element face 2\nproperty list uchar int vertex_indices\n";
+    for (const char* value : {"1.#QNAN", "-1.#IND", "1.#QNAN0", "-1.#IND00", "1.#INF", "-1.#INF00", "1e400", "-1e400"})
+    {
+        // Đỉnh thứ tư không hữu hạn: chỉ mặt dùng nó bị bỏ.
+        const std::string rows = "0 0 0\n1 0 0\n0 1 0\n" + std::string(value) + " 1 0\n3 0 1 2\n3 0 2 3\n";
+        const auto scene = ImportPly(Ply("ascii", elements, rows));
+        assert(OnlyMesh(scene).Data.Indices.size() == 3 && HasWarning(*scene, "not a finite number"));
+    }
+    const Model::PlyDocument tiny =
+        ReadPly(Ply("ascii", "element vertex 1\nproperty double x\nproperty double y\n", "1e-400 -0.5e-400\n"));
+    assert(tiny.Elements[0].Find("x")->Values[0] == 0.0 && tiny.Elements[0].Find("y")->Values[0] == 0.0);
+    for (const char* junk : {"1.#QNAX", "#QNAN", "1e400x", "1.#"})
+    {
+        assert(IsPlyRefused(Ply("ascii", "element vertex 1\nproperty float x\n", std::string(junk) + "\n")));
+    }
+    std::cout << "  -> PLY unusual numbers PASS!\n";
+}
+
+// Bộ normal hay UV thiếu một thành phần, và UV theo đỉnh bị UV theo mặt thay, đều được nêu.
+static void TestPlyImportDroppedData()
+{
+    const auto halfNormal = ImportPly(Ply(
+        "ascii",
+        SquareElements("property float nx\nproperty float ny\n", "", false),
+        SquareVertices({"0 1", "0 1", "0 1", "0 1"}, false) + SquareFaces
+    ));
+    assert(HasWarning(*halfNormal, "nx, ny"));
+    const auto halfUv = ImportPly(
+        Ply("ascii", SquareElements("property float s\n"), SquareVertices({"0", "1", "1", "0"}) + SquareFaces)
+    );
+    assert(HasWarning(*halfUv, "not read: s") && OnlyMesh(halfUv).Data.TextureCoordinates.empty());
+
+    const std::string elements =
+        SquareElements("property float s\nproperty float t\n", "property list uchar float texcoord\n", false, 1);
+    const std::array<std::string, 4> uv{"0 0", "1 0", "1 1", "0 1"};
+    const auto same = ImportPly(Ply("ascii", elements, SquareVertices(uv, false) + "3 0 1 2 6 0 0 1 0 1 1\n"));
+    assert(!HasWarning(*same, "texture coordinates of the vertices"));
+    const auto other = ImportPly(Ply("ascii", elements, SquareVertices(uv, false) + "3 0 1 2 6 0 0 0.5 0 0.5 0.5\n"));
+    assert(HasWarning(*other, "texture coordinates of the vertices"));
+    std::cout << "  -> PLY dropped data PASS!\n";
+}
+
+// Giá trị của thuộc tính không dùng đến không được lưu (Gaussian splat có hàng chục thuộc tính mỗi điểm).
+static void TestPlyImportSkippedValues()
+{
+    const Model::PlyPropertyFilter onlyPositions = [](std::string_view element, std::string_view property) {
+        return element == "vertex" && (property == "x" || property == "y" || property == "z");
+    };
+    const std::string elements =
+        "element vertex 2\nproperty float x\nproperty float f_dc_0\nproperty list uchar uchar extra\n"
+        "property float y\nproperty float z\nelement edge 1\nproperty int vertex1\n";
+    std::string binary;
+    for (const float first : {1.0f, 4.0f})
+    {
+        Append(binary, first, false);
+        Append(binary, 9.0f, false);
+        Append(binary, std::uint8_t{2}, false);
+        Append(binary, std::uint16_t{0x0707}, false);
+        Append(binary, first + 1.0f, false);
+        Append(binary, first + 2.0f, false);
+    }
+    Append(binary, std::int32_t{5}, false);
+    for (const std::string& bytes :
+         {Ply("binary_little_endian", elements, binary),
+          Ply("ascii", elements, "1 junk 2 a b 2 3\n4 9 2 7 7 5 6\n5\n")})
+    {
+        const Model::PlyDocument document =
+            Model::PlyReader::Read(std::as_bytes(std::span(bytes.data(), bytes.size())), onlyPositions);
+        const Model::PlyElement& vertex = document.Elements[0];
+        assert(document.Warnings.empty() && vertex.Properties.size() == 5);
+        assert(vertex.Find("x")->Values == (std::vector<double>{1, 4}));
+        assert(vertex.Find("y")->Values == (std::vector<double>{2, 5}));
+        assert(vertex.Find("z")->Values == (std::vector<double>{3, 6}));
+        assert(vertex.Find("f_dc_0")->Values.empty() && vertex.Find("extra")->Values.empty());
+        assert(document.Elements[1].Find("vertex1")->Values.empty());
+    }
+    // Importer không lưu cột lạ, nên chữ trong đó không làm hỏng file.
+    const auto splat = ImportPly(Ply(
+        "ascii",
+        "element vertex 1\nproperty float x\nproperty float y\nproperty float z\nproperty float f_dc_0\n",
+        "0 0 0 junk\n"
+    ));
+    assert(splat && HasWarning(*splat, "f_dc_0") && HasWarning(*splat, "point cloud"));
+    std::cout << "  -> PLY skipped values PASS!\n";
+}
+
 static void TestPlyImportTextureFile()
 {
     const std::string uvProperties = "property float s\nproperty float t\n";
@@ -656,5 +747,8 @@ std::vector<TestCase> GetPlyImportTests()
         {"PlyImportOwnHeader", TestPlyImportOwnHeader},
         {"PlyImportFactory", TestPlyImportFactory},
         {"PlyImportSampleFiles", TestPlyImportSampleFiles},
+        {"PlyImportUnusualNumbers", TestPlyImportUnusualNumbers},
+        {"PlyImportDroppedData", TestPlyImportDroppedData},
+        {"PlyImportSkippedValues", TestPlyImportSkippedValues},
     };
 }

@@ -58,10 +58,37 @@ namespace Model {
 			throw PlyError(std::format("the type '{}' is not known", name.substr(0, 32)));
 		}
 
+		// Như ParseNumber, nhưng số mà chương trình khác ghi không làm cả file bị từ chối: ngoài khoảng của double thành
+		// vô cực hay 0, và "1.#QNAN", "-1.#IND", "1.#INF" (cách MSVC cũ in NaN và vô cực).
+		std::optional<double> ParsePlyNumber(std::string_view word) {
+			if (const std::optional<double> value = ParseNumber(word)) return value;
+			const std::string_view digits = word.starts_with('+') ? word.substr(1) : word;
+			const bool isNegative = digits.starts_with('-');
+			const std::string_view magnitude = digits.substr(isNegative ? 1 : 0);
+			const double infinity = std::numeric_limits<double>::infinity();
+			if (magnitude.starts_with("1.#")) {
+				std::string_view kind = magnitude.substr(3);
+				while (kind.ends_with('0')) kind.remove_suffix(1);
+				if (kind == "INF") return isNegative ? -infinity : infinity;
+				if (kind == "IND" || kind == "QNAN" || kind == "SNAN") return std::numeric_limits<double>::quiet_NaN();
+				return std::nullopt;
+			}
+			double value = 0.0;
+			const auto [end, error] = std::from_chars(digits.data(), digits.data() + digits.size(), value);
+			if (error != std::errc::result_out_of_range || end != digits.data() + digits.size()) return std::nullopt;
+			const size_t exponent = magnitude.find_first_of("eE");
+			const bool isTiny = exponent != std::string_view::npos
+				? magnitude.substr(exponent + 1).starts_with('-')
+				: magnitude.starts_with("0.");
+			if (isTiny) return 0.0;
+			return isNegative ? -infinity : infinity;
+		}
+
 		class Parser {
 		public:
-			explicit Parser(std::string_view bytes)
-				: mText(bytes) {}
+			Parser(std::string_view bytes, const PlyPropertyFilter& isWanted)
+				: mText(bytes)
+				, mIsWanted(isWanted) {}
 
 			PlyDocument Read() {
 				ReadHeader();
@@ -176,9 +203,14 @@ namespace Model {
 			}
 
 			void ReadElement(PlyElement& element) {
+				std::vector<bool> isKept;
+				isKept.reserve(element.Properties.size());
+				for (const PlyProperty& property : element.Properties) {
+					isKept.push_back(!mIsWanted || mIsWanted(element.Name, property.Name));
+				}
 				if (element.Count == 0) {
-					for (PlyProperty& property : element.Properties) {
-						if (property.CountType) property.Offsets.push_back(0);
+					for (size_t p = 0; p < element.Properties.size(); ++p) {
+						if (isKept[p] && element.Properties[p].CountType) element.Properties[p].Offsets.push_back(0);
 					}
 					return;
 				}
@@ -187,7 +219,9 @@ namespace Model {
 					|| element.Count > (mText.size() - mPosition + 1) / std::max<size_t>(MinimumSize(element), 1)) {
 					throw PlyError("the file is too short for element '" + element.Name + "'");
 				}
-				for (PlyProperty& property : element.Properties) {
+				for (size_t p = 0; p < element.Properties.size(); ++p) {
+					PlyProperty& property = element.Properties[p];
+					if (!isKept[p]) continue;
 					if (property.CountType) {
 						property.Offsets.reserve(element.Count + 1);
 						property.Offsets.push_back(0);
@@ -196,8 +230,8 @@ namespace Model {
 					}
 				}
 				for (size_t i = 0; i < element.Count; ++i) {
-					if (mResult.Format == PlyFormat::Ascii) ReadAsciiItem(element);
-					else ReadBinaryItem(element);
+					if (mResult.Format == PlyFormat::Ascii) ReadAsciiItem(element, isKept);
+					else ReadBinaryItem(element, isKept);
 				}
 			}
 
@@ -226,20 +260,30 @@ namespace Model {
 			static double ReadAsciiValue(std::string_view& line, PlyType type) {
 				const std::string_view word = NextWord(line);
 				if (word.empty()) throw PlyError("a line has too few values");
-				const std::optional<double> value = ParseNumber(word);
+				const std::optional<double> value = ParsePlyNumber(word);
 				if (!value) throw PlyError(std::format("'{}' is not a number", word.substr(0, 32)));
 				// Cùng giá trị như đọc từ file nhị phân.
 				return type == PlyType::Float32 ? static_cast<double>(NarrowToFloat(*value)) : *value;
 			}
 
-			void ReadAsciiItem(PlyElement& element) {
+			static void SkipAsciiValue(std::string_view& line) {
+				if (NextWord(line).empty()) throw PlyError("a line has too few values");
+			}
+
+			void ReadAsciiItem(PlyElement& element, const std::vector<bool>& isKept) {
 				std::string_view line = NextDataLine();
-				for (PlyProperty& property : element.Properties) {
+				for (size_t p = 0; p < element.Properties.size(); ++p) {
+					PlyProperty& property = element.Properties[p];
 					if (!property.CountType) {
-						property.Values.push_back(ReadAsciiValue(line, property.Type));
+						if (isKept[p]) property.Values.push_back(ReadAsciiValue(line, property.Type));
+						else SkipAsciiValue(line);
 						continue;
 					}
 					const size_t length = ListLength(property, ReadAsciiValue(line, *property.CountType));
+					if (!isKept[p]) {
+						for (size_t i = 0; i < length; ++i) SkipAsciiValue(line);
+						continue;
+					}
 					for (size_t i = 0; i < length; ++i) {
 						property.Values.push_back(ReadAsciiValue(line, property.Type));
 					}
@@ -273,15 +317,26 @@ namespace Model {
 				throw PlyError("a property has no type");
 			}
 
-			void ReadBinaryItem(PlyElement& element) {
-				for (PlyProperty& property : element.Properties) {
+			void Skip(size_t size) {
+				if (mText.size() - mPosition < size) throw PlyError("the file ends before the last element");
+				mPosition += size;
+			}
+
+			void ReadBinaryItem(PlyElement& element, const std::vector<bool>& isKept) {
+				for (size_t p = 0; p < element.Properties.size(); ++p) {
+					PlyProperty& property = element.Properties[p];
 					if (!property.CountType) {
-						property.Values.push_back(ReadBinaryValue(property.Type));
+						if (isKept[p]) property.Values.push_back(ReadBinaryValue(property.Type));
+						else Skip(PlyTypeSize(property.Type));
 						continue;
 					}
 					const size_t length = ListLength(property, ReadBinaryValue(*property.CountType));
 					if (length > (mText.size() - mPosition) / PlyTypeSize(property.Type)) {
 						throw PlyError("list '" + property.Name + "' is longer than the file");
+					}
+					if (!isKept[p]) {
+						Skip(length * PlyTypeSize(property.Type));
+						continue;
 					}
 					for (size_t i = 0; i < length; ++i) {
 						property.Values.push_back(ReadBinaryValue(property.Type));
@@ -291,13 +346,14 @@ namespace Model {
 			}
 
 			std::string_view mText;
+			const PlyPropertyFilter& mIsWanted;
 			size_t mPosition = 0;
 			bool mIsCarriageReturnOnly = false;
 			PlyDocument mResult;
 		};
 	}
 
-	PlyDocument PlyReader::Read(std::span<const std::byte> bytes) {
-		return Parser({ reinterpret_cast<const char*>(bytes.data()), bytes.size() }).Read();
+	PlyDocument PlyReader::Read(std::span<const std::byte> bytes, const PlyPropertyFilter& isWanted) {
+		return Parser({ reinterpret_cast<const char*>(bytes.data()), bytes.size() }, isWanted).Read();
 	}
 }
