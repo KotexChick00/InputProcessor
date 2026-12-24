@@ -149,6 +149,8 @@
     <ClCompile Include="$(IPRoot)Domain\Model\Formats\ImageFile.cpp" />
     <ClCompile Include="$(IPRoot)Domain\Model\Formats\MeshFlattener.cpp" />
     <ClCompile Include="$(IPRoot)Domain\Model\Formats\MetallicRoughnessPacker.cpp" />
+    <ClCompile Include="$(IPRoot)Domain\Model\Formats\Obj\MtlReader.cpp" />
+    <ClCompile Include="$(IPRoot)Domain\Model\Formats\Obj\ObjReader.cpp" />
     <ClCompile Include="$(IPRoot)Domain\Model\Formats\PendingFiles.cpp" />
     <ClCompile Include="$(IPRoot)Domain\Model\Formats\Ply\PlyReader.cpp" />
     <ClCompile Include="$(IPRoot)Domain\Model\Formats\Ply\PlySceneExporter.cpp" />
@@ -363,6 +365,11 @@
     <ClInclude Include="$(IPRoot)Domain\Model\Formats\MeshExportOptions.hpp" />
     <ClInclude Include="$(IPRoot)Domain\Model\Formats\MeshFlattener.hpp" />
     <ClInclude Include="$(IPRoot)Domain\Model\Formats\MetallicRoughnessPacker.hpp" />
+    <ClInclude Include="$(IPRoot)Domain\Model\Formats\Obj\MtlReader.hpp" />
+    <ClInclude Include="$(IPRoot)Domain\Model\Formats\Obj\ObjDocument.hpp" />
+    <ClInclude Include="$(IPRoot)Domain\Model\Formats\Obj\ObjError.hpp" />
+    <ClInclude Include="$(IPRoot)Domain\Model\Formats\Obj\ObjReader.hpp" />
+    <ClInclude Include="$(IPRoot)Domain\Model\Formats\Obj\ObjText.hpp" />
     <ClInclude Include="$(IPRoot)Domain\Model\Formats\PendingFiles.hpp" />
     <ClInclude Include="$(IPRoot)Domain\Model\Formats\Ply\PlyDocument.hpp" />
     <ClInclude Include="$(IPRoot)Domain\Model\Formats\Ply\PlyError.hpp" />

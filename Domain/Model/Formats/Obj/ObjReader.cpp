@@ -1,0 +1,250 @@
+#include <Model/Formats/AsciiNumber.hpp>
+#include <Model/Formats/Obj/ObjError.hpp>
+#include <Model/Formats/Obj/ObjReader.hpp>
+#include <Model/Formats/Obj/ObjText.hpp>
+
+#include <algorithm>
+#include <array>
+#include <charconv>
+#include <cmath>
+#include <format>
+#include <limits>
+#include <unordered_map>
+
+namespace Model {
+	namespace {
+		// Giới hạn số phần tử, theo kiểu của chỉ số trong ObjCorner và ObjFace.
+		constexpr size_t MaxPositions = std::numeric_limits<std::uint32_t>::max();
+		constexpr size_t MaxAttributes = std::numeric_limits<std::int32_t>::max(); // vt và vn
+
+		// Danh sách tên của o, g hay usemtl.
+		class Names {
+		public:
+			explicit Names(std::vector<std::string>& list)
+				: mList(list) {}
+
+			// 0 khi tên rỗng.
+			std::uint32_t IndexOf(std::string_view name) {
+				if (name.empty()) return 0;
+				const auto [at, isNew] =
+					mIndices.try_emplace(std::string(name), static_cast<std::uint32_t>(mList.size()));
+				if (isNew) mList.emplace_back(name);
+				return at->second;
+			}
+
+		private:
+			std::vector<std::string>& mList;
+			std::unordered_map<std::string, std::uint32_t> mIndices;
+		};
+
+		class Parser {
+		public:
+			ObjDocument Read(std::span<const std::byte> bytes) {
+				if (std::ranges::find(bytes, std::byte{ 0 }) != bytes.end()) {
+					throw ObjError("it is not a text file");
+				}
+				ObjLines lines(bytes);
+				std::string_view line;
+				while (lines.Next(line)) ReadLine(line);
+
+				if (mResult.Positions.empty()) throw ObjError("it has no vertex");
+				if (mHighestPosition > mResult.Positions.size() || mHighestCoordinate > mResult.Coordinates.size()
+					|| mHighestNormal > mResult.Normals.size()) {
+					throw ObjError("a face uses an index that the file does not have");
+				}
+				return std::move(mResult);
+			}
+
+		private:
+			void Warn(std::string message) { AddObjWarning(mResult.Warnings, std::move(message)); }
+
+			void ReadLine(std::string_view rest) {
+				const std::string_view keyword = NextObjWord(rest);
+				if (keyword.empty()) return;
+				if (keyword == "v") {
+					ReadPosition(rest);
+				} else if (keyword == "vt") {
+					ReadCoordinate(rest);
+				} else if (keyword == "vn") {
+					ReadNormal(rest);
+				} else if (keyword == "f") {
+					ReadFace(rest);
+				} else if (keyword == "o") {
+					mObject = mObjects.IndexOf(TrimObjText(rest));
+					mResult.HasObjects |= mObject != 0;
+				} else if (keyword == "g") {
+					mGroup = mGroups.IndexOf(TrimObjText(rest));
+					mResult.HasGroups |= mGroup != 0;
+				} else if (keyword == "usemtl") {
+					mMaterial = mMaterials.IndexOf(TrimObjText(rest));
+				} else if (keyword == "s") {
+					ReadSmoothing(rest);
+				} else if (keyword == "mtllib") {
+					const std::string_view library = TrimObjText(rest);
+					if (!library.empty()) mResult.Libraries.emplace_back(library);
+				} else if (keyword == "call" || keyword == "csh") {
+					Warn(std::format("'{}' lines are never run", keyword));
+				} else {
+					Warn(std::format("'{}' lines are not read", QuoteObjText(keyword)));
+				}
+			}
+
+			// Các số của một dòng v, vt hay vn: N số đầu vào values, trả về số lượng có trên dòng.
+			template <size_t N>
+			static size_t ReadNumbers(std::string_view rest, std::array<float, N>& values) {
+				size_t count = 0;
+				for (std::string_view word = NextObjWord(rest); !word.empty(); word = NextObjWord(rest)) {
+					const std::optional<double> number = ParseNumber(word);
+					if (!number) throw ObjError(std::format("'{}' is not a number", QuoteObjText(word)));
+					if (count < N) values[count] = NarrowToFloat(*number);
+					++count;
+				}
+				return count;
+			}
+
+			template <class T> static void CheckRoom(const std::vector<T>& list, size_t limit) {
+				if (list.size() >= limit) throw ObjError("the file has too many elements");
+			}
+
+			void ReadPosition(std::string_view rest) {
+				std::array<float, 6> values{};
+				const size_t count = ReadNumbers(rest, values);
+				if (count < 3) throw ObjError("a 'v' line has too few numbers");
+				if (count == 4 && values[3] != 1.0f) Warn("the weight of a vertex is not applied");
+				if (count == 5 || count > 6) Warn("extra values on a 'v' line are skipped");
+				CheckRoom(mResult.Positions, MaxPositions);
+				mResult.Positions.emplace_back(values[0], values[1], values[2]);
+
+				const bool isColored = count >= 6;
+				if (!isColored && mResult.Colors.empty()) return;
+				glm::vec3 color(1.0f);
+				if (isColored) {
+					for (int i = 0; i < 3; ++i) {
+						const float channel = values[3 + i];
+						if (std::isnan(channel)) Warn("a vertex color that is not a number is read as white");
+						else color[i] = std::clamp(channel, 0.0f, 1.0f);
+					}
+				}
+				// Đỉnh có màu đầu tiên: các đỉnh trước nó là trắng.
+				mResult.Colors.resize(mResult.Positions.size() - 1, glm::vec3(1.0f));
+				mResult.IsColored.resize(mResult.Positions.size() - 1, false);
+				mResult.Colors.push_back(color);
+				mResult.IsColored.push_back(isColored);
+			}
+
+			void ReadCoordinate(std::string_view rest) {
+				std::array<float, 3> values{};
+				const size_t count = ReadNumbers(rest, values);
+				if (count < 1) throw ObjError("a 'vt' line has no number");
+				if (count > 3) Warn("extra values on a 'vt' line are skipped");
+				CheckRoom(mResult.Coordinates, MaxAttributes);
+				mResult.Coordinates.emplace_back(values[0], values[1]);
+			}
+
+			void ReadNormal(std::string_view rest) {
+				std::array<float, 3> values{};
+				const size_t count = ReadNumbers(rest, values);
+				if (count < 3) throw ObjError("a 'vn' line has too few numbers");
+				if (count > 3) Warn("extra values on a 'vn' line are skipped");
+				CheckRoom(mResult.Normals, MaxAttributes);
+				mResult.Normals.emplace_back(values[0], values[1], values[2]);
+			}
+
+			// Chỉ số của file (từ 1, số âm tính từ cuối danh sách đang có count phần tử) thành chỉ số từ 0. Số dương có
+			// thể trỏ tới phần tử khai báo sau: highest giữ số lớn nhất để kiểm khi đọc xong.
+			static size_t ReadIndex(std::string_view text, size_t count, size_t limit, size_t& highest) {
+				const std::string_view digits = text.starts_with('+') ? text.substr(1) : text;
+				std::int64_t index = 0;
+				const auto [end, error] = std::from_chars(digits.data(), digits.data() + digits.size(), index);
+				if (error != std::errc() || end != digits.data() + digits.size() || index == 0) {
+					throw ObjError(std::format("'{}' is not an index", QuoteObjText(text)));
+				}
+				if (index < 0) {
+					if (index < -static_cast<std::int64_t>(count)) {
+						throw ObjError("a face uses an index before the start of the list");
+					}
+					return count - static_cast<size_t>(-index);
+				}
+				if (static_cast<std::uint64_t>(index) > limit) {
+					throw ObjError("a face uses an index that the file does not have");
+				}
+				highest = std::max(highest, static_cast<size_t>(index));
+				return static_cast<size_t>(index) - 1;
+			}
+
+			// v, v/vt, v//vn hoặc v/vt/vn.
+			ObjCorner ReadCorner(std::string_view word) {
+				const size_t first = word.find('/');
+				const size_t second = first == std::string_view::npos ? first : word.find('/', first + 1);
+				if (second != std::string_view::npos && word.find('/', second + 1) != std::string_view::npos) {
+					throw ObjError("a corner of a face has too many '/'");
+				}
+				ObjCorner corner;
+				corner.Position = static_cast<std::uint32_t>(
+					ReadIndex(word.substr(0, first), mResult.Positions.size(), MaxPositions, mHighestPosition)
+				);
+				if (first == std::string_view::npos) return corner;
+				const std::string_view coordinate = word.substr(first + 1, second - first - 1);
+				if (!coordinate.empty()) {
+					corner.Coordinate = static_cast<std::int32_t>(
+						ReadIndex(coordinate, mResult.Coordinates.size(), MaxAttributes, mHighestCoordinate)
+					);
+				}
+				if (second == std::string_view::npos) return corner;
+				const std::string_view normal = word.substr(second + 1);
+				if (!normal.empty()) {
+					corner.Normal = static_cast<std::int32_t>(
+						ReadIndex(normal, mResult.Normals.size(), MaxAttributes, mHighestNormal)
+					);
+				}
+				return corner;
+			}
+
+			void ReadFace(std::string_view rest) {
+				ObjFace face;
+				face.First = static_cast<std::uint32_t>(mResult.Corners.size());
+				face.Object = mObject;
+				face.Group = mGroup;
+				face.Material = mMaterial;
+				face.Smoothing = mSmoothing;
+				for (std::string_view word = NextObjWord(rest); !word.empty(); word = NextObjWord(rest)) {
+					CheckRoom(mResult.Corners, MaxPositions);
+					mResult.Corners.push_back(ReadCorner(word));
+				}
+				face.Count = static_cast<std::uint32_t>(mResult.Corners.size()) - face.First;
+				CheckRoom(mResult.Faces, MaxPositions);
+				mResult.Faces.push_back(face);
+			}
+
+			void ReadSmoothing(std::string_view rest) {
+				const std::string_view word = NextObjWord(rest);
+				mSmoothing = 0;
+				if (word == "off") return;
+				std::uint32_t group = 0;
+				const auto [end, error] = std::from_chars(word.data(), word.data() + word.size(), group);
+				if (error != std::errc() || end != word.data() + word.size()) {
+					Warn("an 's' line that is not a number or 'off' is read as 'off'");
+					return;
+				}
+				mSmoothing = group;
+			}
+
+			ObjDocument mResult;
+			Names mObjects{ mResult.Objects };
+			Names mGroups{ mResult.Groups };
+			Names mMaterials{ mResult.Materials };
+			std::uint32_t mObject = 0;
+			std::uint32_t mGroup = 0;
+			std::uint32_t mMaterial = 0;
+			std::uint32_t mSmoothing = 0;
+			// Chỉ số dương lớn nhất mà các mặt dùng.
+			size_t mHighestPosition = 0;
+			size_t mHighestCoordinate = 0;
+			size_t mHighestNormal = 0;
+		};
+	}
+
+	ObjDocument ObjReader::Read(std::span<const std::byte> bytes) {
+		return Parser().Read(bytes);
+	}
+}

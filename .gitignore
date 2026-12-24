@@ -375,3 +375,6 @@ assets/tests/test_engine_logic
 # Model mẫu OBJ của test nằm trong thư mục tên obj, không phải thư mục build
 !tests/assets/models/obj/
 !tests/assets/models/obj/*.obj
+
+# Mã đọc và ghi OBJ cũng vậy
+!Domain/Model/Formats/Obj/
