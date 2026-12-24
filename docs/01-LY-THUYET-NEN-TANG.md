@@ -281,9 +281,9 @@ Mỗi đỉnh mang tọa độ texture `(u, v)` ∈ [0,1]² chỉ ra điểm c�
 - OpenGL coi gốc ảnh ở **dưới-trái**.
 - Ảnh PNG/JPG lưu từ **trên xuống**.
 - glTF đặt gốc UV ở **trên-trái**.
-- Assimp thống nhất về **dưới-trái**; importer glTF của nó đã **lật V** cho ta.
+- OBJ và PLY đặt gốc ở **dưới-trái**, như OpenGL. Assimp cũng thống nhất về **dưới-trái**.
 
-Hai chỗ lật có sẵn trong pipeline: importer (`GltfMeshReader` cho glTF; Assimp cho định dạng khác đã trả về gốc dưới-trái) và `OpenglTexture::FromFile` (lật ảnh khi nạp bằng stb). Cộng lại là đã đúng. Nếu importer của ta còn bật `aiProcess_FlipUVs` thì lật **lần thứ ba** → ảnh đảo ngược, thân sói đen. Vì thế `AssimpSceneImporter` **không** dùng `FlipUVs`; quy tắc này nằm trong CLAUDE.md và được test bảo vệ (`SceneImportTextureCoordinates`).
+Hai chỗ lật có sẵn trong pipeline: importer (`GltfMeshReader` lật V của glTF; `ObjSceneImporter` và `PlySceneImporter` giữ nguyên; Assimp, cho các định dạng còn lại, đã trả về gốc dưới-trái) và `OpenglTexture::FromFile` (lật ảnh khi nạp bằng stb). Cộng lại là đã đúng. Nếu importer của ta còn bật `aiProcess_FlipUVs` thì lật **lần thứ ba** → ảnh đảo ngược, thân sói đen. Vì thế `AssimpSceneImporter` **không** dùng `FlipUVs`; quy tắc này nằm trong CLAUDE.md và được test bảo vệ (`SceneImportTextureCoordinates`).
 
 ### Tìm file texture
 
@@ -335,12 +335,15 @@ Pipeline nhập model (`Domain/Model/`):
 
 ```
 file .gltf/.glb → GltfReader → GltfDocument → GltfSceneImporter ┐
+file .obj       → ObjReader  → ObjDocument  → ObjSceneImporter  ┤
+file .ply       → PlyReader  → PlyDocument  → PlySceneImporter  ┤
+file .stl       → StlReader  → StlDocument  → StlSceneImporter  ┤
 file khác       → Assimp → aiScene → AssimpSceneImporter        ┤
   → ImportedScene (dữ liệu trung gian, không phụ thuộc engine)
   → ModelNodeBuilder → cây Node (Transform + Mesh + MeshMaterial + đèn)
 ```
 
-Tách `ImportedScene` ra giữa có lý do: importer (phụ thuộc Assimp hoặc RapidJSON) và builder (phụ thuộc ECS) không biết nhau; dễ test từng bước, và hai importer dùng chung mọi bước phía sau.
+Tách `ImportedScene` ra giữa có lý do: importer (phụ thuộc định dạng file, và Assimp hoặc RapidJSON) và builder (phụ thuộc ECS) không biết nhau; dễ test từng bước, và mọi importer dùng chung mọi bước phía sau.
 
 - **Giữ nguyên cây node**: transform cục bộ của file được giữ (`ImportedNode`), **không** nướng vào đỉnh. Nhờ vậy Editor cho phép di chuyển từng bộ phận.
 - **Phân rã ma trận**: ma trận 4×4 của node được tách thành TRS. Nếu file có shear mà TRS không biểu diễn được, `HasShear = true` và shear bị bỏ.

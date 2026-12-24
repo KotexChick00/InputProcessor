@@ -24,7 +24,7 @@ Không làm:
 
 Không được xảy ra:
 
-- File OBJ đang mở được nay không mở được, trừ file hỏng nêu ở mục "Đọc".
+- File OBJ đang mở được nay không mở được, trừ file hỏng nêu ở mục "Đọc" (kể cả file có nhiều vật liệu hơn giới hạn entity).
 - Ghi lỗi làm mất file cũ.
 - Một thứ trong cảnh bị bỏ khi ghi, hoặc một thứ trong file bị bỏ khi đọc, mà không có cảnh báo. Ngoại lệ khi đọc, bỏ im lặng: comment; `Ka`, `map_Ka`, `map_Ns`, `disp`, `refl` (luật "Model importers" đã nêu); `Ni`, `Tf`, `illum`, `sharpness`; tùy chọn `-blendu`, `-blendv`, `-cc`, `-boost`, `-texres`.
 
@@ -69,6 +69,7 @@ Blender đọc `bump` và `map_Bump` làm normal map ([`obj_import_file_reader.c
 | `Domain/Model/Formats/Obj/MtlReader.{hpp,cpp}` | byte → danh sách vật liệu thô và tùy chọn texture |
 | `Domain/Model/Formats/Obj/ObjWriter.{hpp,cpp}` | `ObjDocument` và vật liệu → chữ của `.obj`, `.mtl` |
 | `Domain/Model/Formats/Obj/ObjSceneImporter.{hpp,cpp}` | `ISceneImporter` |
+| `Domain/Model/Formats/Obj/ObjMaterialBuilder.{hpp,cpp}` | `mtllib`, `usemtl` → `ImportedMaterial` |
 | `Domain/Model/Formats/Obj/ObjSceneExporter.{hpp,cpp}` | `ISceneExporter` |
 | `Domain/Model/Formats/MetallicRoughnessPacker.{hpp,cpp}` | chuyển từ `Fallback/Assimp/`; thêm chiều ngược lại: tách ảnh đã ghép thành hai ảnh xám |
 | `Domain/Model/Formats/ImageFile.{hpp,cpp}` | chuyển từ `Gltf/GltfImageFile`; ném `FileError` thay cho `GltfError` |
@@ -97,17 +98,19 @@ Sửa:
 - `f`: `v`, `v/vt`, `v//vn`, `v/vt/vn`. Chỉ số từ 1; số âm tính từ cuối danh sách tại dòng đó. Chỉ số dương được trỏ tới phần tử khai báo sau, miễn là có trong file. Chỉ số `vt` hay `vn` không trỏ tới phần tử nào (0, ngoài khoảng, số âm quá đầu danh sách) được đọc như góc không ghi nó; cả file một cảnh báo.
 - `p`, `l`, đường và mặt cong: không đọc, có cảnh báo.
 - `call`, `csh`: không bao giờ thực hiện, có cảnh báo.
-- Từ khóa lạ: bỏ, cảnh báo một lần cho mỗi từ khóa.
+- Chữ thừa sau `s <n>` hay `s off`: bỏ, cảnh báo.
+- Từ khóa lạ: bỏ, cảnh báo một lần cho mỗi từ khóa. Chữ của file đưa vào cảnh báo giữ UTF-8 (byte khác đọc theo Latin-1), tối đa 32 byte, ký tự điều khiển thành `?`.
 
 Từ chối file khi:
 
-- Không có đỉnh nào.
-- Có byte NUL (file nhị phân hoặc UTF-16).
-- Dòng `v`, `vt`, `vn` thiếu số hoặc có chỗ không phải số.
-- Chỉ số đỉnh bằng 0 hoặc ngoài khoảng; chỉ số của `v`, `vt` hay `vn` không phải số nguyên.
+- Không có đỉnh nào đọc được.
+- Có byte NUL (file nhị phân hoặc UTF-16); byte NUL ở cuối file thì được bỏ qua.
+- Dòng `vt`, `vn` thiếu số hoặc có chỗ không phải số. Dòng `v` như vậy không từ chối file: nó giữ chỗ trong danh sách là một đỉnh không hữu hạn, có cảnh báo, và mặt dùng nó bị bỏ.
+- Chỉ số đỉnh bằng 0 hoặc ngoài khoảng; chỉ số của `v`, `vt` hay `vn` không phải số nguyên (`+-1` không phải số nguyên).
+- Cần nhiều entity hơn `maxEntities` kể cả khi đã gộp một node.
 - Hơn `UINT32_MAX` phần tử hoặc chỉ số.
 
-Đỉnh có tọa độ NaN hoặc vô cực: bỏ các mặt dùng nó, cảnh báo; không còn mặt nào thì từ chối. File có đỉnh mà không có mặt nào (đám mây điểm): mở được, một node không có mesh, cảnh báo.
+Đỉnh có tọa độ NaN hoặc vô cực: bỏ các mặt dùng nó, cảnh báo; không còn mặt nào thì từ chối. File có đỉnh mà không có mặt nào (đám mây điểm), hoặc chỉ có mặt dưới 3 đỉnh: mở được, một node không có mesh, cảnh báo.
 
 ### Node và mesh
 
@@ -116,12 +119,12 @@ Từ chối file khi:
 - Có node đặt tên: node gốc mang tên file (không đuôi), các node đó là con; mặt nằm trước tên đầu tiên thuộc node gốc. Không có: một node gốc giữ mọi mesh.
 - Trong một node, mỗi vật liệu là một mesh, theo thứ tự dùng lần đầu; mesh mang tên vật liệu. `usemtl` còn hiệu lực qua `o` và `g`.
 - Trong một mesh, hai góc dùng chung đỉnh khi cùng `v`, `vt` và normal: cùng `vn`, hoặc cùng nhóm làm mượt. Góc của mặt có normal phẳng không gộp với mặt khác.
-- Cảnh cần nhiều entity hơn `maxEntities`: gộp thành một node, mỗi vật liệu một mesh, `Flattened`, cảnh báo.
+- Cảnh cần nhiều entity hơn `maxEntities`: gộp thành một node, mỗi vật liệu một mesh, `Flattened`, cảnh báo. Vẫn quá (nhiều vật liệu hơn giới hạn): từ chối, nêu số cần và giới hạn.
 
 ### Hình học
 
 - Mặt hơn 3 đỉnh chia bằng `PolygonTriangulator`. Mặt dưới 3 đỉnh bị bỏ, cảnh báo.
-- Góc có `vn` dùng nó sau khi chuẩn hóa. Góc không có `vn`, hoặc `vn` bằng 0 hay không hữu hạn: trong nhóm làm mượt `s n` (n khác 0), normal là trung bình theo diện tích của các mặt cùng nhóm dùng đỉnh đó; `s off`, `s 0` hoặc không có `s` thì normal phẳng.
+- Góc có `vn` dùng nó sau khi chuẩn hóa. Góc không có `vn`, hoặc `vn` bằng 0 hay không hữu hạn: trong nhóm làm mượt `s n` (n khác 0), normal là trung bình theo diện tích của các mặt cùng nhóm dùng đỉnh đó; `s off`, `s 0` hoặc không có `s` thì normal phẳng. `vn` bằng 0 hay không hữu hạn bị thay: cả file một cảnh báo.
 - Trong mesh có UV, góc không có `vt` nhận (0, 0).
 - UV có gốc dưới-trái, dùng như file ghi.
 - Mesh có màu khi có đỉnh mang màu; đỉnh không mang màu là trắng. Vật liệu PBR thì màu đỉnh được giải mã gamma (2,2).
@@ -129,7 +132,8 @@ Từ chối file khi:
 
 ### File MTL
 
-- `mtllib`: thử cả phần còn lại của dòng làm một tên file (tên có dấu cách), không có thì tách theo khoảng trắng. Tìm bằng `TexturePathResolver::Resolve` trong thư mục của `.obj`. Nhiều dòng và nhiều tên đều đọc; vật liệu trùng tên lấy bản đầu, có cảnh báo.
+- `mtllib`: thử cả phần còn lại của dòng làm một tên file (tên có dấu cách), không có thì tách theo khoảng trắng. Tìm bằng `TexturePathResolver::Resolve` trong thư mục của `.obj`. Nhiều dòng và nhiều tên đều đọc; vật liệu trùng tên lấy bản đầu, có cảnh báo. Đoạn `..` đi qua thư mục không có thật thì cả dòng không phải một đường dẫn.
+- Tên trong một cặp dấu nháy kép (`mtllib`, `map_*`) được tìm không nháy khi không có file mang đúng tên đã ghi; trong nháy được có dấu cách.
 - Không tìm được `.mtl`: cảnh báo. Khi đó thử `<tên file obj>.mtl`, như Assimp đang làm.
 - `usemtl` trỏ tới vật liệu không có: vật liệu mặc định, cảnh báo.
 - Màu `Kd`, `Ks`, `Ke`: một hoặc ba số (một số là xám). Dạng `spectral`, `xyz`: không đọc, cảnh báo.
@@ -153,9 +157,10 @@ Có cảnh báo: `map_d`, `decal`, `Pc`, `Pcr`, `Ps`, `aniso`, `anisor`, `map_Ps
 
 **Dòng texture:** `map_X [tùy chọn] tên`. Mỗi tùy chọn có số đối số cố định, riêng `-o`, `-s`, `-t` nhận một tới ba số; phần còn lại của dòng là tên file, được có dấu cách.
 
-- `-clamp on`: sampler kẹp mép. `-bm`: `NormalScale` khi ảnh làm normal map.
+- `-clamp on`: sampler kẹp mép (`on`, `off` không phân biệt hoa thường). `-bm`: `NormalScale` khi ảnh làm normal map.
 - `-o`, `-s`, `-t`, `-mm` khác mặc định, `-imfchan`, `-type`: không áp dụng, cảnh báo.
-- Tên tìm bằng `TexturePathResolver::Resolve` trong thư mục của `.mtl`. Ảnh không đọc được: cảnh báo, không có texture.
+- Tên tìm bằng `TexturePathResolver::Resolve` trong thư mục của `.mtl`. Ảnh không đọc được, hoặc đường dẫn là thư mục: cảnh báo, không có texture.
+- `map_Pm`, `map_Pr` là cùng một ảnh khi chỉ cùng một file (`MR.png` và `mr.png` trên Windows). Hai map khác `-clamp` chỉ dùng được sampler của `map_Pm`, có cảnh báo. Ảnh ghép không tạo được thì mỗi vật liệu cần nó được nêu tên.
 - Không gian màu: `map_Kd` và `map_Ke` của PBR là `Srgb`, còn lại `Linear`.
 
 Mặt nào được vẽ (`Sides`) để `Unspecified`.
@@ -179,13 +184,17 @@ MTL: vật liệu giống nhau ghi một lần; tên lấy theo tên mesh, khôn
 | `map_Kd`, `map_Ks`, `map_Ke` | `map_Kd`, `map_Ke` |
 | `map_Bump -bm <NormalScale>` | `map_Bump -bm <NormalScale>`, `map_Pm`, `map_Pr` |
 
+- Normal map là ảnh xám được ghi `norm -bm <NormalScale>`, vì `map_Bump` ảnh xám được đọc là bản đồ độ cao.
+
 - `map_Pm`, `map_Pr` là hai ảnh xám tách từ ảnh đã ghép, đã nhân sẵn hệ số (vì khi đọc, map thay cho hệ số).
 - Sampler kẹp mép ghi `-clamp on`.
 - Ảnh: PNG và JPEG giữ nguyên byte, loại khác đổi sang PNG. Ảnh mà cảnh còn đọc từ thư mục texture không bị ảnh khác ghi đè (như glTF).
 
+Hộp chọn file chỉ hỏi về `.obj`. Trước khi xuất, Editor hỏi thêm về `.mtl` và thư mục `_textures` đã có khi `.obj` là file mới, hoặc khi tên chúng không theo tên nó (`#a.obj` ghi `_a.mtl`); No thì không xuất gì. `.bin` và `_textures` của `.gltf` theo cùng luật (`ISceneExporter::GetCompanionNames`, `ModelExport::FindReplaced`).
+
 Thất bại (file cũ còn nguyên): không có mesh nào đang hiện; đỉnh sau biến đổi không hữu hạn; chỉ số ngoài khoảng; ảnh của một texture không đọc được hoặc không biết nguồn; không ghi được file.
 
-Cảnh báo, mỗi loại một lần: mesh và node bị ẩn; cây node cha con; occlusion; unlit; `Mask` và cutoff; `Blend` khi alpha của màu nền là 1; mặt một phía; vertex alpha; sampler lặp gương hoặc bộ lọc khác mặc định; đèn; camera; animation; skin (ghi ở tư thế hiện tại).
+Cảnh báo, mỗi loại một lần: mesh và node bị ẩn; cây node cha con; occlusion; unlit; `Mask` và cutoff; `Blend` khi alpha của màu nền là 1; mặt một phía; vertex alpha; sampler lặp gương hoặc bộ lọc khác mặc định; đèn; camera; animation; skin (ghi ở tư thế hiện tại); tangent của mesh có normal map (được tạo lại khi mở file).
 
 ## Test
 
