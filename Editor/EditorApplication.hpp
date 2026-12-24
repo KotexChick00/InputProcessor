@@ -14,6 +14,7 @@
 #include <Editor/History/SceneHistory.hpp>
 #include <Editor/Scene/NodePresets.hpp>
 #include <Editor/Viewport/FrameStatistics.hpp>
+#include <Model/Formats/Stl/StlSceneExporter.hpp>
 #include <glm/glm.hpp>
 #include <string>
 
@@ -49,11 +50,11 @@ namespace Editor
         // materials and lights), selects it and frames it with the camera. A file with several scenes: the user chooses one.
         // False (logged, shown in the status bar) when the file can't be read; true when the user cancelled that choice.
         bool ImportModel(const std::string& path);
-        // Writes the scene to a .glb or .gltf file (see ModelExport). False (logged, shown in the status bar) when it
+        // Writes the scene to a .glb, .gltf or .stl file (see ModelExport; stl is for the last one). False (logged, shown in the status bar) when it
         // can't be written. Stops the animations first: the file gets the scene, not the pose they are in.
-        bool ExportScene(const std::string& path);
+        bool ExportScene(const std::string& path, const Model::StlExportOptions& stl = {});
         // The same for the selected node and its subtree, which keep their place in the scene. False when none is selected.
-        bool ExportSelected(const std::string& path);
+        bool ExportSelected(const std::string& path, const Model::StlExportOptions& stl = {});
         // A new node under parent (null: the root, whatever is selected), selected. Returns it.
         CoreEngine::Node* CreateNode(NodePreset preset, CoreEngine::Node* parent);
         // Destroys the node and its subtree; the root can't be deleted. Nothing is selected when the selected node was in
@@ -134,7 +135,7 @@ namespace Editor
         // Stops every animator of the scene, which gives the nodes their own values back.
         void StopAnimations();
         // node: the scene root, or the node to write alone.
-        bool Export(const std::string& path, const CoreEngine::Node& node);
+        bool Export(const std::string& path, const CoreEngine::Node& node, const Model::StlExportOptions& stl);
 
     private:
         WxEditorWindow* mWindow;            // Borrowed (owned by the Application)

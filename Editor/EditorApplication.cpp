@@ -372,14 +372,14 @@ namespace Editor
         return true;
     }
 
-    bool EditorApplication::ExportScene(const std::string& path)
+    bool EditorApplication::ExportScene(const std::string& path, const Model::StlExportOptions& stl)
     {
-        return mSceneRoot != nullptr && Export(path, *mSceneRoot);
+        return mSceneRoot != nullptr && Export(path, *mSceneRoot, stl);
     }
 
-    bool EditorApplication::ExportSelected(const std::string& path)
+    bool EditorApplication::ExportSelected(const std::string& path, const Model::StlExportOptions& stl)
     {
-        return mSelected != nullptr && Export(path, *mSelected);
+        return mSelected != nullptr && Export(path, *mSelected, stl);
     }
 
     void EditorApplication::StopAnimations()
@@ -390,14 +390,14 @@ namespace Editor
         }
     }
 
-    bool EditorApplication::Export(const std::string& path, const Node& node)
+    bool EditorApplication::Export(const std::string& path, const Node& node, const Model::StlExportOptions& stl)
     {
         mWindow->FinishEditing(); // The file holds that value too
         StopAnimations();
         ModelExportResult result;
         try
         {
-            result = ModelExport::Save(path, node, mTextures);
+            result = ModelExport::Save(path, node, mTextures, stl);
         }
         catch (const std::exception& error)
         {

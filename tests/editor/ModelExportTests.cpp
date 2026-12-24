@@ -170,6 +170,46 @@ static void TestModelExportFileName()
     CHECK(ModelExport::GetFileName("") == "node" && ModelExport::GetFileName(" .") == "node");
 }
 
+static void TestModelExportAddExtensionStl()
+{
+    CHECK(ModelExport::AddExtension("D:/scene", ".stl") == "D:/scene.stl");
+    CHECK(ModelExport::AddExtension("D:/a.STL", ".glb") == "D:/a.STL");
+}
+
+static void TestModelExportStl()
+{
+    const std::filesystem::path folder = std::filesystem::temp_directory_path() / "ip_model_export_stl";
+    std::filesystem::remove_all(folder);
+    std::filesystem::create_directories(folder);
+    {
+        const Unique<Node> root = Node::Create("Scene");
+        Node* table = root->CreateChild("table");
+        NodePresets::Apply(*table, NodePreset::Cube);
+        table->GetComponent<TransformComponent>()->SetPosition(glm::vec3(10.0f, 0.0f, -4.0f));
+        Node* lamp = table->CreateChild("lamp");
+        NodePresets::Apply(*lamp, NodePreset::Cube);
+        lamp->GetComponent<TransformComponent>()->SetPosition(glm::vec3(0.0f, 2.0f, 0.5f));
+
+        const std::string path = (folder / "lamp.stl").string();
+        const ModelExportResult saved = ModelExport::Save(path, *lamp, TextureLibrary());
+        CHECK(saved.Succeeded && saved.MeshCount == 1);
+        CHECK(std::ranges::count(saved.Warnings, "STL holds no materials or textures") == 1);
+
+        const Unique<Node> again = Node::Create("Again");
+        const ModelImportResult opened = ModelImport::Load(path, *again, "", nullptr, 1000);
+        CHECK(opened.Root != nullptr && opened.MeshCount == 1);
+        glm::vec3 minimum, maximum, openedMinimum, openedMaximum;
+        CHECK(NodeBounds::GetWorldBounds(*lamp, minimum, maximum));
+        if (opened.Root != nullptr && NodeBounds::GetWorldBounds(*opened.Root, openedMinimum, openedMaximum))
+        {
+            CHECK(NearlyEqual(minimum, openedMinimum));
+            CHECK(NearlyEqual(maximum, openedMaximum));
+        }
+    }
+    std::filesystem::remove_all(folder);
+    ECS::Shutdown();
+}
+
 std::vector<TestCase> GetModelExportTests()
 {
     return {
@@ -177,5 +217,7 @@ std::vector<TestCase> GetModelExportTests()
         {"ModelExportNode", TestModelExportNode},
         {"ModelExportFileName", TestModelExportFileName},
         {"ModelExportAddExtension", TestModelExportAddExtension},
+        {"ModelExportAddExtensionStl", TestModelExportAddExtensionStl},
+        {"ModelExportStl", TestModelExportStl},
     };
 }

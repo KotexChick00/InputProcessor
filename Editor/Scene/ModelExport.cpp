@@ -1,14 +1,16 @@
 #include <Editor/Scene/ModelExport.hpp>
 #include <Logger/Logger.hpp>
-#include <Model/Formats/Gltf/GltfSceneExporter.hpp>
-#include <Model/Importers/SceneImporterFactory.hpp>
+#include <Model/Exporters/SceneExporterFactory.hpp>
 #include <Model/NodeTreeReader.hpp>
 #include <string_view>
 
 namespace Editor
 {
     ModelExportResult ModelExport::Save(
-        const std::string& path, const CoreEngine::Node& node, const TextureLibrary& textures
+        const std::string& path,
+        const CoreEngine::Node& node,
+        const TextureLibrary& textures,
+        const Model::StlExportOptions& stl
     )
     {
         const Model::ImportedScene scene =
@@ -16,23 +18,29 @@ namespace Editor
                 const TextureOrigin origin = textures.GetOrigin(texture);
                 return Model::ImportedTexture{texture, origin.Source, origin.EmbeddedBytes, origin.Sampler};
             });
-        for (const std::string& warning : scene.Warnings)
+        // A path without a known extension makes a .gltf
+        const auto spec = Model::SceneExporterFactory::GetSpec(path).value_or(Model::SceneExporterSpec::Gltf);
+        const auto exporter = Model::SceneExporterFactory::Create(spec, stl);
+
+        ModelExportResult result;
+        result.Warnings = scene.Warnings;
+        for (const std::string& warning : exporter->FindDropped(scene))
+        {
+            result.Warnings.push_back(warning);
+        }
+        for (const std::string& warning : result.Warnings)
         {
             IP_CLIENT_WARN("Exporting '{}': {}", path, warning);
         }
-
-        ModelExportResult result;
-        result.Succeeded = Model::GltfSceneExporter().ExportScene(scene, path.c_str());
+        result.Succeeded = exporter->ExportScene(scene, path.c_str());
         result.NodeCount = scene.Nodes.size();
         result.MeshCount = scene.CountMeshes();
-        result.Warnings = scene.Warnings;
         return result;
     }
 
     std::string ModelExport::AddExtension(const std::string& path, const std::string& extension)
     {
-        const bool isGltf = Model::SceneImporterFactory::GetSpec(path) == Model::SceneImporterSpec::Gltf;
-        return isGltf ? path : path + extension;
+        return Model::SceneExporterFactory::GetSpec(path) ? path : path + extension;
     }
 
     std::string ModelExport::GetFileName(const std::string& nodeName)

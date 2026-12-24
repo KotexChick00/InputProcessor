@@ -112,6 +112,9 @@
     <Filter Include="Domain\Model">
       <UniqueIdentifier>{933E1267-1F56-57F5-98DE-2F5D3EC94CBF}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Domain\Model\Exporters">
+      <UniqueIdentifier>{0977A29E-847E-5036-951C-BB6946805668}</UniqueIdentifier>
+    </Filter>
     <Filter Include="Domain\Model\Fallback">
       <UniqueIdentifier>{CF000C89-6548-535E-8079-C08469D25F9D}</UniqueIdentifier>
     </Filter>
@@ -419,6 +422,9 @@
     </ClCompile>
     <ClCompile Include="$(IPRoot)Domain\Model\AnimationTrackReader.cpp">
       <Filter>Domain\Model</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Domain\Model\Exporters\SceneExporterFactory.cpp">
+      <Filter>Domain\Model\Exporters</Filter>
     </ClCompile>
     <ClCompile Include="$(IPRoot)Domain\Model\Fallback\Assimp\AssimpAnimationReader.cpp">
       <Filter>Domain\Model\Fallback\Assimp</Filter>
@@ -1018,6 +1024,9 @@
     </ClInclude>
     <ClInclude Include="$(IPRoot)Domain\Model\AnimationTrackReader.hpp">
       <Filter>Domain\Model</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Domain\Model\Exporters\SceneExporterFactory.hpp">
+      <Filter>Domain\Model\Exporters</Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Domain\Model\Fallback\Assimp\AssimpAnimationReader.hpp">
       <Filter>Domain\Model\Fallback\Assimp</Filter>

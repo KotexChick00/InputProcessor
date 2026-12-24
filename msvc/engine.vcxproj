@@ -131,6 +131,7 @@
     <ClCompile Include="$(IPRoot)Domain\Camera\OrbitCamera\States\PanningState.cpp" />
     <ClCompile Include="$(IPRoot)Domain\Model\AdsMaterial.cpp" />
     <ClCompile Include="$(IPRoot)Domain\Model\AnimationTrackReader.cpp" />
+    <ClCompile Include="$(IPRoot)Domain\Model\Exporters\SceneExporterFactory.cpp" />
     <ClCompile Include="$(IPRoot)Domain\Model\Fallback\Assimp\AssimpAnimationReader.cpp" />
     <ClCompile Include="$(IPRoot)Domain\Model\Fallback\Assimp\AssimpCameraReader.cpp" />
     <ClCompile Include="$(IPRoot)Domain\Model\Fallback\Assimp\AssimpMaterialReader.cpp" />
@@ -332,6 +333,7 @@
     <ClInclude Include="$(IPRoot)Domain\Camera\OrbitCamera\States\PanningState.hpp" />
     <ClInclude Include="$(IPRoot)Domain\Model\AdsMaterial.hpp" />
     <ClInclude Include="$(IPRoot)Domain\Model\AnimationTrackReader.hpp" />
+    <ClInclude Include="$(IPRoot)Domain\Model\Exporters\SceneExporterFactory.hpp" />
     <ClInclude Include="$(IPRoot)Domain\Model\Fallback\Assimp\AssimpAnimationReader.hpp" />
     <ClInclude Include="$(IPRoot)Domain\Model\Fallback\Assimp\AssimpBoundingBox.h" />
     <ClInclude Include="$(IPRoot)Domain\Model\Fallback\Assimp\AssimpCameraReader.hpp" />

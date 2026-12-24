@@ -54,7 +54,8 @@ namespace Editor
         const char* const ControlsHelp = "Viewport: RMB + mouse look, WASD move, Q/E down/up, Shift faster | MMB orbit, Shift + MMB pan, "
                                          "wheel zoom | LMB select / drag handles (Ctrl snaps) | W move, E rotate, R scale, F focus, Del delete";
         const char* const ModelWildcard = "3D models (*.gltf;*.glb;*.fbx;*.obj;*.dae;*.3ds;*.stl;*.ply)|*.gltf;*.glb;*.fbx;*.obj;*.dae;*.3ds;*.stl;*.ply|All files (*.*)|*.*";
-        const char* const ExportWildcard = "glTF Binary (*.glb)|*.glb|glTF (*.gltf)|*.gltf";
+        const char* const ExportWildcard = "glTF Binary (*.glb)|*.glb|glTF (*.gltf)|*.gltf|"
+                                           "STL for 3D printing, mm, Z up (*.stl)|*.stl|STL, m, Y up (*.stl)|*.stl";
         const char* const ToolLabels[3] = {"Move (W)", "Rotate (E)", "Scale (R)"};
     }
 
@@ -493,7 +494,13 @@ namespace Editor
             return;
         }
         const std::string chosen(dialog.GetPath().ToUTF8().data());
-        const std::string file = ModelExport::AddExtension(chosen, dialog.GetFilterIndex() == 1 ? ".gltf" : ".glb");
+        // In the order of ExportWildcard
+        const char* const extensions[] = {".glb", ".gltf", ".stl", ".stl"};
+        const int filter = std::clamp(dialog.GetFilterIndex(), 0, static_cast<int>(std::size(extensions)) - 1);
+        const std::string file = ModelExport::AddExtension(chosen, extensions[filter]);
+        const Model::StlExportOptions stl = filter == 3
+            ? Model::StlExportOptions{Model::StlLengthUnit::Meter, Model::StlUpAxis::Y}
+            : Model::StlExportOptions{};
         const wxString path = wxString::FromUTF8(file.c_str());
         // The dialog asked before replacing the file it knows of, not the one with the extension added.
         if (file != chosen && wxFileExists(path) &&
@@ -503,7 +510,7 @@ namespace Editor
         {
             return;
         }
-        if (!(onlySelected ? mEditor->ExportSelected(file) : mEditor->ExportScene(file)))
+        if (!(onlySelected ? mEditor->ExportSelected(file, stl) : mEditor->ExportScene(file, stl)))
         {
             wxMessageBox(
                 wxString::Format("Couldn't export '%s'. See the log for details.", path),
