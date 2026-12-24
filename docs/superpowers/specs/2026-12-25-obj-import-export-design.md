@@ -129,7 +129,7 @@ Từ chối file khi:
 
 ### File MTL
 
-- `mtllib`: thử cả phần còn lại của dòng làm một tên file (tên có dấu cách), không có thì tách theo khoảng trắng. Tìm bằng `TexturePathResolver::Resolve` trong thư mục của `.obj`. Nhiều dòng và nhiều tên đều đọc; vật liệu trùng tên lấy bản đầu.
+- `mtllib`: thử cả phần còn lại của dòng làm một tên file (tên có dấu cách), không có thì tách theo khoảng trắng. Tìm bằng `TexturePathResolver::Resolve` trong thư mục của `.obj`. Nhiều dòng và nhiều tên đều đọc; vật liệu trùng tên lấy bản đầu, có cảnh báo.
 - Không tìm được `.mtl`: cảnh báo. Khi đó thử `<tên file obj>.mtl`, như Assimp đang làm.
 - `usemtl` trỏ tới vật liệu không có: vật liệu mặc định, cảnh báo.
 - Màu `Kd`, `Ks`, `Ke`: một hoặc ba số (một số là xám). Dạng `spectral`, `xyz`: không đọc, cảnh báo.
