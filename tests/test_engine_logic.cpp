@@ -25,7 +25,8 @@ int main(int argc, char** argv)
           GetGltfExportTests,
           GetNodeTreeTests,
           GetStlImportTests,
-          GetStlExportTests})
+          GetStlExportTests,
+          GetPlyImportTests})
     {
         const std::vector<TestCase> group = getTests();
         tests.insert(tests.end(), group.begin(), group.end());

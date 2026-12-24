@@ -26,3 +26,4 @@ std::vector<TestCase> GetGltfExportTests();
 std::vector<TestCase> GetNodeTreeTests();
 std::vector<TestCase> GetStlExportTests();
 std::vector<TestCase> GetStlImportTests();
+std::vector<TestCase> GetPlyImportTests();
