@@ -8,7 +8,7 @@ namespace CoreEngine
 {
     static constexpr size_t JOINT_BLOCK_SIZE = MAX_SKIN_JOINTS * sizeof(glm::mat4);
 
-    // A buffer the size of the JointBlock holding the matrices (MAX_SKIN_JOINTS of them). Null when it can't be created.
+    // A buffer the size of the JointBlock, for MAX_SKIN_JOINTS matrices. Null when it can't be created.
     static Unique<IUniformBuffer> CreateJointBuffer(BaseResourceManager& resourceManager)
     {
         Unique<IUniformBuffer> buffer(resourceManager.CreateUniformBuffer());
@@ -39,28 +39,44 @@ namespace CoreEngine
         if (!ECS::ComponentManager::GetInstance().GetEnabledComponents<SkinnedMeshComponent>().Empty())
         {
             const SkinPose pose = SkinPose::Collect();
+            // What is made once per source: the primitives of a model share their skin and, as a rule, their node's place
+            struct Posed
+            {
+                SkinSource Source;
+                SkinPalette Palette;
+                IUniformBuffer* Joints = nullptr;
+            };
+            std::vector<Posed> posed;
             for (const MeshComponent& mesh : meshes)
             {
-                std::optional<SkinPalette> palette = pose.FindPalette(mesh);
-                if (!palette.has_value())
+                const std::optional<SkinSource> source = SkinPose::FindSource(mesh);
+                if (!source.has_value())
+                {
+                    continue;
+                }
+
+                auto found = std::ranges::find_if(posed, [&source](const Posed& each) {
+                    return each.Source.Skin == source->Skin && each.Source.MeshWorld == source->MeshWorld;
+                });
+                if (found == posed.end())
+                {
+                    SkinPalette palette = pose.GetPalette(*source->Skin, source->MeshWorld);
+                    // An index past the skin reads the mesh node's matrix, as a missing joint does
+                    palette.JointMatrices.resize(MAX_SKIN_JOINTS, palette.MeshWorld);
+                    IUniformBuffer* joints = Upload(*source->Skin, palette.JointMatrices, resourceManager);
+                    posed.push_back({*source, std::move(palette), joints});
+                    found = std::prev(posed.end());
+                }
+                if (found->Joints == nullptr)
                 {
                     continue;
                 }
 
                 SkinnedDraw draw;
-                draw.Bounds = SkinPose::GetBounds(mesh, *palette, palette->MeshWorld);
-                draw.Mirrored = palette->Mirrored;
-                // An index past the skin reads the mesh node's matrix, as a missing joint does
-                palette->JointMatrices.resize(MAX_SKIN_JOINTS, palette->MeshWorld);
-                const Skin& skin =
-                    *ECS::ComponentManager::GetInstance()
-                         .GetComponentByEntityID<SkinnedMeshComponent>(mesh.GetOwner())
-                         ->GetSkin();
-                draw.Joints = Upload(skin, palette->JointMatrices, resourceManager);
-                if (draw.Joints != nullptr)
-                {
-                    mDraws.emplace(&mesh, draw);
-                }
+                draw.Joints = found->Joints;
+                draw.Bounds = SkinPose::GetBounds(mesh, found->Palette, found->Palette.MeshWorld);
+                draw.Mirrored = found->Palette.Mirrored;
+                mDraws.emplace(&mesh, draw);
             }
         }
 

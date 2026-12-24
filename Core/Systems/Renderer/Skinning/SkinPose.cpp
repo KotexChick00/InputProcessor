@@ -123,7 +123,7 @@ namespace CoreEngine
         return palette;
     }
 
-    std::optional<SkinPalette> SkinPose::FindPalette(const MeshComponent& mesh) const
+    std::optional<SkinSource> SkinPose::FindSource(const MeshComponent& mesh)
     {
         const SkinnedMeshComponent* skinned = FindEnabled<SkinnedMeshComponent>(mesh.GetOwner());
         if (skinned == nullptr || skinned->GetSkin() == nullptr || !mesh.GetMeshData().HasJoints() ||
@@ -139,7 +139,17 @@ namespace CoreEngine
 
         const TransformComponent* transform = FindEnabled<TransformComponent>(mesh.GetOwner());
         const glm::mat4 meshWorld = transform != nullptr ? transform->GetModelMatrix() : glm::mat4(1.f);
-        return GetPalette(*skinned->GetSkin(), meshWorld);
+        return SkinSource{skinned->GetSkin().get(), meshWorld};
+    }
+
+    std::optional<SkinPalette> SkinPose::FindPalette(const MeshComponent& mesh) const
+    {
+        const std::optional<SkinSource> source = FindSource(mesh);
+        if (!source.has_value())
+        {
+            return std::nullopt;
+        }
+        return GetPalette(*source->Skin, source->MeshWorld);
     }
 
     std::optional<WorldBox> SkinPose::FindWorldBox(const MeshComponent& mesh) const
