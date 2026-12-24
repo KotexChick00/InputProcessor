@@ -117,7 +117,7 @@ static void TestAnimatablePbrMaterial()
     ECS::Shutdown();
 }
 
-// A material property can be added to a track only on the kind of material it is named after.
+// A material property can be added to a track only on a kind of material that has the field it is named after.
 static void TestAnimatablePropertyOfOtherMaterial()
 {
     const AnimatablePropertyRegistry& registry = AnimatablePropertyRegistry::GetInstance();
@@ -137,15 +137,17 @@ static void TestAnimatablePropertyOfOtherMaterial()
 
         component->EmplaceMaterialData<PhongMaterialData>();
         for (const char* name :
-             {"Material.BaseColor",
-              "Material.Metallic",
-              "Material.Roughness",
-              "Material.Emissive",
-              "Material.EmissiveStrength"})
+             {"Material.BaseColor", "Material.Metallic", "Material.Roughness", "Material.EmissiveStrength"})
         {
             CHECK(!isAvailable(name));
         }
         CHECK(isAvailable("Material.Diffuse") && isAvailable("Material.Shininess"));
+        CHECK(isAvailable("Material.Emissive"));
+        const auto* emissive = registry.FindAs<ColorRGBA>("Material.Emissive");
+        CHECK(emissive->Set(*node, ColorRGBA(0.5f, 0.25f, 0.f)));
+        CHECK(NearlyEqual(component->GetMaterialDataAs<PhongMaterialData>()->Emissive.Green, 0.25f));
+        ColorRGBA value;
+        CHECK(emissive->Get(*node, value) && NearlyEqual(value.Red, 0.5f));
     }
     ECS::Shutdown();
 }

@@ -403,26 +403,37 @@ namespace Model {
 				if (source.OcclusionTexture)
 					result.OcclusionTexture.Scale = std::clamp(source.OcclusionStrength, 0.0f, 1.0f);
 				result.EmissiveTexture = GetTexture(source.EmissiveTexture);
-				// emissiveFactor không được quá 1: phần hơn chuyển sang KHR_materials_emissive_strength.
-				const glm::vec3 emissive = glm::max(source.Emissive, 0.0f);
+				SetEmissive(source.Emissive, source.EmissiveStrength, result);
+				result.IsUnlit = source.IsUnlit;
+			}
+
+			// color: tuyến tính. emissiveFactor không được quá 1: phần hơn chuyển sang KHR_materials_emissive_strength.
+			void SetEmissive(const glm::vec3& color, float strength, GltfMaterial& result) {
+				const glm::vec3 emissive = glm::max(color, 0.0f);
 				const float excess = std::max({ emissive.r, emissive.g, emissive.b, 1.0f });
 				result.EmissiveFactor = emissive / excess;
-				result.EmissiveStrength = std::max(source.EmissiveStrength, 0.0f) * excess;
+				result.EmissiveStrength = std::max(strength, 0.0f) * excess;
 				CheckFinite(result.EmissiveStrength, "an emissive strength");
-				result.IsUnlit = source.IsUnlit;
 			}
 
 			void AddPhong(const ImportedPhong& source, GltfMaterial& result) {
 				CheckFinite(source.Ambient, "a material color");
 				CheckFinite(source.Specular, "a material color");
 				CheckFinite(source.Shininess, "a shininess");
+				CheckFinite(source.Emissive, "an emissive color");
 				result.MetallicFactor = 0.0f;
 				// Blinn-Phong có số mũ n sáng gần giống GGX có alpha^2 = 2 / (n + 2), và alpha = roughness^2.
 				result.RoughnessFactor = std::pow(2.0f / (std::max(source.Shininess, 0.0f) + 2.0f), 0.25f);
 				// Luôn ghi, cả khi toàn giá trị mặc định: đây là dấu để importer mở lại thành Phong chứ không phải PBR.
-				result.Phong = GltfPhongExtras{
-					source.Ambient, source.Specular, source.Shininess, GetTexture(source.SpecularTexture)
-				};
+				result.Phong = GltfPhongExtras{ source.Ambient,
+					source.Specular,
+					source.Shininess,
+					GetTexture(source.SpecularTexture),
+					source.Emissive,
+					GetTexture(source.EmissiveTexture) };
+				// Trường chuẩn (tuyến tính) cho trình xem khác; engine đọc lại từ khối extras.
+				result.EmissiveTexture = result.Phong->EmissiveTexture;
+				SetEmissive(glm::pow(glm::max(source.Emissive, 0.0f), glm::vec3(2.2f)), 1.0f, result);
 			}
 
 			GltfTextureInfo GetTexture(const CoreEngine::ITexture* texture) {

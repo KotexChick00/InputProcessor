@@ -111,7 +111,7 @@ static void TestModelImportFormats()
          5,
          23792,
          11776}, // 23552 in the file: MeshTangentGenerator splits 240 on mirrored texture seams
-        {"fbx/spider.fbx", 22, 19, 4104, 1368},
+        {"fbx/spider.fbx", 23, 19, 4104, 1368}, // 1 node for its camera
         {"fbx/cubes_with_mirroring_and_pivot.fbx", 12, 4, 840, 420},
         {"obj/spider.obj", 20, 19, 4104, 1368},
         {"dae/cube_with_2UVs.DAE", 3, 1, 36, 12},

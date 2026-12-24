@@ -187,6 +187,8 @@ static void TestComponentRecordersMaterial()
             phong([](PhongMaterialData& data) { data.UseVertexColor = true; }),
             phong([](PhongMaterialData& data) { data.NormalTexture = GetPlaceholder<ITexture>(); }),
             phong([](PhongMaterialData& data) { data.NormalScale = 0.5f; }),
+            phong([&](PhongMaterialData& data) { data.Emissive = color; }),
+            phong([](PhongMaterialData& data) { data.EmissiveTexture = GetPlaceholder<ITexture>(); }),
         }
     );
     CheckRecorder<MeshMaterialComponent>(

@@ -160,6 +160,8 @@ namespace Model {
 		glm::vec3 Specular{ 0.3f };
 		float Shininess = 32.0f;
 		GltfTextureInfo SpecularTexture;
+		glm::vec3 Emissive{ 0.0f }; // đã mã hóa gamma như PhongMaterialData
+		GltfTextureInfo EmissiveTexture;
 
 		bool operator==(const GltfPhongExtras&) const = default;
 	};

@@ -547,12 +547,20 @@ namespace Model {
 					if (!result.BaseColorTexture) result.BaseColorTexture = load(gloss.DiffuseTexture);
 					phong.SpecularTexture = load(gloss.SpecularGlossinessTexture);
 				}
-				if (!source.Phong) return;
+				if (!source.Phong) {
+					// Emissive chuẩn của glTF là tuyến tính, của Phong đã mã hóa gamma.
+					const glm::vec3 linear = glm::max(source.EmissiveFactor * source.EmissiveStrength, 0.0f);
+					phong.Emissive = glm::pow(linear, glm::vec3(1.0f / 2.2f));
+					phong.EmissiveTexture = load(source.EmissiveTexture);
+					return;
+				}
 				phong.Ambient = source.Phong->Ambient;
 				phong.Specular = source.Phong->Specular;
 				phong.Shininess = source.Phong->Shininess;
 				if (source.Phong->SpecularTexture.Index >= 0)
 					phong.SpecularTexture = load(source.Phong->SpecularTexture);
+				phong.Emissive = source.Phong->Emissive;
+				phong.EmissiveTexture = load(source.Phong->EmissiveTexture);
 			}
 
 			// nullptr khi vật liệu không có texture này hoặc không nạp được ảnh.

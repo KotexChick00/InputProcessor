@@ -492,6 +492,8 @@ namespace Model {
 				phong.Shininess = source.Shininess;
 				material.BaseColorTexture = ReadTexture(node, source.DiffuseTexture);
 				phong.SpecularTexture = ReadTexture(node, source.SpecularTexture);
+				phong.Emissive = ToVector(source.Emissive);
+				phong.EmissiveTexture = ReadTexture(node, source.EmissiveTexture);
 			}
 
 			void ReadPbr(const Node& node, const CoreEngine::PbrMaterialData& source, ImportedMaterial& material) {

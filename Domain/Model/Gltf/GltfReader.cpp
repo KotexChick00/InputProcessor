@@ -391,6 +391,8 @@ namespace Model {
 				extras->ReadVector("specular", result.Specular);
 				result.Shininess = extras->GetFloat("shininess", result.Shininess);
 				result.SpecularTexture = ReadTextureInfo(*extras, "specularTexture", textureCount);
+				extras->ReadVector("emissive", result.Emissive);
+				result.EmissiveTexture = ReadTextureInfo(*extras, "emissiveTexture", textureCount);
 			}
 			return material;
 		}

@@ -43,6 +43,8 @@ namespace Model {
 			result->Specular = ToColor(phong.Specular);
 			result->Shininess = phong.Shininess;
 			result->SpecularTexture = phong.SpecularTexture;
+			result->Emissive = ToColor(phong.Emissive);
+			result->EmissiveTexture = phong.EmissiveTexture;
 			return result;
 		}
 

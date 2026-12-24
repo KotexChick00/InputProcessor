@@ -488,7 +488,7 @@ Mesh có hộp bao nằm hẳn ngoài khung nhìn của camera chính thì khôn
 
 | | `PhongMaterialData` | `PbrMaterialData` |
 |---|---|---|
-| Dùng cho | FBX, OBJ và định dạng khác, vật liệu tạo trong Editor, glTF do engine xuất từ Phong | vật liệu của file glTF |
+| Dùng cho | FBX, OBJ và định dạng khác, vật liệu tạo trong Editor, glTF do engine xuất từ Phong | vật liệu của file glTF; FBX, OBJ và định dạng khác khi có hệ số metallic hoặc map metalness/roughness |
 | Số trong màu | đã mã hóa gamma, như hiện trên màn hình | tuyến tính |
 | Texture | mọi texture nạp `Linear` (giữ nguyên số trong ảnh) | màu nền và emissive nạp `Srgb`; normal, metallic-roughness, occlusion nạp `Linear` |
 | Cuối shader | màu đi thẳng ra, trừ khi có phơi sáng hoặc tone mapping | luôn mã hóa `^1/2,2` |
@@ -645,7 +645,7 @@ flowchart LR
 
 Hai importer cùng cài đặt `ISceneImporter`; nơi cần đọc một file (`Editor/Scene/ModelImport`) hỏi `SceneImporterFactory`, không gọi thẳng một importer.
 
-`AssimpSceneImporter` (mới) khác `AssimpModelImporter` (cũ): giữ **cây node** với transform cục bộ, trong khi bản cũ nướng transform vào đỉnh và trả `RenderModel`. Nó không đọc animation, camera, skin, morph target, đèn ambient và area, điểm và đường, map độ trong suốt và gồ ghề (bump), map và màu phát sáng, bộ UV thứ hai và phép biến đổi UV; mỗi phần như vậy có trong file, cũng như ảnh không đọc được, có một mục trong `ImportedScene::Warnings`, như importer glTF.
+`AssimpSceneImporter` (mới) khác `AssimpModelImporter` (cũ): giữ **cây node** với transform cục bộ, trong khi bản cũ nướng transform vào đỉnh và trả `RenderModel`. Nó không đọc morph target, đèn ambient và area, camera của file 3DS, điểm và đường, map độ trong suốt và gồ ghề (bump, kể cả `bump_map` của 3ds Max), map specular của vật liệu PBR, bộ UV thứ hai và phép biến đổi UV; mỗi phần như vậy có trong file, cũng như ảnh không đọc được, có một mục trong `ImportedScene::Warnings`, như importer glTF.
 
 **Vệt sáng của vật liệu Phong** (`ReadHighlight`): `Specular` = màu specular × hệ số của nó (FBX và 3DS), `Shininess` = số mũ trong file. `Ks 0 0 0` cho vật nhám. Giữ mặc định của `ImportedPhong` (0,3 và 32) khi file không có thông tin này: Assimp tự đặt màu trắng cho STL và PLY nhưng không cho số mũ. Vật liệu Lambert của COLLADA không có vệt sáng.
 
@@ -711,7 +711,7 @@ flowchart LR
 - **Node ẩn** (`KHR_node_visibility`) giữ cờ riêng của nó trong `ImportedNode::IsVisible`. `Node` của engine không có trạng thái ẩn, nên `ModelNodeBuilder` tắt `MeshComponent` và component đèn của node đó và của mọi node con. Camera không bị ẩn. Model bị gộp thành một node thì phần ẩn bị bỏ kèm cảnh báo.
 - **Camera** thành `ImportedNode::Camera`, rồi `CameraComponent` trên node đó. `ymag` là nửa chiều cao còn `SetOrthographic` nhận cả chiều cao. Camera phối cảnh không có `zfar` thì mặt cắt xa là `UnlimitedFarClip` (100 km). `aspectRatio` chỉ được giữ làm số: khung nhìn quyết định tỉ lệ khi vẽ, trừ khi `extras.InputProcessor.fixedAspectRatio` là `true`; camera không có `aspectRatio` thì `ImportedCamera::AspectRatio` là 0. Camera có số đo không vẽ được (`ImportedCamera::IsValid`), và mọi camera khi model bị gộp thành một node, bị bỏ kèm cảnh báo.
 - **Camera chính.** Khi chưa ai gọi `CameraManager::SetMainCamera`, renderer lấy camera đang bật đầu tiên, có thể là camera của model. Editor và `DomainDemo` tự chọn camera chính nên không bị ảnh hưởng.
-- **Vật liệu** thành `ImportedPbr`: màu nền, metallic, roughness, normal, occlusion, emissive (kèm `KHR_materials_emissive_strength`) và `KHR_materials_unlit`. Thành `ImportedPhong` chỉ khi có khối vật liệu trong `extras.InputProcessor`, hoặc khi vật liệu chỉ có `KHR_materials_pbrSpecularGlossiness` (vẽ gần đúng bằng diffuse và texture specular; occlusion và emissive của nó bị bỏ).
+- **Vật liệu** thành `ImportedPbr`: màu nền, metallic, roughness, normal, occlusion, emissive (kèm `KHR_materials_emissive_strength`) và `KHR_materials_unlit`. Thành `ImportedPhong` chỉ khi có khối vật liệu trong `extras.InputProcessor`, hoặc khi vật liệu chỉ có `KHR_materials_pbrSpecularGlossiness` (vẽ gần đúng bằng diffuse, texture specular và emissive; occlusion của nó bị bỏ).
 - **Một ảnh, hai không gian màu.** Ảnh vừa là màu vừa là số đo thành hai texture; exporter gộp lại thành một ảnh vì so theo nội dung.
 - **Skin** (`skins`, `JOINTS_0`, `WEIGHTS_0`) thành `ImportedScene::Skins` và `ImportedMesh::Skin`; mỗi lần mở một file có bộ `Skin` riêng. Không đọc, kèm cảnh báo: `JOINTS_1`, skin quá 256 khớp, skin có khớp nằm ngoài scene, và mọi skin khi model bị gộp thành một node.
 - **Không đọc**: morph target, điểm và đường, bộ UV thứ hai, `KHR_texture_transform`, các phần mở rộng vật liệu khác (clearcoat, transmission...). Phần nào người dùng cần biết thì có một mục trong `ImportedScene::Warnings`.
@@ -738,7 +738,7 @@ flowchart LR
 - **Đuôi file chọn dạng ghi.** `.glb`: một file chứa tất cả. Đuôi khác: `<tên>.gltf`, `<tên>.bin` và ảnh trong `<tên>_textures/`.
 - **Không để lại file dở.** Mọi file được ghi ra tên tạm trước rồi mới thay file cũ. Một file không thay được (chương trình khác đang mở, chỉ đọc) thì các file đã thay trước nó được trả lại từ bản sao. Mọi ảnh được đọc xong trước khi ghi, nên xuất đè lên chính file đang mở vẫn đúng.
 - **Từ chối thay vì ghi file sai.** Số không hữu hạn, chỉ số đỉnh sai, ảnh không đọc được: `ExportScene` trả `false`, log nêu tên node hoặc ảnh.
-- **Phong → PBR.** Chương trình khác đọc `metallicFactor = 0` và `roughnessFactor = (2 / (shininess + 2))^(1/4)`. Giá trị Phong đúng nằm trong `extras.InputProcessor` (`ambient`, `specular`, `shininess`, `specularTexture`) và **luôn được ghi**, kể cả khi toàn giá trị mặc định: importer dựa vào khối này để mở lại thành Phong chứ không phải PBR. File engine xuất trước khi có luật này mà vật liệu toàn giá trị mặc định thì không có khối đó, nên mở ra thành PBR. `castShadows` của mesh và đèn cũng nằm trong `extras.InputProcessor` của node.
+- **Phong → PBR.** Chương trình khác đọc `metallicFactor = 0` và `roughnessFactor = (2 / (shininess + 2))^(1/4)`. Giá trị Phong đúng nằm trong `extras.InputProcessor` (`ambient`, `specular`, `shininess`, `specularTexture`, `emissive`, `emissiveTexture`) và **luôn được ghi**, kể cả khi toàn giá trị mặc định: importer dựa vào khối này để mở lại thành Phong chứ không phải PBR. Emissive còn được ghi vào `emissiveFactor` (đổi sang tuyến tính, phần lớn hơn 1 vào `KHR_materials_emissive_strength`) và `emissiveTexture` cho chương trình khác. File engine xuất trước khi có luật này mà vật liệu toàn giá trị mặc định thì không có khối đó, nên mở ra thành PBR. `castShadows` của mesh và đèn cũng nằm trong `extras.InputProcessor` của node.
 - **PBR** ghi thẳng vào chỗ của glTF. `emissiveFactor` không được quá 1, nên phần hơn chuyển sang `KHR_materials_emissive_strength`. `KHR_materials_unlit` được liệt kê ở `extensionsUsed`, không bắt buộc, để chương trình không biết nó vẫn mở được file.
 - **Ảnh.** PNG và JPEG giữ nguyên từng byte; loại khác đổi sang PNG vì glTF không nhận. Ảnh giống nhau chỉ ghi một lần; ảnh khác nhau trùng tên thì được thêm số. Ảnh nguồn đã nằm trong `<tên>_textures/` giữ tên của nó và không bị ảnh khác ghi đè, vì lần xuất sau còn đọc nó.
 - **Dữ liệu dùng chung chỉ ghi một lần.** Hai mảng giống từng byte, cùng kiểu và cùng vai trò (vị trí, normal, chỉ số...) dùng chung một accessor. Hai mesh giống nhau cả vật liệu và tên thì là một mesh; khác tên thì vẫn là hai mesh, để không mất tên, nhưng trỏ tới cùng accessor.
@@ -935,7 +935,7 @@ Cột phải của `AnimatorPanel` hiện thứ đang chọn trên đồ thị; 
 
 Test **không dùng framework**: mỗi bộ có một `main()` gọi các hàm `TestXxx()` bằng `assert` (`NDEBUG` bị tắt cưỡng bức). Có bộ lọc theo tên: `test_engine_logic.exe <Tên>`.
 
-`tests/test_engine_logic.cpp` chỉ có `main()`; các test nằm trong `tests/engine_logic/`, mỗi file một chủ đề (`CameraAndInputTests`, `MaterialTests`, `SceneImportTests`, `SceneImportMaterialTests`, `NormalMapTests`, `GltfFileTests`, `GltfImportTests`, `GltfMaterialTests`, `GltfExportTests`, `NodeTreeTests`) và có danh sách test của nó ở cuối file. Phần dùng chung ở `TestHelpers.hpp`, `TestResources.hpp` (resource manager giả) và `GltfTestFiles.hpp` (dựng file glTF trong bộ nhớ). `tests/test_wx_integration.cpp` chạy lần lượt các ứng dụng trong `tests/wx_integration/`, mỗi lớp `*Application` một file.
+`tests/test_engine_logic.cpp` chỉ có `main()`; các test nằm trong `tests/engine_logic/`, mỗi file một chủ đề (`CameraAndInputTests`, `MaterialTests`, `SceneImportTests`, `SceneImportMaterialTests`, `NormalMapTests`, `GltfFileTests`, `GltfImportTests`, `GltfMaterialTests`, `GltfSkinTests`, `GltfExportTests`, `NodeTreeTests`, `AssimpCameraTests`, `AssimpAnimationTests`, `AssimpSkinTests`, `AssimpPbrTests`) và có danh sách test của nó ở cuối file. Phần dùng chung ở `TestHelpers.hpp`, `TestResources.hpp` (resource manager giả) và `GltfTestFiles.hpp` (dựng file glTF trong bộ nhớ). `tests/test_wx_integration.cpp` chạy lần lượt các ứng dụng trong `tests/wx_integration/`, mỗi lớp `*Application` một file.
 
 | Bộ test | Cần cửa sổ/GL? | Bao phủ |
 |---|---|---|
@@ -1015,4 +1015,4 @@ Sửa trong `TexturePathResolver::Resolve` (hai importer dùng chung) / danh sá
 - **Hủy theo đúng thứ tự**: buffer GPU phải được giải phóng khi context GL còn sống ([mục 3](#3-vòng-đời-ứng-dụng)).
 - **Đường importer cũ** (`AssimpModelImporter`, `RenderModel`): chỉ test và example không build còn dùng; không mở rộng.
 - **Tài liệu cũ**: `docs/sua-loi-input-wx.md` là báo cáo lỗi có ngày, giữ nguyên làm lịch sử.
-- **Chưa có** morph target, đọc animation và skin từ file ngoài glTF, vẽ điểm và đường, opacity texture, build Release và CI (xem [mục 15 của tài liệu 01](01-LY-THUYET-NEN-TANG.md#15-giới-hạn-đã-biết)).
+- **Chưa có** morph target, vẽ điểm và đường, opacity texture, build Release và CI (xem [mục 15 của tài liệu 01](01-LY-THUYET-NEN-TANG.md#15-giới-hạn-đã-biết)).

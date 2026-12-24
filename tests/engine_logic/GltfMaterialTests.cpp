@@ -189,6 +189,37 @@ void TestGltfImportShadingModel()
     std::cout << "  -> Shading model PASS!\n";
 }
 
+// Vật liệu chỉ có specular-glossiness thành Phong: emissive chuẩn của nó (tuyến tính) được đổi sang màu đã mã hóa gamma.
+void TestGltfMaterialGlossEmissive()
+{
+    std::cout << "[RUN] Reading the emissive of a specular-glossiness material...\n";
+    const std::filesystem::path images = std::filesystem::path(TEST_ASSET_DIR) / "features/textures";
+    GlbBuilder file;
+    const int positions = file.AddFloats({0, 0, 0, 1, 0, 0, 0, 1, 0}, "VEC3");
+    const std::string mesh = std::format(
+        R"("nodes":[{{"mesh":0}}],"meshes":[{{"primitives":[{{"attributes":{{"POSITION":{}}},"material":0}}]}}],)",
+        positions
+    );
+    ExportResources resources;
+    const auto scene = ImportGltf(
+        file.Write(
+            mesh +
+            R"("materials":[{"emissiveFactor":[0.25,0,0],"emissiveTexture":{"index":0},)"
+            R"("extensions":{"KHR_materials_pbrSpecularGlossiness":{}}}],)"
+            R"("textures":[{"source":0}],"images":[{"uri":"texture.png"}])"
+        ),
+        &resources,
+        images
+    );
+    assert(scene && scene->Warnings.empty());
+    const auto& phong = std::get<Model::ImportedPhong>(scene->Nodes[0].Meshes[0].Material.Shading);
+    assert(FloatEqual(phong.Emissive.r, std::pow(0.25f, 1.0f / 2.2f), 1e-6f));
+    assert(phong.Emissive.g == 0 && phong.Emissive.b == 0);
+    assert(phong.EmissiveTexture && resources.Created.size() == 1);
+    assert(resources.Created[0]->ColorSpace == CoreEngine::TextureColorSpace::Linear);
+    std::cout << "  -> Gloss emissive PASS!\n";
+}
+
 // Vật liệu Phong toàn giá trị mặc định vẫn mở lại thành Phong.
 void TestGltfExportDefaultPhong()
 {
@@ -345,6 +376,7 @@ std::vector<TestCase> GetGltfMaterialTests()
     return {
         {"GltfPbrMaterial", TestGltfPbrMaterial},
         {"GltfImportShadingModel", TestGltfImportShadingModel},
+        {"GltfMaterialGlossEmissive", TestGltfMaterialGlossEmissive},
         {"GltfExportDefaultPhong", TestGltfExportDefaultPhong},
         {"GltfExportPbrValues", TestGltfExportPbrValues},
         {"GltfMaterialExtensions", TestGltfMaterialExtensions},

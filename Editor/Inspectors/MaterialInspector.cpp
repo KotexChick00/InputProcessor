@@ -63,9 +63,11 @@ namespace Editor
         builder.AddColour("Ambient", material.Ambient);
         builder.AddColour("Specular", material.Specular);
         builder.AddFloat("Shininess", material.Shininess, 4.0, 1.0, 1024.0);
+        builder.AddColour("Emissive", material.Emissive);
         builder.AddBool("Use Vertex Color", material.UseVertexColor);
         builder.AddFile("Diffuse Texture", mTextures.GetPath(material.DiffuseTexture), ImageWildcard);
         builder.AddFile("Specular Texture", mTextures.GetPath(material.SpecularTexture), ImageWildcard);
+        builder.AddFile("Emissive Texture", mTextures.GetPath(material.EmissiveTexture), ImageWildcard);
         builder.AddFile("Normal Texture", mTextures.GetPath(material.NormalTexture), ImageWildcard);
         builder.AddFloat("Normal Scale", material.NormalScale, 0.1, 0.0, 10.0);
     }
@@ -192,7 +194,12 @@ namespace Editor
         {
             material.Shininess = PropertyReader::ReadFloat(property);
         }
-        else if (change.Field == "Diffuse Texture" || change.Field == "Specular Texture" || change.Field == "Normal Texture")
+        else if (change.Field == "Emissive")
+        {
+            material.Emissive = PropertyReader::ReadColour(property, material.Emissive.Alpha);
+        }
+        else if (change.Field == "Diffuse Texture" || change.Field == "Specular Texture" ||
+                 change.Field == "Emissive Texture" || change.Field == "Normal Texture")
         {
             // A file that can't be loaded leaves no texture; the rebuild shows what is actually used.
             CoreEngine::ITexture* texture = mTextures.Load(PropertyReader::ReadString(property));
@@ -203,6 +210,10 @@ namespace Editor
             else if (change.Field == "Specular Texture")
             {
                 material.SpecularTexture = texture;
+            }
+            else if (change.Field == "Emissive Texture")
+            {
+                material.EmissiveTexture = texture;
             }
             else
             {
