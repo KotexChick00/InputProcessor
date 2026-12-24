@@ -128,4 +128,6 @@ add_test(NAME animation COMMAND test_animation)
 add_test(NAME engine_logic COMMAND test_engine_logic)
 add_test(NAME wx_integration COMMAND test_wx_integration)
 add_test(NAME editor COMMAND test_editor)
-set_tests_properties(core animation engine_logic wx_integration editor PROPERTIES TIMEOUT 30)
+set_tests_properties(core animation engine_logic editor PROPERTIES TIMEOUT 30)
+# Opens windows and draws: about 30 s on its own, more while the machine is busy
+set_tests_properties(wx_integration PROPERTIES TIMEOUT 180)
