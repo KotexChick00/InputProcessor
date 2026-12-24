@@ -1,5 +1,5 @@
-#include <Model/Gltf/GltfSceneImporter.hpp>
-#include <Model/Importers/AssimpModelImporter/AssimpSceneImporter.hpp>
+#include <Model/Formats/Gltf/GltfSceneImporter.hpp>
+#include <Model/Fallback/Assimp/AssimpSceneImporter.hpp>
 #include <Model/Importers/SceneImporterFactory.hpp>
 #include <Model/Utf8Path.hpp>
 

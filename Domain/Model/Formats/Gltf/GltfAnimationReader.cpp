@@ -1,6 +1,6 @@
-#include <Model/Gltf/GltfAccessorReader.hpp>
-#include <Model/Gltf/GltfAnimationReader.hpp>
-#include <Model/Gltf/GltfError.hpp>
+#include <Model/Formats/Gltf/GltfAccessorReader.hpp>
+#include <Model/Formats/Gltf/GltfAnimationReader.hpp>
+#include <Model/Formats/Gltf/GltfError.hpp>
 
 #include <algorithm>
 #include <cmath>

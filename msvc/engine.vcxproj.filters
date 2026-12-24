@@ -112,14 +112,20 @@
     <Filter Include="Domain\Model">
       <UniqueIdentifier>{933E1267-1F56-57F5-98DE-2F5D3EC94CBF}</UniqueIdentifier>
     </Filter>
-    <Filter Include="Domain\Model\Gltf">
-      <UniqueIdentifier>{D8CFD06F-D28F-5391-A2AC-AC496AF8656D}</UniqueIdentifier>
+    <Filter Include="Domain\Model\Fallback">
+      <UniqueIdentifier>{CF000C89-6548-535E-8079-C08469D25F9D}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Domain\Model\Fallback\Assimp">
+      <UniqueIdentifier>{CB11526C-4B3D-5995-8105-6558ECDB6E63}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Domain\Model\Formats">
+      <UniqueIdentifier>{7891463C-B542-5560-99BE-23E2E26281EA}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Domain\Model\Formats\Gltf">
+      <UniqueIdentifier>{3D55CB41-CDFD-589D-BE31-07AE7A9BD125}</UniqueIdentifier>
     </Filter>
     <Filter Include="Domain\Model\Importers">
       <UniqueIdentifier>{9606267D-D1C9-5626-9DFE-2A41D21C342C}</UniqueIdentifier>
-    </Filter>
-    <Filter Include="Domain\Model\Importers\AssimpModelImporter">
-      <UniqueIdentifier>{904F4699-B4D8-5879-9DD5-24D57184DCC7}</UniqueIdentifier>
     </Filter>
     <Filter Include="Domain\Model\Importers\ModelImporter">
       <UniqueIdentifier>{FA245C6D-A561-503B-B98C-D5C44462C115}</UniqueIdentifier>
@@ -411,53 +417,53 @@
     <ClCompile Include="$(IPRoot)Domain\Model\AnimationTrackReader.cpp">
       <Filter>Domain\Model</Filter>
     </ClCompile>
-    <ClCompile Include="$(IPRoot)Domain\Model\Gltf\GltfAccessorReader.cpp">
-      <Filter>Domain\Model\Gltf</Filter>
+    <ClCompile Include="$(IPRoot)Domain\Model\Fallback\Assimp\AssimpAnimationReader.cpp">
+      <Filter>Domain\Model\Fallback\Assimp</Filter>
     </ClCompile>
-    <ClCompile Include="$(IPRoot)Domain\Model\Gltf\GltfAnimationReader.cpp">
-      <Filter>Domain\Model\Gltf</Filter>
+    <ClCompile Include="$(IPRoot)Domain\Model\Fallback\Assimp\AssimpCameraReader.cpp">
+      <Filter>Domain\Model\Fallback\Assimp</Filter>
     </ClCompile>
-    <ClCompile Include="$(IPRoot)Domain\Model\Gltf\GltfImageFile.cpp">
-      <Filter>Domain\Model\Gltf</Filter>
+    <ClCompile Include="$(IPRoot)Domain\Model\Fallback\Assimp\AssimpMaterialReader.cpp">
+      <Filter>Domain\Model\Fallback\Assimp</Filter>
     </ClCompile>
-    <ClCompile Include="$(IPRoot)Domain\Model\Gltf\GltfMeshReader.cpp">
-      <Filter>Domain\Model\Gltf</Filter>
+    <ClCompile Include="$(IPRoot)Domain\Model\Fallback\Assimp\AssimpModelImporter.cpp">
+      <Filter>Domain\Model\Fallback\Assimp</Filter>
     </ClCompile>
-    <ClCompile Include="$(IPRoot)Domain\Model\Gltf\GltfReader.cpp">
-      <Filter>Domain\Model\Gltf</Filter>
+    <ClCompile Include="$(IPRoot)Domain\Model\Fallback\Assimp\AssimpSceneImporter.cpp">
+      <Filter>Domain\Model\Fallback\Assimp</Filter>
     </ClCompile>
-    <ClCompile Include="$(IPRoot)Domain\Model\Gltf\GltfSceneExporter.cpp">
-      <Filter>Domain\Model\Gltf</Filter>
+    <ClCompile Include="$(IPRoot)Domain\Model\Fallback\Assimp\AssimpSkinReader.cpp">
+      <Filter>Domain\Model\Fallback\Assimp</Filter>
     </ClCompile>
-    <ClCompile Include="$(IPRoot)Domain\Model\Gltf\GltfSceneImporter.cpp">
-      <Filter>Domain\Model\Gltf</Filter>
+    <ClCompile Include="$(IPRoot)Domain\Model\Fallback\Assimp\MetallicRoughnessPacker.cpp">
+      <Filter>Domain\Model\Fallback\Assimp</Filter>
     </ClCompile>
-    <ClCompile Include="$(IPRoot)Domain\Model\Gltf\GltfUri.cpp">
-      <Filter>Domain\Model\Gltf</Filter>
+    <ClCompile Include="$(IPRoot)Domain\Model\Formats\Gltf\GltfAccessorReader.cpp">
+      <Filter>Domain\Model\Formats\Gltf</Filter>
     </ClCompile>
-    <ClCompile Include="$(IPRoot)Domain\Model\Gltf\GltfWriter.cpp">
-      <Filter>Domain\Model\Gltf</Filter>
+    <ClCompile Include="$(IPRoot)Domain\Model\Formats\Gltf\GltfAnimationReader.cpp">
+      <Filter>Domain\Model\Formats\Gltf</Filter>
     </ClCompile>
-    <ClCompile Include="$(IPRoot)Domain\Model\Importers\AssimpModelImporter\AssimpAnimationReader.cpp">
-      <Filter>Domain\Model\Importers\AssimpModelImporter</Filter>
+    <ClCompile Include="$(IPRoot)Domain\Model\Formats\Gltf\GltfImageFile.cpp">
+      <Filter>Domain\Model\Formats\Gltf</Filter>
     </ClCompile>
-    <ClCompile Include="$(IPRoot)Domain\Model\Importers\AssimpModelImporter\AssimpCameraReader.cpp">
-      <Filter>Domain\Model\Importers\AssimpModelImporter</Filter>
+    <ClCompile Include="$(IPRoot)Domain\Model\Formats\Gltf\GltfMeshReader.cpp">
+      <Filter>Domain\Model\Formats\Gltf</Filter>
     </ClCompile>
-    <ClCompile Include="$(IPRoot)Domain\Model\Importers\AssimpModelImporter\AssimpMaterialReader.cpp">
-      <Filter>Domain\Model\Importers\AssimpModelImporter</Filter>
+    <ClCompile Include="$(IPRoot)Domain\Model\Formats\Gltf\GltfReader.cpp">
+      <Filter>Domain\Model\Formats\Gltf</Filter>
     </ClCompile>
-    <ClCompile Include="$(IPRoot)Domain\Model\Importers\AssimpModelImporter\AssimpModelImporter.cpp">
-      <Filter>Domain\Model\Importers\AssimpModelImporter</Filter>
+    <ClCompile Include="$(IPRoot)Domain\Model\Formats\Gltf\GltfSceneExporter.cpp">
+      <Filter>Domain\Model\Formats\Gltf</Filter>
     </ClCompile>
-    <ClCompile Include="$(IPRoot)Domain\Model\Importers\AssimpModelImporter\AssimpSceneImporter.cpp">
-      <Filter>Domain\Model\Importers\AssimpModelImporter</Filter>
+    <ClCompile Include="$(IPRoot)Domain\Model\Formats\Gltf\GltfSceneImporter.cpp">
+      <Filter>Domain\Model\Formats\Gltf</Filter>
     </ClCompile>
-    <ClCompile Include="$(IPRoot)Domain\Model\Importers\AssimpModelImporter\AssimpSkinReader.cpp">
-      <Filter>Domain\Model\Importers\AssimpModelImporter</Filter>
+    <ClCompile Include="$(IPRoot)Domain\Model\Formats\Gltf\GltfUri.cpp">
+      <Filter>Domain\Model\Formats\Gltf</Filter>
     </ClCompile>
-    <ClCompile Include="$(IPRoot)Domain\Model\Importers\AssimpModelImporter\MetallicRoughnessPacker.cpp">
-      <Filter>Domain\Model\Importers\AssimpModelImporter</Filter>
+    <ClCompile Include="$(IPRoot)Domain\Model\Formats\Gltf\GltfWriter.cpp">
+      <Filter>Domain\Model\Formats\Gltf</Filter>
     </ClCompile>
     <ClCompile Include="$(IPRoot)Domain\Model\Importers\SceneImporterFactory.cpp">
       <Filter>Domain\Model\Importers</Filter>
@@ -995,38 +1001,65 @@
     <ClInclude Include="$(IPRoot)Domain\Model\AnimationTrackReader.hpp">
       <Filter>Domain\Model</Filter>
     </ClInclude>
-    <ClInclude Include="$(IPRoot)Domain\Model\Gltf\GltfAccessorReader.hpp">
-      <Filter>Domain\Model\Gltf</Filter>
+    <ClInclude Include="$(IPRoot)Domain\Model\Fallback\Assimp\AssimpAnimationReader.hpp">
+      <Filter>Domain\Model\Fallback\Assimp</Filter>
     </ClInclude>
-    <ClInclude Include="$(IPRoot)Domain\Model\Gltf\GltfAnimationReader.hpp">
-      <Filter>Domain\Model\Gltf</Filter>
+    <ClInclude Include="$(IPRoot)Domain\Model\Fallback\Assimp\AssimpBoundingBox.h">
+      <Filter>Domain\Model\Fallback\Assimp</Filter>
     </ClInclude>
-    <ClInclude Include="$(IPRoot)Domain\Model\Gltf\GltfDocument.hpp">
-      <Filter>Domain\Model\Gltf</Filter>
+    <ClInclude Include="$(IPRoot)Domain\Model\Fallback\Assimp\AssimpCameraReader.hpp">
+      <Filter>Domain\Model\Fallback\Assimp</Filter>
     </ClInclude>
-    <ClInclude Include="$(IPRoot)Domain\Model\Gltf\GltfError.hpp">
-      <Filter>Domain\Model\Gltf</Filter>
+    <ClInclude Include="$(IPRoot)Domain\Model\Fallback\Assimp\AssimpCommon.hpp">
+      <Filter>Domain\Model\Fallback\Assimp</Filter>
     </ClInclude>
-    <ClInclude Include="$(IPRoot)Domain\Model\Gltf\GltfImageFile.hpp">
-      <Filter>Domain\Model\Gltf</Filter>
+    <ClInclude Include="$(IPRoot)Domain\Model\Fallback\Assimp\AssimpMaterialReader.hpp">
+      <Filter>Domain\Model\Fallback\Assimp</Filter>
     </ClInclude>
-    <ClInclude Include="$(IPRoot)Domain\Model\Gltf\GltfMeshReader.hpp">
-      <Filter>Domain\Model\Gltf</Filter>
+    <ClInclude Include="$(IPRoot)Domain\Model\Fallback\Assimp\AssimpModelImporter.hpp">
+      <Filter>Domain\Model\Fallback\Assimp</Filter>
     </ClInclude>
-    <ClInclude Include="$(IPRoot)Domain\Model\Gltf\GltfReader.hpp">
-      <Filter>Domain\Model\Gltf</Filter>
+    <ClInclude Include="$(IPRoot)Domain\Model\Fallback\Assimp\AssimpSceneImporter.hpp">
+      <Filter>Domain\Model\Fallback\Assimp</Filter>
     </ClInclude>
-    <ClInclude Include="$(IPRoot)Domain\Model\Gltf\GltfSceneExporter.hpp">
-      <Filter>Domain\Model\Gltf</Filter>
+    <ClInclude Include="$(IPRoot)Domain\Model\Fallback\Assimp\AssimpSkinReader.hpp">
+      <Filter>Domain\Model\Fallback\Assimp</Filter>
     </ClInclude>
-    <ClInclude Include="$(IPRoot)Domain\Model\Gltf\GltfSceneImporter.hpp">
-      <Filter>Domain\Model\Gltf</Filter>
+    <ClInclude Include="$(IPRoot)Domain\Model\Fallback\Assimp\MetallicRoughnessPacker.hpp">
+      <Filter>Domain\Model\Fallback\Assimp</Filter>
     </ClInclude>
-    <ClInclude Include="$(IPRoot)Domain\Model\Gltf\GltfUri.hpp">
-      <Filter>Domain\Model\Gltf</Filter>
+    <ClInclude Include="$(IPRoot)Domain\Model\Formats\Gltf\GltfAccessorReader.hpp">
+      <Filter>Domain\Model\Formats\Gltf</Filter>
     </ClInclude>
-    <ClInclude Include="$(IPRoot)Domain\Model\Gltf\GltfWriter.hpp">
-      <Filter>Domain\Model\Gltf</Filter>
+    <ClInclude Include="$(IPRoot)Domain\Model\Formats\Gltf\GltfAnimationReader.hpp">
+      <Filter>Domain\Model\Formats\Gltf</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Domain\Model\Formats\Gltf\GltfDocument.hpp">
+      <Filter>Domain\Model\Formats\Gltf</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Domain\Model\Formats\Gltf\GltfError.hpp">
+      <Filter>Domain\Model\Formats\Gltf</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Domain\Model\Formats\Gltf\GltfImageFile.hpp">
+      <Filter>Domain\Model\Formats\Gltf</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Domain\Model\Formats\Gltf\GltfMeshReader.hpp">
+      <Filter>Domain\Model\Formats\Gltf</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Domain\Model\Formats\Gltf\GltfReader.hpp">
+      <Filter>Domain\Model\Formats\Gltf</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Domain\Model\Formats\Gltf\GltfSceneExporter.hpp">
+      <Filter>Domain\Model\Formats\Gltf</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Domain\Model\Formats\Gltf\GltfSceneImporter.hpp">
+      <Filter>Domain\Model\Formats\Gltf</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Domain\Model\Formats\Gltf\GltfUri.hpp">
+      <Filter>Domain\Model\Formats\Gltf</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Domain\Model\Formats\Gltf\GltfWriter.hpp">
+      <Filter>Domain\Model\Formats\Gltf</Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Domain\Model\IBoundingBox.hpp">
       <Filter>Domain\Model</Filter>
@@ -1048,33 +1081,6 @@
     </ClInclude>
     <ClInclude Include="$(IPRoot)Domain\Model\ImportedScene.hpp">
       <Filter>Domain\Model</Filter>
-    </ClInclude>
-    <ClInclude Include="$(IPRoot)Domain\Model\Importers\AssimpModelImporter\AssimpAnimationReader.hpp">
-      <Filter>Domain\Model\Importers\AssimpModelImporter</Filter>
-    </ClInclude>
-    <ClInclude Include="$(IPRoot)Domain\Model\Importers\AssimpModelImporter\AssimpBoundingBox.h">
-      <Filter>Domain\Model\Importers\AssimpModelImporter</Filter>
-    </ClInclude>
-    <ClInclude Include="$(IPRoot)Domain\Model\Importers\AssimpModelImporter\AssimpCameraReader.hpp">
-      <Filter>Domain\Model\Importers\AssimpModelImporter</Filter>
-    </ClInclude>
-    <ClInclude Include="$(IPRoot)Domain\Model\Importers\AssimpModelImporter\AssimpCommon.hpp">
-      <Filter>Domain\Model\Importers\AssimpModelImporter</Filter>
-    </ClInclude>
-    <ClInclude Include="$(IPRoot)Domain\Model\Importers\AssimpModelImporter\AssimpMaterialReader.hpp">
-      <Filter>Domain\Model\Importers\AssimpModelImporter</Filter>
-    </ClInclude>
-    <ClInclude Include="$(IPRoot)Domain\Model\Importers\AssimpModelImporter\AssimpModelImporter.hpp">
-      <Filter>Domain\Model\Importers\AssimpModelImporter</Filter>
-    </ClInclude>
-    <ClInclude Include="$(IPRoot)Domain\Model\Importers\AssimpModelImporter\AssimpSceneImporter.hpp">
-      <Filter>Domain\Model\Importers\AssimpModelImporter</Filter>
-    </ClInclude>
-    <ClInclude Include="$(IPRoot)Domain\Model\Importers\AssimpModelImporter\AssimpSkinReader.hpp">
-      <Filter>Domain\Model\Importers\AssimpModelImporter</Filter>
-    </ClInclude>
-    <ClInclude Include="$(IPRoot)Domain\Model\Importers\AssimpModelImporter\MetallicRoughnessPacker.hpp">
-      <Filter>Domain\Model\Importers\AssimpModelImporter</Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Domain\Model\Importers\IModelImporter.hpp">
       <Filter>Domain\Model\Importers</Filter>

@@ -52,7 +52,7 @@
     <ClCompile Include="Core\ECS\Actor.cpp" />
     <ClCompile Include="Core\ECS\ECS.cpp" />
     <ClCompile Include="Domain\Model\AdsMaterial.cpp" />
-    <ClCompile Include="Domain\Model\Importers\AssimpModelImporter\AssimpModelImporter.cpp" />
+    <ClCompile Include="Domain\Model\Fallback\Assimp\AssimpModelImporter.cpp" />
     <ClCompile Include="Domain\Model\RenderModel.cpp" />
     <ClCompile Include="Domain\Camera\OrbitCamera\OrbitCamera.cpp" />
     <ClCompile Include="main.cpp" />
@@ -168,8 +168,8 @@
     <ClInclude Include="Core\ECS\Actor.hpp" />
     <ClInclude Include="Core\ECS\ECS.hpp" />
     <ClInclude Include="Domain\Model\AdsMaterial.hpp" />
-    <ClInclude Include="Domain\Model\Importers\AssimpModelImporter\AssimpModelImporter.hpp" />
-    <ClInclude Include="Domain\Model\Importers\AssimpModelImporter\AssimpBoundingBox.h" />
+    <ClInclude Include="Domain\Model\Fallback\Assimp\AssimpModelImporter.hpp" />
+    <ClInclude Include="Domain\Model\Fallback\Assimp\AssimpBoundingBox.h" />
     <ClInclude Include="Domain\Model\IBoundingBox.hpp" />
     <ClInclude Include="Domain\Camera\OrbitCamera\OrbitCamera.hpp" />
     <ClInclude Include="Domain\Camera\InputBinding.hpp" />

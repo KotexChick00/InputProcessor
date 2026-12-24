@@ -2,11 +2,11 @@
 #include "EngineLogicTests.hpp"
 #include "GltfTestFiles.hpp"
 #include "TestHelpers.hpp"
-#include <Model/Gltf/GltfAccessorReader.hpp>
-#include <Model/Gltf/GltfError.hpp>
-#include <Model/Gltf/GltfReader.hpp>
-#include <Model/Gltf/GltfUri.hpp>
-#include <Model/Gltf/GltfWriter.hpp>
+#include <Model/Formats/Gltf/GltfAccessorReader.hpp>
+#include <Model/Formats/Gltf/GltfError.hpp>
+#include <Model/Formats/Gltf/GltfReader.hpp>
+#include <Model/Formats/Gltf/GltfUri.hpp>
+#include <Model/Formats/Gltf/GltfWriter.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 #include <cstdint>
 #include <cstring>

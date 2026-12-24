@@ -1,5 +1,5 @@
-#include <Model/Gltf/GltfError.hpp>
-#include <Model/Gltf/GltfUri.hpp>
+#include <Model/Formats/Gltf/GltfError.hpp>
+#include <Model/Formats/Gltf/GltfUri.hpp>
 
 #include <cstdint>
 #include <system_error>

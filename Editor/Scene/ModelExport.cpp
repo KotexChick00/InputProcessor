@@ -1,6 +1,6 @@
 #include <Editor/Scene/ModelExport.hpp>
 #include <Logger/Logger.hpp>
-#include <Model/Gltf/GltfSceneExporter.hpp>
+#include <Model/Formats/Gltf/GltfSceneExporter.hpp>
 #include <Model/Importers/SceneImporterFactory.hpp>
 #include <Model/NodeTreeReader.hpp>
 #include <string_view>

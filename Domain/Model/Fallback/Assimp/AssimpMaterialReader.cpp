@@ -1,7 +1,7 @@
 #include "AssimpMaterialReader.hpp"
 #include <Logger/Logger.hpp>
-#include <Model/Importers/AssimpModelImporter/AssimpCommon.hpp>
-#include <Model/Importers/AssimpModelImporter/MetallicRoughnessPacker.hpp>
+#include <Model/Fallback/Assimp/AssimpCommon.hpp>
+#include <Model/Fallback/Assimp/MetallicRoughnessPacker.hpp>
 #include <Model/Importers/TexturePathResolver.hpp>
 #include <Model/Utf8Path.hpp>
 #include <assimp/GltfMaterial.h>

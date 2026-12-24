@@ -2,10 +2,10 @@
 #include "EngineLogicTests.hpp"
 #include "TestHelpers.hpp"
 #include "TestResources.hpp"
-#include <Model/Gltf/GltfAccessorReader.hpp>
-#include <Model/Gltf/GltfReader.hpp>
-#include <Model/Gltf/GltfSceneExporter.hpp>
-#include <Model/Gltf/GltfSceneImporter.hpp>
+#include <Model/Formats/Gltf/GltfAccessorReader.hpp>
+#include <Model/Formats/Gltf/GltfReader.hpp>
+#include <Model/Formats/Gltf/GltfSceneExporter.hpp>
+#include <Model/Formats/Gltf/GltfSceneImporter.hpp>
 #include <Model/ModelNodeBuilder.hpp>
 #include <Model/NodeTreeReader.hpp>
 #include <ECS/ECS.hpp>

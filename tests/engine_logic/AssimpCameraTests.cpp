@@ -1,8 +1,8 @@
 #include "../ActiveAssert.hpp"
 #include "EngineLogicTests.hpp"
 #include "TestHelpers.hpp"
-#include <Model/Importers/AssimpModelImporter/AssimpCameraReader.hpp>
-#include <Model/Importers/AssimpModelImporter/AssimpSceneImporter.hpp>
+#include <Model/Fallback/Assimp/AssimpCameraReader.hpp>
+#include <Model/Fallback/Assimp/AssimpSceneImporter.hpp>
 #include <assimp/commonMetaData.h>
 #include <assimp/scene.h>
 #include <glm/gtc/constants.hpp>

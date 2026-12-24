@@ -26,7 +26,7 @@
 #include <ECS/ComponentManager.hpp>
 #include <ECS/ECS.hpp>
 #include <ECS/EntityManager.hpp>
-#include <Model/Importers/AssimpModelImporter/AssimpSceneImporter.hpp>
+#include <Model/Fallback/Assimp/AssimpSceneImporter.hpp>
 #include <Model/ModelNodeBuilder.hpp>
 #include <Scene/Node.hpp>
 #include <Systems/Renderer/Components/CameraComponent.hpp>

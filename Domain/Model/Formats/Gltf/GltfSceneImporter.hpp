@@ -1,5 +1,5 @@
 #pragma once
-#include <Model/Gltf/GltfDocument.hpp>
+#include <Model/Formats/Gltf/GltfDocument.hpp>
 #include <Model/ImportedScene.hpp>
 #include <Systems/Renderer/Resource/BaseResourceManager.hpp>
 

@@ -1,10 +1,10 @@
 #include "AssimpSceneImporter.hpp"
 #include <Logger/Logger.hpp>
-#include <Model/Importers/AssimpModelImporter/AssimpAnimationReader.hpp>
-#include <Model/Importers/AssimpModelImporter/AssimpCameraReader.hpp>
-#include <Model/Importers/AssimpModelImporter/AssimpCommon.hpp>
-#include <Model/Importers/AssimpModelImporter/AssimpMaterialReader.hpp>
-#include <Model/Importers/AssimpModelImporter/AssimpSkinReader.hpp>
+#include <Model/Fallback/Assimp/AssimpAnimationReader.hpp>
+#include <Model/Fallback/Assimp/AssimpCameraReader.hpp>
+#include <Model/Fallback/Assimp/AssimpCommon.hpp>
+#include <Model/Fallback/Assimp/AssimpMaterialReader.hpp>
+#include <Model/Fallback/Assimp/AssimpSkinReader.hpp>
 #include <Model/Utf8Path.hpp>
 #include <Systems/Renderer/Components/MeshTangentGenerator.hpp>
 #include <algorithm>

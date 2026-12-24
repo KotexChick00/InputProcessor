@@ -2,10 +2,10 @@
 #include "EngineLogicTests.hpp"
 #include "TestHelpers.hpp"
 #include "TestResources.hpp"
-#include <Model/Gltf/GltfSceneExporter.hpp>
-#include <Model/Importers/AssimpModelImporter/AssimpMaterialReader.hpp>
-#include <Model/Importers/AssimpModelImporter/AssimpSceneImporter.hpp>
-#include <Model/Importers/AssimpModelImporter/MetallicRoughnessPacker.hpp>
+#include <Model/Formats/Gltf/GltfSceneExporter.hpp>
+#include <Model/Fallback/Assimp/AssimpMaterialReader.hpp>
+#include <Model/Fallback/Assimp/AssimpSceneImporter.hpp>
+#include <Model/Fallback/Assimp/MetallicRoughnessPacker.hpp>
 #include <Model/ModelNodeBuilder.hpp>
 #include <Model/NodeTreeReader.hpp>
 #include <assimp/scene.h>

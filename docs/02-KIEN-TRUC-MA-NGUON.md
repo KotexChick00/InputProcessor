@@ -90,7 +90,8 @@ Ba nguyên tắc dựng nên toàn bộ thiết kế:
 | `Core/Memory/` | `LinearAllocator`, `StackAllocator`, `PoolAllocator`, `MemoryManager`, `MemoryChunkManager` | `CoreEngine` |
 | `Core/Logger/`, `Core/Time/`, `Core/UI/` | log (spdlog), thời gian, ImGui | `CoreEngine` |
 | `Domain/Model/` | `ImportedScene`, `ModelNodeBuilder` (→ cây `Node`), `NodeTreeReader` (chiều ngược lại), `AnimationTrackReader`, importer; `RenderModel`, `AdsMaterial` (đường cũ) | `Model` |
-| `Domain/Model/Gltf/` | đọc và ghi glTF/GLB không qua Assimp: `GltfReader` (file → `GltfDocument`), `GltfAccessorReader`, `GltfMeshReader`, `GltfAnimationReader`, `GltfSceneImporter` (→ `ImportedScene`); `GltfSceneExporter` (`ImportedScene` →), `GltfImageFile`, `GltfWriter` (`GltfDocument` → file); `GltfUri`, `GltfError` | `Model` |
+| `Domain/Model/Formats/Gltf/` | đọc và ghi glTF/GLB không qua Assimp: `GltfReader` (file → `GltfDocument`), `GltfAccessorReader`, `GltfMeshReader`, `GltfAnimationReader`, `GltfSceneImporter` (→ `ImportedScene`); `GltfSceneExporter` (`ImportedScene` →), `GltfImageFile`, `GltfWriter` (`GltfDocument` → file); `GltfUri`, `GltfError` | `Model` |
+| `Domain/Model/Fallback/Assimp/` | fallback cho định dạng engine không tự đọc: `AssimpSceneImporter` cùng các bộ đọc vật liệu, skin, animation, camera của nó; `AssimpModelImporter` (đường cũ) | `Model` |
 | `Domain/Camera/` | `OrbitCamera` + máy trạng thái, `FreeCamera` (thư viện cũ) | `Domain::Camera` |
 | `Editor/` | `EditorApplication`, `main.cpp` | `Editor` |
 | `Editor/Window/` | `WxEditorWindow`, `WxEditorViewportCanvas`, input của editor | `Editor` |

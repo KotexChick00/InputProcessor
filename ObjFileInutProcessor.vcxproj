@@ -220,7 +220,7 @@
     <ClCompile Include="Domain\Camera\OrbitCamera\States\OrbitingState.cpp" />
     <ClCompile Include="Domain\Camera\OrbitCamera\States\PanningState.cpp" />
     <ClCompile Include="Domain\Model\AdsMaterial.cpp" />
-    <ClCompile Include="Domain\Model\Importers\AssimpModelImporter\AssimpModelImporter.cpp" />
+    <ClCompile Include="Domain\Model\Fallback\Assimp\AssimpModelImporter.cpp" />
     <ClCompile Include="Domain\Model\RenderResourceFactory.cpp" />
     <ClCompile Include="Domain\Model\RenderModel.cpp" />
     <ClCompile Include="Library\Glad\src\glad.c" />
@@ -335,8 +335,8 @@
     <ClInclude Include="Domain\Model\AdsMaterial.hpp" />
     <ClInclude Include="Domain\Model\IBoundingBox.hpp" />
     <ClInclude Include="Domain\Model\IMaterial.hpp" />
-    <ClInclude Include="Domain\Model\Importers\AssimpModelImporter\AssimpBoundingBox.h" />
-    <ClInclude Include="Domain\Model\Importers\AssimpModelImporter\AssimpModelImporter.hpp" />
+    <ClInclude Include="Domain\Model\Fallback\Assimp\AssimpBoundingBox.h" />
+    <ClInclude Include="Domain\Model\Fallback\Assimp\AssimpModelImporter.hpp" />
     <ClInclude Include="Domain\Model\Importers\IModelImporter.hpp" />
     <ClInclude Include="Domain\Model\IRenderResourceFactory.hpp" />
     <ClInclude Include="Domain\Model\RenderResourceFactory.hpp" />

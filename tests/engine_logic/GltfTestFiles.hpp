@@ -1,8 +1,8 @@
 #pragma once
 #include "../ActiveAssert.hpp"
-#include <Model/Gltf/GltfError.hpp>
-#include <Model/Gltf/GltfReader.hpp>
-#include <Model/Gltf/GltfSceneImporter.hpp>
+#include <Model/Formats/Gltf/GltfError.hpp>
+#include <Model/Formats/Gltf/GltfReader.hpp>
+#include <Model/Formats/Gltf/GltfSceneImporter.hpp>
 #include <cstdint>
 #include <filesystem>
 #include <format>

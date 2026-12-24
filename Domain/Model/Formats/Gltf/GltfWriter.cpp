@@ -1,5 +1,5 @@
-#include <Model/Gltf/GltfError.hpp>
-#include <Model/Gltf/GltfWriter.hpp>
+#include <Model/Formats/Gltf/GltfError.hpp>
+#include <Model/Formats/Gltf/GltfWriter.hpp>
 
 #include <glm/gtc/type_ptr.hpp>
 #include <rapidjson/prettywriter.h>

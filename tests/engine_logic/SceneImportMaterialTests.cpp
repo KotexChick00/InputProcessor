@@ -3,7 +3,7 @@
 #include "TestHelpers.hpp"
 #include "TestResources.hpp"
 #include <ECS/ECS.hpp>
-#include <Model/Importers/AssimpModelImporter/AssimpSceneImporter.hpp>
+#include <Model/Fallback/Assimp/AssimpSceneImporter.hpp>
 #include <Model/ModelNodeBuilder.hpp>
 #include <Scene/Node.hpp>
 #include <Systems/Renderer/Components/MeshComponent.hpp>

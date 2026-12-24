@@ -4,7 +4,7 @@
 #include <Application/Application.hpp>
 #include <Camera/OrbitCamera/OrbitCameraController.hpp>
 #include <ECS/SystemManager.hpp>
-#include <Model/Importers/AssimpModelImporter/AssimpModelImporter.hpp>
+#include <Model/Fallback/Assimp/AssimpModelImporter.hpp>
 #include <Systems/Renderer/RendererSystem.hpp>
 #include <Window/Wx/WxWindow.hpp>
 #include <glm/gtc/matrix_transform.hpp>

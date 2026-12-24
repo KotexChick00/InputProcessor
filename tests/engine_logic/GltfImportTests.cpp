@@ -4,9 +4,9 @@
 #include "TestHelpers.hpp"
 #include "TestResources.hpp"
 #include <ECS/ECS.hpp>
-#include <Model/Gltf/GltfError.hpp>
-#include <Model/Gltf/GltfReader.hpp>
-#include <Model/Gltf/GltfSceneImporter.hpp>
+#include <Model/Formats/Gltf/GltfError.hpp>
+#include <Model/Formats/Gltf/GltfReader.hpp>
+#include <Model/Formats/Gltf/GltfSceneImporter.hpp>
 #include <Model/Importers/SceneImporterFactory.hpp>
 #include <Model/ModelNodeBuilder.hpp>
 #include <Scene/Node.hpp>

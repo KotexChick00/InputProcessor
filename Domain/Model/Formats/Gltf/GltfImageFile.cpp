@@ -1,5 +1,5 @@
-#include <Model/Gltf/GltfError.hpp>
-#include <Model/Gltf/GltfImageFile.hpp>
+#include <Model/Formats/Gltf/GltfError.hpp>
+#include <Model/Formats/Gltf/GltfImageFile.hpp>
 #include <Model/Utf8Path.hpp>
 
 #include <stb_image.h>

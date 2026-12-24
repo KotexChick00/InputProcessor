@@ -2,7 +2,7 @@
 #include <Camera/OrbitCamera/OrbitCameraController.hpp>
 #include <Model/Importers/ModelImporter/GltfModelFormatHandler.hpp>
 #include <Model/Importers/ModelImporter/ModelImporter.hpp>
-#include <Model/Importers/AssimpModelImporter/AssimpBoundingBox.h>
+#include <Model/Fallback/Assimp/AssimpBoundingBox.h>
 #include <glm/gtc/type_ptr.hpp>
 #include <stdexcept>
 

@@ -1,6 +1,6 @@
-#include <Model/Gltf/GltfError.hpp>
-#include <Model/Gltf/GltfReader.hpp>
-#include <Model/Gltf/GltfUri.hpp>
+#include <Model/Formats/Gltf/GltfError.hpp>
+#include <Model/Formats/Gltf/GltfReader.hpp>
+#include <Model/Formats/Gltf/GltfUri.hpp>
 
 #include <glm/gtc/type_ptr.hpp>
 #include <rapidjson/document.h>

@@ -1,6 +1,6 @@
 #pragma once
 #include "ModelFormatHandler.hpp"
-#include <Model/Importers/AssimpModelImporter/AssimpModelImporter.hpp>
+#include <Model/Fallback/Assimp/AssimpModelImporter.hpp>
 #include <Systems/Renderer/Resource/BaseResourceManager.hpp>
 #include <filesystem>
 #include <algorithm>

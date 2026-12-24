@@ -2,7 +2,7 @@
 #include <assimp/scene.h>
 #include <glm/glm.hpp>
 #include <Model/ImportedScene.hpp>
-#include <Model/Importers/AssimpModelImporter/AssimpCommon.hpp>
+#include <Model/Fallback/Assimp/AssimpCommon.hpp>
 #include <vector>
 
 namespace Model {

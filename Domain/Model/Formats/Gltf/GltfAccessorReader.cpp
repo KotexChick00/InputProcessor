@@ -1,5 +1,5 @@
-#include <Model/Gltf/GltfAccessorReader.hpp>
-#include <Model/Gltf/GltfError.hpp>
+#include <Model/Formats/Gltf/GltfAccessorReader.hpp>
+#include <Model/Formats/Gltf/GltfError.hpp>
 
 #include <algorithm>
 #include <array>

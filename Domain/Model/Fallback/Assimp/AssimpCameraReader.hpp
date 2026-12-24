@@ -1,7 +1,7 @@
 #pragma once
 #include <assimp/scene.h>
 #include <Model/ImportedScene.hpp>
-#include <Model/Importers/AssimpModelImporter/AssimpCommon.hpp>
+#include <Model/Fallback/Assimp/AssimpCommon.hpp>
 
 namespace Model {
 	// Đọc camera của một scene Assimp vào các node của ImportedScene.

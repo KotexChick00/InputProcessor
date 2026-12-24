@@ -4,10 +4,10 @@
 #include "TestResources.hpp"
 #include <ECS/ECS.hpp>
 #include <ECS/EntityManager.hpp>
-#include <Model/Gltf/GltfSceneImporter.hpp>
-#include <Model/Importers/AssimpModelImporter/AssimpBoundingBox.h>
-#include <Model/Importers/AssimpModelImporter/AssimpModelImporter.hpp>
-#include <Model/Importers/AssimpModelImporter/AssimpSceneImporter.hpp>
+#include <Model/Formats/Gltf/GltfSceneImporter.hpp>
+#include <Model/Fallback/Assimp/AssimpBoundingBox.h>
+#include <Model/Fallback/Assimp/AssimpModelImporter.hpp>
+#include <Model/Fallback/Assimp/AssimpSceneImporter.hpp>
 #include <Model/Importers/SceneImporterFactory.hpp>
 #include <Model/ModelNodeBuilder.hpp>
 #include <Scene/Node.hpp>

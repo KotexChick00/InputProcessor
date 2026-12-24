@@ -2,8 +2,8 @@
 #include "EngineLogicTests.hpp"
 #include "TestHelpers.hpp"
 #include "TestResources.hpp"
-#include <Model/Importers/AssimpModelImporter/AssimpAnimationReader.hpp>
-#include <Model/Importers/AssimpModelImporter/AssimpSceneImporter.hpp>
+#include <Model/Fallback/Assimp/AssimpAnimationReader.hpp>
+#include <Model/Fallback/Assimp/AssimpSceneImporter.hpp>
 #include <Model/ModelNodeBuilder.hpp>
 #include <Systems/Transform/TransformComponent.hpp>
 #include <assimp/scene.h>

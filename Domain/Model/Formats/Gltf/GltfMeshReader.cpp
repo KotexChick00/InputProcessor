@@ -1,6 +1,6 @@
-#include <Model/Gltf/GltfAccessorReader.hpp>
-#include <Model/Gltf/GltfError.hpp>
-#include <Model/Gltf/GltfMeshReader.hpp>
+#include <Model/Formats/Gltf/GltfAccessorReader.hpp>
+#include <Model/Formats/Gltf/GltfError.hpp>
+#include <Model/Formats/Gltf/GltfMeshReader.hpp>
 #include <Systems/Renderer/Components/MeshTangentGenerator.hpp>
 
 #include <algorithm>

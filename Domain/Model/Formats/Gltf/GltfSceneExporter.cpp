@@ -1,10 +1,10 @@
 #include <Logger/Logger.hpp>
-#include <Model/Gltf/GltfDocument.hpp>
-#include <Model/Gltf/GltfError.hpp>
-#include <Model/Gltf/GltfImageFile.hpp>
-#include <Model/Gltf/GltfSceneExporter.hpp>
-#include <Model/Gltf/GltfUri.hpp>
-#include <Model/Gltf/GltfWriter.hpp>
+#include <Model/Formats/Gltf/GltfDocument.hpp>
+#include <Model/Formats/Gltf/GltfError.hpp>
+#include <Model/Formats/Gltf/GltfImageFile.hpp>
+#include <Model/Formats/Gltf/GltfSceneExporter.hpp>
+#include <Model/Formats/Gltf/GltfUri.hpp>
+#include <Model/Formats/Gltf/GltfWriter.hpp>
 #include <Model/Utf8Path.hpp>
 
 #include <glm/gtc/constants.hpp>
