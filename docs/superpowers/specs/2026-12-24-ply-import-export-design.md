@@ -82,7 +82,7 @@ Chưa xác nhận được slicer nào đọc màu từ PLY, nên bộ lọc xu�
 
 Sửa:
 
-- `SceneImporterFactory`: `SceneImporterSpec::Ply` cho `.ply`; importer nhận `IRenderResourceFactory` để tạo texture. File bị từ chối không thử lại bằng Assimp.
+- `SceneImporterFactory`: `SceneImporterSpec::Ply` cho `.ply`; importer nhận `BaseResourceManager` để tạo texture, như các importer khác. File bị từ chối không thử lại bằng Assimp.
 - `SceneExporterFactory`: `SceneExporterSpec::Ply`.
 - `StlSceneExporter`: dùng `MeshFlattener`.
 - `Editor/Scene/ModelExport`: `AddExtension` giữ đuôi `.ply`.
