@@ -5,6 +5,7 @@
 #include <Model/Formats/Gltf/GltfSceneExporter.hpp>
 #include <Model/Formats/Gltf/GltfUri.hpp>
 #include <Model/Formats/Gltf/GltfWriter.hpp>
+#include <Model/Formats/PendingFiles.hpp>
 #include <Model/Utf8Path.hpp>
 
 #include <glm/gtc/constants.hpp>
@@ -646,89 +647,6 @@ namespace Model {
 			// Mã băm của các byte -> vai trò (xem AddAccessor) và chỉ số của accessor giữ chúng.
 			std::unordered_multimap<size_t, std::pair<std::string, int>> mWrittenAccessors;
 			std::string mNodeName; // node đang được ghi, để lỗi nêu tên nó
-		};
-
-		// Tên chưa có file nào mang: file và suffix, thêm số khi cần.
-		std::filesystem::path FindFreeName(const std::filesystem::path& file, const std::string& suffix) {
-			std::error_code error;
-			std::filesystem::path result = file;
-			result += suffix;
-			for (int i = 1; std::filesystem::exists(result, error); ++i) {
-				result = file;
-				result += std::format("{}{}", suffix, i);
-			}
-			return result;
-		}
-
-		// Các file được ghi ra tên tạm trước, rồi mới thay file cũ khi mọi file đã ghi xong. Ném GltfError khi không ghi được; khi
-		// đó, hoặc khi không gọi Commit, mọi file cũ được trả lại như trước.
-		class PendingFiles {
-		public:
-			PendingFiles() = default;
-			PendingFiles(const PendingFiles&) = delete;
-			PendingFiles& operator=(const PendingFiles&) = delete;
-
-			~PendingFiles() {
-				std::error_code error;
-				for (const File& file : mFiles) {
-					std::filesystem::remove(file.Temporary, error);
-					if (mIsCommitted || !file.IsReplaced) {
-						if (!file.Backup.empty()) std::filesystem::remove(file.Backup, error);
-					}
-					else if (file.Backup.empty()) {
-						std::filesystem::remove(file.Target, error);
-					}
-					else {
-						std::filesystem::rename(file.Backup, file.Target, error); // lỗi thì để lại bản sao: nó là dữ liệu của người dùng
-					}
-				}
-				if (!mIsCommitted && !mNewFolder.empty()) std::filesystem::remove(mNewFolder, error); // chỉ xoá được khi còn rỗng
-			}
-
-			void CreateFolder(const std::filesystem::path& folder) {
-				std::error_code error;
-				if (std::filesystem::create_directory(folder, error)) mNewFolder = folder;
-				if (error) throw GltfError("the folder '" + PathToUtf8(folder) + "' can't be created");
-			}
-
-			void Add(const std::filesystem::path& target, std::span<const std::byte> bytes) {
-				if (std::filesystem::is_directory(target)) throw GltfError("'" + PathToUtf8(target) + "' is a folder");
-				const std::filesystem::path temporary = FindFreeName(target, ".tmp");
-				std::ofstream stream(temporary, std::ios::binary | std::ios::trunc);
-				if (stream) mFiles.push_back({ temporary, target, {}, false });
-				stream.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
-				stream.close();
-				if (!stream) throw GltfError("'" + PathToUtf8(target) + "' can't be written");
-			}
-
-			void Commit() {
-				for (File& file : mFiles) {
-					std::error_code error;
-					// Thay file có thể hỏng (chương trình khác đang mở nó, file chỉ đọc). Sau file cuối không còn gì để hỏng, nên nó
-					// không cần bản sao.
-					if (&file != &mFiles.back() && std::filesystem::exists(file.Target, error)) {
-						file.Backup = FindFreeName(file.Target, ".old");
-						std::filesystem::copy_file(file.Target, file.Backup, error);
-						if (error) throw GltfError("'" + PathToUtf8(file.Target) + "' can't be backed up");
-					}
-					std::filesystem::rename(file.Temporary, file.Target, error);
-					if (error) throw GltfError("'" + PathToUtf8(file.Target) + "' can't be replaced");
-					file.IsReplaced = true;
-				}
-				mIsCommitted = true;
-			}
-
-		private:
-			struct File {
-				std::filesystem::path Temporary;
-				std::filesystem::path Target;
-				std::filesystem::path Backup; // bản sao của file cũ; rỗng khi không có
-				bool IsReplaced = false;
-			};
-
-			std::vector<File> mFiles;
-			std::filesystem::path mNewFolder;
-			bool mIsCommitted = false;
 		};
 
 		void Save(const ImportedScene& scene, const std::filesystem::path& file) {

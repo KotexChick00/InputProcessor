@@ -147,6 +147,7 @@
     <ClCompile Include="$(IPRoot)Domain\Model\Formats\Gltf\GltfSceneImporter.cpp" />
     <ClCompile Include="$(IPRoot)Domain\Model\Formats\Gltf\GltfUri.cpp" />
     <ClCompile Include="$(IPRoot)Domain\Model\Formats\Gltf\GltfWriter.cpp" />
+    <ClCompile Include="$(IPRoot)Domain\Model\Formats\PendingFiles.cpp" />
     <ClCompile Include="$(IPRoot)Domain\Model\Importers\SceneImporterFactory.cpp" />
     <ClCompile Include="$(IPRoot)Domain\Model\Importers\TexturePathResolver.cpp" />
     <ClCompile Include="$(IPRoot)Domain\Model\ModelNodeBuilder.cpp" />
@@ -347,6 +348,7 @@
     <ClInclude Include="$(IPRoot)Domain\Model\Formats\Gltf\GltfSceneImporter.hpp" />
     <ClInclude Include="$(IPRoot)Domain\Model\Formats\Gltf\GltfUri.hpp" />
     <ClInclude Include="$(IPRoot)Domain\Model\Formats\Gltf\GltfWriter.hpp" />
+    <ClInclude Include="$(IPRoot)Domain\Model\Formats\PendingFiles.hpp" />
     <ClInclude Include="$(IPRoot)Domain\Model\IBoundingBox.hpp" />
     <ClInclude Include="$(IPRoot)Domain\Model\IMaterial.hpp" />
     <ClInclude Include="$(IPRoot)Domain\Model\IRenderResourceFactory.hpp" />
