@@ -628,7 +628,7 @@ Kiểm tra: `yaw = 0`, `pitch = 0` cho `forward = (0, 0, −1)`: nhìn dọc −
 
 ## 19. Vật liệu PBR metallic-roughness
 
-Vật liệu của file glTF được vẽ bằng `PbrMaterialData`, theo mô hình trong phụ lục B của đặc tả glTF 2.0. Số trong ngoặc là số công thức trong *Real-Time Rendering* (bản 4), cũng là số ghi trong chú thích của shader.
+Vật liệu của file glTF, và vật liệu metallic-roughness của file FBX, OBJ và định dạng khác (có hệ số metallic, map metalness hoặc map roughness), được vẽ bằng `PbrMaterialData`, theo mô hình trong phụ lục B của đặc tả glTF 2.0. Số trong ngoặc là số công thức trong *Real-Time Rendering* (bản 4), cũng là số ghi trong chú thích của shader.
 
 **Ý tưởng.** Bề mặt gồm vô số mặt gương nhỏ (*microfacet*) nghiêng quanh pháp tuyến. Roughness càng lớn thì chúng càng nghiêng lung tung và vệt sáng càng rộng. Vệt sáng chỉ do các mặt gương hướng đúng vào vector nửa `h = normalize(l + v)`. Kim loại phản chiếu ánh sáng theo màu của nó và không khuếch tán; chất điện môi (nhựa, gỗ, đá) phản chiếu 4% không màu khi nhìn thẳng, phần còn lại khuếch tán theo màu nền.
 
