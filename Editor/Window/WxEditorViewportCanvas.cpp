@@ -117,7 +117,18 @@ namespace Editor
         , mOwner(owner)
     {
         Bind(wxEVT_MOTION, &WxEditorViewportCanvas::OnMouseMove, this);
-        for (const wxEventTypeTag<wxMouseEvent>& type : {wxEVT_LEFT_DOWN, wxEVT_RIGHT_DOWN, wxEVT_MIDDLE_DOWN, wxEVT_AUX1_DOWN, wxEVT_AUX2_DOWN})
+        // The second press of a fast double click comes as a double-click event.
+        for (const wxEventTypeTag<wxMouseEvent>& type :
+             {wxEVT_LEFT_DOWN,
+              wxEVT_RIGHT_DOWN,
+              wxEVT_MIDDLE_DOWN,
+              wxEVT_AUX1_DOWN,
+              wxEVT_AUX2_DOWN,
+              wxEVT_LEFT_DCLICK,
+              wxEVT_RIGHT_DCLICK,
+              wxEVT_MIDDLE_DCLICK,
+              wxEVT_AUX1_DCLICK,
+              wxEVT_AUX2_DCLICK})
         {
             Bind(type, &WxEditorViewportCanvas::OnMouseDown, this);
         }

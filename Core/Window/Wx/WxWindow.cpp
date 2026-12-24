@@ -61,15 +61,21 @@ namespace CoreEngine
             SetFocus(); // Capture keyboard
 
             Bind(wxEVT_MOTION, &WxEngineCanvas::OnMouseMove, this);
+            // The second press of a fast double click comes as a double-click event
             Bind(wxEVT_LEFT_DOWN, &WxEngineCanvas::OnMouseDown, this);
+            Bind(wxEVT_LEFT_DCLICK, &WxEngineCanvas::OnMouseDown, this);
             Bind(wxEVT_LEFT_UP, &WxEngineCanvas::OnMouseUp, this);
             Bind(wxEVT_RIGHT_DOWN, &WxEngineCanvas::OnMouseDown, this);
+            Bind(wxEVT_RIGHT_DCLICK, &WxEngineCanvas::OnMouseDown, this);
             Bind(wxEVT_RIGHT_UP, &WxEngineCanvas::OnMouseUp, this);
             Bind(wxEVT_MIDDLE_DOWN, &WxEngineCanvas::OnMouseDown, this);
+            Bind(wxEVT_MIDDLE_DCLICK, &WxEngineCanvas::OnMouseDown, this);
             Bind(wxEVT_MIDDLE_UP, &WxEngineCanvas::OnMouseUp, this);
             Bind(wxEVT_AUX1_DOWN, &WxEngineCanvas::OnMouseDown, this);
+            Bind(wxEVT_AUX1_DCLICK, &WxEngineCanvas::OnMouseDown, this);
             Bind(wxEVT_AUX1_UP, &WxEngineCanvas::OnMouseUp, this);
             Bind(wxEVT_AUX2_DOWN, &WxEngineCanvas::OnMouseDown, this);
+            Bind(wxEVT_AUX2_DCLICK, &WxEngineCanvas::OnMouseDown, this);
             Bind(wxEVT_AUX2_UP, &WxEngineCanvas::OnMouseUp, this);
             Bind(wxEVT_MOUSEWHEEL, &WxEngineCanvas::OnMouseWheel, this);
             Bind(wxEVT_KEY_DOWN, &WxEngineCanvas::OnKeyDown, this);

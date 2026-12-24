@@ -21,6 +21,8 @@ namespace Editor
         SetBackgroundStyle(wxBG_STYLE_PAINT);
         Bind(wxEVT_PAINT, &TimelineCtrl::OnPaint, this);
         Bind(wxEVT_LEFT_DOWN, &TimelineCtrl::OnLeftDown, this);
+        // The second press of a fast double click
+        Bind(wxEVT_LEFT_DCLICK, &TimelineCtrl::OnLeftDown, this);
         Bind(wxEVT_LEFT_UP, &TimelineCtrl::OnLeftUp, this);
         Bind(wxEVT_MOTION, &TimelineCtrl::OnMotion, this);
         Bind(wxEVT_MOUSE_CAPTURE_LOST, &TimelineCtrl::OnCaptureLost, this);

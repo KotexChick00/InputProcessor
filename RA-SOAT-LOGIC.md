@@ -1,6 +1,6 @@
 # Rà soát logic nghiệp vụ
 
-Ngày 2026-12-23, ở commit `d7a66dc`. Phạm vi: đọc hết mã của `Core/`, `Domain/`, `Editor/` và `main.cpp`; không gồm `tests/`, `examples/` và thư viện ngoài. Đợt này chỉ ghi lại phát hiện. Sau đó mười bảy lỗi đã được sửa, mỗi lỗi kèm test: năm lỗi ở mục "Sửa trước", rồi N2, N3, N4, rồi L7 và L8, rồi L6, L14, T6, T2, T3, T4 và N8, rồi T5; phần mô tả bên dưới, số dòng và số liệu vẫn là của commit trên.
+Ngày 2026-12-23, ở commit `d7a66dc`. Phạm vi: đọc hết mã của `Core/`, `Domain/`, `Editor/` và `main.cpp`; không gồm `tests/`, `examples/` và thư viện ngoài. Đợt này chỉ ghi lại phát hiện. Sau đó mười chín lỗi đã được sửa, mỗi lỗi kèm test: năm lỗi ở mục "Sửa trước", rồi N2, N3, N4, rồi L7 và L8, rồi L6, L14, T6, T2, T3, T4 và N8, rồi T5, rồi L4; phần mô tả bên dưới, số dòng và số liệu vẫn là của commit trên.
 
 - **T**: trái lý thuyết đồ họa hoặc animation.
 - **N**: trái với cách đa số người dùng làm, hoặc với các phần mềm quen thuộc như Unity và Blender.
@@ -30,7 +30,7 @@ Lúc rà soát Editor chưa có undo, nên L1, L2, N1 và N3 đều không lấy
 | L1 | Cao | (đã sửa) Gõ số trong Inspector rồi bấm sang node khác: số ghi vào node mới | Chạy |
 | L2 | Cao | (đã sửa) Kéo key trên timeline qua key khác: key kia mất | Chạy |
 | L3 | Cao | (đã sửa) Model lớn, thường là file milimét, không hiện sau khi mở | Chạy |
-| L4 | Vừa | Cú nhấn thứ hai khi bấm nhanh bị mất | Chạy |
+| L4 | Vừa | (đã sửa) Cú nhấn thứ hai khi bấm nhanh bị mất | Chạy |
 | L5 | Vừa | `CheckIsSinglePressed` trong `OnFixedUpdate` bị sót hoặc bị đếm đôi | Chạy |
 | L6 | Vừa | (đã sửa) Tỉ lệ bằng 0 sinh NaN và làm hỏng vị trí của node con | Chạy |
 | L7 | Vừa | (đã sửa) `Actor` của vật đã hủy trỏ sang vật mới | Chạy |
@@ -74,7 +74,7 @@ Lúc rà soát Editor chưa có undo, nên L1, L2, N1 và N3 đều không lấy
 | N14 | Thấp | Các điểm nhỏ khác trong Editor | Đọc |
 | N15 | Thấp | Kéo chuột xoay camera của `DomainDemo` ngược chiều với Editor | Đọc |
 
-Tổng: 46 mục, gồm 9 Cao, 21 Vừa, 16 Thấp. Đã sửa cả 9 mục Cao, 7 mục Vừa và 1 mục Thấp; còn 29 mục: 14 Vừa, 15 Thấp.
+Tổng: 46 mục, gồm 9 Cao, 21 Vừa, 16 Thấp. Đã sửa cả 9 mục Cao, 9 mục Vừa và 1 mục Thấp; còn 27 mục: 12 Vừa, 15 Thấp.
 
 ## L. Dễ gây lỗi
 
@@ -108,6 +108,7 @@ Tổng: 46 mục, gồm 9 Cao, 21 Vừa, 16 Thấp. Đã sửa cả 9 mục Cao,
 - **Nguyên nhân:** Windows gửi cú nhấn thứ hai thành thông điệp bấm đúp (`wxEVT_*_DCLICK`), nhưng mã chỉ gắn `wxEVT_*_DOWN`.
 - **Dẫn chứng:** `Editor/Window/WxEditorViewportCanvas.cpp:120`, `Core/Window/Wx/WxWindow.cpp:64-72`. Timeline cũng chỉ gắn `LEFT_DOWN` (`Editor/Panels/TimelineCtrl.cpp:23`, chỉ đọc).
 - **Hướng sửa:** gắn thêm `*_DCLICK` vào cùng hàm xử lý.
+- **Đã sửa:** hai canvas gắn thêm `*_DCLICK` vào hàm xử lý nhấn chuột, timeline gắn `LEFT_DCLICK`. Test: `InputApplication::CheckDoubleClickPresses`, `EditorSceneApplication::CheckDoubleClickPresses` và `CheckDoubleClickDragsKey` (`test_wx_integration`).
 
 ### L5. Phím bấm một lần đọc sai trong `OnFixedUpdate` (Vừa)
 
