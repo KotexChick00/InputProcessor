@@ -129,7 +129,7 @@ Với `keepWorldTransform = true` (`Node::AddChild`, `SetParent`, `Detach`), v�
 Local_mới = World(cha_mới)⁻¹ · World_cũ
 ```
 
-(`TransformComponent::SetWorldMatrix`, các setter thế giới). Phép phân rã ngược ma trận thành TRS **bỏ shear** (xiên) vì TRS không biểu diễn được.
+(`TransformComponent::SetWorldMatrix`, các setter thế giới). Node không có `TransformComponent` (hoặc transform đang tắt) thì việc này áp cho các node con gần nhất có transform, nên cả cây con vẫn đứng yên. Phép phân rã ngược ma trận thành TRS **bỏ shear** (xiên) vì TRS không biểu diễn được.
 
 ### Tính lười có cờ bẩn và số phiên bản
 

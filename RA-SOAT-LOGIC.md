@@ -1,6 +1,6 @@
 # Rà soát logic nghiệp vụ
 
-Ngày 2026-12-23, ở commit `d7a66dc`. Phạm vi: đọc hết mã của `Core/`, `Domain/`, `Editor/` và `main.cpp`; không gồm `tests/`, `examples/` và thư viện ngoài. Đợt này chỉ ghi lại phát hiện. Sau đó hai mươi tư lỗi đã được sửa, mỗi lỗi kèm test: năm lỗi ở mục "Sửa trước", rồi N2, N3, N4, rồi L7 và L8, rồi L6, L14, T6, T2, T3, T4 và N8, rồi T5, rồi L4, rồi N7, rồi L9, rồi L11, rồi L10, rồi N6; phần mô tả bên dưới, số dòng và số liệu vẫn là của commit trên.
+Ngày 2026-12-23, ở commit `d7a66dc`. Phạm vi: đọc hết mã của `Core/`, `Domain/`, `Editor/` và `main.cpp`; không gồm `tests/`, `examples/` và thư viện ngoài. Đợt này chỉ ghi lại phát hiện. Sau đó hai mươi lăm lỗi đã được sửa, mỗi lỗi kèm test: năm lỗi ở mục "Sửa trước", rồi N2, N3, N4, rồi L7 và L8, rồi L6, L14, T6, T2, T3, T4 và N8, rồi T5, rồi L4, rồi N7, rồi L9, rồi L11, rồi L10, rồi N6, rồi T8; phần mô tả bên dưới, số dòng và số liệu vẫn là của commit trên.
 
 - **T**: trái lý thuyết đồ họa hoặc animation.
 - **N**: trái với cách đa số người dùng làm, hoặc với các phần mềm quen thuộc như Unity và Blender.
@@ -53,7 +53,7 @@ Lúc rà soát Editor chưa có undo, nên L1, L2, N1 và N3 đều không lấy
 | T5 | Vừa | (đã sửa) Bóng của đèn Directional biến mất khi camera lùi xa | Chạy |
 | T6 | Vừa | (đã sửa) Hướng của đèn và camera sai khi node cha có tỉ lệ âm hoặc không đều | Chạy |
 | T7 | Vừa | `CrossFade` giữa lúc đang chuyển làm tư thế nhảy | Chạy |
-| T8 | Vừa | Đổi cha của node không có transform làm node con dịch chỗ | Chạy |
+| T8 | Vừa | (đã sửa) Đổi cha của node không có transform làm node con dịch chỗ | Chạy |
 | T9 | Thấp | Exit Time bằng 0 trên clip lặp phải chờ hết một vòng | Chạy |
 | T10 | Thấp | Animate FOV biến camera trực giao thành phối cảnh | Chạy |
 | T11 | Thấp | Bóng của đèn Spot bị cắt khi nửa góc nón trên 85° | Đọc |
@@ -74,7 +74,7 @@ Lúc rà soát Editor chưa có undo, nên L1, L2, N1 và N3 đều không lấy
 | N14 | Thấp | Các điểm nhỏ khác trong Editor | Đọc |
 | N15 | Thấp | Kéo chuột xoay camera của `DomainDemo` ngược chiều với Editor | Đọc |
 
-Tổng: 46 mục, gồm 9 Cao, 21 Vừa, 16 Thấp. Đã sửa cả 9 mục Cao, 14 mục Vừa và 1 mục Thấp; còn 22 mục: 7 Vừa, 15 Thấp.
+Tổng: 46 mục, gồm 9 Cao, 21 Vừa, 16 Thấp. Đã sửa cả 9 mục Cao, 15 mục Vừa và 1 mục Thấp; còn 21 mục: 6 Vừa, 15 Thấp.
 
 ## L. Dễ gây lỗi
 
@@ -267,6 +267,7 @@ Tổng: 46 mục, gồm 9 Cao, 21 Vừa, 16 Thấp. Đã sửa cả 9 mục Cao,
 - **Đã thử:** node nhóm không có transform chứa một node con ở x = 1. Đưa nhóm vào dưới node ở x = 10 với `keepWorldTransform = true`: node con nhảy tới x = 11.
 - **Nguyên nhân:** chỉ vị trí của chính node được giữ, không xét node con có transform.
 - **Dẫn chứng:** `Core/Scene/Node.cpp:191-211`. Node tạo trong Editor luôn có transform; chỉ gặp khi client tạo node hoặc người dùng gỡ component Transform.
+- **Đã sửa:** `Node` giữ ma trận thế giới của những `TransformComponent` cần đứng yên: của chính node, hoặc nếu node không có (hay đang tắt) thì của các node con gần nhất có transform. Áp cho `SetParent`, `AddChild` và `Detach`. Test: `ReparentWithoutTransform` (`test_core`).
 
 ### T9 đến T12 (Thấp)
 

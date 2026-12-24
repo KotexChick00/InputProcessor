@@ -1110,6 +1110,34 @@ static void TestNodeTransform()
     ECS::Shutdown();
 }
 
+// keepWorldTransform also holds for a node without a TransformComponent: what is below it stays where it is.
+static void TestReparentWithoutTransform()
+{
+    {
+        const Unique<Node> root = Node::Create("Root");
+        Node* target = root->CreateChild("Target");
+        target->AddComponent<TransformComponent>(glm::vec3(10.f, 0.f, 0.f));
+        Node* group = root->CreateChild("Group");
+        Node* inner = group->CreateChild("Inner"); // Neither has a transform
+        TransformComponent* child =
+            inner->CreateChild("Child")->AddComponent<TransformComponent>(glm::vec3(1.f, 0.f, 0.f));
+        TransformComponent* sibling =
+            group->CreateChild("Sibling")->AddComponent<TransformComponent>(glm::vec3(0.f, 2.f, 0.f));
+        const auto isInPlace = [&] {
+            return Vec3Near(child->GetWorldPosition(), {1.f, 0.f, 0.f}) &&
+                Vec3Near(sibling->GetWorldPosition(), {0.f, 2.f, 0.f});
+        };
+
+        CHECK(group->SetParent(target, true));
+        CHECK(isInPlace());
+        Unique<Node> detached = group->Detach(true);
+        CHECK(isInPlace());
+        CHECK(target->AddChild(std::move(detached), true) == group);
+        CHECK(isInPlace());
+    }
+    ECS::Shutdown();
+}
+
 // A scale of 0 makes a matrix without an inverse: nothing may turn into NaN.
 static void TestTransformZeroScale()
 {
@@ -2284,6 +2312,7 @@ int main(int argc, char** argv)
         {"ActorOfDestroyedEntity", TestActorOfDestroyedEntity},
         {"NodeHierarchy", TestNodeHierarchy},
         {"NodeTransform", TestNodeTransform},
+        {"ReparentWithoutTransform", TestReparentWithoutTransform},
         {"TransformZeroScale", TestTransformZeroScale},
         {"TransformRotationEuler", TestTransformRotationEuler},
         {"TransformRotationEulerFollows", TestTransformRotationEulerFollows},
