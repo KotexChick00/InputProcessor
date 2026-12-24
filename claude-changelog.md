@@ -16,8 +16,8 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 
 | Luật (xếp theo lần thay đổi gần nhất, mới nhất trên cùng) | Thêm ở | Đổi ở |
 |---|---|---|
-| STL: binary khi cỡ đúng `84 + 50n`, đơn vị mét trừ file do engine ghi, exporter nêu thứ bị bỏ qua `FindDropped`; exporter chọn qua `SceneExporterFactory` và ghi qua `PendingFiles`; giữ `StlImport*`, `StlExport*` đạt (mục "Design principle") | commit này (`0f28683`) | commit này (hash chờ điền) (thêm: `HoldsScene`, mesh skin đặt đỉnh theo khớp, không đánh dấu đã lưu) |
-| Skinning: `Skin` dùng chung, `SkinPose` là nguồn vị trí duy nhất của mesh skin, location 5/6, `JointBlock` binding 1, 256 khớp; giữ `SkinPose*`, `GltfImportSkin*`, `GltfExportSkin`, `ViewportPickerSkinned`, `SelectionBoundsSkinned`, `ModelImportSkin`, `SceneHistorySkin`, `SkinningApplication` đạt (mục "Design principle") | commit này (`600a5f5`) | commit này (`eae1b63`) (không còn chỉ cho glTF; giữ thêm `SceneImportSkin*`), commit này (hash chờ điền) (thêm: định dạng chỉ giữ hình khối ghi mesh theo khớp) |
+| STL: binary khi cỡ đúng `84 + 50n`, đơn vị mét trừ file do engine ghi, exporter nêu thứ bị bỏ qua `FindDropped`; exporter chọn qua `SceneExporterFactory` và ghi qua `PendingFiles`; giữ `StlImport*`, `StlExport*` đạt (mục "Design principle") | commit này (`0f28683`) | commit này (`d76c88e`) (thêm: `HoldsScene`, mesh skin đặt đỉnh theo khớp, không đánh dấu đã lưu) |
+| Skinning: `Skin` dùng chung, `SkinPose` là nguồn vị trí duy nhất của mesh skin, location 5/6, `JointBlock` binding 1, 256 khớp; giữ `SkinPose*`, `GltfImportSkin*`, `GltfExportSkin`, `ViewportPickerSkinned`, `SelectionBoundsSkinned`, `ModelImportSkin`, `SceneHistorySkin`, `SkinningApplication` đạt (mục "Design principle") | commit này (`600a5f5`) | commit này (`eae1b63`) (không còn chỉ cho glTF; giữ thêm `SceneImportSkin*`), commit này (`d76c88e`) (thêm: định dạng chỉ giữ hình khối ghi mesh theo khớp) |
 | glTF/GLB đọc bằng `GltfSceneImporter`, định dạng khác bằng Assimp; chọn qua `SceneImporterFactory`; giữ `Gltf*` đạt (mục "Design principle") | commit này (`9471549`) | commit này (`19c9264`) (nêu rõ thứ gì có cảnh báo), commit này (`6c8106e`) (animation của node, camera và scene được chọn không còn bị bỏ), commit này (`0a9c9c1`) (vật liệu glTF giữ đủ metallic, roughness, occlusion, emissive; chỉ file dùng Phong mới bỏ occlusion và emissive), commit này (`5ba8329`) (importer Assimp cũng ghi `Warnings`), commit này (`6020a0d`) (map độ trong suốt, gồ ghề, phát sáng mà importer Assimp bỏ cũng có cảnh báo), commit này (`074f84a`) (thêm: màu phát sáng cũng có cảnh báo), commit này (`600a5f5`) (skin không còn bị bỏ; chỉ phần skin không đọc được mới cảnh báo), commit này (`f5ab05c`) (thêm: skin có inverse bind matrix không affine cũng bị bỏ kèm cảnh báo), commit này (`eae1b63`) (importer Assimp đọc camera, animation, skin và emissive; map emissive của specular-glossiness được đọc), commit này (`0f28683`) (thêm: `.stl` đọc bằng `StlSceneImporter`; file importer của engine từ chối không thử lại bằng Assimp) |
 | Mô tả Editor (mục "Build & test") | `8456413` | commit này (`01c8307`) (mô tả: `SkyboxInspector`, panel Lighting, kéo thả file để mở model), commit này (75fa6c3) (mô tả: `ImportModel` đăng ký texture của model vào `TextureLibrary`), commit này (1064adc) (mô tả: panel Lighting có tone mapping và phơi sáng của camera Editor), commit này (`9471549`) (mô tả: File > Export Scene, `TextureOrigin`), commit này (`6c8106e`) (mô tả: Export Selected Node, chọn scene), commit này (`0a9c9c1`) (mô tả: `MaterialInspector` có ô cho PBR, `DisplayColor`, texture nạp theo không gian màu), commit này (`5ba8329`) (mô tả: vị trí ô trên đồ thị theo `AnimatorState::Id`, `ModelTexture`), commit này (`600a5f5`) (mô tả: inspector chỉ đọc của skin trả `CanAdd()` false), commit này (`0ca7869`) (mô tả: pan đồ thị animator bằng Alt + chuột trái), commit này (`56475cf`) (thêm: component không tắt được thì inspector trả `CanDisable()` false, panel không hiện ô Enabled), commit này (`0f28683`) (mô tả: File > Export ghi được STL qua `SceneExporterFactory`) |
 | Định dạng engine tự đọc, ghi ở `Domain/Model/Formats/<Format>/`; `Domain/Model/Fallback/Assimp/` chỉ là fallback (mục "Design principle", "Model importers") | commit này (`1e66cd6`) | chưa có |
@@ -78,13 +78,13 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 
 ---
 
-## commit này (hash chờ điền): xuất chỉ giữ hình khối và mesh skin
+## commit này (`d76c88e`): xuất chỉ giữ hình khối và mesh skin
 
 Loại: **đổi luật** (mục "Design principle": "Exporters", "Skinning").
 
 Commit code đi kèm (làm trước): `7160145`.
 
-| | Trước | Sau (commit này (hash chờ điền)) |
+| | Trước | Sau (commit này (`d76c88e`)) |
 |---|---|---|
 | Exporter chỉ giữ hình khối | chưa có | `HoldsScene` trả `false`: mesh skin được đặt đỉnh theo khớp (`SkinExport::Pose`), xuất không đánh dấu cảnh là đã lưu |
 | Mesh skin có khớp ngoài phần xuất | (`9471549`) mọi lần xuất ghi mesh không skin (tư thế bind), kèm cảnh báo | chỉ glTF như vậy; định dạng chỉ giữ hình khối ghi theo khớp |
