@@ -1,6 +1,6 @@
 # Rà soát logic nghiệp vụ
 
-Ngày 2026-12-23, ở commit `d7a66dc`. Phạm vi: đọc hết mã của `Core/`, `Domain/`, `Editor/` và `main.cpp`; không gồm `tests/`, `examples/` và thư viện ngoài. Đợt này chỉ ghi lại phát hiện. Sau đó hai mươi lăm lỗi đã được sửa, mỗi lỗi kèm test: năm lỗi ở mục "Sửa trước", rồi N2, N3, N4, rồi L7 và L8, rồi L6, L14, T6, T2, T3, T4 và N8, rồi T5, rồi L4, rồi N7, rồi L9, rồi L11, rồi L10, rồi N6, rồi T8; phần mô tả bên dưới, số dòng và số liệu vẫn là của commit trên.
+Ngày 2026-12-23, ở commit `d7a66dc`. Phạm vi: đọc hết mã của `Core/`, `Domain/`, `Editor/` và `main.cpp`; không gồm `tests/`, `examples/` và thư viện ngoài. Đợt này chỉ ghi lại phát hiện. Sau đó hai mươi lăm lỗi đã được sửa, mỗi lỗi kèm test: năm lỗi ở mục "Sửa trước", rồi N2, N3, N4, rồi L7 và L8, rồi L6, L14, T6, T2, T3, T4 và N8, rồi T5, rồi L4, rồi N7, rồi L9, rồi L11, rồi L10, rồi N6, rồi T8, rồi T7; phần mô tả bên dưới, số dòng và số liệu vẫn là của commit trên.
 
 - **T**: trái lý thuyết đồ họa hoặc animation.
 - **N**: trái với cách đa số người dùng làm, hoặc với các phần mềm quen thuộc như Unity và Blender.
@@ -52,7 +52,7 @@ Lúc rà soát Editor chưa có undo, nên L1, L2, N1 và N3 đều không lấy
 | T4 | Vừa | (đã sửa) Key góc Euler làm vật lộn nhào thay vì xoay một trục | Chạy |
 | T5 | Vừa | (đã sửa) Bóng của đèn Directional biến mất khi camera lùi xa | Chạy |
 | T6 | Vừa | (đã sửa) Hướng của đèn và camera sai khi node cha có tỉ lệ âm hoặc không đều | Chạy |
-| T7 | Vừa | `CrossFade` giữa lúc đang chuyển làm tư thế nhảy | Chạy |
+| T7 | Vừa | (đã sửa) `CrossFade` giữa lúc đang chuyển làm tư thế nhảy | Chạy |
 | T8 | Vừa | (đã sửa) Đổi cha của node không có transform làm node con dịch chỗ | Chạy |
 | T9 | Thấp | Exit Time bằng 0 trên clip lặp phải chờ hết một vòng | Chạy |
 | T10 | Thấp | Animate FOV biến camera trực giao thành phối cảnh | Chạy |
@@ -74,7 +74,7 @@ Lúc rà soát Editor chưa có undo, nên L1, L2, N1 và N3 đều không lấy
 | N14 | Thấp | Các điểm nhỏ khác trong Editor | Đọc |
 | N15 | Thấp | Kéo chuột xoay camera của `DomainDemo` ngược chiều với Editor | Đọc |
 
-Tổng: 46 mục, gồm 9 Cao, 21 Vừa, 16 Thấp. Đã sửa cả 9 mục Cao, 15 mục Vừa và 1 mục Thấp; còn 21 mục: 6 Vừa, 15 Thấp.
+Tổng: 46 mục, gồm 9 Cao, 21 Vừa, 16 Thấp. Đã sửa cả 9 mục Cao, 16 mục Vừa và 1 mục Thấp; còn 20 mục: 5 Vừa, 15 Thấp.
 
 ## L. Dễ gây lỗi
 
@@ -261,6 +261,7 @@ Tổng: 46 mục, gồm 9 Cao, 21 Vừa, 16 Thấp. Đã sửa cả 9 mục Cao,
 - **Nguyên nhân:** `StartTransition` kết thúc ngay lần chuyển đang chạy, nên tư thế nhảy tới cuối. Hòa trộn phải bắt đầu từ tư thế hiện tại.
 - **Dẫn chứng:** `Core/Systems/Animation/AnimatorComponent.cpp:425-428` và `:444-449`.
 - **Hướng sửa:** chụp tư thế hiện tại làm nguồn của lần chuyển mới; lớp `Snapshot` sẵn có làm được việc này.
+- **Đã sửa:** `StartTransition` ghi tư thế đang hòa lên node rồi mới bỏ lần chuyển cũ, và lần chuyển mới đi từ `Snapshot` của tư thế đó ở mọi track của đích. Thuộc tính chỉ có ở hai clip cũ giữ nguyên giá trị đang thấy. `GetCurrentStateName()` vẫn như trước: state mà lần chuyển cũ đang tới. Test: `AnimatorCrossFadeInterrupted` (`test_animation`).
 
 ### T8. Đổi cha của node không có transform (Vừa)
 

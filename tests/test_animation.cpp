@@ -1339,6 +1339,75 @@ static void TestAnimatorChangeDuringCrossFade()
     ECS::Shutdown();
 }
 
+// A CrossFade called while another one runs fades from the pose on screen: nothing jumps to the end of the first one.
+static void TestAnimatorCrossFadeInterrupted()
+{
+    // The rig is halfway from A (x = 100) to B (x = 200), the lamp at 3 on its way from 1 to 5. C is at x = 300 and
+    // doesn't animate the lamp.
+    {
+        CrossFadeRig rig;
+        CHECK(rig.IsFadingAt(0.5f));
+        CHECK(rig.Animator->CrossFade("C", 1.f));
+        rig.Step(1);
+        CHECK(rig.Animator->IsInTransition());
+        CHECK(rig.Controller->GetState(rig.Animator->GetNextState())->Name == "C");
+        CHECK(NearlyEqual(rig.Transform->GetPosition().x, 150.f + 150.f * 0.02f, 0.1f));
+        CHECK(NearlyEqual(rig.Lamp->Intensity, 3.f, 1e-2f));
+        rig.Step(24);
+        CHECK(NearlyEqual(rig.Transform->GetPosition().x, 225.f, 0.1f));
+
+        // Interrupted a second time, from the pose between the first mix and C
+        CHECK(rig.Animator->CrossFade("A", 1.f));
+        rig.Step(1);
+        CHECK(NearlyEqual(rig.Transform->GetPosition().x, 225.f - 125.f * 0.02f, 0.1f));
+        rig.Step(60);
+        CHECK(!rig.Animator->IsInTransition());
+        CHECK(rig.Animator->GetCurrentStateName() == "A");
+        CHECK(NearlyEqual(rig.Transform->GetPosition().x, 100.f));
+        CHECK(NearlyEqual(rig.Lamp->Intensity, 3.f, 1e-2f));
+
+        rig.Animator->Stop();
+        CHECK(NearlyEqual(rig.Transform->GetPosition().x, 0.f));
+        CHECK(NearlyEqual(rig.Lamp->Intensity, 1.f));
+    }
+    // Twice without a step in between: still from the pose on screen
+    {
+        CrossFadeRig rig;
+        CHECK(rig.Animator->CrossFade("C", 1.f));
+        CHECK(rig.Animator->CrossFade("Other", 1.f));
+        rig.Step(1);
+        CHECK(NearlyEqual(rig.Transform->GetPosition().x, 150.f - 150.f * 0.02f, 0.1f));
+    }
+    // Without a duration: at once, as outside a crossfade
+    {
+        CrossFadeRig rig;
+        CHECK(rig.Animator->CrossFade("C", 0.f));
+        rig.Step(1);
+        CHECK(!rig.Animator->IsInTransition());
+        CHECK(NearlyEqual(rig.Transform->GetPosition().x, 300.f));
+    }
+    // Paused halfway: the new crossfade plays from there
+    {
+        CrossFadeRig rig;
+        rig.Animator->Pause();
+        rig.Step(5);
+        CHECK(rig.Animator->CrossFade("C", 1.f));
+        rig.Step(1);
+        CHECK(NearlyEqual(rig.Transform->GetPosition().x, 150.f + 150.f * 0.02f, 0.1f));
+    }
+    // The controller changes during the second crossfade: the pose it started from stays
+    {
+        CrossFadeRig rig;
+        CHECK(rig.Animator->CrossFade("C", 1.f));
+        rig.Step(25);
+        rig.Controller->AddParameter("New", AnimatorParameterSpec::Bool);
+        rig.Step(1);
+        CHECK(NearlyEqual(rig.Transform->GetPosition().x, 150.f + 150.f * 0.52f, 0.1f));
+        CHECK(NearlyEqual(rig.Lamp->Intensity, 3.f, 1e-2f));
+    }
+    ECS::Shutdown();
+}
+
 // Sets the Speed parameter in every fixed step (before the AnimationSystem runs).
 class SpeedScript : public Script
 {
@@ -1476,6 +1545,7 @@ int main(int argc, char** argv)
         {"AnimatorSetParameter", TestAnimatorSetParameter},
         {"AnimatorCrossFade", TestAnimatorCrossFade},
         {"AnimatorChangeDuringCrossFade", TestAnimatorChangeDuringCrossFade},
+        {"AnimatorCrossFadeInterrupted", TestAnimatorCrossFadeInterrupted},
         {"AnimationSystem", TestAnimationSystem},
         {"AnimationFollowsRealTime", TestAnimationFollowsRealTime},
     };

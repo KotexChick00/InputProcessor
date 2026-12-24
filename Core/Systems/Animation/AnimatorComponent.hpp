@@ -171,6 +171,7 @@ namespace CoreEngine
         std::vector<TrackBlendPair> mBlendPairs;
         uint64_t mBlendFromVersion = 0; // Clip versions the pairs were built with
         uint64_t mBlendToVersion = 0;
+        bool mFromPose = false; // This crossfade interrupted another one: its source is the pose that one showed
 
         AnimatedValueBackup mBackup; // The values from before, since the last Stop; empty: nothing was written
     };

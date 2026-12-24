@@ -220,7 +220,7 @@ Trước lần đầu ghi vào một thuộc tính, animator nhớ giá trị đ
 | `Play()` / `Pause()` | chạy tiếp / tạm dừng tại chỗ |
 | `Stop()` | dừng, về state mặc định tại thời điểm 0, parameter về giá trị mặc định, thuộc tính về giá trị trước khi animation ghi vào |
 | `Play("Run")` | nhảy ngay tới state |
-| `CrossFade("Run", 0.3f)` | chuyển mượt tới state trong 0,3 giây; nếu đang chuyển dở thì kết thúc lần chuyển đó ngay |
+| `CrossFade("Run", 0.3f)` | chuyển mượt tới state trong 0,3 giây; nếu đang chuyển dở thì hòa tiếp từ tư thế đang thấy, không nhảy tới cuối lần chuyển cũ |
 | `SetTime(t)` | đặt thời gian của state hiện tại |
 | `SetSpeed(x)` | tốc độ chung, không âm |
 

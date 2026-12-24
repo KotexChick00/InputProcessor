@@ -1,4 +1,5 @@
 #include <Systems/Animation/AnimatorComponent.hpp>
+#include <Time/Time.hpp>
 #include <Scene/Node.hpp>
 #include <Logger/Logger.hpp>
 
@@ -434,8 +435,12 @@ namespace CoreEngine
 
     void AnimatorComponent::StartTransition(size_t targetState, float duration, size_t source, size_t index)
     {
-        if (IsInTransition())
+        const bool interrupted = IsInTransition();
+        if (interrupted)
         {
+            // Writes the mix as of now, the pose the new crossfade starts from, before its two states are dropped.
+            mNeedsSample = true;
+            SampleFrame(Time::GetInstance()->GetFixedRemainder());
             FinishTransition();
         }
         if (duration <= 0.f || mCurrent.State == NoIndex)
@@ -450,6 +455,7 @@ namespace CoreEngine
         mTransitionDuration = duration;
         mTransitionSource = source;
         mTransitionIndex = index;
+        mFromPose = interrupted;
         BuildBlendPairs();
     }
 
@@ -467,6 +473,7 @@ namespace CoreEngine
         mTransitionDuration = 0.f;
         mTransitionSource = NoIndex;
         mTransitionIndex = NoIndex;
+        mFromPose = false;
         mBlendPairs.clear();
     }
 
@@ -507,9 +514,11 @@ namespace CoreEngine
         };
 
         mBlendPairs.clear();
-        const AnimationClip* from = GetClip(mCurrent.State);
+        const AnimationClip* current = GetClip(mCurrent.State);
+        // From a frozen pose every track of the destination fades from a snapshot, and nothing else is written.
+        const AnimationClip* from = mFromPose ? nullptr : current;
         const AnimationClip* to = GetClip(mNext.State);
-        mBlendFromVersion = from != nullptr ? from->GetVersion() : 0;
+        mBlendFromVersion = current != nullptr ? current->GetVersion() : 0;
         mBlendToVersion = to != nullptr ? to->GetVersion() : 0;
         Node* root = GetNode();
 
