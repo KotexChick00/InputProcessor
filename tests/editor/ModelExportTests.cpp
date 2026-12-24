@@ -1,0 +1,181 @@
+#include "EditorTests.hpp"
+#include "EditorTestHelpers.hpp"
+
+using namespace CoreEngine;
+using namespace Editor;
+
+// -----------------------------------------------------------------------------
+// ModelExport (File > Export Scene)
+// -----------------------------------------------------------------------------
+
+// Hands out a new texture for every image.
+class SeparateTextures : public FakeResources
+{
+public:
+    std::vector<std::unique_ptr<FakeTexture>> Textures;
+
+    ITexture* CreateTexture(const std::string&, TextureColorSpace, const TextureConfiguration&) override
+    {
+        return Textures.emplace_back(std::make_unique<FakeTexture>()).get();
+    }
+    ITexture* CreateTextureFromMemory(
+        const unsigned char*, unsigned int, TextureColorSpace, const TextureConfiguration&
+    ) override
+    {
+        return Textures.emplace_back(std::make_unique<FakeTexture>()).get();
+    }
+};
+
+static void TestModelExportScene()
+{
+    const std::filesystem::path assets = TEST_ASSET_DIR;
+    const std::filesystem::path folder = std::filesystem::temp_directory_path() / "ip_model_export";
+    std::filesystem::remove_all(folder);
+    std::filesystem::create_directories(folder);
+    using Bytes = std::vector<unsigned char>;
+    // The bytes of the image each texture of an imported model came from
+    const auto readImages = [](const ModelImportResult& model) {
+        std::vector<Bytes> images;
+        for (const auto& [texture, origin] : model.Textures)
+        {
+            if (origin.EmbeddedBytes != nullptr)
+            {
+                images.push_back(*origin.EmbeddedBytes);
+                continue;
+            }
+            std::ifstream stream(origin.Source, std::ios::binary);
+            images.emplace_back(std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>());
+        }
+        return images;
+    };
+    {
+        SeparateTextures resources;
+        TextureLibrary library;
+        const Unique<Node> root = Node::Create("Scene");
+        std::vector<Bytes> images;
+        size_t nodeCount = 0;
+        size_t meshCount = 0;
+        size_t vertexCount = 0;
+        for (const char* file : {"features/glb/embedded.glb", "features/gltf/textured.gltf"})
+        {
+            const ModelImportResult model = ModelImport::Load((assets / file).string(), *root, "", &resources, 1000);
+            CHECK(model.Root != nullptr && model.Textures.size() == 1);
+            if (model.Textures.size() != 1)
+            {
+                return;
+            }
+            library.Register(model.Textures[0].Texture, model.Textures[0].Origin);
+            images.push_back(readImages(model)[0]);
+            CHECK(!images.back().empty());
+            nodeCount += model.NodeCount;
+            meshCount += model.MeshCount;
+            vertexCount += model.VertexCount;
+        }
+
+        for (const char* name : {"scene.glb", "scene.gltf"})
+        {
+            const std::string path = (folder / name).string();
+            const ModelExportResult saved = ModelExport::Save(path, *root, library);
+            CHECK(saved.Succeeded && saved.Warnings.empty());
+            CHECK(saved.NodeCount == nodeCount && saved.MeshCount == meshCount);
+
+            const Unique<Node> again = Node::Create("Again");
+            const ModelImportResult opened = ModelImport::Load(path, *again, "", &resources, 1000);
+            CHECK(opened.Root != nullptr && opened.Warnings.empty());
+            CHECK(opened.NodeCount == nodeCount + 1); // the two models get one node above them
+            CHECK(opened.MeshCount == meshCount && opened.VertexCount == vertexCount);
+            // Both models hold the same image, or each its own: the export writes an image once
+            const std::vector<Bytes> openedImages = readImages(opened);
+            for (const Bytes& image : images)
+            {
+                CHECK(std::find(openedImages.begin(), openedImages.end(), image) != openedImages.end());
+            }
+        }
+
+        CHECK(!ModelExport::Save((folder / "missing" / "scene.glb").string(), *root, library).Succeeded);
+        CHECK(!ModelExport::Save("", *root, library).Succeeded);
+        const Unique<Node> empty = Node::Create("Empty");
+        CHECK(!ModelExport::Save((folder / "empty.glb").string(), *empty, library).Succeeded);
+
+        // Textures the library knows nothing about are left out, with a warning each
+        const ModelExportResult untextured =
+            ModelExport::Save((folder / "untextured.glb").string(), *root, TextureLibrary());
+        CHECK(untextured.Succeeded && untextured.Warnings.size() == 2);
+    }
+    std::filesystem::remove_all(folder);
+    ECS::Shutdown();
+}
+
+static void TestModelExportAddExtension()
+{
+    CHECK(ModelExport::AddExtension("D:/scene", ".glb") == "D:/scene.glb");
+    CHECK(ModelExport::AddExtension("D:/scene.v2", ".gltf") == "D:/scene.v2.gltf");
+    CHECK(ModelExport::AddExtension("D:/scene.gltf", ".glb") == "D:/scene.gltf");
+    CHECK(ModelExport::AddExtension("D:/SCENE.GLB", ".gltf") == "D:/SCENE.GLB");
+    CHECK(ModelExport::AddExtension("D:/a.glb/scene", ".glb") == "D:/a.glb/scene.glb");
+    CHECK(ModelExport::AddExtension("D:/c\xE1\xBA\xA3nh 1", ".glb") == "D:/c\xE1\xBA\xA3nh 1.glb");
+}
+
+static void TestModelExportNode()
+{
+    const std::filesystem::path folder = std::filesystem::temp_directory_path() / "ip_model_export_node";
+    std::filesystem::remove_all(folder);
+    std::filesystem::create_directories(folder);
+    {
+        const Unique<Node> root = Node::Create("Scene");
+        Node* table = root->CreateChild("table");
+        NodePresets::Apply(*table, NodePreset::Cube);
+        TransformComponent* tableTransform = table->GetComponent<TransformComponent>();
+        tableTransform->SetPosition(glm::vec3(10.0f, 0.0f, -4.0f));
+        tableTransform->SetRotationEuler(glm::vec3(0.0f, 0.7f, 0.0f));
+        tableTransform->SetScale(glm::vec3(2.0f));
+        Node* lamp = table->CreateChild("lamp");
+        NodePresets::Apply(*lamp, NodePreset::Sphere);
+        lamp->GetComponent<TransformComponent>()->SetPosition(glm::vec3(0.0f, 1.0f, 0.5f));
+        NodePresets::Apply(*table->CreateChild("vase"), NodePreset::Cylinder);
+
+        for (const char* name : {"lamp.glb", "lamp.gltf"})
+        {
+            const std::string path = (folder / name).string();
+            const ModelExportResult saved = ModelExport::Save(path, *lamp, TextureLibrary());
+            CHECK(saved.Succeeded && saved.Warnings.empty());
+            CHECK(saved.NodeCount == 2 && saved.MeshCount == 1); // the parent only gives its transform
+
+            const Unique<Node> again = Node::Create("Again");
+            CHECK(ModelImport::Load(path, *again, "opened", nullptr, 1000).MeshCount == 1);
+            const Node* copy = again->FindChild("lamp", true);
+            CHECK(copy != nullptr && again->FindChild("vase", true) == nullptr);
+            if (copy != nullptr)
+            {
+                const glm::mat4 expected = lamp->GetComponent<TransformComponent>()->GetModelMatrix();
+                const glm::mat4 actual = copy->GetComponent<TransformComponent>()->GetModelMatrix();
+                for (int column = 0; column < 4; ++column)
+                {
+                    CHECK(NearlyEqual(glm::vec3(expected[column]), glm::vec3(actual[column])));
+                }
+            }
+        }
+    }
+    std::filesystem::remove_all(folder);
+    ECS::Shutdown();
+}
+
+static void TestModelExportFileName()
+{
+    CHECK(ModelExport::GetFileName("lamp") == "lamp");
+    CHECK(ModelExport::GetFileName("wrist/hand") == "wrist_hand");
+    CHECK(ModelExport::GetFileName("a<b>c:d\"e\\f|g?h*i\nj") == "a_b_c_d_e_f_g_h_i_j");
+    CHECK(ModelExport::GetFileName("c\xE1\xBA\xA3nh 1") == "c\xE1\xBA\xA3nh 1");
+    CHECK(ModelExport::GetFileName("arm. ") == "arm"); // Windows drops them at the end of a file name
+    CHECK(ModelExport::GetFileName("") == "node" && ModelExport::GetFileName(" .") == "node");
+}
+
+std::vector<TestCase> GetModelExportTests()
+{
+    return {
+        {"ModelExportScene", TestModelExportScene},
+        {"ModelExportNode", TestModelExportNode},
+        {"ModelExportFileName", TestModelExportFileName},
+        {"ModelExportAddExtension", TestModelExportAddExtension},
+    };
+}

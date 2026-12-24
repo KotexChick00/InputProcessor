@@ -1,0 +1,151 @@
+#include "EditorTests.hpp"
+#include "EditorTestHelpers.hpp"
+
+using namespace CoreEngine;
+using namespace Editor;
+
+// -----------------------------------------------------------------------------
+// ViewportPicker
+// -----------------------------------------------------------------------------
+
+static void TestViewportPicker()
+{
+    const glm::vec2 viewport(800.0f, 600.0f);
+    {
+        Unique<Node> root = Node::Create("Scene");
+        const Node* cameraNode = MakeCamera(*root, glm::vec3(0, 0, 10), glm::vec3(0), viewport.x / viewport.y);
+        const CameraComponent& camera = *cameraNode->GetComponent<CameraComponent>();
+
+        // The far cube is created first: the closest hit wins, not the first in the tree.
+        Node* farCube = MakeCube(*root, "Far", glm::vec3(0, 0, -5));
+        Node* nearCube = MakeCube(*root, "Near", glm::vec3(0));
+        const glm::vec2 center = viewport * 0.5f;
+
+        CHECK(
+            NearlyEqual(ToScreen(camera, glm::vec3(0), viewport).x, center.x) &&
+            NearlyEqual(ToScreen(camera, glm::vec3(0), viewport).y, center.y)
+        );
+        CHECK(ViewportPicker::Pick(*root, camera, center, viewport) == nearCube);
+        CHECK(ViewportPicker::Pick(*root, camera, glm::vec2(5.0f, 5.0f), viewport) == nullptr);
+
+        // A disabled mesh can't be picked, an empty viewport picks nothing.
+        nearCube->GetComponent<MeshComponent>()->SetEnabled(false);
+        CHECK(ViewportPicker::Pick(*root, camera, center, viewport) == farCube);
+        nearCube->GetComponent<MeshComponent>()->SetEnabled(true);
+        CHECK(ViewportPicker::Pick(*root, camera, center, glm::vec2(0.0f)) == nullptr);
+
+        // The box follows the node's translation and scale (tested in the node's own space).
+        const glm::vec2 right = ToScreen(camera, glm::vec3(1.5f, 0, 0), viewport);
+        CHECK(ViewportPicker::Pick(*root, camera, right, viewport) == nullptr);
+        nearCube->GetComponent<TransformComponent>()->SetScale(glm::vec3(4.0f, 1.0f, 1.0f));
+        CHECK(ViewportPicker::Pick(*root, camera, right, viewport) == nearCube);
+        // A mesh flattened by a scale of 0 is picked where it is drawn, not everywhere.
+        nearCube->GetComponent<TransformComponent>()->SetScale(glm::vec3(1.0f, 1.0f, 0.0f));
+        CHECK(ViewportPicker::Pick(*root, camera, center, viewport) == nearCube);
+        CHECK(ViewportPicker::Pick(*root, camera, glm::vec2(5.0f, 5.0f), viewport) == nullptr);
+        nearCube->GetComponent<TransformComponent>()->SetScale(1.0f);
+        nearCube->GetComponent<TransformComponent>()->SetPosition(glm::vec3(3.0f, 0, 0));
+        CHECK(
+            ViewportPicker::Pick(*root, camera, ToScreen(camera, glm::vec3(3.0f, 0, 0), viewport), viewport) == nearCube
+        );
+        CHECK(ViewportPicker::Pick(*root, camera, center, viewport) == farCube);
+
+        // A child follows its parent.
+        Node* parent = root->CreateChild("Parent");
+        parent->AddComponent<TransformComponent>(glm::vec3(0.0f, 2.0f, 0.0f));
+        Node* child = MakeCube(*parent, "Child", glm::vec3(0.0f, 1.0f, 0.0f));
+        CHECK(
+            ViewportPicker::Pick(*root, camera, ToScreen(camera, glm::vec3(0.0f, 3.0f, 0.0f), viewport), viewport) ==
+            child
+        );
+
+        // Rays and projection.
+        glm::vec3 origin;
+        glm::vec3 direction;
+        CHECK(!ViewportPicker::GetMouseRay(camera, center, glm::vec2(0.0f, 100.0f), origin, direction));
+        CHECK(ViewportPicker::GetMouseRay(camera, center, viewport, origin, direction));
+        CHECK(NearlyEqual(glm::length(direction), 1.0f) && NearlyEqual(direction, glm::vec3(0, 0, -1)));
+
+        const glm::vec3 point(1.0f, 2.0f, -3.0f);
+        CHECK(ViewportPicker::GetMouseRay(camera, ToScreen(camera, point, viewport), viewport, origin, direction));
+        CHECK(glm::length(glm::cross(point - origin, direction)) < 1e-2f); // The ray passes through the point
+        glm::vec2 screen;
+        CHECK(!ViewportPicker::WorldToScreen(camera, glm::vec3(0, 0, 20), viewport, screen)); // Behind the camera
+    }
+
+    // A flat mesh (the ground plane) is hit seen from above; a mesh without a TransformComponent sits at the origin.
+    {
+        Unique<Node> root = Node::Create("Scene");
+        const Node* cameraNode = MakeCamera(*root, glm::vec3(0, 5, 5), glm::vec3(0), viewport.x / viewport.y);
+        const CameraComponent& camera = *cameraNode->GetComponent<CameraComponent>();
+        Node* ground = root->CreateChild("Ground");
+        NodePresets::Apply(*ground, NodePreset::Plane);
+        CHECK(ViewportPicker::Pick(*root, camera, viewport * 0.5f, viewport) == ground);
+
+        Node* plain = root->CreateChild("Plain");
+        plain->AddComponent<MeshComponent>(MeshPrimitives::MakeCube());
+        ground->GetComponent<MeshComponent>()->SetEnabled(false);
+        CHECK(ViewportPicker::Pick(*root, camera, viewport * 0.5f, viewport) == plain);
+    }
+    ECS::Shutdown();
+}
+
+// With the camera in the box of a room, what is in the room is picked; the room only where nothing else is hit.
+static void TestViewportPickerFromInside()
+{
+    const glm::vec2 viewport(800.0f, 600.0f);
+    {
+        const Unique<Node> root = Node::Create("Scene");
+        const Node* cameraNode = MakeCamera(*root, glm::vec3(0, 0, 5), glm::vec3(0), viewport.x / viewport.y);
+        const CameraComponent& camera = *cameraNode->GetComponent<CameraComponent>();
+        const Node* room = MakeCube(*root, "Room", glm::vec3(0));
+        room->GetComponent<TransformComponent>()->SetScale(20.0f);
+        const Node* chair = MakeCube(*root, "Chair", glm::vec3(0));
+
+        CHECK(ViewportPicker::Pick(*root, camera, viewport * 0.5f, viewport) == chair);
+        CHECK(ViewportPicker::Pick(*root, camera, glm::vec2(5.0f, 5.0f), viewport) == room);
+    }
+    ECS::Shutdown();
+}
+
+static void TestFrameStatistics()
+{
+    FrameStatistics statistics(0.5f);
+
+    // Nothing is reported before the interval is covered.
+    CHECK(!statistics.AddFrame(0.1f));
+    CHECK(statistics.GetFramesPerSecond() == 0.0f);
+    CHECK(!statistics.AddFrame(0.1f));
+    CHECK(!statistics.AddFrame(0.1f));
+    CHECK(!statistics.AddFrame(0.1f));
+
+    // 5 frames of 0.1 s: 10 FPS, 100 ms.
+    CHECK(statistics.AddFrame(0.1f));
+    CHECK(NearlyEqual(statistics.GetFramesPerSecond(), 10.0f, 0.01f));
+    CHECK(NearlyEqual(statistics.GetFrameMilliseconds(), 100.0f, 0.01f));
+    CHECK(statistics.Format() == "10.0 FPS (100.00 ms)");
+
+    // The next report starts from zero; frames of different length are averaged by total time.
+    CHECK(!statistics.AddFrame(0.25f));
+    CHECK(statistics.AddFrame(0.25f));
+    CHECK(NearlyEqual(statistics.GetFramesPerSecond(), 4.0f, 0.01f));
+
+    // A long frame alone covers the interval; a negative one is ignored.
+    CHECK(!statistics.AddFrame(-1.0f));
+    CHECK(statistics.AddFrame(2.0f));
+    CHECK(NearlyEqual(statistics.GetFrameMilliseconds(), 2000.0f, 0.01f));
+
+    // Zero-length frames never divide by zero.
+    FrameStatistics idle(0.0f);
+    CHECK(!idle.AddFrame(0.0f));
+    CHECK(idle.GetFramesPerSecond() == 0.0f);
+}
+
+std::vector<TestCase> GetViewportTests()
+{
+    return {
+        {"FrameStatistics", TestFrameStatistics},
+        {"ViewportPicker", TestViewportPicker},
+        {"ViewportPickerFromInside", TestViewportPickerFromInside},
+    };
+}
