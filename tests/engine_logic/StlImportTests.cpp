@@ -191,6 +191,42 @@ static void TestStlImportMatchesAssimp()
     std::cout << "  -> STL matches Assimp PASS!\n";
 }
 
+// File của chương trình khác (nguồn và giấy phép ở README.md cạnh chúng).
+static void TestStlImportSampleFiles()
+{
+    const std::filesystem::path assets(TEST_ASSET_DIR);
+    const auto read = [&assets](const char* file) {
+        auto scene = Model::StlSceneImporter().ImportScene(ToUtf8(assets / file).c_str(), 1000);
+        assert(scene);
+        return scene;
+    };
+
+    const auto two = read("features/stl/triangle_with_two_solids.stl");
+    assert(two->Nodes.size() == 3);
+    assert(two->Nodes[1].Name == "testTriangle_1" && two->Nodes[2].Name == "testTriangle_2");
+    const auto empty = read("features/stl/triangle_with_empty_solid.stl");
+    assert(empty->Nodes.size() == 1 && !empty->Warnings.empty());
+
+    const auto ascii = read("models/stl/Spider_ascii.stl");
+    const auto binary = read("models/stl/Spider_binary.stl");
+    const auto& text = ascii->Nodes[0].Meshes[0].Data.Positions;
+    const auto& packed = binary->Nodes[0].Meshes[0].Data.Positions;
+    assert(text.size() == packed.size() && text.size() == 4104);
+    for (size_t i = 0; i < text.size(); ++i)
+    {
+        assert(Vec3Equal(text[i], packed[i]));
+    }
+
+    // 2117 tam giác mang màu riêng, 39 tam giác nhận màu của header.
+    const auto colored = read("models/stl/colored.stl");
+    const Model::ImportedMesh& mesh = colored->Nodes[0].Meshes[0];
+    assert(mesh.HasVertexColors && mesh.Material.BaseColor == glm::vec4(1.0f));
+    const CoreEngine::ColorRGBA own(1.0f, 15.0f / 31.0f, 0.0f), shared(128.0f / 255.0f, 0.0f, 1.0f);
+    assert(std::ranges::count(mesh.Data.Colors, own) == 2117 * 3);
+    assert(std::ranges::count(mesh.Data.Colors, shared) == 39 * 3);
+    std::cout << "  -> STL sample files PASS!\n";
+}
+
 std::vector<TestCase> GetStlImportTests()
 {
     return {
@@ -202,5 +238,6 @@ std::vector<TestCase> GetStlImportTests()
         {"StlImportOwnHeader", TestStlImportOwnHeader},
         {"StlImportMatchesAssimp", TestStlImportMatchesAssimp},
         {"StlImportFactory", TestStlImportFactory},
+        {"StlImportSampleFiles", TestStlImportSampleFiles},
     };
 }
