@@ -35,6 +35,14 @@ namespace Model {
 		return std::min_element(begin, end, [](const auto& a, const auto& b) { return a.second < b.second; })->second;
 	}
 
+	// Bộ UV mà mesh được vẽ bằng: bộ đầu tiên có dữ liệu. COLLADA đánh số bộ theo file nên bộ 0 có thể trống.
+	inline unsigned int GetCoordinateSet(const aiMesh* mesh) {
+		for (unsigned int i = 0; i < AI_MAX_NUMBER_OF_TEXTURECOORDS; i++) {
+			if (mesh->HasTextureCoords(i)) return i;
+		}
+		return 0;
+	}
+
 	// aiMatrix4x4 ghi theo hàng, glm theo cột.
 	inline glm::mat4 ToGlm(const aiMatrix4x4& matrix) {
 		return {

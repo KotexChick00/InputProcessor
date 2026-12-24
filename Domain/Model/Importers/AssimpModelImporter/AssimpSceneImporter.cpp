@@ -3,12 +3,10 @@
 #include <Model/Importers/AssimpModelImporter/AssimpAnimationReader.hpp>
 #include <Model/Importers/AssimpModelImporter/AssimpCameraReader.hpp>
 #include <Model/Importers/AssimpModelImporter/AssimpCommon.hpp>
+#include <Model/Importers/AssimpModelImporter/AssimpMaterialReader.hpp>
 #include <Model/Importers/AssimpModelImporter/AssimpSkinReader.hpp>
-#include <Model/Importers/TexturePathResolver.hpp>
 #include <Model/Utf8Path.hpp>
 #include <Systems/Renderer/Components/MeshTangentGenerator.hpp>
-#include <assimp/GltfMaterial.h>
-#include <assimp/ObjMaterial.h>
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
@@ -18,37 +16,6 @@
 
 namespace Model {
 	namespace {
-		// Nhãn của ảnh nhúng trong file model (ImportedTexture::Source): "embedded image 0" cho "*0" của
-		// glTF/GLB. Không chứa ký tự cấm trong tên file (\ / : * ? " < > |): ô chọn file của Editor từ chối chúng.
-		std::string EmbeddedTextureSource(const std::string& name) {
-			std::string label = !name.empty() && name[0] == '*' ? name.substr(1) : name;
-			for (char& character : label) {
-				if (std::string("\\/:*?\"<>|").find(character) != std::string::npos) character = '_';
-			}
-			return "embedded image " + label;
-		}
-
-		CoreEngine::WrapMethod ToWrapMethod(aiTextureMapMode mode) {
-			switch (mode) {
-			case aiTextureMapMode_Clamp:  return CoreEngine::WrapMethod::ClampToEdge;
-			case aiTextureMapMode_Mirror: return CoreEngine::WrapMethod::MirroedRepeat;
-			default:                      return CoreEngine::WrapMethod::Repeat;
-			}
-		}
-
-		bool IsIdentity(const aiUVTransform& transform) {
-			return transform.mTranslation == aiVector2D(0.0f, 0.0f) && transform.mScaling == aiVector2D(1.0f, 1.0f)
-				&& transform.mRotation == 0.0f;
-		}
-
-		// Bộ UV mà mesh được vẽ bằng: bộ đầu tiên có dữ liệu. COLLADA đánh số bộ theo file nên bộ 0 có thể trống.
-		unsigned int GetCoordinateSet(const aiMesh* mesh) {
-			for (unsigned int i = 0; i < AI_MAX_NUMBER_OF_TEXTURECOORDS; i++) {
-				if (mesh->HasTextureCoords(i)) return i;
-			}
-			return 0;
-		}
-
 		size_t CountNodes(const aiNode* node) {
 			size_t count = 1;
 			for (unsigned int i = 0; i < node->mNumChildren; i++) count += CountNodes(node->mChildren[i]);
@@ -59,36 +26,6 @@ namespace Model {
 		// Trả về hệ số đổi sang nửa góc.
 		float ConeAngleToHalfAngle(const aiScene* scene) {
 			return IsFbx(*scene) ? 0.5f : 1.0f;
-		}
-
-		// Đọc màu và số mũ của vệt sáng vào phong (SpecularTexture đã có). File không nêu thì giữ mặc định: khi đó màu
-		// mà Assimp đưa ra là nó tự đặt (trắng cho STL và PLY), và nó không cho số mũ.
-		void ReadHighlight(const aiMaterial* material, ImportedPhong& phong) {
-			if (material->GetName() == aiString(AI_DEFAULT_MATERIAL_NAME))
-				return; // Assimp thêm cho mesh không có vật liệu
-			aiColor3D color;
-			float shininess = 0.0f;
-			if (material->Get(AI_MATKEY_COLOR_SPECULAR, color) != AI_SUCCESS
-				|| material->Get(AI_MATKEY_SHININESS, shininess) != AI_SUCCESS)
-				return;
-
-			// Vật liệu Lambert (COLLADA) không có vệt sáng, nhưng Assimp vẫn cho màu và số mũ mặc định của nó. File OBJ
-			// thì không dựa vào kiểu này được: Assimp coi mọi `illum` khác 0 và 2, kể cả khi file không ghi, là Gouraud.
-			int shading = aiShadingMode_Phong;
-			int objIllumination = 0;
-			material->Get(AI_MATKEY_SHADING_MODEL, shading);
-			const bool isObj = material->Get(AI_MATKEY_OBJ_ILLUM, objIllumination) == AI_SUCCESS;
-			if (!isObj && (shading == aiShadingMode_Gouraud || shading == aiShadingMode_NoShading)) {
-				phong.Specular = glm::vec3(0.0f);
-				return;
-			}
-
-			float strength = 1.0f;
-			material->Get(AI_MATKEY_SHININESS_STRENGTH, strength); // FBX và 3DS để hệ số của màu ở đây
-			// Màu đen mà có map: file OBJ chỉ ghi map_Ks. Nhân với màu đen thì map không còn tác dụng.
-			const bool isOnlyMap = phong.SpecularTexture && color == aiColor3D(0.0f, 0.0f, 0.0f);
-			if (!isOnlyMap) phong.Specular = glm::vec3(color.r, color.g, color.b) * strength;
-			if (shininess > 0.0f) phong.Shininess = shininess; // 0: file không ghi, hoặc vệt sáng rộng khắp mặt
 		}
 
 		// nullopt: loại đèn không hỗ trợ (ambient, area).
@@ -138,7 +75,6 @@ namespace Model {
 		: mResourceManager(resourceManager) {}
 
 	std::unique_ptr<ImportedScene> AssimpSceneImporter::ImportScene(const char* file, size_t maxEntities) {
-		mEmbeddedTextures.clear(); // Con trỏ texture của Assimp thuộc scene của lần đọc này.
 		if (!file || !*file) return nullptr;
 
 		Assimp::Importer importer;
@@ -163,6 +99,7 @@ namespace Model {
 		const std::string directory = PathToUtf8(PathFromUtf8(file).parent_path());
 		mResult = std::make_unique<ImportedScene>();
 		ReportSkippedParts(scene);
+		AssimpMaterialReader materials(mResourceManager, *scene, directory, *mResult);
 
 		// Mỗi node 1 entity, mỗi mesh/đèn có thể cần thêm 1 node con (xem ModelNodeBuilder).
 		const size_t entityCount =
@@ -191,11 +128,11 @@ namespace Model {
 			if (skinCount > 0) {
 				mResult->Warn(std::format("{} skin(s) are not read, because the nodes are merged into one", skinCount));
 			}
-			Flatten(scene, directory);
+			Flatten(scene, materials);
 		} else {
 			const NodeIndices nodes = IndexNodes(*scene->mRootNode);
 			AssimpSkinReader skins(nodes, *mResult);
-			ProcessNode(scene->mRootNode, -1, scene, directory, skins);
+			ProcessNode(scene->mRootNode, -1, scene, materials, skins);
 			// Sau ProcessNode: camera và animation trỏ tới node đã có.
 			AssimpCameraReader::Read(*scene, nodes, *mResult);
 			AssimpAnimationReader::Read(*scene, nodes, *mResult);
@@ -213,7 +150,7 @@ namespace Model {
 	}
 
 	void AssimpSceneImporter::ProcessNode(
-		const aiNode* node, int parent, const aiScene* scene, const std::string& directory, AssimpSkinReader& skins
+		const aiNode* node, int parent, const aiScene* scene, AssimpMaterialReader& materials, AssimpSkinReader& skins
 	) {
 		ImportedNode imported;
 		imported.Name = node->mName.C_Str();
@@ -232,7 +169,7 @@ namespace Model {
 
 		for (unsigned int i = 0; i < node->mNumMeshes; i++) {
 			ImportedMesh mesh;
-			if (ProcessMesh(scene->mMeshes[node->mMeshes[i]], aiMatrix4x4(), scene, directory, &skins, mesh))
+			if (ProcessMesh(scene->mMeshes[node->mMeshes[i]], aiMatrix4x4(), materials, &skins, mesh))
 				imported.Meshes.push_back(std::move(mesh));
 		}
 
@@ -247,11 +184,11 @@ namespace Model {
 		const int index = static_cast<int>(mResult->Nodes.size());
 		mResult->Nodes.push_back(std::move(imported));
 		for (unsigned int i = 0; i < node->mNumChildren; i++) {
-			ProcessNode(node->mChildren[i], index, scene, directory, skins);
+			ProcessNode(node->mChildren[i], index, scene, materials, skins);
 		}
 	}
 
-	void AssimpSceneImporter::Flatten(const aiScene* scene, const std::string& directory) {
+	void AssimpSceneImporter::Flatten(const aiScene* scene, AssimpMaterialReader& materials) {
 		ImportedNode flat;
 		flat.Name = scene->mRootNode->mName.C_Str();
 
@@ -263,7 +200,7 @@ namespace Model {
 			const aiMatrix4x4 world = WorldMatrix(node);
 			for (unsigned int i = 0; i < node->mNumMeshes; i++) {
 				ImportedMesh mesh;
-				if (ProcessMesh(scene->mMeshes[node->mMeshes[i]], world, scene, directory, nullptr, mesh))
+				if (ProcessMesh(scene->mMeshes[node->mMeshes[i]], world, materials, nullptr, mesh))
 					flat.Meshes.push_back(std::move(mesh));
 			}
 			for (unsigned int i = node->mNumChildren; i > 0; i--) stack.push_back(node->mChildren[i - 1]);
@@ -301,8 +238,7 @@ namespace Model {
 	bool AssimpSceneImporter::ProcessMesh(
 		const aiMesh* mesh,
 		const aiMatrix4x4& transform,
-		const aiScene* scene,
-		const std::string& directory,
+		AssimpMaterialReader& materials,
 		AssimpSkinReader* skins,
 		ImportedMesh& result
 	) {
@@ -380,162 +316,7 @@ namespace Model {
 		// Tính cả khi vật liệu không có normal map: Editor có thể gán sau. Mesh thiếu UV thì không có tangent.
 		if (data.Tangents.empty()) CoreEngine::MeshTangentGenerator::Generate(data);
 
-		result.Material = ProcessMaterial(mesh, scene, directory);
+		result.Material = materials.Read(*mesh);
 		return true;
-	}
-
-	ImportedMaterial AssimpSceneImporter::ProcessMaterial(
-		const aiMesh* mesh, const aiScene* scene, const std::string& directory
-	) {
-		const aiMaterial* material = scene->mMaterials[mesh->mMaterialIndex];
-		ImportedMaterial result;
-
-		aiColor4D color(1.0f, 1.0f, 1.0f, 1.0f);
-		if (material->Get(AI_MATKEY_BASE_COLOR, color) != AI_SUCCESS) {
-			material->Get(AI_MATKEY_COLOR_DIFFUSE, color);
-			// Không lấy alpha của màu diffuse: COLLADA khai báo độ trong suốt riêng, file đục vẫn có thể ghi alpha 0.
-			float opacity = 1.0f;
-			material->Get(AI_MATKEY_OPACITY, opacity); // không có thì giữ 1
-			color.a = opacity;
-		}
-		result.BaseColor = glm::vec4(color.r, color.g, color.b, color.a);
-
-		aiString alphaMode;
-		if (material->Get(AI_MATKEY_GLTF_ALPHAMODE, alphaMode) == AI_SUCCESS) { // chỉ glTF có khoá này
-			bool doubleSided = false;
-			material->Get(AI_MATKEY_TWOSIDED, doubleSided);
-			result.Sides = doubleSided ? FaceSides::Double : FaceSides::Single;
-			const std::string mode = alphaMode.C_Str();
-			if (mode == "BLEND") {
-				result.Alpha = AlphaMode::Blend;
-			} else if (mode == "MASK") {
-				result.Alpha = AlphaMode::Mask;
-				float cutoff = 0.5f;
-				if (material->Get(AI_MATKEY_GLTF_ALPHACUTOFF, cutoff) == AI_SUCCESS) result.AlphaCutoff = cutoff;
-			}
-		} else if (color.a < 0.999f) {
-			result.Alpha = AlphaMode::Blend;
-		}
-
-		result.BaseColorTexture = LoadTexture(mesh, aiTextureType_BASE_COLOR, scene, directory);
-		if (!result.BaseColorTexture)
-			result.BaseColorTexture = LoadTexture(mesh, aiTextureType_DIFFUSE, scene, directory);
-		ImportedPhong& phong = result.Shading.emplace<ImportedPhong>();
-		phong.SpecularTexture = LoadTexture(mesh, aiTextureType_SPECULAR, scene, directory);
-		ReadHighlight(material, phong);
-		result.NormalTexture = LoadTexture(mesh, aiTextureType_NORMALS, scene, directory);
-		material->Get(AI_MATKEY_GLTF_TEXTURE_SCALE(aiTextureType_NORMALS, 0), result.NormalScale); // không có thì giữ 1
-		if (mResourceManager) ReportSkippedMaps(material);
-		aiColor3D emissive;
-		if (material->Get(AI_MATKEY_COLOR_EMISSIVE, emissive) == AI_SUCCESS && !emissive.IsBlack()
-			&& material->GetTextureCount(aiTextureType_EMISSIVE) == 0) { // có map thì ReportSkippedMaps báo
-			mResult->Warn(
-				std::format("material '{}' has an emissive color, which is not read", material->GetName().C_Str())
-			);
-		}
-		return result;
-	}
-
-	CoreEngine::ITexture* AssimpSceneImporter::LoadTexture(
-		const aiMesh* mesh, aiTextureType type, const aiScene* scene, const std::string& directory
-	) {
-		const aiMaterial* material = scene->mMaterials[mesh->mMaterialIndex];
-		if (material->GetTextureCount(type) == 0) return nullptr;
-
-		aiString name;
-		aiTextureMapMode wrap[3] = { aiTextureMapMode_Wrap, aiTextureMapMode_Wrap, aiTextureMapMode_Wrap }; // file không nêu thì lặp
-		unsigned int coordinateSet = 0;
-		if (material->GetTexture(type, 0, &name, nullptr, &coordinateSet, nullptr, nullptr, wrap) != AI_SUCCESS)
-			return nullptr;
-		if (!mResourceManager) {
-			IP_ENGINE_WARN("AssimpSceneImporter::LoadTexture: No resource manager, texture '{}' skipped", name.C_Str());
-			return nullptr;
-		}
-		const std::string materialName = material->GetName().C_Str();
-		// Chỉ báo khi mesh có bộ đó: không có thì số này là Assimp đoán, và bộ đang dùng là bộ duy nhất hợp lý.
-		if (coordinateSet != GetCoordinateSet(mesh) && mesh->HasTextureCoords(coordinateSet)) {
-			mResult->Warn(
-				std::format(
-					"material '{}' has a texture on the coordinate set {}, drawn with the first one",
-					materialName,
-					coordinateSet
-				)
-			);
-		}
-		aiUVTransform placement;
-		if (material->Get(AI_MATKEY_UVTRANSFORM(type, 0), placement) == AI_SUCCESS && !IsIdentity(placement)) {
-			mResult->Warn(
-				"material '" + materialName + "' has a texture that is moved, turned or scaled, which is ignored"
-			);
-		}
-
-		CoreEngine::TextureConfiguration configuration;
-		configuration.WrapSMethod = ToWrapMethod(wrap[0]);
-		configuration.WrapTMethod = ToWrapMethod(wrap[1]);
-		CoreEngine::ITexture* texture = nullptr;
-		std::string texturePath;
-		std::string embeddedSource; // chỉ với ảnh nhúng
-		const aiTexture* embedded = scene->GetEmbeddedTexture(name.C_Str());
-		if (embedded) {
-			if (embedded->mHeight != 0) {
-				mResult->Warn(
-					std::format(
-						"material '{}': the embedded image '{}' is not compressed, which is not supported",
-						materialName,
-						name.C_Str()
-					)
-				);
-				return nullptr;
-			}
-			texturePath = name.C_Str();
-			auto [entry, isNew] = mEmbeddedTextures.try_emplace({ embedded, configuration }, nullptr);
-			if (isNew) {
-				entry->second = mResourceManager->CreateTextureFromMemory(
-					reinterpret_cast<const unsigned char*>(embedded->pcData),
-					embedded->mWidth,
-					CoreEngine::TextureColorSpace::Linear,
-					configuration
-				);
-			}
-			texture = entry->second;
-			embeddedSource = EmbeddedTextureSource(name.C_Str());
-		} else {
-			texturePath = TexturePathResolver::Resolve(PathFromUtf8(directory), name.C_Str());
-			texture =
-				mResourceManager->CreateTexture(texturePath, CoreEngine::TextureColorSpace::Linear, configuration);
-		}
-		if (!texture) {
-			mResult->Warn(std::format("material '{}': the image '{}' can't be read", materialName, texturePath));
-			return nullptr;
-		}
-		RecordTexture(texture, embeddedSource.empty() ? texturePath : embeddedSource, embedded, configuration);
-		return texture;
-	}
-
-	void AssimpSceneImporter::RecordTexture(CoreEngine::ITexture* texture, const std::string& source, const aiTexture* embedded, const CoreEngine::TextureConfiguration& sampler) {
-		ImportedTexture record{ texture, source, nullptr, sampler };
-		for (const ImportedTexture& known : mResult->Textures) {
-			if (known.Texture == texture) return;
-			if (embedded && known.Source == source) record.EmbeddedBytes = known.EmbeddedBytes; // cùng ảnh, khác cách wrap
-		}
-		if (embedded && !record.EmbeddedBytes) {
-			const auto* bytes = reinterpret_cast<const unsigned char*>(embedded->pcData);
-			record.EmbeddedBytes = std::make_shared<const std::vector<unsigned char>>(bytes, bytes + embedded->mWidth);
-		}
-		mResult->Textures.push_back(std::move(record));
-	}
-
-	void AssimpSceneImporter::ReportSkippedMaps(const aiMaterial* material) {
-		const auto report = [&](aiTextureType type, const char* map) {
-			if (material->GetTextureCount(type) == 0) return;
-			mResult->Warn(std::format("material '{}' has {}, which is not read", material->GetName().C_Str(), map));
-		};
-		report(aiTextureType_OPACITY, "an opacity map");
-		report(aiTextureType_EMISSIVE, "an emissive map");
-
-		aiString bump, normal; // rỗng khi không có
-		material->GetTexture(aiTextureType_HEIGHT, 0, &bump);
-		material->GetTexture(aiTextureType_NORMALS, 0, &normal);
-		if (bump != normal) report(aiTextureType_HEIGHT, "a bump map"); // cùng ảnh: đã đọc làm normal map
 	}
 }

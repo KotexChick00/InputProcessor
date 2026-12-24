@@ -142,6 +142,7 @@
     <ClCompile Include="$(IPRoot)Domain\Model\Gltf\GltfWriter.cpp" />
     <ClCompile Include="$(IPRoot)Domain\Model\Importers\AssimpModelImporter\AssimpAnimationReader.cpp" />
     <ClCompile Include="$(IPRoot)Domain\Model\Importers\AssimpModelImporter\AssimpCameraReader.cpp" />
+    <ClCompile Include="$(IPRoot)Domain\Model\Importers\AssimpModelImporter\AssimpMaterialReader.cpp" />
     <ClCompile Include="$(IPRoot)Domain\Model\Importers\AssimpModelImporter\AssimpModelImporter.cpp" />
     <ClCompile Include="$(IPRoot)Domain\Model\Importers\AssimpModelImporter\AssimpSceneImporter.cpp" />
     <ClCompile Include="$(IPRoot)Domain\Model\Importers\AssimpModelImporter\AssimpSkinReader.cpp" />
@@ -347,6 +348,7 @@
     <ClInclude Include="$(IPRoot)Domain\Model\Importers\AssimpModelImporter\AssimpBoundingBox.h" />
     <ClInclude Include="$(IPRoot)Domain\Model\Importers\AssimpModelImporter\AssimpCameraReader.hpp" />
     <ClInclude Include="$(IPRoot)Domain\Model\Importers\AssimpModelImporter\AssimpCommon.hpp" />
+    <ClInclude Include="$(IPRoot)Domain\Model\Importers\AssimpModelImporter\AssimpMaterialReader.hpp" />
     <ClInclude Include="$(IPRoot)Domain\Model\Importers\AssimpModelImporter\AssimpModelImporter.hpp" />
     <ClInclude Include="$(IPRoot)Domain\Model\Importers\AssimpModelImporter\AssimpSceneImporter.hpp" />
     <ClInclude Include="$(IPRoot)Domain\Model\Importers\AssimpModelImporter\AssimpSkinReader.hpp" />
