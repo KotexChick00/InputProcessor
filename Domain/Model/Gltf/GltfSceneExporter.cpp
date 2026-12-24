@@ -11,6 +11,7 @@
 #include <glm/gtc/type_ptr.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstring>
 #include <exception>
@@ -148,8 +149,12 @@ namespace Model {
 			void AddMeshes(const ImportedNode& source, GltfNode& node) {
 				GltfMesh result;
 				bool castShadows = false;
+				int skin = -1;
 				for (const ImportedMesh& mesh : source.Meshes) {
 					if (mesh.Data.GetIndexCount() < 3) continue; // không có tam giác nào: glTF không cho mảng rỗng
+					// Skin của glTF thuộc node: mọi mesh của một node phải đi theo cùng một skin.
+					if (!result.Primitives.empty() && mesh.Skin != skin) Fail("has meshes of different skins");
+					skin = mesh.Skin;
 					result.Primitives.push_back(ToPrimitive(mesh));
 					result.Name = mesh.Name;
 					castShadows = castShadows || mesh.CastShadows;
@@ -159,6 +164,61 @@ namespace Model {
 				if (!castShadows) node.CastMeshShadows = false;
 				// Mesh giống nhau nhưng khác tên vẫn ghi riêng để không mất tên; dữ liệu đỉnh của chúng thì đã dùng chung.
 				node.Mesh = FindOrAdd(mDocument.Meshes, result);
+				if (skin >= 0) node.Skin = AddSkin(skin);
+			}
+
+			int AddSkin(int index) {
+				const ImportedSkin& source = mScene.Skins[static_cast<size_t>(index)];
+				const bool areNodes = std::ranges::all_of(source.Joints, [&](int joint) {
+					return joint >= 0 && static_cast<size_t>(joint) < mScene.Nodes.size();
+				});
+				if (!areNodes) Fail("has a skin with a joint that is no node");
+				for (const glm::mat4& matrix : source.InverseBindMatrices) {
+					CheckFinite(std::span<const float>(glm::value_ptr(matrix), 16), "an inverse bind matrix");
+				}
+				GltfSkin result;
+				result.Name = source.Name;
+				result.Joints = source.Joints;
+				result.InverseBindMatrices = AddAccessor(
+					"inverseBindMatrices",
+					std::as_bytes(std::span(source.InverseBindMatrices)),
+					source.InverseBindMatrices.size(),
+					GltfAccessorType::Mat4,
+					GltfComponentType::Float,
+					0
+				);
+				return FindOrAdd(mDocument.Skins, result);
+			}
+
+			void AddJoints(const ImportedMesh& mesh, GltfPrimitive& primitive) {
+				const CoreEngine::MeshData& data = mesh.Data;
+				if (static_cast<size_t>(mesh.Skin) >= mScene.Skins.size()) Fail("has a skin that does not exist");
+				const ImportedSkin& skin = mScene.Skins[static_cast<size_t>(mesh.Skin)];
+				const size_t jointCount = skin.Joints.size();
+				// JOINTS_0 được ghi bằng byte.
+				const bool isWritable = data.HasJoints() && jointCount > 0 && jointCount <= 256
+					&& skin.InverseBindMatrices.size() == jointCount;
+				if (!isWritable) Fail("has a skin that does not fit its mesh");
+
+				std::vector<std::array<uint8_t, 4>> joints(data.JointIndices.size());
+				for (size_t i = 0; i < joints.size(); ++i) {
+					CheckFinite(data.JointWeights[i], "a skin weight");
+					for (int k = 0; k < 4; ++k) {
+						const float joint = data.JointIndices[i][k];
+						if (!(joint >= 0.0f && joint < static_cast<float>(jointCount)))
+							Fail("has a vertex that follows a joint its skin does not have");
+						joints[i][static_cast<size_t>(k)] = static_cast<uint8_t>(joint);
+					}
+				}
+				primitive.Attributes["JOINTS_0"] = AddAccessor(
+					"JOINTS_0",
+					std::as_bytes(std::span(joints)),
+					joints.size(),
+					GltfAccessorType::Vec4,
+					GltfComponentType::UnsignedByte,
+					34962
+				);
+				AddAttribute(primitive, "WEIGHTS_0", data.JointWeights, GltfAccessorType::Vec4);
 			}
 
 			GltfPrimitive ToPrimitive(const ImportedMesh& mesh) {
@@ -208,6 +268,8 @@ namespace Model {
 					}
 					AddAttribute(primitive, "COLOR_0", colors, GltfAccessorType::Vec4);
 				}
+
+				if (mesh.Skin >= 0) AddJoints(mesh, primitive);
 
 				CoreEngine::MeshData indexed;
 				const std::vector<unsigned int>* indices = &data.Indices;

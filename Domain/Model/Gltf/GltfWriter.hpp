@@ -5,8 +5,8 @@
 #include <vector>
 
 namespace Model {
-	// Ghi GltfDocument thành nội dung file. GltfReader đọc lại ra đúng document đó, trừ những phần không được ghi: Sparse,
-	// HasMorphTargets và số skin.
+	// Ghi GltfDocument thành nội dung file. GltfReader đọc lại ra đúng document đó, trừ những phần không được ghi: Sparse
+	// và HasMorphTargets.
 	// Giá trị bằng mặc định của đặc tả thì không ghi. extensionsUsed tính từ những gì được ghi (và extensionsRequired).
 	// Mọi số thực trong document phải hữu hạn: JSON không có NaN và vô cực.
 	class GltfWriter {

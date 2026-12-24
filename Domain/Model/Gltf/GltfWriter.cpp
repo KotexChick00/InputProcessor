@@ -83,6 +83,12 @@ namespace Model {
 					Text("mimeType", image.MimeType);
 					Index("bufferView", image.BufferView);
 				});
+				Array("skins", mDocument.Skins, [&](const GltfSkin& skin) {
+					Text("name", skin.Name);
+					Integers("joints", skin.Joints);
+					Index("inverseBindMatrices", skin.InverseBindMatrices);
+					Index("skeleton", skin.Skeleton);
+				});
 				Array("cameras", mDocument.Cameras, [&](const GltfCamera& camera) { WriteCamera(camera); });
 				Array("animations", mDocument.Animations, [&](const GltfAnimation& animation) {
 					WriteAnimation(animation);
@@ -135,6 +141,7 @@ namespace Model {
 				Integers("children", node.Children);
 				Index("mesh", node.Mesh);
 				Index("camera", node.Camera);
+				Index("skin", node.Skin);
 				if (node.Matrix) Floats("matrix", { glm::value_ptr(*node.Matrix), 16 });
 				if (node.Translation != glm::vec3(0.0f)) Vector("translation", node.Translation);
 				if (node.Rotation != glm::quat(1.0f, 0.0f, 0.0f, 0.0f)) Vector("rotation", glm::vec4(node.Rotation.x, node.Rotation.y, node.Rotation.z, node.Rotation.w));
