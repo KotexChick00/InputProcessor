@@ -319,7 +319,7 @@ Bật khung dưới cùng bằng **View > Animation**. Khung có hai thẻ, cùn
 | Phần | Thao tác |
 |---|---|
 | Trái | `Play`/`Pause`, `Stop`; thêm, xóa, đổi tên parameter. Khi đang chạy, sửa giá trị ở đây là đặt thẳng vào animator để thử transition |
-| Giữa (đồ thị) | chuột phải: `Create State`, `Make Transition`, `Set as Default State`, `Delete State`, `Delete Transition`; kéo ô để sắp xếp; giữ chuột giữa để dịch; nhấp đúp state để mở clip của nó. State mặc định màu cam, transition không bao giờ chạy màu đỏ |
+| Giữa (đồ thị) | chuột phải: `Create State`, `Make Transition`, `Set as Default State`, `Delete State`, `Delete Transition`; kéo ô để sắp xếp; giữ chuột giữa, hoặc Alt + chuột trái từ vùng trống, để dịch; nhấp đúp state để mở clip của nó. State mặc định màu cam, transition không bao giờ chạy màu đỏ |
 | Phải | thuộc tính của thứ đang chọn: controller và giá trị mặc định của parameter, state (`Clip`, `Speed`, `Wrap Mode`), hoặc transition (`Has Exit Time`, `Exit Time`, `Duration`, điều kiện) |
 
 **Thẻ Animation** (clip):

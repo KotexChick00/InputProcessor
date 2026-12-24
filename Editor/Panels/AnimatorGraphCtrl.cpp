@@ -352,7 +352,11 @@ namespace Editor
 
         // Help line.
         dc.SetTextForeground(wxColour(130, 130, 135));
-        dc.DrawText("Right click: create / link / delete  |  Middle drag: pan  |  Double click: edit clip", 8, size.y - 20);
+        dc.DrawText(
+            "Right click: create / link / delete  |  Middle or Alt + left drag: pan  |  Double click: edit clip",
+            8,
+            size.y - 20
+        );
     }
 
     // ------------------------------------------------------------------------------------------------------------
@@ -402,19 +406,31 @@ namespace Editor
         }
 
         AnimatorGraphSelection selection;
-        HitTransition(mMouse, selection); // None when no arrow is there
+        const bool isOnArrow = HitTransition(mMouse, selection); // None when no arrow is there
+        if (!isOnArrow && event.AltDown())
+        {
+            StartPan(mMouse);
+            return;
+        }
         Select(selection);
     }
 
     void AnimatorGraphCtrl::OnLeftUp(wxMouseEvent&)
     {
         mDragNode = NoNode;
+        mPanning = false;
         ReleaseCapture();
     }
 
     void AnimatorGraphCtrl::OnLeftDoubleClick(wxMouseEvent& event)
     {
         const size_t node = HitNode(event.GetPosition());
+        // The second press of a double click comes here instead of OnLeftDown
+        if (node == NoNode && event.AltDown())
+        {
+            OnLeftDown(event);
+            return;
+        }
         if (node != NoNode && node != AnyStateNode && mOpenState)
         {
             mOpenState(node);
@@ -483,9 +499,17 @@ namespace Editor
 
     void AnimatorGraphCtrl::OnMiddleDown(wxMouseEvent& event)
     {
+        StartPan(event.GetPosition());
+    }
+
+    void AnimatorGraphCtrl::StartPan(const wxPoint& point)
+    {
         mPanning = true;
-        mPanStart = event.GetPosition() - mPan;
-        CaptureMouse();
+        mPanStart = point - mPan;
+        if (!HasCapture())
+        {
+            CaptureMouse();
+        }
     }
 
     void AnimatorGraphCtrl::OnMiddleUp(wxMouseEvent&)

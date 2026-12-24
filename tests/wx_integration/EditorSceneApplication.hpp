@@ -234,6 +234,8 @@ public:
             &EditorSceneApplication::StartPreview,
             &EditorSceneApplication::CheckUndoWithNothingKeepsPreview,
             &EditorSceneApplication::CheckEnterInSpinFields,
+            &EditorSceneApplication::MakeAnimatedNode,
+            &EditorSceneApplication::CheckGraphPan,
         };
         const size_t step = static_cast<size_t>(mFrame / FramesPerStep) - 1;
         (this->*Steps[step])();
@@ -1319,6 +1321,56 @@ private:
         assert(graph->GetSelection().Kind == Editor::AnimatorGraphSelectionKind::State);
         NotifyComponentsChanged("Look");
         assert(GetUndoName() == before);
+    }
+
+    // Alt + left drag on empty space pans the state machine graph. A plain drag there does not, and a drag that starts
+    // on a box moves the box, with Alt too.
+    void CheckGraphPan()
+    {
+        Select(mAnimated);
+        ShowTab(0);
+        auto* graph = FindWindow<Editor::AnimatorGraphCtrl>(GetFrame());
+        const auto controller = mAnimated->GetComponent<CoreEngine::AnimatorComponent>()->GetController();
+        const glm::vec2 corner = Editor::AnimatorGraphLayout().GetStatePosition(controller, 0) + glm::vec2(5, 5);
+        const wxPoint box(static_cast<int>(corner.x), static_cast<int>(corner.y));
+        const wxPoint empty(graph->GetClientSize().x - 20, graph->GetClientSize().y - 40);
+
+        const auto send = [graph](wxEventType type, const wxPoint& point, bool alt) {
+            wxMouseEvent mouse(type);
+            mouse.SetPosition(point);
+            mouse.SetLeftDown(type != wxEVT_LEFT_UP);
+            mouse.SetAltDown(alt);
+            graph->ProcessWindowEvent(mouse);
+        };
+        const auto drag =
+            [&send](const wxPoint& from, const wxPoint& by, bool alt, wxEventType press = wxEVT_LEFT_DOWN) {
+                send(press, from, alt);
+                send(wxEVT_MOTION, from + by, alt);
+                send(wxEVT_LEFT_UP, from + by, alt);
+            };
+        const auto isStateAt = [graph, &send](const wxPoint& point) {
+            send(wxEVT_LEFT_DOWN, point, false);
+            send(wxEVT_LEFT_UP, point, false);
+            return graph->GetSelection().Kind == Editor::AnimatorGraphSelectionKind::State;
+        };
+
+        const wxPoint pan(300, 0);
+        assert(isStateAt(box));
+        drag(empty, -pan, false);
+        assert(isStateAt(box));
+
+        drag(empty, pan, true);
+        assert(graph->GetSelection().Kind == Editor::AnimatorGraphSelectionKind::State); // Panning selects nothing
+        assert(isStateAt(box + pan) && !isStateAt(box));
+        // The second press of a double click starts a drag too
+        drag(empty, -pan, true, wxEVT_LEFT_DCLICK);
+        assert(isStateAt(box));
+
+        const wxPoint down(0, 80);
+        drag(box, down, true);
+        assert(isStateAt(box + down) && !isStateAt(box));
+        drag(box + down, -down, false);
+        assert(isStateAt(box));
     }
 
     // ----- Undo and Redo of animation edits -----
