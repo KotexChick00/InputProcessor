@@ -50,6 +50,13 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="$(IPRoot)tests\test_core.cpp" />
+    <ClCompile Include="$(IPRoot)tests\core\ApplicationAndInputTests.cpp" />
+    <ClCompile Include="$(IPRoot)tests\core\LightAndShadowTests.cpp" />
+    <ClCompile Include="$(IPRoot)tests\core\MemoryTests.cpp" />
+    <ClCompile Include="$(IPRoot)tests\core\NodeAndTransformTests.cpp" />
+    <ClCompile Include="$(IPRoot)tests\core\ScriptTests.cpp" />
+    <ClCompile Include="$(IPRoot)tests\core\ServiceTests.cpp" />
+    <ClCompile Include="$(IPRoot)tests\core\SkyboxAndEnvironmentTests.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="engine.vcxproj">
