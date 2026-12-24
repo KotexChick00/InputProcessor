@@ -16,7 +16,7 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 
 | Luật (xếp theo lần thay đổi gần nhất, mới nhất trên cùng) | Thêm ở | Đổi ở |
 |---|---|---|
-| Test của `test_core`, `test_animation`, `test_editor` nằm trong `tests/<tên>/`, mỗi chủ đề một tệp; thêm test vào danh sách của tệp (mục "Build & test") | `5ba8329` (khi đó chỉ `test_engine_logic`) | commit này (hash chờ điền) |
+| Test của `test_core`, `test_animation`, `test_editor` nằm trong `tests/<tên>/`, mỗi chủ đề một tệp; thêm test vào danh sách của tệp (mục "Build & test") | `5ba8329` (khi đó chỉ `test_engine_logic`) | commit này (`a8935dc`) |
 | Mesh ngoài khung nhìn của camera chính không được vẽ, trừ mesh có shader riêng; bóng của nó vẫn vẽ; giữ `ViewFrustum` và `CullingApplication` đạt (mục "Core architecture", Renderer) | commit này (`2877ca2`) | chưa có |
 | Mô tả Renderer (mục "Core architecture") | `a2f09f9` | commit này (`01c8307`) (mô tả: skybox, bóng, framebuffer tách ba loại, depth không stencil), commit này (0b64af1) (mô tả: vật MASK chỉ đổ bóng phần đặc), commit này (6b665bf) (mô tả: framebuffer độ sâu có stencil tùy chọn), commit này (1064adc) (mô tả: mọi đèn của `LightBlock` đều có chỗ cho bóng, atlas và mảng cubemap nở theo số đèn, `LightFrustum`, texture unit 14–15, phơi sáng và tone mapping), commit này (`0a9c9c1`) (mô tả: vật liệu tự chọn shader dựng sẵn Phong hay PBR, cả hai biên dịch theo từng kiểu lọc bóng), commit này (`2877ca2`) (mô tả: `LightFrustum` thành `ViewFrustum`, frustum culling) |
 | Cảnh có skybox thì ánh sáng của nó thay ambient trên vật liệu PBR (split-sum), vật liệu đó không nhận đèn mặc định; giữ `IrradianceSH`, `BrdfLut`, `HdrPanoramaFaces`, `EnvironmentApplication` đạt; texture unit 12, 13 của môi trường (mục "Core architecture", Renderer và Colors of the materials) | commit này (`117b4d6`) | chưa có |
@@ -75,13 +75,13 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 
 ---
 
-## commit này (hash chờ điền): tách test_core, test_animation, test_editor theo chủ đề
+## commit này (`a8935dc`): tách test_core, test_animation, test_editor theo chủ đề
 
 Loại: **đổi luật** (mục "Build & test").
 
 Commit gốc của luật bố cục test: `5ba8329`. Commit code đi kèm (làm trước): `90bf9ee`.
 
-| | Trước | Sau (commit này (hash chờ điền)) |
+| | Trước | Sau (commit này (`a8935dc`)) |
 |---|---|---|
 | Nơi đặt test của `test_core`, `test_animation`, `test_editor` | (`5ba8329`) mỗi chương trình một tệp `tests/test_<tên>.cpp` | tệp đó chỉ còn `main()`; test ở `tests/<tên>/`, mỗi chủ đề một tệp, phần dùng chung ở `<Tên>TestHelpers.hpp` |
 | Harness `CHECK` | chép trong từng tệp | `tests/TestHarness.hpp` |
