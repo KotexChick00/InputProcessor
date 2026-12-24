@@ -117,7 +117,7 @@ static void TestModelImportFormats()
         {"dae/cube_with_2UVs.DAE", 3, 1, 36, 12},
         {"3ds/fels.3ds", 2, 1, 2304, 768},
         {"3ds/cube_with_diffuse_texture.3DS", 2, 1, 36, 12},
-        {"stl/Spider_binary.stl", 2, 1, 4104, 1368},
+        {"stl/Spider_binary.stl", 1, 1, 4104, 1368},
         {"ply/cube_uv.ply", 1, 1, 24, 12},
     };
 

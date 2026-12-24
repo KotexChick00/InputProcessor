@@ -8,6 +8,7 @@
 namespace Model {
 	enum class SceneImporterSpec {
 		Gltf,   // GltfSceneImporter: .gltf, .glb
+		Stl,    // StlSceneImporter: .stl
 		Assimp, // AssimpSceneImporter (Model/Fallback/Assimp): fallback cho định dạng engine không tự đọc
 	};
 

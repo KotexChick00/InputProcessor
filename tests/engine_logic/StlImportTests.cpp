@@ -1,7 +1,10 @@
 #include "TestHelpers.hpp"
 #include "StlTestFiles.hpp"
 #include "EngineLogicTests.hpp"
+#include <Model/Fallback/Assimp/AssimpSceneImporter.hpp>
+#include <Model/Importers/SceneImporterFactory.hpp>
 #include <iostream>
+#include <limits>
 
 namespace
 {
@@ -65,11 +68,139 @@ static void TestStlImportAsciiRefused()
     std::cout << "  -> Broken ASCII STL PASS!\n";
 }
 
+static void TestStlImportScene()
+{
+    const glm::vec3 zero(0.0f);
+    const auto scene = ImportStl(BinaryStl({{zero, OneTriangle.Vertices, 0}}));
+    assert(scene && scene->Nodes.size() == 1 && scene->Nodes[0].Meshes.size() == 1);
+    const Model::ImportedMesh& mesh = scene->Nodes[0].Meshes[0];
+    assert(mesh.Data.Positions.size() == 3 && (mesh.Data.Indices == std::vector<unsigned int>{0, 1, 2}));
+    assert(Vec3Equal(mesh.Data.Normals[0], {0.0f, 0.0f, 1.0f}));
+    assert(mesh.Data.TextureCoordinates.empty() && mesh.Data.Tangents.empty() && mesh.Data.Colors.empty());
+    assert(!mesh.HasVertexColors && mesh.Material.BaseColor == glm::vec4(1.0f));
+    assert(std::holds_alternative<Model::ImportedPhong>(mesh.Material.Shading));
+
+    // Tam giác suy biến không có normal
+    const auto flat = ImportStl(BinaryStl({{zero, {glm::vec3(0), glm::vec3(1, 0, 0), glm::vec3(2, 0, 0)}, 0}}));
+    assert(flat && flat->Nodes[0].Meshes[0].Data.Normals[0] == glm::vec3(0.0f, 0.0f, 1.0f));
+
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    const Model::StlTriangle broken{zero, {glm::vec3(nan), glm::vec3(1, 0, 0), glm::vec3(0, 1, 0)}, 0};
+    const auto partly = ImportStl(BinaryStl({broken, OneTriangle}));
+    assert(partly && partly->Nodes[0].Meshes[0].Data.Positions.size() == 3 && !partly->Warnings.empty());
+    assert(!ImportStl(BinaryStl({broken})));
+
+    const auto solid = [](const std::string& name, bool withTriangle) {
+        const std::string facet =
+            "facet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 1 0 0\nvertex 0 1 0\nendloop\nendfacet\n";
+        return "solid " + name + "\n" + (withTriangle ? facet : "") + "endsolid\n";
+    };
+    const std::string two = solid("a", true) + solid("", true) + solid("b", false);
+    const auto tree = ImportStl(two);
+    assert(tree && !tree->Flattened && tree->Nodes.size() == 3 && !tree->Warnings.empty());
+    assert(tree->Nodes[0].Meshes.empty() && tree->Nodes[1].Parent == 0 && tree->Nodes[2].Parent == 0);
+    assert(tree->Nodes[1].Name == "a" && tree->Nodes[2].Name == "solid 2");
+
+    const auto merged = ImportStl(two, "ip_stl_import", 2);
+    assert(merged && merged->Flattened && merged->Nodes.size() == 1 && merged->Nodes[0].Meshes.size() == 1);
+    assert(merged->Nodes[0].Meshes[0].Data.Positions.size() == 6);
+
+    const auto latin = ImportStl(solid("caf\xE9", true) + solid("x", true), "ip_stl_ti\xE1\xBA\xBFng Vi\xE1\xBB\x87t");
+    assert(latin && latin->Nodes[1].Name == "caf\xC3\xA9");
+    std::cout << "  -> STL scene PASS!\n";
+}
+
+static void TestStlImportColors()
+{
+    const auto triangle = [](std::uint16_t attribute) {
+        return Model::StlTriangle{OneTriangle.Normal, OneTriangle.Vertices, attribute};
+    };
+    const CoreEngine::ColorRGBA red(1.0f, 0.0f, 0.0f), blue(0.0f, 0.0f, 1.0f), white(1.0f, 1.0f, 1.0f);
+    const glm::vec4 opaqueRed(1, 0, 0, 1), opaqueWhite(1);
+
+    // VisCAM/SolidView: bit 15 = 1 là có màu; lam ở bit 0-4, đỏ ở bit 10-14
+    const auto viscam = ImportStl(BinaryStl({triangle(0x801F), triangle(0xFC00), triangle(0)}));
+    assert(viscam);
+    const Model::ImportedMesh& first = viscam->Nodes[0].Meshes[0];
+    assert(first.HasVertexColors && first.Data.Colors.size() == 9 && first.Material.BaseColor == opaqueWhite);
+    assert(first.Data.Colors[0] == blue && first.Data.Colors[3] == red && first.Data.Colors[6] == white);
+
+    // Materialise: bit 15 = 0 là màu riêng, đỏ ở bit 0-4
+    const std::string header("COLOR=\xFF\x00\x00\xFF", 10);
+    const auto magics = ImportStl(BinaryStl({triangle(0x001F), triangle(0x8000)}, header));
+    assert(magics);
+    const Model::ImportedMesh& second = magics->Nodes[0].Meshes[0];
+    assert(second.HasVertexColors && second.Data.Colors[0] == red && second.Data.Colors[3] == red);
+    assert(second.Material.BaseColor == opaqueWhite);
+
+    const auto whole = ImportStl(BinaryStl({triangle(0x8000)}, header));
+    assert(whole && !whole->Nodes[0].Meshes[0].HasVertexColors);
+    assert(whole->Nodes[0].Meshes[0].Material.BaseColor == opaqueRed);
+
+    const auto material = ImportStl(BinaryStl({triangle(0x8000)}, header + ",MATERIAL=123456789012"));
+    assert(material && !material->Warnings.empty());
+    std::cout << "  -> STL colors PASS!\n";
+}
+
+static void TestStlImportOwnHeader()
+{
+    const Model::StlTriangle triangle{
+        {0, -1, 0}, {glm::vec3(1000, -3000, 2000), glm::vec3(2000, -3000, 2000), glm::vec3(1000, -3000, 3000)}, 0};
+    const auto own = ImportStl(BinaryStl({triangle}, "InputProcessor binary STL unit=mm up=Z"));
+    assert(own && Vec3Equal(own->Nodes[0].Meshes[0].Data.Positions[0], {1.0f, 2.0f, 3.0f}));
+    assert(Vec3Equal(own->Nodes[0].Meshes[0].Data.Normals[0], {0.0f, 0.0f, 1.0f}));
+    const auto other = ImportStl(BinaryStl({triangle}, "some other program unit=mm up=Z"));
+    assert(other && other->Nodes[0].Meshes[0].Data.Positions[0] == glm::vec3(1000, -3000, 2000));
+    std::cout << "  -> STL own header PASS!\n";
+}
+
+static void TestStlImportFactory()
+{
+    using Model::SceneImporterFactory;
+    using Model::SceneImporterSpec;
+    assert(SceneImporterFactory::GetSpec("a.stl") == SceneImporterSpec::Stl);
+    assert(SceneImporterFactory::GetSpec("a.STL") == SceneImporterSpec::Stl);
+    assert(dynamic_cast<Model::StlSceneImporter*>(SceneImporterFactory::Create(SceneImporterSpec::Stl, nullptr).get()));
+    std::cout << "  -> STL factory PASS!\n";
+}
+
+static void TestStlImportMatchesAssimp()
+{
+    const std::string file = ToUtf8(std::filesystem::path(TEST_ASSET_DIR) / "models" / "stl" / "Spider_binary.stl");
+    const auto ours = Model::StlSceneImporter().ImportScene(file.c_str(), 1000);
+    const auto assimp = Model::AssimpSceneImporter(nullptr).ImportScene(file.c_str(), 1000);
+    assert(ours && assimp);
+    std::vector<glm::vec3> positions, normals;
+    for (const Model::ImportedNode& node : assimp->Nodes)
+    {
+        for (const Model::ImportedMesh& mesh : node.Meshes)
+        {
+            positions.insert(positions.end(), mesh.Data.Positions.begin(), mesh.Data.Positions.end());
+            normals.insert(normals.end(), mesh.Data.Normals.begin(), mesh.Data.Normals.end());
+        }
+    }
+    const CoreEngine::MeshData& data = ours->Nodes[0].Meshes[0].Data;
+    assert(data.Positions.size() == positions.size() && !positions.empty());
+    for (size_t i = 0; i < positions.size(); ++i)
+    {
+        assert(Vec3Equal(data.Positions[i], positions[i]));
+        // Tam giác suy biến không có normal: Assimp để (0, 0, 0), ta cho (0, 0, 1).
+        const bool isMissing = normals[i] == glm::vec3(0.0f);
+        assert(Vec3Equal(data.Normals[i], isMissing ? glm::vec3(0.0f, 0.0f, 1.0f) : normals[i]));
+    }
+    std::cout << "  -> STL matches Assimp PASS!\n";
+}
+
 std::vector<TestCase> GetStlImportTests()
 {
     return {
         {"StlImportDetection", TestStlImportDetection},
         {"StlImportAscii", TestStlImportAscii},
         {"StlImportAsciiRefused", TestStlImportAsciiRefused},
+        {"StlImportScene", TestStlImportScene},
+        {"StlImportColors", TestStlImportColors},
+        {"StlImportOwnHeader", TestStlImportOwnHeader},
+        {"StlImportMatchesAssimp", TestStlImportMatchesAssimp},
+        {"StlImportFactory", TestStlImportFactory},
     };
 }

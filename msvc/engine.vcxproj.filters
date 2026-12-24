@@ -474,6 +474,9 @@
     <ClCompile Include="$(IPRoot)Domain\Model\Formats\Stl\StlReader.cpp">
       <Filter>Domain\Model\Formats\Stl</Filter>
     </ClCompile>
+    <ClCompile Include="$(IPRoot)Domain\Model\Formats\Stl\StlSceneImporter.cpp">
+      <Filter>Domain\Model\Formats\Stl</Filter>
+    </ClCompile>
     <ClCompile Include="$(IPRoot)Domain\Model\Importers\SceneImporterFactory.cpp">
       <Filter>Domain\Model\Importers</Filter>
     </ClCompile>
@@ -1080,6 +1083,9 @@
       <Filter>Domain\Model\Formats\Stl</Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Domain\Model\Formats\Stl\StlReader.hpp">
+      <Filter>Domain\Model\Formats\Stl</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Domain\Model\Formats\Stl\StlSceneImporter.hpp">
       <Filter>Domain\Model\Formats\Stl</Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Domain\Model\IBoundingBox.hpp">
