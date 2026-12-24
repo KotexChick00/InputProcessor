@@ -275,6 +275,39 @@ static void TestAnimatablePbrMaterial()
     ECS::Shutdown();
 }
 
+// A material property can be added to a track only on the kind of material it is named after.
+static void TestAnimatablePropertyOfOtherMaterial()
+{
+    const AnimatablePropertyRegistry& registry = AnimatablePropertyRegistry::GetInstance();
+    {
+        Unique<Node> node = Node::Create("Prop");
+        auto* component = node->AddComponent<MeshMaterialComponent>();
+        const auto isAvailable = [&](const char* name) {
+            return registry.Find(name)->IsAvailableOn(*node);
+        };
+
+        component->EmplaceMaterialData<PbrMaterialData>();
+        for (const char* name : {"Material.Ambient", "Material.Diffuse", "Material.Specular", "Material.Shininess"})
+        {
+            CHECK(!isAvailable(name));
+        }
+        CHECK(isAvailable("Material.BaseColor") && isAvailable("Material.Metallic"));
+
+        component->EmplaceMaterialData<PhongMaterialData>();
+        for (const char* name :
+             {"Material.BaseColor",
+              "Material.Metallic",
+              "Material.Roughness",
+              "Material.Emissive",
+              "Material.EmissiveStrength"})
+        {
+            CHECK(!isAvailable(name));
+        }
+        CHECK(isAvailable("Material.Diffuse") && isAvailable("Material.Shininess"));
+    }
+    ECS::Shutdown();
+}
+
 static void TestAnimationClip()
 {
     {
@@ -1421,6 +1454,7 @@ int main(int argc, char** argv)
         {"AnimationTrack", TestAnimationTrack},
         {"AnimatablePropertyRegistry", TestAnimatablePropertyRegistry},
         {"AnimatablePbrMaterial", TestAnimatablePbrMaterial},
+        {"AnimatablePropertyOfOtherMaterial", TestAnimatablePropertyOfOtherMaterial},
         {"AnimationClip", TestAnimationClip},
         {"AnimationClipTrackPath", TestAnimationClipTrackPath},
         {"AnimationTrackClone", TestAnimationTrackClone},

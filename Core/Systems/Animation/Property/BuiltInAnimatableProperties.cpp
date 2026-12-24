@@ -29,6 +29,9 @@ namespace CoreEngine
                     {
                         material->*field = value;
                     }
+                },
+                [](const MeshMaterialComponent& component) {
+                    return component.GetMaterialDataAs<TMaterial>() != nullptr;
                 }
             );
         }
