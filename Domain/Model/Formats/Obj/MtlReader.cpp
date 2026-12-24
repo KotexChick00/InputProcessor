@@ -6,6 +6,7 @@
 #include <array>
 #include <cmath>
 #include <format>
+#include <unordered_set>
 
 namespace Model {
 	namespace {
@@ -39,7 +40,9 @@ namespace Model {
 		public:
 			Parser(std::vector<ObjMaterial>& materials, std::vector<std::string>& warnings)
 				: mMaterials(materials)
-				, mWarnings(warnings) {}
+				, mWarnings(warnings) {
+				for (const ObjMaterial& material : materials) mNames.insert(material.Name);
+			}
 
 			void ReadLine(std::string_view rest) {
 				const std::string_view keyword = NextObjWord(rest);
@@ -62,7 +65,7 @@ namespace Model {
 				mIsSkipping = true;
 				if (name.empty()) {
 					Warn("a material without a name is skipped");
-				} else if (std::ranges::find(mMaterials, name, &ObjMaterial::Name) != mMaterials.end()) {
+				} else if (!mNames.emplace(name).second) {
 					Warn(
 						std::format("the material '{}' is defined twice and the first one is used", QuoteObjText(name))
 					);
@@ -197,6 +200,8 @@ namespace Model {
 
 			std::vector<ObjMaterial>& mMaterials;
 			std::vector<std::string>& mWarnings;
+			// Tên của mMaterials: file hỏng có thể có rất nhiều "newmtl", tìm lần lượt thì như treo.
+			std::unordered_set<std::string> mNames;
 			ObjMaterial* mMaterial = nullptr; // vật liệu đang đọc
 			bool mIsSkipping = false;         // đang ở trong một "newmtl" bị bỏ
 		};

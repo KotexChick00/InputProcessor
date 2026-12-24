@@ -291,6 +291,33 @@ static void TestObjImportMtlKeywordCase()
     std::cout << "  -> OBJ material keyword case PASS!\n";
 }
 
+static void TestObjImportMtlManyMaterials()
+{
+    // Nhiều vật liệu, tên nào cũng lặp lại: tìm tên trùng không được chậm theo bình phương số vật liệu.
+    constexpr int Count = 50000;
+    std::string first;
+    std::string again;
+    for (int i = 0; i < Count; ++i)
+    {
+        const std::string name = "newmtl m" + std::to_string(i) + "\n";
+        first += name + "Ns 1\n";
+        again += name + "Ns 2\n";
+    }
+    std::vector<Model::ObjMaterial> materials;
+    std::vector<std::string> warnings;
+    ReadMtl(first + again, materials, warnings);
+    assert(materials.size() == Count && warnings.size() == 65);
+    assert(std::ranges::all_of(materials, [](const auto& material) { return material.Shininess == 1.0f; }));
+
+    // Lần đọc sau: tên đã có trong danh sách vẫn giữ bản đầu.
+    warnings.clear();
+    ReadMtl("newmtl m0\nNs 3\nnewmtl m49999\nNs 3\nnewmtl new\nNs 3\nnewmtl new\nNs 4\n", materials, warnings);
+    assert(materials.size() == Count + 1 && warnings.size() == 3);
+    assert(materials.front().Shininess == 1.0f && materials[Count - 1].Shininess == 1.0f);
+    assert(materials.back().Name == "new" && materials.back().Shininess == 3.0f);
+    std::cout << "  -> OBJ many materials PASS!\n";
+}
+
 std::vector<TestCase> GetObjImportTests()
 {
     return {
@@ -300,5 +327,6 @@ std::vector<TestCase> GetObjImportTests()
         {"ObjImportMtlTextures", TestObjImportMtlTextures},
         {"ObjImportNumbers", TestObjImportNumbers},
         {"ObjImportMtlKeywordCase", TestObjImportMtlKeywordCase},
+        {"ObjImportMtlManyMaterials", TestObjImportMtlManyMaterials},
     };
 }
