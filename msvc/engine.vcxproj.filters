@@ -489,6 +489,9 @@
     <ClCompile Include="$(IPRoot)Domain\Model\Formats\Obj\ObjReader.cpp">
       <Filter>Domain\Model\Formats\Obj</Filter>
     </ClCompile>
+    <ClCompile Include="$(IPRoot)Domain\Model\Formats\Obj\ObjSceneImporter.cpp">
+      <Filter>Domain\Model\Formats\Obj</Filter>
+    </ClCompile>
     <ClCompile Include="$(IPRoot)Domain\Model\Formats\PendingFiles.cpp">
       <Filter>Domain\Model\Formats</Filter>
     </ClCompile>
@@ -1137,6 +1140,9 @@
       <Filter>Domain\Model\Formats\Obj</Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Domain\Model\Formats\Obj\ObjReader.hpp">
+      <Filter>Domain\Model\Formats\Obj</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Domain\Model\Formats\Obj\ObjSceneImporter.hpp">
       <Filter>Domain\Model\Formats\Obj</Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Domain\Model\Formats\Obj\ObjText.hpp">
