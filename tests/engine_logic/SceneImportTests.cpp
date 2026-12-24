@@ -547,7 +547,7 @@ void TestSceneImportWarnings()
                 assert(matches == 1);
             }
         };
-    check(root / "skipped.dae", 1000, {"1 animation(s)", "1 camera(s)", "light 'air'"});
+    check(root / "skipped.dae", 1000, {"1 animation(s)", "light 'air'"});
     check(root / "skipped.dae", 1, {"1 animation(s)", "1 camera(s)", "light 'air'", "merged into one node"});
     check(root / "clean.obj", 1000, {});
     check(root / "line.obj", 1000, {"points or lines"});

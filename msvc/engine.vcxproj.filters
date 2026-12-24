@@ -438,6 +438,9 @@
     <ClCompile Include="$(IPRoot)Domain\Model\Gltf\GltfWriter.cpp">
       <Filter>Domain\Model\Gltf</Filter>
     </ClCompile>
+    <ClCompile Include="$(IPRoot)Domain\Model\Importers\AssimpModelImporter\AssimpCameraReader.cpp">
+      <Filter>Domain\Model\Importers\AssimpModelImporter</Filter>
+    </ClCompile>
     <ClCompile Include="$(IPRoot)Domain\Model\Importers\AssimpModelImporter\AssimpModelImporter.cpp">
       <Filter>Domain\Model\Importers\AssimpModelImporter</Filter>
     </ClCompile>
@@ -1035,6 +1038,12 @@
       <Filter>Domain\Model</Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Domain\Model\Importers\AssimpModelImporter\AssimpBoundingBox.h">
+      <Filter>Domain\Model\Importers\AssimpModelImporter</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Domain\Model\Importers\AssimpModelImporter\AssimpCameraReader.hpp">
+      <Filter>Domain\Model\Importers\AssimpModelImporter</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Domain\Model\Importers\AssimpModelImporter\AssimpCommon.hpp">
       <Filter>Domain\Model\Importers\AssimpModelImporter</Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Domain\Model\Importers\AssimpModelImporter\AssimpModelImporter.hpp">
