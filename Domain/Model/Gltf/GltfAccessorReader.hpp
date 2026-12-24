@@ -1,6 +1,8 @@
 #pragma once
 #include <Model/Gltf/GltfDocument.hpp>
 
+#include <glm/gtc/type_ptr.hpp>
+
 #include <span>
 #include <vector>
 
@@ -14,6 +16,8 @@ namespace Model {
 
 		// Count * số thành phần số thực, đặt sát nhau. Không dùng cho MAT2..MAT4 (cột của chúng có thể có phần đệm).
 		std::vector<float> ReadFloats(int accessor, GltfAccessorType expected) const;
+		// Accessor MAT4 số thực (không chuẩn hoá), ví dụ inverse bind matrix.
+		std::vector<glm::mat4> ReadMatrices(int accessor) const;
 		// Accessor SCALAR gồm số nguyên không dấu.
 		std::vector<unsigned int> ReadIndices(int accessor) const;
 		// Các byte của một bufferView (dữ liệu của document, không chép).

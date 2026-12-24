@@ -31,6 +31,11 @@
 #include <Systems/Renderer/ViewFrustum.hpp>
 #include <Systems/Renderer/Shadow/ShadowCascades.hpp>
 #include <Systems/Renderer/Components/MeshMaterialComponent.hpp>
+#include <Systems/Renderer/Components/MeshComponent.hpp>
+#include <Systems/Renderer/Components/MeshTangentGenerator.hpp>
+#include <Systems/Renderer/Skinning/JointComponent.hpp>
+#include <Systems/Renderer/Skinning/SkinPose.hpp>
+#include <Systems/Renderer/Skinning/SkinnedMeshComponent.hpp>
 #include <glm/gtc/constants.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 #include <algorithm>

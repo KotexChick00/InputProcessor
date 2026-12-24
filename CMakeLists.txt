@@ -56,7 +56,7 @@ endif()
 
 file(GLOB ENGINE_SOURCES CONFIGURE_DEPENDS
     Core/Application/*.cpp Core/Input/Wx/*.cpp Core/Window/Wx/*.cpp
-    Core/Systems/Renderer/Opengl/*.cpp Core/Systems/Renderer/Components/*.cpp Core/Systems/Renderer/Environment/*.cpp Core/Systems/Renderer/Material/*.cpp Core/Systems/Renderer/Resource/CubeMapLayout/*.cpp Core/Systems/Renderer/Shadow/*.cpp Core/Systems/Renderer/Shadow/Opengl/*.cpp Core/Systems/Transform/*.cpp Core/Systems/Script/*.cpp Core/Systems/Animation/*.cpp Core/Systems/Animation/Interpolation/*.cpp Core/Systems/Animation/Property/*.cpp Core/Systems/Animation/StateMachine/*.cpp Core/Systems/Animation/StateMachine/Condition/*.cpp Core/Logger/*.cpp Core/Logger/SpdLog/*.cpp Core/Memory/*.cpp Core/ECS/*.cpp Core/Scene/*.cpp
+    Core/Systems/Renderer/Opengl/*.cpp Core/Systems/Renderer/Components/*.cpp Core/Systems/Renderer/Environment/*.cpp Core/Systems/Renderer/Material/*.cpp Core/Systems/Renderer/Resource/CubeMapLayout/*.cpp Core/Systems/Renderer/Shadow/*.cpp Core/Systems/Renderer/Shadow/Opengl/*.cpp Core/Systems/Renderer/Skinning/*.cpp Core/Systems/Transform/*.cpp Core/Systems/Script/*.cpp Core/Systems/Animation/*.cpp Core/Systems/Animation/Interpolation/*.cpp Core/Systems/Animation/Property/*.cpp Core/Systems/Animation/StateMachine/*.cpp Core/Systems/Animation/StateMachine/Condition/*.cpp Core/Logger/*.cpp Core/Logger/SpdLog/*.cpp Core/Memory/*.cpp Core/ECS/*.cpp Core/Scene/*.cpp
     Domain/Camera/OrbitCamera/*.cpp Domain/Camera/OrbitCamera/States/*.cpp
     Domain/Model/Gltf/*.cpp Domain/Model/Importers/*.cpp Domain/Model/Importers/AssimpModelImporter/*.cpp)
 add_library(engine STATIC ${ENGINE_SOURCES} Core/Window/WindowPlatformFactory.cpp
@@ -128,4 +128,6 @@ add_test(NAME animation COMMAND test_animation)
 add_test(NAME engine_logic COMMAND test_engine_logic)
 add_test(NAME wx_integration COMMAND test_wx_integration)
 add_test(NAME editor COMMAND test_editor)
-set_tests_properties(core animation engine_logic wx_integration editor PROPERTIES TIMEOUT 30)
+set_tests_properties(core animation engine_logic editor PROPERTIES TIMEOUT 30)
+# Opens windows and draws: about 30 s on its own, more while the machine is busy
+set_tests_properties(wx_integration PROPERTIES TIMEOUT 180)

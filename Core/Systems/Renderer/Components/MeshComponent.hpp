@@ -9,6 +9,14 @@ namespace CoreEngine
 {
     class BaseResourceManager;
 
+    // Around the vertices of a skinned mesh that follow one joint (with a weight above 0), in the mesh's own space.
+    struct JointBox
+    {
+        unsigned int Joint = 0;
+        glm::vec3 Center = glm::vec3(0.f);
+        glm::vec3 HalfSize = glm::vec3(0.f);
+    };
+
     // Geometry of an entity: the MeshData (CPU side) and the VertexBuffer/IndexBuffer it is uploaded to.
     // A render system calls UploadToGPU() when IsDirty(), then binds GetVertexBuffer() and GetIndexBuffer()
     // and draws GetIndexCount() indices.
@@ -78,10 +86,14 @@ namespace CoreEngine
         CORE_FORCE_INLINE const glm::vec3& GetBoundsCenter() const { return mBoundsCenter; }
         // Half the size of that box. The ShadowRenderer skips the meshes outside a shadow map by it.
         CORE_FORCE_INLINE const glm::vec3& GetBoundsHalfSize() const { return mBoundsHalfSize; }
+        // One per joint a vertex follows, none for a mesh without joint arrays (updated on every change). SkinPose gets the
+        // bounds of the posed mesh from them.
+        CORE_FORCE_INLINE const std::vector<JointBox>& GetJointBoxes() const { return mJointBoxes; }
 
     private:
         void OnMeshDataChanged();
         void UpdateBounds();
+        void UpdateJointBoxes();
 
     private:
         Shared<MeshData> mMeshData = std::make_shared<MeshData>(); // Only changed while nobody else has it
@@ -91,5 +103,6 @@ namespace CoreEngine
         bool mDirty = true; // A new mesh has never been uploaded
         glm::vec3 mBoundsCenter = glm::vec3(0.f);
         glm::vec3 mBoundsHalfSize = glm::vec3(0.f);
+        std::vector<JointBox> mJointBoxes;
     };
 }

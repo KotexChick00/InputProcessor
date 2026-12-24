@@ -8,6 +8,9 @@ namespace Model {
 	// Chiều ngược của ModelNodeBuilder: đọc cây Node (TransformComponent, MeshComponent, vật liệu, đèn, camera, clip của AnimatorComponent)
 	// thành ImportedScene, để một ISceneExporter ghi ra file.
 	//
+	// Skin (SkinnedMeshComponent, JointComponent) chỉ được đọc khi mọi khớp của nó nằm trong các node được đọc; nếu không, mesh
+	// được ghi không có skin, kèm cảnh báo.
+	//
 	// Mesh và đèn bị tắt thành node ẩn. Transform, camera, vật liệu và animator bị tắt, skybox, script, máy trạng thái và track không đổi transform của animator, shader riêng, texture
 	// không rõ nguồn và trạng thái vẽ mà glTF không có (depth, stencil, thứ tự vẽ) không được đọc: mỗi thứ có một mục trong
 	// ImportedScene::Warnings.

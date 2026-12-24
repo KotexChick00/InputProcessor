@@ -16,6 +16,7 @@ std::vector<TestCase> GetSceneImportMaterialTests();
 std::vector<TestCase> GetNormalMapTests();
 std::vector<TestCase> GetGltfFileTests();
 std::vector<TestCase> GetGltfImportTests();
+std::vector<TestCase> GetGltfSkinTests();
 std::vector<TestCase> GetGltfMaterialTests();
 std::vector<TestCase> GetGltfExportTests();
 std::vector<TestCase> GetNodeTreeTests();

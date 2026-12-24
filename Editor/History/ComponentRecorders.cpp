@@ -8,6 +8,8 @@
 #include <Systems/Renderer/Components/PointLightComponent.hpp>
 #include <Systems/Renderer/Components/SkyboxComponent.hpp>
 #include <Systems/Renderer/Components/SpotLightComponent.hpp>
+#include <Systems/Renderer/Skinning/JointComponent.hpp>
+#include <Systems/Renderer/Skinning/SkinnedMeshComponent.hpp>
 #include <Systems/Transform/TransformComponent.hpp>
 #include <algorithm>
 #include <cmath>
@@ -23,12 +25,16 @@ namespace Editor
     using CoreEngine::ICubeMap;
     using CoreEngine::IMaterialData;
     using CoreEngine::IShader;
+    using CoreEngine::JointBinding;
+    using CoreEngine::JointComponent;
     using CoreEngine::MeshComponent;
     using CoreEngine::MeshConfigComponent;
     using CoreEngine::MeshData;
     using CoreEngine::MeshMaterialComponent;
     using CoreEngine::Node;
     using CoreEngine::PointLightComponent;
+    using CoreEngine::Skin;
+    using CoreEngine::SkinnedMeshComponent;
     using CoreEngine::SkyboxComponent;
     using CoreEngine::SpotLightComponent;
     using CoreEngine::TransformComponent;
@@ -416,6 +422,34 @@ namespace Editor
             void Write(SkyboxComponent& skybox, ICubeMap* const& cubeMap) const override { skybox.CubeMap = cubeMap; }
         };
 
+        // A Skin is never edited: it is compared by address.
+        class SkinnedMeshRecorder : public BaseComponentRecorder<SkinnedMeshComponent, Shared<const Skin>>
+        {
+        public:
+            const char* GetName() const override { return "Skinned Mesh"; }
+
+        protected:
+            Shared<const Skin> Read(const SkinnedMeshComponent& mesh) const override { return mesh.GetSkin(); }
+            void Write(SkinnedMeshComponent& mesh, const Shared<const Skin>& skin) const override
+            {
+                mesh.SetSkin(skin);
+            }
+        };
+
+        class JointRecorder : public BaseComponentRecorder<JointComponent, std::vector<JointBinding>>
+        {
+        public:
+            const char* GetName() const override { return "Joint"; }
+
+        protected:
+            std::vector<JointBinding> Read(const JointComponent& joint) const override { return joint.GetBindings(); }
+
+            void Write(JointComponent& joint, const std::vector<JointBinding>& bindings) const override
+            {
+                joint.SetBindings(bindings);
+            }
+        };
+
         // What the controller holds is recorded apart, because several animators may share it.
         struct AnimatorValues
         {
@@ -464,6 +498,8 @@ namespace Editor
             recorders.push_back(std::make_unique<CameraRecorder>());
             recorders.push_back(std::make_unique<SkyboxRecorder>());
             recorders.push_back(std::make_unique<AnimatorRecorder>());
+            recorders.push_back(std::make_unique<SkinnedMeshRecorder>());
+            recorders.push_back(std::make_unique<JointRecorder>());
             return recorders;
         }();
         return All;

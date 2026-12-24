@@ -4,6 +4,7 @@
 #include <Systems/Renderer/Opengl/OpenglFrameBufferManager.hpp>
 #include <Systems/Renderer/Opengl/OpenglConstantFactory.hpp>
 #include <Systems/Renderer/Opengl/OpenglDefaultShaders.hpp>
+#include <Systems/Renderer/Skinning/Skin.hpp>
 #include <Systems/Renderer/LightData.hpp>
 #include <Systems/Renderer/Shadow/Opengl/OpenglHardShadowStrategy.hpp>
 #include <Systems/Renderer/Shadow/Opengl/OpenglPcfShadowStrategy.hpp>
@@ -133,19 +134,36 @@ namespace CoreEngine
         return header + LIT_FRAGMENT_INPUTS + material + LIT_FRAGMENT_LIGHTING + main;
     }
 
+    // A vertex shader that can skin its mesh: the #version and the size of the JointBlock go before the shared part.
+    static std::string BuildVertexShader(const char* version, const char* body)
+    {
+        return std::format("#version {} core\n#define MAX_SKIN_JOINTS {}\n", version, MAX_SKIN_JOINTS) +
+            SKINNING_VERTEX_INPUTS + body;
+    }
+
     ShaderSources OpenglRendererPlatform::GetDefaultShaderSources(DefaultShaderType type) const
     {
+        static const std::string VERTEX_COLOR_VERTEX_SHADER =
+            BuildVertexShader("330", DEFAULT_VERTEX_COLOR_VERTEX_SHADER);
+        static const std::string LIT_SHADER = BuildVertexShader("410", LIT_VERTEX_SHADER);
+        static const std::string SHADOW_DEPTH_VERTEX_SHADER =
+            BuildVertexShader("330", DEFAULT_SHADOW_DEPTH_VERTEX_SHADER);
+        static const std::string POINT_SHADOW_DEPTH_VERTEX_SHADER =
+            BuildVertexShader("330", DEFAULT_POINT_SHADOW_DEPTH_VERTEX_SHADER);
         static const std::string PHONG_FRAGMENT_SHADER =
             BuildLitFragmentShader(PHONG_FRAGMENT_MATERIAL, PHONG_FRAGMENT_MAIN);
         static const std::string PBR_FRAGMENT_SHADER = BuildLitFragmentShader(PBR_FRAGMENT_MATERIAL, PBR_FRAGMENT_MAIN);
         switch (type)
         {
-        case DefaultShaderType::VertexColor:      return {DEFAULT_VERTEX_COLOR_VERTEX_SHADER, DEFAULT_VERTEX_COLOR_FRAGMENT_SHADER};
-        case DefaultShaderType::Phong:            return {LIT_VERTEX_SHADER, PHONG_FRAGMENT_SHADER.c_str()};
-        case DefaultShaderType::Pbr:              return {LIT_VERTEX_SHADER, PBR_FRAGMENT_SHADER.c_str()};
+        case DefaultShaderType::VertexColor:
+            return {VERTEX_COLOR_VERTEX_SHADER.c_str(), DEFAULT_VERTEX_COLOR_FRAGMENT_SHADER};
+        case DefaultShaderType::Phong:            return {LIT_SHADER.c_str(), PHONG_FRAGMENT_SHADER.c_str()};
+        case DefaultShaderType::Pbr:              return {LIT_SHADER.c_str(), PBR_FRAGMENT_SHADER.c_str()};
         case DefaultShaderType::Skybox:           return {DEFAULT_SKYBOX_VERTEX_SHADER, DEFAULT_SKYBOX_FRAGMENT_SHADER};
-        case DefaultShaderType::ShadowDepth:      return {DEFAULT_SHADOW_DEPTH_VERTEX_SHADER, DEFAULT_SHADOW_DEPTH_FRAGMENT_SHADER};
-        case DefaultShaderType::PointShadowDepth: return {DEFAULT_POINT_SHADOW_DEPTH_VERTEX_SHADER, DEFAULT_POINT_SHADOW_DEPTH_FRAGMENT_SHADER};
+        case DefaultShaderType::ShadowDepth:
+            return {SHADOW_DEPTH_VERTEX_SHADER.c_str(), DEFAULT_SHADOW_DEPTH_FRAGMENT_SHADER};
+        case DefaultShaderType::PointShadowDepth:
+            return {POINT_SHADOW_DEPTH_VERTEX_SHADER.c_str(), DEFAULT_POINT_SHADOW_DEPTH_FRAGMENT_SHADER};
         default:                                  return {};
         }
     }

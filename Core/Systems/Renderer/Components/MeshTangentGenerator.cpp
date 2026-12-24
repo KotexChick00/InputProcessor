@@ -61,6 +61,8 @@ namespace CoreEngine
         duplicate(mesh.TextureCoordinates);
         duplicate(mesh.Colors);
         duplicate(mesh.Normals);
+        duplicate(mesh.JointIndices);
+        duplicate(mesh.JointWeights);
         return static_cast<unsigned int>(mesh.Positions.size() - 1);
     }
 

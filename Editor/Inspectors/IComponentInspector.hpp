@@ -17,9 +17,13 @@ namespace Editor
         virtual const char* GetName() const = 0;
 
         virtual bool Has(const CoreEngine::Node& node) const = 0;
+        // False for a component that means nothing added by hand: the panel doesn't offer it.
+        virtual bool CanAdd() const { return true; }
         // Adds the component with default values.
         virtual void Add(CoreEngine::Node& node) = 0;
         virtual void Remove(CoreEngine::Node& node) = 0;
+        // False for a component that nothing turns off: the panel shows no Enabled box.
+        virtual bool CanDisable() const { return true; }
         virtual bool IsEnabled(const CoreEngine::Node& node) const = 0;
         virtual void SetEnabled(CoreEngine::Node& node, bool enabled) = 0;
 

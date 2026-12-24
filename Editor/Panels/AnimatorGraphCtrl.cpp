@@ -352,7 +352,11 @@ namespace Editor
 
         // Help line.
         dc.SetTextForeground(wxColour(130, 130, 135));
-        dc.DrawText("Right click: create / link / delete  |  Middle drag: pan  |  Double click: edit clip", 8, size.y - 20);
+        dc.DrawText(
+            "Right click: create / link / delete  |  Middle or Alt + left drag: pan  |  Double click: edit clip",
+            8,
+            size.y - 20
+        );
     }
 
     // ------------------------------------------------------------------------------------------------------------
@@ -397,24 +401,38 @@ namespace Editor
             Select(selection);
             mDragNode = node;
             mDragOffset = mMouse - GetNodeRect(node).GetPosition();
-            CaptureMouse();
+            if (!HasCapture()) // The middle button may be panning
+            {
+                CaptureMouse();
+            }
             return;
         }
 
         AnimatorGraphSelection selection;
-        HitTransition(mMouse, selection); // None when no arrow is there
+        const bool isOnArrow = HitTransition(mMouse, selection); // None when no arrow is there
+        if (!isOnArrow && event.AltDown())
+        {
+            StartPan(mMouse, wxMOUSE_BTN_LEFT);
+            return;
+        }
         Select(selection);
     }
 
     void AnimatorGraphCtrl::OnLeftUp(wxMouseEvent&)
     {
         mDragNode = NoNode;
-        ReleaseCapture();
+        EndPan(wxMOUSE_BTN_LEFT);
     }
 
     void AnimatorGraphCtrl::OnLeftDoubleClick(wxMouseEvent& event)
     {
         const size_t node = HitNode(event.GetPosition());
+        // The second press of a double click comes here instead of OnLeftDown
+        if (node == NoNode && event.AltDown())
+        {
+            OnLeftDown(event);
+            return;
+        }
         if (node != NoNode && node != AnyStateNode && mOpenState)
         {
             mOpenState(node);
@@ -483,21 +501,41 @@ namespace Editor
 
     void AnimatorGraphCtrl::OnMiddleDown(wxMouseEvent& event)
     {
-        mPanning = true;
-        mPanStart = event.GetPosition() - mPan;
-        CaptureMouse();
+        StartPan(event.GetPosition(), wxMOUSE_BTN_MIDDLE);
+    }
+
+    void AnimatorGraphCtrl::StartPan(const wxPoint& point, wxMouseButton button)
+    {
+        if (mPanButton != wxMOUSE_BTN_NONE)
+        {
+            return;
+        }
+        mPanButton = button;
+        mPanStart = point - mPan;
+        if (!HasCapture())
+        {
+            CaptureMouse();
+        }
+    }
+
+    void AnimatorGraphCtrl::EndPan(wxMouseButton button)
+    {
+        if (mPanButton == button)
+        {
+            mPanButton = wxMOUSE_BTN_NONE;
+        }
+        ReleaseCapture();
     }
 
     void AnimatorGraphCtrl::OnMiddleUp(wxMouseEvent&)
     {
-        mPanning = false;
-        ReleaseCapture();
+        EndPan(wxMOUSE_BTN_MIDDLE);
     }
 
     void AnimatorGraphCtrl::OnMotion(wxMouseEvent& event)
     {
         mMouse = event.GetPosition();
-        if (mPanning)
+        if (mPanButton != wxMOUSE_BTN_NONE)
         {
             mPan = mMouse - mPanStart;
             Refresh();
@@ -517,12 +555,12 @@ namespace Editor
     void AnimatorGraphCtrl::OnCaptureLost(wxMouseCaptureLostEvent&)
     {
         mDragNode = NoNode;
-        mPanning = false;
+        mPanButton = wxMOUSE_BTN_NONE;
     }
 
     void AnimatorGraphCtrl::ReleaseCapture()
     {
-        if (HasCapture() && mDragNode == NoNode && !mPanning)
+        if (HasCapture() && mDragNode == NoNode && mPanButton == wxMOUSE_BTN_NONE)
         {
             ReleaseMouse();
         }

@@ -14,6 +14,7 @@
 #include "wx_integration/SkyboxApplication.hpp"
 #include "wx_integration/MsaaApplication.hpp"
 #include "wx_integration/CullingApplication.hpp"
+#include "wx_integration/SkinningApplication.hpp"
 #ifdef INPUTPROCESSOR_BUILD_EDITOR
     #include "wx_integration/EditorSceneApplication.hpp"
     #include "wx_integration/EditorWindowApplication.hpp"
@@ -151,6 +152,17 @@ int main() {
         app.Run();
         assert(app.checked);
     }
+    {
+        CoreEngine::ApplicationConfiguration config{320, 240, "wx skinning check"};
+        config.RendererConfig.ClearBufferColor = {0, 0, 0, 1};
+        config.RendererConfig.DepthOptions.Enabled = true;
+        config.RendererConfig.DepthOptions.PassFunc = CoreEngine::DepthPassFunc::Less;
+        config.RendererConfig.DepthOptions.Operation = CoreEngine::DepthOperation::ReadAndWrite;
+        config.RendererConfig.CullFaceOptions.Enabled = true;
+        SkinningApplication app(config);
+        app.Run();
+        assert(app.checked);
+    }
 #ifdef INPUTPROCESSOR_BUILD_EDITOR
     {
         CoreEngine::ApplicationConfiguration config{1100, 700, "wx editor window check"};
@@ -176,6 +188,6 @@ int main() {
 #endif
     std::cout
         << "wx application/input/resize/embedded texture/close/shadow/light/glTF material/texture color space/"
-           "texture sampler/normal map/PBR material/skybox/environment/MSAA/frustum culling/editor window/editor scene "
+           "texture sampler/normal map/PBR material/skybox/environment/MSAA/frustum culling/skinning/editor window/editor scene "
            "integration PASS\n";
 }

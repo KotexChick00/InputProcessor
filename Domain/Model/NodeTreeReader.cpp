@@ -8,6 +8,8 @@
 #include <Systems/Renderer/Components/MeshMaterialComponent.hpp>
 #include <Systems/Renderer/Components/PointLightComponent.hpp>
 #include <Systems/Renderer/Components/SkyboxComponent.hpp>
+#include <Systems/Renderer/Skinning/JointComponent.hpp>
+#include <Systems/Renderer/Skinning/SkinnedMeshComponent.hpp>
 #include <Systems/Renderer/Components/SpotLightComponent.hpp>
 #include <Systems/Renderer/Material/PbrMaterialData.hpp>
 #include <Systems/Renderer/Material/PhongMaterialData.hpp>
@@ -211,9 +213,118 @@ namespace Model {
 				}
 			}
 
+			// Gọi sau khi mọi node đã được thêm. Tới đây ImportedMesh::Skin là số trong mSkins; một skin chỉ được ghi khi mọi
+			// khớp của nó nằm trong các node được xuất, và số của mesh được đổi sang số trong ImportedScene::Skins.
+			void AddSkins() {
+				std::vector<std::vector<int>> joints(mSkins.size());
+				for (size_t i = 0; i < mSkins.size(); ++i) joints[i].assign(mSkins[i]->InverseBindMatrices.size(), -1);
+				ReadJoints(joints);
+
+				std::vector<int> written(mSkins.size(), -1);
+				for (size_t i = 0; i < mSkins.size(); ++i) {
+					const bool isComplete = !joints[i].empty() && joints[i].size() <= CoreEngine::MAX_SKIN_JOINTS
+						&& std::ranges::find(joints[i], -1) == joints[i].end();
+					if (!isComplete) continue;
+					written[i] = static_cast<int>(mResult.Skins.size());
+					mResult.Skins.push_back({ mSkins[i]->Name, std::move(joints[i]), mSkins[i]->InverseBindMatrices });
+				}
+				JoinSkinTrees();
+				for (ImportedNode& node : mResult.Nodes) {
+					for (ImportedMesh& mesh : node.Meshes) {
+						if (mesh.Skin < 0) continue;
+						mesh.Skin = written[static_cast<size_t>(mesh.Skin)];
+						if (mesh.Skin >= 0) continue;
+						ClearJoints(mesh.Data);
+						mResult.Warnings.push_back(
+							"node '" + mesh.Name
+							+ "': the skin of its mesh is not written: not all of its joints are among the exported nodes"
+						);
+					}
+				}
+			}
+
 			ImportedScene TakeResult() { return std::move(mResult); }
 
 		private:
+			// glTF đòi các khớp của một skin có chung một node cha. Khớp bị kéo ra gốc cảnh (gốc cảnh không được ghi) thì
+			// không có, nên các cây chứa khớp được đặt dưới một node rỗng. Node cha phải đứng trước node con trong Nodes, nên
+			// node này được chèn vào đầu và mọi chỉ số tăng một.
+			void JoinSkinTrees() {
+				const auto topOf = [this](int node) {
+					while (mResult.Nodes[static_cast<size_t>(node)].Parent >= 0) {
+						node = mResult.Nodes[static_cast<size_t>(node)].Parent;
+					}
+					return node;
+				};
+				std::unordered_set<int> split;
+				for (const ImportedSkin& skin : mResult.Skins) {
+					std::unordered_set<int> tops;
+					for (const int joint : skin.Joints) tops.insert(topOf(joint));
+					if (tops.size() < 2) continue;
+					split.insert(tops.begin(), tops.end());
+					mResult.Warnings.push_back(
+						"skin '" + skin.Name + "': its joints have no common parent, so an empty node is written above them"
+					);
+				}
+				if (split.empty()) return;
+
+				for (size_t i = 0; i < mResult.Nodes.size(); ++i) {
+					int& parent = mResult.Nodes[i].Parent;
+					if (parent >= 0) ++parent;
+					else if (split.contains(static_cast<int>(i))) parent = 0;
+				}
+				for (ImportedSkin& skin : mResult.Skins) {
+					for (int& joint : skin.Joints) ++joint;
+				}
+				for (auto& [node, index] : mIndices) ++index;
+				ImportedNode joined;
+				joined.Name = "skeleton";
+				mResult.Nodes.insert(mResult.Nodes.begin(), std::move(joined));
+			}
+
+			static void ClearJoints(CoreEngine::MeshData& data) {
+				data.JointIndices.clear();
+				data.JointWeights.clear();
+			}
+
+			int AddSkin(const CoreEngine::Skin* skin) {
+				const auto known = std::ranges::find(mSkins, skin);
+				if (known != mSkins.end()) return static_cast<int>(known - mSkins.begin());
+				mSkins.push_back(skin);
+				return static_cast<int>(mSkins.size()) - 1;
+			}
+
+			// joints[i][k]: node của file làm khớp k của mSkins[i]. Khớp của một skin không mesh nào được xuất đi theo được
+			// cảnh báo một lần cho mỗi skin.
+			void ReadJoints(std::vector<std::vector<int>>& joints) {
+				std::vector<std::pair<int, const Node*>> nodes;
+				nodes.reserve(mIndices.size());
+				for (const auto& [node, index] : mIndices) {
+					nodes.emplace_back(index, node);
+				}
+				std::ranges::sort(nodes);
+				std::unordered_set<const CoreEngine::Skin*> reported;
+				for (const auto& [index, node] : nodes) {
+					const auto* component = node->GetComponent<CoreEngine::JointComponent>();
+					if (!component) continue;
+					for (const CoreEngine::JointBinding& binding : component->GetBindings()) {
+						if (!binding.Skin) continue;
+						const auto known = std::ranges::find(mSkins, binding.Skin.get());
+						if (known == mSkins.end()) {
+							if (reported.insert(binding.Skin.get()).second) {
+								Warn(
+									*node,
+									"it is a joint of a skin whose mesh is not exported, so the skin is not written"
+								);
+							}
+							continue;
+						}
+						std::vector<int>& slots = joints[static_cast<size_t>(known - mSkins.begin())];
+						if (binding.Index < slots.size()) slots[binding.Index] = index;
+					}
+				}
+			}
+
 			void Warn(const Node& node, const std::string& message) { mResult.Warnings.push_back("node '" + node.GetName() + "': " + message); }
 
 			// nullptr khi node không có component này hoặc nó bị tắt.
@@ -319,11 +430,21 @@ namespace Model {
 
 			void AddMesh(const Node& node, ImportedNode& shown, ImportedNode& disabled) {
 				const auto* mesh = node.GetComponent<CoreEngine::MeshComponent>();
-				if (!mesh) return;
+				if (!mesh) {
+					ReportSkipped<CoreEngine::SkinnedMeshComponent>(node, "skin without a mesh");
+					return;
+				}
 				ImportedNode& target = mesh->IsEnabled() ? shown : disabled;
 				ImportedMesh result;
 				result.Name = node.GetName();
 				result.Data = mesh->GetMeshData();
+				const auto* skinned = GetEnabled<CoreEngine::SkinnedMeshComponent>(node, "skin");
+				if (skinned && skinned->GetSkin() && result.Data.HasJoints()) {
+					result.Skin = AddSkin(skinned->GetSkin().get());
+				}
+				else {
+					ClearJoints(result.Data);
+				}
 				ReadMaterial(node, result);
 				if (const auto* config = GetEnabled<CoreEngine::MeshConfigComponent>(node, "mesh configuration")) {
 					if (HasOtherRenderStates(*config)) Warn(node, "some of its render states (depth, stencil, blending, culling or draw order) are not exported");
@@ -435,6 +556,7 @@ namespace Model {
 			std::unordered_set<const Node*> mHidden; // xem FindHidden
 			std::unordered_map<const Node*, int> mIndices; // chỉ số trong mResult.Nodes
 			std::vector<std::pair<const Node*, const CoreEngine::AnimatorComponent*>> mAnimators;
+			std::vector<const CoreEngine::Skin*> mSkins; // skin của các mesh đã đọc
 			ImportedScene mResult;
 		};
 	}
@@ -443,6 +565,7 @@ namespace Model {
 		TreeReader reader(findTexture);
 		if (root.IsRoot()) reader.AddRoot(root);
 		else reader.AddSingleNode(root);
+		reader.AddSkins();
 		reader.AddAnimations();
 		return reader.TakeResult();
 	}

@@ -301,6 +301,62 @@ static void TestLightGizmo()
     ECS::Shutdown();
 }
 
+static void TestSelectionBoundsSkinned()
+{
+    {
+        const glm::vec2 viewport(800.0f, 600.0f);
+        const Unique<Node> root = Node::Create("Scene");
+        const Node* cameraNode = MakeCamera(*root, {0, 1.5f, 10}, {0, 1.5f, 0}, viewport.x / viewport.y);
+        const CameraComponent& camera = *cameraNode->GetComponent<CameraComponent>();
+        SelectionBoundsGizmo gizmo;
+        gizmo.Create(RendererConfiguration());
+        const MeshComponent& bounds = *GetEditorMeshes().front();
+        // Whether the selection box and the box the camera frames are both that one
+        const auto isBoundedBy = [&](const Node& node, const glm::vec3& low, const glm::vec3& high) {
+            const float tolerance = 0.05f; // The edges are tubes about 1 pixel wide
+            glm::vec3 minimum;
+            glm::vec3 maximum;
+            if (!NodeBounds::GetWorldBounds(node, minimum, maximum) || !NearlyEqual(minimum, low) ||
+                !NearlyEqual(maximum, high))
+            {
+                return false;
+            }
+            gizmo.Update(&node, camera, viewport);
+            if (!bounds.IsEnabled())
+            {
+                return false;
+            }
+            GetBounds(bounds, minimum, maximum);
+            return NearlyEqual(minimum, low, tolerance) && NearlyEqual(maximum, high, tolerance);
+        };
+        const SkinnedStrip strip = MakeSkinnedStrip(*root);
+        const glm::vec3 bindLow(-.5f, 0, 0);
+        const glm::vec3 bindHigh(.5f, 3, 0);
+        const glm::vec3 posedLow(-2, 0, 0);
+        const glm::vec3 posedHigh(.5f, 1.5f, 0);
+        CHECK(isBoundedBy(*strip.Mesh, bindLow, bindHigh) && isBoundedBy(*strip.Model, bindLow, bindHigh));
+        strip.Turn(90);
+        CHECK(isBoundedBy(*strip.Mesh, posedLow, posedHigh) && isBoundedBy(*strip.Model, posedLow, posedHigh));
+        strip.Turn(0);
+
+        // The pose of an animation, and none of it left after Stop
+        AnimatorComponent* animator = AnimationEditing::AddDefaultAnimator(*strip.Model);
+        AnimationClip& clip = *animator->GetController()->GetClips().front();
+        clip.AddTrack<glm::vec3>("Joint0/Joint1", "Transform.RotationEuler")->AddKey(0, {0, 0, glm::half_pi<float>()});
+        animator->PreviewClip(clip, 0);
+        CHECK(isBoundedBy(*strip.Model, posedLow, posedHigh));
+        animator->Stop();
+        CHECK(isBoundedBy(*strip.Model, bindLow, bindHigh));
+
+        // With a shader of its own the mesh is drawn in its bind pose, by its node
+        strip.Turn(90);
+        strip.Mesh->GetComponent<TransformComponent>()->SetPosition({0, 0, 0});
+        strip.Mesh->AddComponent<MeshMaterialComponent>()->SetShader(GetPlaceholder<IShader>());
+        CHECK(isBoundedBy(*strip.Mesh, bindLow, bindHigh));
+    }
+    ECS::Shutdown();
+}
+
 std::vector<TestCase> GetGizmoTests()
 {
     return {
@@ -308,5 +364,6 @@ std::vector<TestCase> GetGizmoTests()
         {"TransformGizmo", TestTransformGizmo},
         {"SelectionBoundsGizmo", TestSelectionBoundsGizmo},
         {"LightGizmo", TestLightGizmo},
+        {"SelectionBoundsSkinned", TestSelectionBoundsSkinned},
     };
 }

@@ -11,3 +11,4 @@ std::vector<TestCase> GetNodeAndTransformTests();
 std::vector<TestCase> GetScriptTests();
 std::vector<TestCase> GetSkyboxAndEnvironmentTests();
 std::vector<TestCase> GetLightAndShadowTests();
+std::vector<TestCase> GetSkinningTests();

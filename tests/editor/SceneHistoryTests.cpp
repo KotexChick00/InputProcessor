@@ -632,6 +632,93 @@ static void TestSceneHistoryFreesControllers()
     CHECK(last.expired());
 }
 
+// The mesh stays bound to its joints through what Undo does and through edits of the joints.
+static void TestSceneHistorySkin()
+{
+    {
+        RecordedScene scene;
+        const SkinnedStrip strip = MakeSkinnedStrip(*scene.Root);
+        strip.Turn(90);
+        CHECK(scene.Commit("Create"));
+        const auto isPosed = [&scene] {
+            glm::vec3 minimum;
+            glm::vec3 maximum;
+            return NodeBounds::GetWorldBounds(*scene.Root, minimum, maximum) &&
+                NearlyEqual(minimum, glm::vec3(-2, 0, 0)) && NearlyEqual(maximum, glm::vec3(.5f, 1.5f, 0));
+        };
+        CHECK(isPosed());
+
+        // A joint deleted and brought back
+        strip.Joint1->GetParent()->DestroyChild(strip.Joint1);
+        CHECK(scene.Commit("Delete") && !isPosed());
+        CHECK(scene.Undo() && isPosed());
+
+        // A joint renamed and moved under another node
+        Node* joint = scene.Root->FindChild("Joint1", true);
+        Node* model = scene.Root->FindChild("Model");
+        CHECK(joint != nullptr && model != nullptr);
+        if (joint == nullptr || model == nullptr)
+        {
+            return;
+        }
+        joint->SetName("Elbow");
+        CHECK(joint->SetParent(model) && scene.Commit("Move") && isPosed());
+        CHECK(scene.Undo() && isPosed() && scene.Redo() && isPosed());
+
+        // The components themselves removed and brought back
+        Node* mesh = scene.Root->FindChild("Mesh", true);
+        CHECK(mesh != nullptr);
+        if (mesh == nullptr)
+        {
+            return;
+        }
+        mesh->RemoveComponent<SkinnedMeshComponent>();
+        CHECK(scene.Commit("Remove") && !isPosed());
+        CHECK(scene.Undo() && isPosed());
+    }
+    ECS::Shutdown();
+
+    // Undo while an animation turns the joint: what it wrote is no part of the scene, so no step holds the pose
+    {
+        RecordedScene scene;
+        const SkinnedStrip strip = MakeSkinnedStrip(*scene.Root);
+        AnimatorComponent* animator = AnimationEditing::AddDefaultAnimator(*strip.Model);
+        AnimationClip& clip = *animator->GetController()->GetClips().front();
+        clip.AddTrack<glm::vec3>("Joint0/Joint1", "Transform.RotationEuler")->AddKey(0, {0, 0, glm::radians(90.f)});
+        CHECK(scene.Commit("Create"));
+        const auto isAt = [&scene](const glm::vec3& expectedMinimum, const glm::vec3& expectedMaximum) {
+            glm::vec3 minimum;
+            glm::vec3 maximum;
+            return NodeBounds::GetWorldBounds(*scene.Root, minimum, maximum) && NearlyEqual(minimum, expectedMinimum) &&
+                NearlyEqual(maximum, expectedMaximum);
+        };
+        const auto isBind = [&isAt] {
+            return isAt({-.5f, 0, 0}, {.5f, 3, 0});
+        };
+        const auto isPosed = [&isAt] {
+            return isAt({-2, 0, 0}, {.5f, 1.5f, 0});
+        };
+        CHECK(isBind());
+
+        animator->PreviewClip(clip, 0);
+        CHECK(isPosed() && !scene.Commit("Preview") && isPosed());
+
+        // The posed joint deleted: it comes back as it was before the animation
+        strip.Joint1->GetParent()->DestroyChild(strip.Joint1);
+        CHECK(scene.Commit("Delete"));
+        animator->Stop(); // As the Editor does before Undo
+        CHECK(scene.Undo() && isBind());
+
+        // The animator finds the new node, and gives back what it had
+        animator->PreviewClip(clip, 0);
+        CHECK(isPosed());
+        animator->Stop();
+        CHECK(isBind() && !scene.Commit("Stop"));
+        CHECK(scene.Redo() && !isBind() && !isPosed() && scene.Undo() && isBind());
+    }
+    ECS::Shutdown();
+}
+
 std::vector<TestCase> GetSceneHistoryTests()
 {
     return {
@@ -655,5 +742,6 @@ std::vector<TestCase> GetSceneHistoryTests()
         {"SceneHistoryRenameAnimatedNode", TestSceneHistoryRenameAnimatedNode},
         {"SceneHistoryAddKeyWhilePosing", TestSceneHistoryAddKeyWhilePosing},
         {"SceneHistoryFreesControllers", TestSceneHistoryFreesControllers},
+        {"SceneHistorySkin", TestSceneHistorySkin},
     };
 }

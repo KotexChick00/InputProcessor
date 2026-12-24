@@ -16,6 +16,7 @@ int main(int argc, char** argv)
           GetNormalMapTests,
           GetGltfFileTests,
           GetGltfImportTests,
+          GetGltfSkinTests,
           GetGltfMaterialTests,
           GetGltfExportTests,
           GetNodeTreeTests})

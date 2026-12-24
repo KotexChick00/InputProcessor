@@ -37,6 +37,8 @@
 #include <Systems/Renderer/Components/PointLightComponent.hpp>
 #include <Systems/Renderer/Components/SkyboxComponent.hpp>
 #include <Systems/Renderer/Components/SpotLightComponent.hpp>
+#include <Systems/Renderer/Skinning/JointComponent.hpp>
+#include <Systems/Renderer/Skinning/SkinnedMeshComponent.hpp>
 #include <Systems/Renderer/Material/PbrMaterialData.hpp>
 #include <Systems/Renderer/Material/PhongMaterialData.hpp>
 #include <Systems/Animation/StateMachine/Condition/AnimatorConditionFactory.hpp>
@@ -273,3 +275,64 @@ public:
     ICubeMap* CreatePrefilteredCubeMap(ICubeMap&) override { return nullptr; }
     ITexture* CreateFloatTexture(unsigned int, unsigned int, const float*) override { return nullptr; }
 };
+
+// Stands for a resource that is only compared by its address.
+template <typename T>
+inline T* GetPlaceholder()
+{
+    static int sPlace = 0;
+    return reinterpret_cast<T*>(&sPlace);
+}
+
+// A model of two quads that follow two joints: y 0..1 joint 0, y 2..3 joint 1, which is at (0, 1, 0). Turned by +90
+// degrees about Z, joint 1 takes its quad to x -2..-1, y 0.5..1.5. The mesh's own node stands 100 m away: only the joints
+// may place the mesh.
+struct SkinnedStrip
+{
+    Node* Model = nullptr;
+    Node* Joint1 = nullptr;
+    Node* Mesh = nullptr;
+
+    void Turn(float degrees) const
+    {
+        Joint1->GetComponent<TransformComponent>()->SetRotationEuler({0, 0, glm::radians(degrees)});
+    }
+};
+
+inline SkinnedStrip MakeSkinnedStrip(Node& parent)
+{
+    SkinnedStrip strip;
+    strip.Model = parent.CreateChild("Model");
+    strip.Model->AddComponent<TransformComponent>();
+    Node* joint0 = strip.Model->CreateChild("Joint0");
+    joint0->AddComponent<TransformComponent>();
+    strip.Joint1 = joint0->CreateChild("Joint1");
+    strip.Joint1->AddComponent<TransformComponent>()->SetPosition({0, 1, 0});
+
+    auto skin = std::make_shared<Skin>();
+    skin->InverseBindMatrices = {glm::mat4(1.f), glm::translate(glm::mat4(1.f), glm::vec3(0, -1, 0))};
+    joint0->AddComponent<JointComponent>()->AddBinding({skin, 0});
+    strip.Joint1->AddComponent<JointComponent>()->AddBinding({skin, 1});
+
+    MeshData data;
+    for (const unsigned int joint : {0u, 1u})
+    {
+        const float bottom = joint == 0 ? 0.f : 2.f;
+        const auto first = static_cast<unsigned int>(data.Positions.size());
+        for (const glm::vec2 corner : {glm::vec2(-.5f, 0), glm::vec2(.5f, 0), glm::vec2(.5f, 1), glm::vec2(-.5f, 1)})
+        {
+            data.Positions.emplace_back(corner.x, bottom + corner.y, 0.f);
+            data.JointIndices.emplace_back(static_cast<float>(joint), 0.f, 0.f, 0.f);
+            data.JointWeights.emplace_back(1.f, 0.f, 0.f, 0.f);
+        }
+        for (const unsigned int index : {0u, 1u, 2u, 2u, 3u, 0u})
+        {
+            data.Indices.push_back(first + index);
+        }
+    }
+    strip.Mesh = strip.Model->CreateChild("Mesh");
+    strip.Mesh->AddComponent<TransformComponent>()->SetPosition({100, 0, 0});
+    strip.Mesh->AddComponent<MeshComponent>(std::move(data));
+    strip.Mesh->AddComponent<SkinnedMeshComponent>(skin);
+    return strip;
+}

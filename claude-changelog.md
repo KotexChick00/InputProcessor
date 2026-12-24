@@ -16,6 +16,9 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 
 | Luật (xếp theo lần thay đổi gần nhất, mới nhất trên cùng) | Thêm ở | Đổi ở |
 |---|---|---|
+| Mô tả Editor (mục "Build & test") | `8456413` | commit này (`01c8307`) (mô tả: `SkyboxInspector`, panel Lighting, kéo thả file để mở model), commit này (75fa6c3) (mô tả: `ImportModel` đăng ký texture của model vào `TextureLibrary`), commit này (1064adc) (mô tả: panel Lighting có tone mapping và phơi sáng của camera Editor), commit này (`9471549`) (mô tả: File > Export Scene, `TextureOrigin`), commit này (`6c8106e`) (mô tả: Export Selected Node, chọn scene), commit này (`0a9c9c1`) (mô tả: `MaterialInspector` có ô cho PBR, `DisplayColor`, texture nạp theo không gian màu), commit này (`5ba8329`) (mô tả: vị trí ô trên đồ thị theo `AnimatorState::Id`, `ModelTexture`), commit này (`600a5f5`) (mô tả: inspector chỉ đọc của skin trả `CanAdd()` false), commit này (`0ca7869`) (mô tả: pan đồ thị animator bằng Alt + chuột trái), commit này (`56475cf`) (thêm: component không tắt được thì inspector trả `CanDisable()` false, panel không hiện ô Enabled) |
+| glTF/GLB đọc bằng `GltfSceneImporter`, định dạng khác bằng Assimp; chọn qua `SceneImporterFactory`; giữ `Gltf*` đạt (mục "Design principle") | commit này (`9471549`) | commit này (`19c9264`) (nêu rõ thứ gì có cảnh báo), commit này (`6c8106e`) (animation của node, camera và scene được chọn không còn bị bỏ), commit này (`0a9c9c1`) (vật liệu glTF giữ đủ metallic, roughness, occlusion, emissive; chỉ file dùng Phong mới bỏ occlusion và emissive), commit này (`5ba8329`) (importer Assimp cũng ghi `Warnings`), commit này (`6020a0d`) (map độ trong suốt, gồ ghề, phát sáng mà importer Assimp bỏ cũng có cảnh báo), commit này (`074f84a`) (thêm: màu phát sáng cũng có cảnh báo), commit này (`600a5f5`) (skin không còn bị bỏ; chỉ phần skin không đọc được mới cảnh báo), commit này (`f5ab05c`) (thêm: skin có inverse bind matrix không affine cũng bị bỏ kèm cảnh báo) |
+| Skinning của glTF: `Skin` dùng chung, `SkinPose` là nguồn vị trí duy nhất của mesh skin, location 5/6, `JointBlock` binding 1, 256 khớp; giữ `SkinPose*`, `GltfImportSkin*`, `GltfExportSkin`, `ViewportPickerSkinned`, `SelectionBoundsSkinned`, `ModelImportSkin`, `SceneHistorySkin`, `SkinningApplication` đạt (mục "Design principle") | commit này (`600a5f5`) | chưa có |
 | Test của `test_core`, `test_animation`, `test_editor` nằm trong `tests/<tên>/`, mỗi chủ đề một tệp; thêm test vào danh sách của tệp (mục "Build & test") | `5ba8329` (khi đó chỉ `test_engine_logic`) | commit này (`a8935dc`) |
 | Mesh ngoài khung nhìn của camera chính không được vẽ, trừ mesh có shader riêng; bóng của nó vẫn vẽ; giữ `ViewFrustum` và `CullingApplication` đạt (mục "Core architecture", Renderer) | commit này (`2877ca2`) | chưa có |
 | Mô tả Renderer (mục "Core architecture") | `a2f09f9` | commit này (`01c8307`) (mô tả: skybox, bóng, framebuffer tách ba loại, depth không stencil), commit này (0b64af1) (mô tả: vật MASK chỉ đổ bóng phần đặc), commit này (6b665bf) (mô tả: framebuffer độ sâu có stencil tùy chọn), commit này (1064adc) (mô tả: mọi đèn của `LightBlock` đều có chỗ cho bóng, atlas và mảng cubemap nở theo số đèn, `LightFrustum`, texture unit 14–15, phơi sáng và tone mapping), commit này (`0a9c9c1`) (mô tả: vật liệu tự chọn shader dựng sẵn Phong hay PBR, cả hai biên dịch theo từng kiểu lọc bóng), commit này (`2877ca2`) (mô tả: `LightFrustum` thành `ViewFrustum`, frustum culling) |
@@ -42,9 +45,7 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 | Cách chạy từng nhóm test (`test_engine_logic` có bộ lọc tên) | có sẵn (comment tạm lời gọi trong `main()`) | commit này (`ec89b12`), commit này (`5ba8329`) (test của `test_engine_logic` nằm trong `tests/engine_logic/`, mỗi file có danh sách riêng) |
 | PBR đứng cạnh Phong: vật liệu glTF là `PbrMaterialData`, định dạng khác và vật liệu tạo trong Editor là `PhongMaterialData`; hai shader dùng chung GLSL về đèn, bóng, normal map (mục "Design principle") | commit này (`0a9c9c1`) | commit này (`5ba8329`) (`Shading` là variant, trường chung ở `BaseLitMaterialData`) |
 | Màu của vật liệu: Phong tính trên màu đã mã hóa, PBR tính tuyến tính rồi mã hóa ở cuối shader; texture mang không gian màu; cả hai không chia cho π (mục "Design principle") | commit này (`0a9c9c1`) | commit này (`5ba8329`) (thêm: cách lấy mẫu cũng thuộc khóa của cache texture, importer đưa nó vào `CreateTexture`) |
-| glTF/GLB đọc bằng `GltfSceneImporter`, định dạng khác bằng Assimp; chọn qua `SceneImporterFactory`; giữ `Gltf*` đạt (mục "Design principle") | commit này (`9471549`) | commit này (`19c9264`) (nêu rõ thứ gì có cảnh báo), commit này (`6c8106e`) (animation của node, camera và scene được chọn không còn bị bỏ), commit này (`0a9c9c1`) (vật liệu glTF giữ đủ metallic, roughness, occlusion, emissive; chỉ file dùng Phong mới bỏ occlusion và emissive), commit này (`5ba8329`) (importer Assimp cũng ghi `Warnings`), commit này (`6020a0d`) (map độ trong suốt, gồ ghề, phát sáng mà importer Assimp bỏ cũng có cảnh báo), commit này (`074f84a`) (thêm: màu phát sáng cũng có cảnh báo) |
 | Alpha của material: importer đọc `alphaMode`, blending chỉ cho `Blend`, `Mask` dùng `AlphaCutoff` trong shader (mục "Design principle") | commit này (`bcf8795`) | commit này (`01c8307`) (mô tả: thêm `alpha_modes_mask.gltf`), commit này (0b64af1) (thêm: shader độ sâu của bóng cũng discard theo `AlphaCutoff`), commit này (`0a9c9c1`) (áp cho cả `PbrMaterialData`; loại vật liệu mới phải có `ApplyShadowMaterial`), commit này (`5ba8329`) (`BaseLitMaterialData` cài sẵn `ApplyShadowMaterial`) |
-| Mô tả Editor (mục "Build & test") | `8456413` | commit này (`01c8307`) (mô tả: `SkyboxInspector`, panel Lighting, kéo thả file để mở model), commit này (75fa6c3) (mô tả: `ImportModel` đăng ký texture của model vào `TextureLibrary`), commit này (1064adc) (mô tả: panel Lighting có tone mapping và phơi sáng của camera Editor), commit này (`9471549`) (mô tả: File > Export Scene, `TextureOrigin`), commit này (`6c8106e`) (mô tả: Export Selected Node, chọn scene), commit này (`0a9c9c1`) (mô tả: `MaterialInspector` có ô cho PBR, `DisplayColor`, texture nạp theo không gian màu), commit này (`5ba8329`) (mô tả: vị trí ô trên đồ thị theo `AnimatorState::Id`, `ModelTexture`) |
 | Xuất glTF: thứ không ghi được phải có cảnh báo, trường mới phải được cả exporter ghi và importer đọc, xuất lỗi thì file cũ còn nguyên (mục "Design principle") | commit này (`9471549`) | commit này (`19c9264`) (thêm: không ghi đè ảnh nguồn đang dùng), commit này (`6c8106e`) (thêm: `ImportedCamera`, `ImportedAnimation`; node xuất riêng giữ đúng chỗ trong cảnh), commit này (`0a9c9c1`) (thêm: vật liệu Phong luôn ghi khối trong `extras.InputProcessor`) |
 | Normal map: quy ước tangent, `MeshTangentGenerator`, không dùng `aiProcess_CalcTangentSpace` (mục "Design principle") | commit này (f99313f) | commit này (`9471549`) (thêm: glTF không có normal thì tính normal phẳng và bỏ tangent của file), commit này (`0a9c9c1`) (áp cho cả shader PBR) |
 | Animation (`Systems/Animation/`), `AnimationSystem` chạy sau `ScriptSystem`, `AnimatorComponent::SetParameter` (mục "Core architecture") | commit này (b038bbf) | commit này (`6c8106e`) (mô tả: xuất glTF giữ được track vị trí, góc xoay và tỉ lệ), commit này (`0a9c9c1`) (mô tả: thuộc tính `Material` của cả Phong và PBR), commit này (`6020a0d`) (mô tả: crossfade đang chạy được giữ khi controller đổi) |
@@ -72,6 +73,62 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 | Editor chỉ chạm hệ thống ở `TextureLibrary` (sau đó thêm `GridGizmo`) | `58d28d1` (AnTruong204) | `013afc2` (ghi rõ `ImportModel` đi qua `TextureLibrary`) |
 | Chỉ Editor (tool) được dùng `SystemManager::GetSystem<T>()` | `ba81bb0` | `013afc2` (giới hạn vào đúng hai chỗ) |
 | Phân tầng `Core/` ← `Domain/` ← `Editor/` | `ba81bb0` (khi đó chỉ có `Core/`, `Domain/`, Editor là tool trên `Core/`) | `013afc2`, commit này (`9471549`) (Editor được dùng `Domain/` ở thêm một chỗ: `ModelExport`; header chung cũng không được chứa RapidJSON) |
+
+---
+
+## commit này (`56475cf`): component không tắt được thì không có ô Enabled
+
+Loại: **đổi luật** (mục "Editor", câu về inspector).
+
+Commit code đi kèm (làm trước): `6bc0b05`.
+
+| | Trước | Sau (commit này (`56475cf`)) |
+|---|---|---|
+| Ô Enabled trong Inspector | (`8456413`) component nào cũng có | component không có gì để tắt thì inspector trả `CanDisable()` false và không có ô (`JointInspector`) |
+
+Đối chiếu: đi cùng luật `CanAdd()` của inspector; không thấy luật nào mâu thuẫn. Sửa kèm: hàng glTF của bảng tra nhanh được đưa lên đúng thứ tự (đổi ở `f5ab05c`).
+
+---
+
+## commit này (`f5ab05c`): skin có inverse bind matrix không affine
+
+Loại: **đổi luật** (mục "Design principle", câu về thứ importer bỏ).
+
+Commit code đi kèm (làm trước): `247adbc`.
+
+| | Trước | Sau (commit này (`f5ab05c`)) |
+|---|---|---|
+| Skin bị importer bỏ (mesh giữ tư thế bind, có cảnh báo) | (`600a5f5`) quá 256 khớp hay có khớp ngoài scene | thêm: có inverse bind matrix mà hàng thứ tư khác 0 0 0 1 quá sai số làm tròn (1e-4) |
+
+Đối chiếu: luật "check every index, offset and size of the file" vẫn giữ (ma trận thiếu hay không hữu hạn vẫn làm cả file bị từ chối); không thấy luật nào khác mâu thuẫn.
+
+---
+
+## commit này (`0ca7869`): pan đồ thị animator bằng Alt + chuột trái
+
+Loại: **đổi mô tả** (mục "Editor").
+
+Commit code đi kèm (làm trước): `409b881`.
+
+| | Trước | Sau (commit này (`0ca7869`)) |
+|---|---|---|
+| Cách pan đồ thị máy trạng thái | (`8456413`) kéo chuột giữa | kéo chuột giữa, hoặc Alt + chuột trái từ vùng trống |
+
+---
+
+## commit này (`600a5f5`): skinning cho glTF
+
+Loại: **thêm luật** (mục "Design principle") và **đổi mô tả** (câu về importer, mục "Editor").
+
+Commit code đi kèm (làm trước): `a83c7e4`, `4b4bdef`, `78e9b22`, `bdb5774`, `a24ae8d`.
+
+| | Trước | Sau (commit này (`600a5f5`)) |
+|---|---|---|
+| Mesh có khung xương | không có luật: skin của file bị bỏ | `Skin` dùng chung, `JointComponent` và `SkinnedMeshComponent`; vị trí của mesh skin chỉ lấy từ `SkinPose`; location 5/6, `JointBlock` binding 1, tối đa 256 khớp |
+| Câu về thứ importer bỏ | (`9471549`) bỏ toàn bộ skin, kèm cảnh báo | chỉ bỏ `JOINTS_1`, skin quá 256 khớp hay có khớp ngoài scene, và skin của model bị gộp |
+| Inspector của component mới | (`8456413`) mọi inspector đã đăng ký đều có trong menu thêm component | component không có nghĩa khi thêm tay thì inspector trả `CanAdd()` false |
+
+Đối chiếu: luật "A new component kind gets an `IComponentInspector`" được sửa cùng chỗ; không thấy luật nào khác mâu thuẫn.
 
 ---
 

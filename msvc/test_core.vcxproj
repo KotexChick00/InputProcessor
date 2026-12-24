@@ -56,6 +56,7 @@
     <ClCompile Include="$(IPRoot)tests\core\NodeAndTransformTests.cpp" />
     <ClCompile Include="$(IPRoot)tests\core\ScriptTests.cpp" />
     <ClCompile Include="$(IPRoot)tests\core\ServiceTests.cpp" />
+    <ClCompile Include="$(IPRoot)tests\core\SkinningTests.cpp" />
     <ClCompile Include="$(IPRoot)tests\core\SkyboxAndEnvironmentTests.cpp" />
   </ItemGroup>
   <ItemGroup>

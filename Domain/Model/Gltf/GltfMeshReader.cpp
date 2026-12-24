@@ -86,6 +86,81 @@ namespace Model {
 			}
 		}
 
+		// JOINTS_0 và WEIGHTS_0. Đỉnh không có trọng số nào theo khớp đầu tiên, để không co về gốc toạ độ.
+		void ReadJoints(
+			const GltfDocument& document,
+			const GltfPrimitive& primitive,
+			size_t vertexCount,
+			size_t jointCount,
+			CoreEngine::MeshData& mesh,
+			GltfSkinIssues& issues
+		) {
+			const auto joints = primitive.Attributes.find("JOINTS_0");
+			const auto weights = primitive.Attributes.find("WEIGHTS_0");
+			const bool hasJoints = joints != primitive.Attributes.end();
+			if (hasJoints != (weights != primitive.Attributes.end()))
+				throw GltfError("JOINTS_0 and WEIGHTS_0 must come together");
+			if (!hasJoints) return;
+			if (primitive.Attributes.contains("JOINTS_1")) issues.ExtraInfluences = true;
+
+			const GltfAccessor& indexSource = document.Accessors[static_cast<size_t>(joints->second)];
+			if (indexSource.Normalized
+				|| (indexSource.ComponentType != GltfComponentType::UnsignedByte
+					&& indexSource.ComponentType != GltfComponentType::UnsignedShort)) {
+				throw GltfError(
+					std::format("accessors[{}]: JOINTS_0 must be unsigned bytes or shorts", joints->second)
+				);
+			}
+			const GltfAccessor& weightSource = document.Accessors[static_cast<size_t>(weights->second)];
+			const bool isFloat = weightSource.ComponentType == GltfComponentType::Float;
+			const bool isUnorm = weightSource.Normalized
+				&& (weightSource.ComponentType == GltfComponentType::UnsignedByte
+					|| weightSource.ComponentType == GltfComponentType::UnsignedShort);
+			if (!isFloat && !isUnorm) {
+				throw GltfError(
+					std::format(
+						"accessors[{}]: WEIGHTS_0 must be floats or normalized unsigned integers", weights->second
+					)
+				);
+			}
+
+			const std::vector<float> indices =
+				ReadAttribute(document, primitive, "JOINTS_0", GltfAccessorType::Vec4, vertexCount);
+			const std::vector<float> values =
+				ReadAttribute(document, primitive, "WEIGHTS_0", GltfAccessorType::Vec4, vertexCount);
+			mesh.JointIndices.reserve(vertexCount);
+			mesh.JointWeights.reserve(vertexCount);
+			for (size_t i = 0; i < vertexCount * 4; i += 4) {
+				glm::vec4 index(0.0f), weight(0.0f);
+				float sum = 0.0f;
+				for (int k = 0; k < 4; ++k) {
+					float value = values[i + static_cast<size_t>(k)];
+					if (!std::isfinite(value) || value < 0.0f) {
+						issues.BadWeights = true;
+						value = 0.0f;
+					}
+					if (value == 0.0f) continue; // chỉ số của trọng số 0 không được dùng
+					const float joint = indices[i + static_cast<size_t>(k)];
+					if (joint >= static_cast<float>(jointCount)) {
+						throw GltfError(
+							std::format("JOINTS_0: joint {} is out of range, the skin has {} joints", joint, jointCount)
+						);
+					}
+					index[k] = joint;
+					weight[k] = value;
+					sum += value;
+				}
+				if (!(sum > 0.0f) || !std::isfinite(sum)) {
+					issues.ZeroWeights = true;
+					index = glm::vec4(0.0f);
+					weight = glm::vec4(1.0f, 0.0f, 0.0f, 0.0f);
+					sum = 1.0f;
+				}
+				mesh.JointIndices.push_back(index);
+				mesh.JointWeights.push_back(weight / sum);
+			}
+		}
+
 		// Giữ các phần tử của values theo thứ tự của vertices.
 		template <typename T>
 		void KeepVertices(std::vector<T>& values, const Indices& vertices) {
@@ -102,6 +177,8 @@ namespace Model {
 			KeepVertices(mesh.Colors, vertices);
 			KeepVertices(mesh.Normals, vertices);
 			KeepVertices(mesh.Tangents, vertices);
+			KeepVertices(mesh.JointIndices, vertices);
+			KeepVertices(mesh.JointWeights, vertices);
 		}
 
 		// Đỉnh không tam giác nào dùng làm khung bao rộng hơn phần được vẽ.
@@ -151,7 +228,13 @@ namespace Model {
 		}
 	}
 
-	CoreEngine::MeshData GltfMeshReader::Read(const GltfDocument& document, const GltfPrimitive& primitive, const glm::mat4& transform) {
+	CoreEngine::MeshData GltfMeshReader::Read(
+		const GltfDocument& document,
+		const GltfPrimitive& primitive,
+		const glm::mat4& transform,
+		size_t jointCount,
+		GltfSkinIssues* issues
+	) {
 		CoreEngine::MeshData mesh;
 		const auto position = primitive.Attributes.find("POSITION");
 		if (position == primitive.Attributes.end() || primitive.Mode < GltfPrimitiveMode::Triangles) return mesh;
@@ -186,6 +269,10 @@ namespace Model {
 		ReadNormals(ReadAttribute(document, primitive, "NORMAL", GltfAccessorType::Vec3, vertexCount), mesh);
 		// Đặc tả: tangent của file chỉ có nghĩa cùng với normal của file.
 		if (!mesh.Normals.empty()) ReadTangents(ReadAttribute(document, primitive, "TANGENT", GltfAccessorType::Vec4, vertexCount), mesh);
+		if (jointCount > 0) {
+			GltfSkinIssues ignored;
+			ReadJoints(document, primitive, vertexCount, jointCount, mesh, issues ? *issues : ignored);
+		}
 
 		if (mesh.Normals.empty()) MakeFlatNormals(mesh);
 		else RemoveUnusedVertices(mesh);

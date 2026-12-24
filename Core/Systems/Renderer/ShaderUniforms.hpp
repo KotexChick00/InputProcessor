@@ -25,6 +25,13 @@ namespace CoreEngine
     inline constexpr const char* SHADER_UNIFORM_LIGHT_BLOCK = "LightBlock";
     inline constexpr unsigned int LIGHT_BLOCK_BINDING_POINT = 0;
 
+    // Uniform block of a skinned mesh's joint matrices (std140, mat4[MAX_SKIN_JOINTS]), one buffer per skin, filled once
+    // per frame (Skinning/SkinBuffers) and bound at JOINT_BLOCK_BINDING_POINT. A shader that declares it has a buffer
+    // there for every draw. uSkinned is set for every mesh whose shader declares it.
+    inline constexpr const char* SHADER_UNIFORM_JOINT_BLOCK = "JointBlock";
+    inline constexpr unsigned int JOINT_BLOCK_BINDING_POINT = 1;
+    inline constexpr const char* SHADER_UNIFORM_SKINNED = "uSkinned"; // bool
+
     // samplerCube of the skybox shader, bound to SKYBOX_TEXTURE_UNIT.
     inline constexpr const char* SHADER_UNIFORM_SKYBOX = "uSkybox";
     inline constexpr unsigned int SKYBOX_TEXTURE_UNIT = 0;

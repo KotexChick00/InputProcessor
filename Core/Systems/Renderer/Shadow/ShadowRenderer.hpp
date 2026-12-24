@@ -7,6 +7,7 @@
 #include <Systems/Renderer/Shadow/ShadowCascades.hpp>
 #include <Systems/Renderer/Shadow/ShadowCaster.hpp>
 #include <Systems/Renderer/Shadow/ShadowSettings.hpp>
+#include <Systems/Renderer/Skinning/SkinBuffers.hpp>
 #include <glm/glm.hpp>
 
 namespace CoreEngine
@@ -46,8 +47,17 @@ namespace CoreEngine
 
         // Draws the shadow maps of the casters and writes ShadowMatrices, ShadowTiles and Counts.w in the LightBlock.
         // A light whose map couldn't be created loses its slot (lit without a shadow). Leaves the window's
-        // framebuffer bound with the viewport set back to viewport; the caller restores its render states.
-        void Render(const ShadowCasterList& casters, LightBlockData& lightBlock, ECS::ComponentView<MeshComponent>& meshes, const CameraComponent* camera, const ShadowSettings& settings, const ViewPortOptions& viewport);
+        // framebuffer bound with the viewport set back to viewport; the caller restores its render states. skins: the
+        // joint matrices of this frame, by which the skinned meshes cast the shadow of their pose.
+        void Render(
+            const ShadowCasterList& casters,
+            LightBlockData& lightBlock,
+            ECS::ComponentView<MeshComponent>& meshes,
+            const SkinBuffers& skins,
+            const CameraComponent* camera,
+            const ShadowSettings& settings,
+            const ViewPortOptions& viewport
+        );
 
         // Points the shader's shadow samplers (ShaderUniforms.hpp) at their texture units and binds the maps there.
         // The samplers are set even without a map, so they never share a unit with a sampler of another type.
@@ -59,12 +69,13 @@ namespace CoreEngine
         {
             const MeshComponent* Mesh;
             const IMaterialData* Material; // Null without one
+            IUniformBuffer* Joints;        // Its JointBlock, null when it isn't skinned
             glm::mat4 Model;
             WorldBox Bounds;
         };
 
         // Fills mCasterMeshes, mCasterBounds and mReceiverBounds, uploading the dirty meshes.
-        void CollectMeshes(ECS::ComponentView<MeshComponent>& meshes);
+        void CollectMeshes(ECS::ComponentView<MeshComponent>& meshes, const SkinBuffers& skins);
         // The spheres of the camera's slices, one per cascade.
         std::array<BoundingSphere, MAX_SHADOW_CASCADES> GetCascadeSpheres(
             const CameraComponent* camera, const ShadowSettings& settings

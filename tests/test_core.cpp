@@ -23,7 +23,8 @@ int main(int argc, char** argv)
          GetNodeAndTransformTests,
          GetScriptTests,
          GetSkyboxAndEnvironmentTests,
-         GetLightAndShadowTests},
+         GetLightAndShadowTests,
+         GetSkinningTests},
         argc,
         argv
     );

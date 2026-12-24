@@ -371,7 +371,7 @@ Tổng: 46 mục, gồm 9 Cao, 21 Vừa, 16 Thấp. Đã sửa cả 9 mục Cao,
 Không tính là phát hiện mới:
 
 - Chưa có lưu cảnh, undo, Play mode và vật lý.
-- Chưa có skin và morph target, ánh sáng từ ảnh môi trường, framebuffer HDR.
+- Chưa có morph target (skin của glTF đã làm ngày 2026-12-24), framebuffer HDR.
 - Phong chiếu sáng trên màu đã mã hóa gamma; alpha cũng trộn trên màu đã mã hóa.
 - Vật trong suốt được sắp xếp theo mesh, không theo tam giác.
 - File không ghi đơn vị thì 1 đơn vị là 1 m; chọn vật theo hộp bao.

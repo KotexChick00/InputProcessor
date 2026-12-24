@@ -20,6 +20,7 @@
 #include <Systems/Renderer/CameraManager.hpp>
 #include <Systems/Renderer/Components/CameraComponent.hpp>
 #include <Systems/Renderer/Components/SkyboxComponent.hpp>
+#include <Systems/Renderer/Skinning/JointComponent.hpp>
 #include <Systems/Transform/TransformComponent.hpp>
 #include <glad/glad.h>
 #include <glm/glm.hpp>
@@ -234,6 +235,9 @@ public:
             &EditorSceneApplication::StartPreview,
             &EditorSceneApplication::CheckUndoWithNothingKeepsPreview,
             &EditorSceneApplication::CheckEnterInSpinFields,
+            &EditorSceneApplication::MakeAnimatedNode,
+            &EditorSceneApplication::CheckGraphPan,
+            &EditorSceneApplication::CheckNoEnabledBoxForJoint,
         };
         const size_t step = static_cast<size_t>(mFrame / FramesPerStep) - 1;
         (this->*Steps[step])();
@@ -1319,6 +1323,96 @@ private:
         assert(graph->GetSelection().Kind == Editor::AnimatorGraphSelectionKind::State);
         NotifyComponentsChanged("Look");
         assert(GetUndoName() == before);
+    }
+
+    // Alt + left drag on empty space pans the state machine graph. A plain drag there does not, and a drag that starts
+    // on a box moves the box, with Alt too.
+    void CheckGraphPan()
+    {
+        Select(mAnimated);
+        ShowTab(0);
+        auto* graph = FindWindow<Editor::AnimatorGraphCtrl>(GetFrame());
+        const auto controller = mAnimated->GetComponent<CoreEngine::AnimatorComponent>()->GetController();
+        const glm::vec2 corner = Editor::AnimatorGraphLayout().GetStatePosition(controller, 0) + glm::vec2(5, 5);
+        const wxPoint box(static_cast<int>(corner.x), static_cast<int>(corner.y));
+        // Below the boxes, also after a pan to the side: the graph is only some 130 pixels high on GTK
+        const wxPoint empty(graph->GetClientSize().x - 20, box.y + 50);
+
+        const auto send = [graph](wxEventType type, const wxPoint& point, bool alt) {
+            wxMouseEvent mouse(type);
+            mouse.SetPosition(point);
+            mouse.SetLeftDown(type != wxEVT_LEFT_UP);
+            mouse.SetAltDown(alt);
+            graph->ProcessWindowEvent(mouse);
+        };
+        const auto drag =
+            [&send](const wxPoint& from, const wxPoint& by, bool alt, wxEventType press = wxEVT_LEFT_DOWN) {
+                send(press, from, alt);
+                send(wxEVT_MOTION, from + by, alt);
+                send(wxEVT_LEFT_UP, from + by, alt);
+            };
+        const auto isStateAt = [graph, &send](const wxPoint& point) {
+            send(wxEVT_LEFT_DOWN, point, false);
+            send(wxEVT_LEFT_UP, point, false);
+            return graph->GetSelection().Kind == Editor::AnimatorGraphSelectionKind::State;
+        };
+
+        const wxPoint pan(300, 0);
+        assert(isStateAt(box));
+        drag(empty, -pan, false);
+        assert(isStateAt(box));
+
+        drag(empty, pan, true);
+        assert(graph->GetSelection().Kind == Editor::AnimatorGraphSelectionKind::State); // Panning selects nothing
+        assert(isStateAt(box + pan) && !isStateAt(box));
+        // The second press of a double click starts a drag too
+        drag(empty, -pan, true, wxEVT_LEFT_DCLICK);
+        assert(isStateAt(box));
+
+        const wxPoint down(0, 80);
+        drag(box, down, true);
+        assert(isStateAt(box + down) && !isStateAt(box));
+        drag(box + down, -down, false);
+        assert(isStateAt(box));
+
+        // A release ends only the pan that its own button began
+        send(wxEVT_MIDDLE_DOWN, empty, false);
+        send(wxEVT_LEFT_DOWN, empty, false);
+        send(wxEVT_LEFT_UP, empty, false);
+        send(wxEVT_MOTION, empty + pan, false);
+        send(wxEVT_MIDDLE_UP, empty + pan, false);
+        assert(isStateAt(box + pan));
+        send(wxEVT_LEFT_DOWN, empty, true);
+        send(wxEVT_MIDDLE_DOWN, empty, true);
+        send(wxEVT_MIDDLE_UP, empty, true);
+        send(wxEVT_MOTION, empty - pan, true);
+        send(wxEVT_LEFT_UP, empty - pan, true);
+        assert(isStateAt(box));
+
+        // One capture serves both buttons: a press on a box while the middle button pans takes no second one
+        send(wxEVT_MIDDLE_DOWN, empty, false);
+        send(wxEVT_LEFT_DOWN, box, false);
+        send(wxEVT_LEFT_UP, box, false);
+        assert(graph->HasCapture()); // The middle button still pans
+        send(wxEVT_MIDDLE_UP, empty, false);
+        assert(!graph->HasCapture());
+    }
+
+    // A joint is data that nothing turns off, so the Inspector gives it no Enabled box
+    void CheckNoEnabledBoxForJoint()
+    {
+        NewScene();
+        CoreEngine::Node* node = CreateNode(Editor::NodePreset::Cube, nullptr);
+        node->AddComponent<CoreEngine::JointComponent>()->AddBinding({std::make_shared<CoreEngine::Skin>(), 0});
+        NotifyComponentsChanged();
+        Select(node);
+        SettlePanels();
+
+        const wxPropertyGrid& grid = *GetInspectorField("Skin 1").GetGrid();
+        const wxPGProperty* joint = grid.GetPropertyByName("Category.Joint");
+        assert(joint && joint->GetChildCount() == 1);
+        const wxPGProperty* transform = grid.GetPropertyByName("Category.Transform");
+        assert(transform && transform->Item(0)->GetLabel() == "Enabled");
     }
 
     // ----- Undo and Redo of animation edits -----

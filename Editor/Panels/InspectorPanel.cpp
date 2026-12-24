@@ -8,6 +8,7 @@
 #include <Editor/Inspectors/MeshConfigInspector.hpp>
 #include <Editor/Inspectors/MeshInspector.hpp>
 #include <Editor/Inspectors/PointLightInspector.hpp>
+#include <Editor/Inspectors/SkinInspectors.hpp>
 #include <Editor/Inspectors/SkyboxInspector.hpp>
 #include <Editor/Inspectors/SpotLightInspector.hpp>
 #include <Editor/Inspectors/TransformInspector.hpp>
@@ -87,6 +88,8 @@ namespace Editor
             mInspectors.push_back(std::make_unique<CameraInspector>());
             mInspectors.push_back(std::make_unique<SkyboxInspector>(editor->GetTextureLibrary()));
             mInspectors.push_back(std::make_unique<AnimatorInspector>());
+            mInspectors.push_back(std::make_unique<SkinnedMeshInspector>());
+            mInspectors.push_back(std::make_unique<JointInspector>());
             for ([[maybe_unused]] const Unique<IComponentInspector>& inspector : mInspectors)
             {
                 CORE_ASSERT(
@@ -135,7 +138,10 @@ namespace Editor
                 wxPGProperty* category = mGrid->Append(new wxPropertyCategory(name, "Category." + name));
                 category->SetClientData(inspector.get());
                 PropertyBuilder builder(*mGrid, category, name);
-                builder.AddBool(EnabledField, inspector->IsEnabled(*node));
+                if (inspector->CanDisable())
+                {
+                    builder.AddBool(EnabledField, inspector->IsEnabled(*node));
+                }
                 inspector->Populate(builder, *node);
             }
             mGrid->ExpandAll();
@@ -213,7 +219,7 @@ namespace Editor
         wxMenu menu;
         for (size_t index = 0; index < mInspectors.size(); ++index)
         {
-            if (mInspectors[index]->Has(*node) != add)
+            if (mInspectors[index]->Has(*node) != add && (!add || mInspectors[index]->CanAdd()))
             {
                 menu.Append(static_cast<int>(index) + 1, mInspectors[index]->GetName());
             }
@@ -250,7 +256,7 @@ namespace Editor
     void InspectorPanel::AddComponent(const std::string& name)
     {
         IComponentInspector* inspector = FindInspector(name);
-        if (inspector == nullptr || mShownNode == nullptr || inspector->Has(*mShownNode))
+        if (inspector == nullptr || mShownNode == nullptr || inspector->Has(*mShownNode) || !inspector->CanAdd())
         {
             return;
         }

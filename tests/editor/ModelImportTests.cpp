@@ -259,7 +259,7 @@ static void TestModelImportWarnings()
         return ModelImport::Load((std::filesystem::path(TEST_ASSET_DIR) / file).string(), *root, "", nullptr, 100000);
     };
     const std::vector<std::string> warnings = load("models/gltf/Fox.gltf").Warnings;
-    CHECK(warnings.size() == 1); // its skin isn't read
+    CHECK(warnings.empty()); // its skin is read
     CHECK(load("features/gltf/triangle.gltf").Warnings.empty());
 }
 
@@ -366,6 +366,65 @@ static void TestModelImportChooseScene()
     CHECK(!ModelImport::Load("missing.gltf", *root, "", nullptr, 1000).Cancelled);
 }
 
+// Each model opened has its own skin: the joints of one move nothing of the other.
+static void TestModelImportSkin()
+{
+    const std::string fox = (std::filesystem::path(TEST_ASSET_DIR) / "features/khronos/Fox/Fox.glb").string();
+    {
+        const Unique<Node> root = Node::Create("Scene");
+        const ModelImportResult first = ModelImport::Load(fox, *root, "first", nullptr, 10000);
+        const ModelImportResult second = ModelImport::Load(fox, *root, "second", nullptr, 10000);
+        CHECK(first.Root != nullptr && second.Root != nullptr);
+        if (first.Root == nullptr || second.Root == nullptr)
+        {
+            return;
+        }
+
+        const auto findSkin = [](Node& model) {
+            const Skin* found = nullptr;
+            model.Traverse([&found](const Node& node) {
+                if (const SkinnedMeshComponent* mesh = node.GetComponent<SkinnedMeshComponent>())
+                {
+                    found = mesh->GetSkin().get();
+                }
+            });
+            return found;
+        };
+        CHECK(findSkin(*first.Root) != nullptr && findSkin(*second.Root) != nullptr);
+        CHECK(findSkin(*first.Root) != findSkin(*second.Root));
+
+        glm::vec3 firstLow;
+        glm::vec3 firstHigh;
+        glm::vec3 secondLow;
+        glm::vec3 secondHigh;
+        CHECK(NodeBounds::GetWorldBounds(*first.Root, firstLow, firstHigh));
+        CHECK(NodeBounds::GetWorldBounds(*second.Root, secondLow, secondHigh));
+
+        // The joint highest in the first model, twice as large
+        Node* joint = nullptr;
+        first.Root->Traverse([&joint](Node& node) {
+            if (joint == nullptr && node.HasComponent<JointComponent>())
+            {
+                joint = &node;
+            }
+        });
+        CHECK(joint != nullptr);
+        if (joint == nullptr)
+        {
+            return;
+        }
+        joint->GetComponent<TransformComponent>()->SetScale(glm::vec3(2));
+
+        glm::vec3 low;
+        glm::vec3 high;
+        CHECK(NodeBounds::GetWorldBounds(*first.Root, low, high));
+        CHECK(!NearlyEqual(high - low, firstHigh - firstLow));
+        CHECK(NodeBounds::GetWorldBounds(*second.Root, low, high));
+        CHECK(NearlyEqual(low, secondLow) && NearlyEqual(high, secondHigh));
+    }
+    ECS::Shutdown();
+}
+
 std::vector<TestCase> GetModelImportTests()
 {
     return {
@@ -376,5 +435,6 @@ std::vector<TestCase> GetModelImportTests()
         {"ModelImportWarnings", TestModelImportWarnings},
         {"ModelImportChooseScene", TestModelImportChooseScene},
         {"EditorToolsOnImportedModel", TestEditorToolsOnImportedModel},
+        {"ModelImportSkin", TestModelImportSkin},
     };
 }
