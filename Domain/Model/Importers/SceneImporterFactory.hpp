@@ -10,6 +10,7 @@ namespace Model {
 		Gltf,   // GltfSceneImporter: .gltf, .glb
 		Stl,    // StlSceneImporter: .stl
 		Ply,    // PlySceneImporter: .ply
+		Obj,    // ObjSceneImporter: .obj
 		Assimp, // AssimpSceneImporter (Model/Fallback/Assimp): fallback cho định dạng engine không tự đọc
 	};
 

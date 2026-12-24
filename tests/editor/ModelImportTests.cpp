@@ -113,7 +113,7 @@ static void TestModelImportFormats()
          11776}, // 23552 in the file: MeshTangentGenerator splits 240 on mirrored texture seams
         {"fbx/spider.fbx", 23, 19, 4104, 1368}, // 1 node for its camera
         {"fbx/cubes_with_mirroring_and_pivot.fbx", 12, 4, 840, 420},
-        {"obj/spider.obj", 20, 19, 4104, 1368},
+        {"obj/spider.obj", 20, 19, 1174, 1368}, // vertices shared, then split on mirrored texture seams
         {"dae/cube_with_2UVs.DAE", 3, 1, 36, 12},
         {"3ds/fels.3ds", 2, 1, 2304, 768},
         {"3ds/cube_with_diffuse_texture.3DS", 2, 1, 36, 12},
@@ -136,7 +136,8 @@ static void TestModelImportFormats()
         CHECK(result.LoadMilliseconds > 0.0);
     }
 
-    // The same spider in three formats has the same geometry (OBJ and FBX keep its 19 meshes, STL has no materials).
+    // The same spider in three formats has the same triangles (OBJ and FBX keep its 19 meshes, STL has no materials).
+    // Only the engine's OBJ importer merges the corners that share a vertex.
     const auto spider = [&root](const char* file) {
         return ModelImport::Load(
             (std::filesystem::path(TEST_ASSET_DIR) / "models" / file).string(), *root, "", nullptr, 100000
@@ -145,7 +146,7 @@ static void TestModelImportFormats()
     const ModelImportResult fbx = spider("fbx/spider.fbx");
     const ModelImportResult obj = spider("obj/spider.obj");
     const ModelImportResult stl = spider("stl/Spider_binary.stl");
-    CHECK(fbx.VertexCount == obj.VertexCount && obj.VertexCount == stl.VertexCount);
+    CHECK(fbx.VertexCount == stl.VertexCount && obj.VertexCount < fbx.VertexCount);
     CHECK(fbx.TriangleCount == obj.TriangleCount && obj.TriangleCount == stl.TriangleCount);
     CHECK(fbx.MeshCount == obj.MeshCount && stl.MeshCount == 1);
 

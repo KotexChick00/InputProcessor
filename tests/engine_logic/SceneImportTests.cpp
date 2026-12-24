@@ -5,6 +5,7 @@
 #include <ECS/ECS.hpp>
 #include <ECS/EntityManager.hpp>
 #include <Model/Formats/Gltf/GltfSceneImporter.hpp>
+#include <Model/Formats/Obj/ObjSceneImporter.hpp>
 #include <Model/Fallback/Assimp/AssimpBoundingBox.h>
 #include <Model/Fallback/Assimp/AssimpModelImporter.hpp>
 #include <Model/Fallback/Assimp/AssimpSceneImporter.hpp>
@@ -84,9 +85,13 @@ void TestSceneImporterFactorySpec() {
     using Model::SceneImporterFactory;
     using Model::SceneImporterSpec;
     for (const char* file : { "a.gltf", "a.GLB", "D:/m\xC3\xB4/a.glb", "D:\\models.fbx\\a.Gltf", ".hidden.glb" }) assert(SceneImporterFactory::GetSpec(file) == SceneImporterSpec::Gltf);
-    for (const char* file : { "a.fbx", "a", "gltf", "", "a.gltf/b", "a.glb.obj", "a.gltf2" }) assert(SceneImporterFactory::GetSpec(file) == SceneImporterSpec::Assimp);
+    for (const char* file : {"a.fbx", "a", "gltf", "", "a.gltf/b", "a.gltf2"})
+        assert(SceneImporterFactory::GetSpec(file) == SceneImporterSpec::Assimp);
+    for (const char* file : {"a.obj", "a.OBJ", "a.glb.obj"})
+        assert(SceneImporterFactory::GetSpec(file) == SceneImporterSpec::Obj);
     assert(dynamic_cast<Model::GltfSceneImporter*>(SceneImporterFactory::Create(SceneImporterSpec::Gltf, nullptr).get()));
     assert(dynamic_cast<Model::AssimpSceneImporter*>(SceneImporterFactory::Create(SceneImporterSpec::Assimp, nullptr).get()));
+    assert(dynamic_cast<Model::ObjSceneImporter*>(SceneImporterFactory::Create(SceneImporterSpec::Obj, nullptr).get()));
     std::cout << "  -> Importer choice PASS!\n";
 }
 
