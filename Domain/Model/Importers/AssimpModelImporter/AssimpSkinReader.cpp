@@ -51,6 +51,9 @@ namespace Model {
 				const std::string name = bone.mName.C_Str();
 				const std::optional<int> node = LookUpNode(nodes, name, result);
 				if (!node) return refuse(std::format("a joint '{}' that is not a node of the scene", name));
+				// glTF đòi mỗi khớp là một node khác nhau: skin này mà xuất ra thì file không đọc lại được.
+				if (std::find(skin.Joints.begin(), skin.Joints.end(), *node) != skin.Joints.end())
+					return refuse(std::format("two joints on the node '{}'", name));
 				glm::mat4 inverseBind = ToGlm(bone.mOffsetMatrix);
 				if (!IsFinite(inverseBind)) return refuse("an inverse bind matrix that is not finite");
 				if (!MakeAffine(inverseBind)) return refuse("an inverse bind matrix whose fourth row isn't 0 0 0 1");

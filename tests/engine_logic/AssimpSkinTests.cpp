@@ -139,6 +139,9 @@ namespace
         broken.b2 = std::numeric_limits<float>::quiet_NaN();
         check({{"b0", {{0, 1.0f}}, broken}}, "not finite");
 
+        // glTF đòi mỗi khớp của skin là một node khác nhau, nên một skin như vậy không xuất ra được
+        check({{"b1", {{0, 1.0f}}, {}}, {"b0", {}, {}}, {"b1", {}, {}}}, "two joints on the node 'b1'");
+
         // Đúng 256 khớp thì được
         many.pop_back();
         Model::ImportedScene result;
