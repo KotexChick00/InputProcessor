@@ -9,6 +9,7 @@
 #include <Systems/Renderer/Components/SpotLightComponent.hpp>
 #include <Systems/Renderer/Shadow/ShadowCaster.hpp>
 #include <Systems/Renderer/Shadow/ShadowSettings.hpp>
+#include <Systems/Renderer/Environment/EnvironmentSettings.hpp>
 
 namespace CoreEngine
 {
@@ -38,6 +39,13 @@ namespace CoreEngine
         // the supported ones (sizes rounded down to a power of two in their range, PcfKernelRadius 0..3).
         void SetShadowSettings(const ShadowSettings& settings);
         CORE_FORCE_INLINE const ShadowSettings& GetShadowSettings() const { return mShadowSettings; }
+
+        // The light of the scene's skybox on the PBR materials.
+        CORE_FORCE_INLINE void SetEnvironmentSettings(const EnvironmentSettings& settings)
+        {
+            mEnvironmentSettings = settings;
+        }
+        CORE_FORCE_INLINE const EnvironmentSettings& GetEnvironmentSettings() const { return mEnvironmentSettings; }
 
         // How the lit colors are brought into the displayed range (None by default), read by the RendererSystem every frame.
         CORE_FORCE_INLINE void SetToneMapping(ToneMappingSpec toneMapping) { mToneMapping = toneMapping; }
@@ -80,6 +88,7 @@ namespace CoreEngine
         bool mPointOverflowLogged = false;
         bool mSpotOverflowLogged = false;
         ShadowSettings mShadowSettings;
+        EnvironmentSettings mEnvironmentSettings;
         ToneMappingSpec mToneMapping = ToneMappingSpec::None;
     };
 }

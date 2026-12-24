@@ -242,6 +242,16 @@ namespace Editor
         CoreEngine::LightManager::GetInstance().SetAmbient(ambient);
     }
 
+    const CoreEngine::EnvironmentSettings& EditorApplication::GetEnvironmentSettings() const
+    {
+        return CoreEngine::LightManager::GetInstance().GetEnvironmentSettings();
+    }
+
+    void EditorApplication::SetEnvironmentSettings(const CoreEngine::EnvironmentSettings& settings)
+    {
+        CoreEngine::LightManager::GetInstance().SetEnvironmentSettings(settings);
+    }
+
     const CoreEngine::ShadowSettings& EditorApplication::GetShadowSettings() const
     {
         return CoreEngine::LightManager::GetInstance().GetShadowSettings();

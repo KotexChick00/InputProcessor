@@ -4,6 +4,7 @@
 #include <Scene/Node.hpp>
 #include <Systems/Renderer/RendererPrimitives.hpp>
 #include <Systems/Renderer/ToneMappingSpec.hpp>
+#include <Systems/Renderer/Environment/EnvironmentSettings.hpp>
 #include <Systems/Renderer/Shadow/ShadowSettings.hpp>
 #include <Editor/Assets/TextureLibrary.hpp>
 #include <Editor/Gizmo/GridGizmo.hpp>
@@ -109,6 +110,9 @@ namespace Editor
         // --- Lighting (the Lighting panel; kept across New Scene) ---
         const CoreEngine::ColorRGBA& GetAmbient() const;
         void SetAmbient(const CoreEngine::ColorRGBA& ambient);
+        // How much the scene's skybox lights the PBR materials (CoreEngine::EnvironmentSettings).
+        const CoreEngine::EnvironmentSettings& GetEnvironmentSettings() const;
+        void SetEnvironmentSettings(const CoreEngine::EnvironmentSettings& settings);
         // Stored clamped to the supported values (CoreEngine::LightManager::SetShadowSettings).
         const CoreEngine::ShadowSettings& GetShadowSettings() const;
         void SetShadowSettings(const CoreEngine::ShadowSettings& settings);

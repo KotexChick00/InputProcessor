@@ -2786,6 +2786,7 @@ class FakeTexture : public ITexture
 {
 public:
     void Config(const TextureConfiguration&) override {}
+    void SetTexture(const std::string&, unsigned int, IShader*) override { }
     TextureID GetTextureId() const override { return 1; }
 };
 
@@ -2822,6 +2823,9 @@ public:
     ICubeMap* CreateCubeMapFromFile(const std::string&) override { return nullptr; }
     ICubeMap* CreateCubeMapFromFaces(const CubeMapFaceImages&) override { return nullptr; }
     IUniformBuffer* CreateUniformBuffer() override { return nullptr; }
+    ICubeMap* CreateCubeMapFromHdrFaces(const CubeMapHdrFaces&) override { return nullptr; }
+    ICubeMap* CreatePrefilteredCubeMap(ICubeMap&) override { return nullptr; }
+    ITexture* CreateFloatTexture(unsigned int, unsigned int, const float*) override { return nullptr; }
 };
 
 // A texture made elsewhere (the model importer asks the resource manager itself) is found by GetPath once registered.

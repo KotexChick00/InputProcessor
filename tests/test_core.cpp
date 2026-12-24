@@ -33,6 +33,8 @@
 #include <Systems/Renderer/RendererSystem.hpp>
 #include <Systems/Renderer/Components/SkyboxComponent.hpp>
 #include <Systems/Renderer/LightManager.hpp>
+#include <Systems/Renderer/Environment/BrdfLut.hpp>
+#include <Systems/Renderer/Environment/IrradianceSH.hpp>
 #include <Systems/Renderer/Resource/CubeMapLayout/CubeMapLayoutChain.hpp>
 #include <Systems/Renderer/Resource/CubeMapLayout/EquirectangularLayoutHandler.hpp>
 #include <Systems/Renderer/Resource/CubeMapLayout/HorizontalCrossLayoutHandler.hpp>
@@ -1469,6 +1471,8 @@ public:
     void SetCubeMap(const std::string&, IShader*) override { }
     void SetCubeMap(const std::string&, unsigned int, IShader*) override { }
     CubeMapID GetCubeMapId() const override { return 1; }
+    bool IsLinear() const override { return false; }
+    bool ReadFaces(unsigned int, CubeMapHdrFaces&) const override { return false; }
 };
 
 // Records the faces the layout handlers create a cubemap from.
@@ -1498,6 +1502,9 @@ public:
     ICubeMap* CreateCubeMap(const CubemapTextureFiles&) override { return nullptr; }
     ICubeMap* CreateCubeMapFromFile(const std::string&) override { return nullptr; }
     IUniformBuffer* CreateUniformBuffer() override { return nullptr; }
+    ICubeMap* CreateCubeMapFromHdrFaces(const CubeMapHdrFaces&) override { return nullptr; }
+    ICubeMap* CreatePrefilteredCubeMap(ICubeMap&) override { return nullptr; }
+    ITexture* CreateFloatTexture(unsigned int, unsigned int, const float*) override { return nullptr; }
 
     ICubeMap* CreateCubeMapFromFaces(const CubeMapFaceImages& faces) override
     {
@@ -2051,6 +2058,187 @@ static void TestToneMappingSettings()
     CHECK(camera.GetExposure() == -1.5f);
 }
 
+// An environment whose texel toward a cubemap direction has the color radiance returns.
+static CubeMapHdrFaces MakeEnvironment(const std::function<glm::vec3(const glm::vec3&)>& radiance)
+{
+    CubeMapHdrFaces faces;
+    faces.Size = 64;
+    for (size_t face = 0; face < CUBE_MAP_FACE_COUNT; ++face)
+    {
+        for (int row = 0; row < faces.Size; ++row)
+        {
+            for (int column = 0; column < faces.Size; ++column)
+            {
+                const glm::vec3 color = radiance(
+                    glm::normalize(
+                        EquirectangularLayoutHandler::GetFaceDirection(
+                            static_cast<CubeMapFace>(face), column, row, faces.Size
+                        )
+                    )
+                );
+                faces.Faces[face].insert(faces.Faces[face].end(), {color.r, color.g, color.b});
+            }
+        }
+    }
+    return faces;
+}
+
+static bool AreClose(const glm::vec3& first, const glm::vec3& second, float tolerance)
+{
+    return glm::all(glm::lessThanEqual(glm::abs(first - second), glm::vec3(tolerance)));
+}
+
+static void TestIrradianceSH()
+{
+    const glm::vec3 directions[] = {
+        {1.f, 0.f, 0.f},
+        {-1.f, 0.f, 0.f},
+        {0.f, 1.f, 0.f},
+        {0.f, -1.f, 0.f},
+        {0.f, 0.f, 1.f},
+        {0.f, 0.f, -1.f},
+        glm::normalize(glm::vec3(1.f, 2.f, -3.f))};
+
+    // One color from every direction: a white surface reflects exactly it, whichever way it faces
+    const glm::vec3 color(2.f, 0.5f, 0.25f);
+    const IrradianceSH uniform = ProjectIrradiance(MakeEnvironment([&](const glm::vec3&) { return color; }));
+    for (const glm::vec3& direction : directions)
+    {
+        CHECK(AreClose(EvaluateIrradiance(uniform, direction), color, 0.001f));
+    }
+
+    // A white sky over a black ground: exactly (1 + cos) / 2 of the sky (10.6.2)
+    const IrradianceSH sky = ProjectIrradiance(MakeEnvironment([](const glm::vec3& direction) {
+        return glm::vec3(direction.y > 0.f ? 1.f : 0.f);
+    }));
+    for (const glm::vec3& direction : directions)
+    {
+        CHECK(AreClose(EvaluateIrradiance(sky, direction), glm::vec3(0.5f + 0.5f * direction.y), 0.02f));
+    }
+
+    // Light from one side only reaches the surfaces that face it, on every axis (no swapped coefficients)
+    for (int axis = 0; axis < 3; ++axis)
+    {
+        const IrradianceSH side = ProjectIrradiance(MakeEnvironment([axis](const glm::vec3& direction) {
+            return glm::vec3(direction[axis] > 0.f ? 1.f : 0.f);
+        }));
+        glm::vec3 toward(0.f);
+        toward[axis] = 1.f;
+        CHECK(AreClose(EvaluateIrradiance(side, toward), glm::vec3(1.f), 0.02f));
+        CHECK(AreClose(EvaluateIrradiance(side, -toward), glm::vec3(0.f), 0.02f));
+    }
+
+    CHECK(AreClose(EvaluateIrradiance(ProjectIrradiance(CubeMapHdrFaces()), {0.f, 1.f, 0.f}), glm::vec3(0.f), 0.f));
+}
+
+// The integral of IntegrateBrdf done the slow way, over a regular grid of light directions, with the same
+// microfacet BRDF as the PBR shader (GGX, height-correlated Smith, Schlick).
+static glm::vec2 IntegrateBrdfByGrid(float cosView, float roughness)
+{
+    const double alpha2 = std::pow(static_cast<double>(roughness), 4.0);
+    const double cosV = cosView;
+    const glm::dvec3 view(std::sqrt(1.0 - cosV * cosV), 0.0, cosV);
+    constexpr int ThetaSteps = 800;
+    constexpr int PhiSteps = 800;
+    const double pi = glm::pi<double>();
+    const double dTheta = 0.5 * pi / ThetaSteps;
+    const double dPhi = 2.0 * pi / PhiSteps;
+    glm::dvec2 sum(0.0);
+    for (int i = 0; i < ThetaSteps; ++i)
+    {
+        const double theta = (i + 0.5) * dTheta;
+        const double cosL = std::cos(theta);
+        for (int j = 0; j < PhiSteps; ++j)
+        {
+            const double phi = (j + 0.5) * dPhi;
+            const glm::dvec3 light(std::sin(theta) * std::cos(phi), std::sin(theta) * std::sin(phi), cosL);
+            const glm::dvec3 halfVector = glm::normalize(light + view);
+            const double spread = halfVector.z * halfVector.z * (alpha2 - 1.0) + 1.0;
+            const double distribution = alpha2 / (pi * spread * spread);
+            const double visibility = 0.5 /
+                (cosL * std::sqrt(alpha2 + cosV * cosV * (1.0 - alpha2)) +
+                 cosV * std::sqrt(alpha2 + cosL * cosL * (1.0 - alpha2)));
+            const double grazing = std::pow(1.0 - glm::dot(view, halfVector), 5.0);
+            const double weight = distribution * visibility * cosL * std::sin(theta) * dTheta * dPhi;
+            sum += weight * glm::dvec2(1.0 - grazing, grazing);
+        }
+    }
+    return glm::vec2(sum);
+}
+
+static void TestBrdfLut()
+{
+    // A mirror seen head on reflects F0: everything goes to the F0 factor
+    const glm::vec2 mirror = IntegrateBrdf(1.f, 0.045f, 256);
+    CHECK(std::abs(mirror.x - 1.f) < 0.01f && std::abs(mirror.y) < 0.01f);
+
+    const glm::vec2 cases[] = {{0.5f, 0.5f}, {0.9f, 0.3f}, {0.2f, 0.8f}, {0.7f, 1.f}}; // cosView, roughness
+    for (const glm::vec2& value : cases)
+    {
+        const glm::vec2 expected = IntegrateBrdfByGrid(value.x, value.y);
+        const glm::vec2 actual = IntegrateBrdf(value.x, value.y, 1024);
+        CHECK(std::abs(actual.x - expected.x) < 0.01f);
+        CHECK(std::abs(actual.y - expected.y) < 0.01f);
+    }
+
+    const std::vector<float> table = CreateBrdfLut(16, 256);
+    CHECK(table.size() == 16u * 16u * 2u);
+    if (table.size() != 16u * 16u * 2u)
+    {
+        return;
+    }
+    // Columns go with cosView, rows with roughness, at the texel centers
+    const glm::vec2 texel = IntegrateBrdf((3.f + 0.5f) / 16.f, (10.f + 0.5f) / 16.f, 256);
+    CHECK(table[(10 * 16 + 3) * 2] == texel.x && table[(10 * 16 + 3) * 2 + 1] == texel.y);
+    // No entry reflects more than it receives
+    for (size_t index = 0; index < table.size(); index += 2)
+    {
+        CHECK(table[index] >= 0.f && table[index + 1] >= 0.f && table[index] + table[index + 1] <= 1.001f);
+    }
+}
+
+// A panorama in linear light gives the faces of the 8 bit one, without rounding or clamping to 0..1.
+static void TestHdrPanoramaFaces()
+{
+    constexpr int WIDTH = 64;
+    constexpr int HEIGHT = 32;
+    std::vector<unsigned char> bytes;
+    std::vector<float> floats;
+    for (int row = 0; row < HEIGHT; ++row)
+    {
+        for (int column = 0; column < WIDTH; ++column)
+        {
+            for (const int value : {column * 4, row * 8, (column + row) * 2})
+            {
+                bytes.push_back(static_cast<unsigned char>(value));
+                floats.push_back(static_cast<float>(value) / 16.f); // Up to 15.75
+            }
+        }
+    }
+
+    const EquirectangularLayoutHandler handler;
+    FakeCubeMapResources resources;
+    CHECK(handler.Handle(CubeMapSourceImage{bytes.data(), WIDTH, HEIGHT, 3}, resources) != nullptr);
+    const CubeMapHdrFaces faces = EquirectangularLayoutHandler::CreateHdrFaces(floats.data(), WIDTH, HEIGHT);
+    CHECK(faces.IsValid() && faces.Size == 16);
+    if (faces.IsValid() && faces.Size == resources.LastFaces.Size)
+    {
+        for (size_t face = 0; face < CUBE_MAP_FACE_COUNT; ++face)
+        {
+            bool isClose = true;
+            for (size_t index = 0; index < faces.Faces[face].size(); ++index)
+            {
+                const float expected = static_cast<float>(resources.LastFaces.Faces[face][index]) / 16.f;
+                isClose = isClose && std::abs(faces.Faces[face][index] - expected) <= 0.5f / 16.f + 1e-4f;
+            }
+            CHECK(isClose);
+        }
+    }
+
+    CHECK(!EquirectangularLayoutHandler::CreateHdrFaces(floats.data(), HEIGHT, HEIGHT).IsValid());
+    CHECK(!EquirectangularLayoutHandler::CreateHdrFaces(nullptr, WIDTH, HEIGHT).IsValid());
+}
+
 int main(int argc, char** argv)
 {
     ExitOnFailure();
@@ -2087,6 +2275,9 @@ int main(int argc, char** argv)
         {"ShadowDepthRange", TestShadowDepthRange},
         {"LightFrustum", TestLightFrustum},
         {"ToneMappingSettings", TestToneMappingSettings},
+        {"IrradianceSH", TestIrradianceSH},
+        {"BrdfLut", TestBrdfLut},
+        {"HdrPanoramaFaces", TestHdrPanoramaFaces},
     };
 
     std::string_view filter = argc > 1 ? argv[1] : "";

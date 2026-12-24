@@ -88,6 +88,9 @@ namespace CoreEngine
         ICubeMap* CreateCubeMap(const CubemapTextureFiles& textureFiles) override;
         ICubeMap* CreateCubeMapFromFile(const std::string& file) override;
         ICubeMap* CreateCubeMapFromFaces(const CubeMapFaceImages& faces) override;
+        ICubeMap* CreateCubeMapFromHdrFaces(const CubeMapHdrFaces& faces) override;
+        ICubeMap* CreatePrefilteredCubeMap(ICubeMap& source) override;
+        ITexture* CreateFloatTexture(unsigned int width, unsigned int height, const float* rg) override;
         IUniformBuffer* CreateUniformBuffer() override;
 
         void InsertVertexBuffer(OpenglVertexBuffer* vertexBuffer);
@@ -142,6 +145,7 @@ namespace CoreEngine
         ///
 
         Unique<ICubeMapLayoutHandler> mCubeMapLayoutChain; // CreateCubeMapFromFile, built on the first use
+        IShader* mEnvironmentFilterShader = nullptr;       // CreatePrefilteredCubeMap, built on the first use
 
         bool isOnFree = false;
 

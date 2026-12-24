@@ -1,9 +1,9 @@
-# Bàn giao cho phiên mới (23/12/2026)
+# Bàn giao cho phiên mới (24/12/2026)
 
 ## 1. Tình trạng
 
-- `origin/master` ở `4fb70ff`, đã gồm [KotexChick00/InputProcessor#27](https://github.com/KotexChick00/InputProcessor/pull/27) (Undo/Redo của Editor, phép so sánh số thực S1 đến S4), PR #28 và #29 (các lỗi nền và cascaded shadow maps). `master` cục bộ có thể cũ hơn: so với `origin/master`.
-- **MSAA nằm trên nhánh `claude/busy-blackwell-f6db3f`** (worktree `.claude/worktrees/busy-blackwell-f6db3f`), tạo từ `origin/master`, **chưa push, chưa mở PR**.
+- `origin/master` ở `999e285`, đã gồm PR #30 (MSAA), [KotexChick00/InputProcessor#27](https://github.com/KotexChick00/InputProcessor/pull/27) (Undo/Redo của Editor, phép so sánh số thực S1 đến S4), PR #28 và #29 (các lỗi nền và cascaded shadow maps). `master` cục bộ có thể cũ hơn: so với `origin/master`.
+- **Image-based lighting nằm trên nhánh `claude/image-based-lighting`** (worktree `.claude/worktrees/rendering-logic-review-2155ca`), tạo từ `999e285`, **chưa push, chưa mở PR**.
 - Năm bộ test đạt trên Windows (bản Debug), `tools/tidy.ps1` không còn lỗi trên các dòng đã đổi. Repo không có CI.
 - Nhánh `claude/input-rounding` (`3668973`, làm tròn số người dùng nhập về 0,01) tách riêng theo yêu cầu, chỉ có ở máy, chưa push. Khi gộp có thể xung đột ở `EditorSceneApplication.hpp`, `PropertyHelpers` và `docs/02`.
 
@@ -13,29 +13,25 @@
 - Cascaded shadow maps cho đèn Directional (sửa T5): [tài liệu 02](docs/02-KIEN-TRUC-MA-NGUON.md), mục Bóng. Chủ repo đã xem trong Editor: bóng không rung.
 - Undo/Redo: [BAN-GIAO-UNDO-REDO.md](BAN-GIAO-UNDO-REDO.md) và [RA-SOAT-SO-SANH.md](RA-SOAT-SO-SANH.md).
 
-### Trên nhánh này: MSAA (mục 5.4)
+### MSAA (mục 5.4), đã vào master qua PR #30
 
-Thiết kế ở [tài liệu 02](docs/02-KIEN-TRUC-MA-NGUON.md), mục MSAA; luật ở `CLAUDE.md` (Renderer và Material alpha).
+Thiết kế ở [tài liệu 02](docs/02-KIEN-TRUC-MA-NGUON.md), mục MSAA.
 
-| Commit | Nội dung |
-|---|---|
-| `b2d55df` | Cảnh vẽ vào `IFrameMultisampleBuffer` (mặc định 4 mẫu, `RendererConfiguration::SampleCount`) rồi resolve ra cửa sổ |
-| `0ccdabf` | Resolve hai bước, qua một buffer `RGBA8` một mẫu |
-| `35a9793` | Alpha-to-coverage làm mịn mép cắt của vật liệu MASK |
-| `41ad73c`, `5051cbe`, `bc62fea`, `2d31898` | Luật, `claude-changelog.md` và điền hash |
+### Trên nhánh này: image-based lighting (mục 10.5, 10.6)
 
-Đã xem trong Editor: cạnh khối lập phương mịn, `alpha_modes_mask.gltf` mép đĩa mịn, `alpha_modes.gltf` (BLEND) vẫn mờ dần đúng.
+Skybox của Node gốc chiếu sáng vật liệu PBR (split-sum): spherical harmonics cho phần khuếch tán, cubemap lọc GGX và bảng BRDF cho phần phản chiếu; thêm skybox `.hdr`; panel Lighting có `Sky Lighting`, `Sky Intensity`. Cảnh không có đèn thì vật liệu PBR được bầu trời chiếu không nhận đèn mặc định. Thiết kế ở [tài liệu 02](docs/02-KIEN-TRUC-MA-NGUON.md), mục IBL; công thức ở tài liệu 03, mục 19; luật ở `CLAUDE.md`.
 
-Cài đặt tham khảo (MIT, không chép mã): three.js `WebGLTextures.js`, Godot `render_scene_buffers_gles3.cpp`.
+Cài đặt tham khảo (không chép mã): glTF-Sample-Renderer (Apache-2.0), filament (Apache-2.0), three.js (MIT).
 
 ## 2. Chưa làm
 
 | Việc | Ghi chú |
 |---|---|
-| Push và mở PR cho nhánh MSAA | Chờ chủ repo yêu cầu |
+| Push và mở PR cho nhánh image-based lighting | Chờ chủ repo yêu cầu |
 | Thử resolve sang cửa sổ khác `RGBA8` | Máy Windows này không tạo được cửa sổ 10 bit, nên bước hai chưa có test thất bại trước khi sửa; sửa dựa theo đặc tả OpenGL |
 | Chạy trên Linux | Chưa chạy lần nào |
-| Mép MSAA hơi tối | Resolve lấy trung bình màu đã mã hóa gamma. Muốn đúng cần framebuffer tuyến tính; hợp làm cùng image-based lighting hoặc HDR |
+| Mép MSAA hơi tối | Resolve lấy trung bình màu đã mã hóa gamma. Muốn đúng cần framebuffer tuyến tính; đã để ngoài phạm vi image-based lighting |
+| Image-based lighting: bù nhiều lần nảy | Đã so với glTF Sample Viewer (`MetalRoughSpheres`, cùng ảnh `.hdr`, không đèn): nền trùng, phi kim lệch tối đa 5/255, kim loại nhám nhất tối hơn (83 so với 112) |
 | Xem model Khronos và FBX, OBJ sau khi sửa shader lit | `CLAUDE.md` (vật liệu PBR) yêu cầu; commit `35a9793` chỉ đổi alpha xuất ra, chưa xem |
 | Bấm thử bằng tay các sửa đổi của PR #27 đến #29 | Ngoài bóng, mới chạy qua test; xem thêm mục 6 của `BAN-GIAO-UNDO-REDO.md` |
 | Kiểm độc lập các commit sau `1047297` | Lần kiểm độc lập trước chỉ gồm Undo/Redo |
@@ -52,7 +48,7 @@ Thứ tự tính năng chủ repo đã chốt:
 
 1. ~~Cascaded shadow maps~~ (mục 7.4, trang 242).
 2. ~~MSAA~~ (mục 5.4).
-3. **Image-based lighting cho PBR** (mục 10.5, 10.6). T3 đã sửa nên không còn vướng. Hai mục này chưa được đọc.
+3. ~~Image-based lighting cho PBR~~ (mục 10.5, 10.6).
 4. View frustum culling (mục 19.4). Chưa được đọc.
 
 Sách không bàn animation và modeling.

@@ -9,7 +9,8 @@ namespace Editor
 {
     class EditorApplication;
 
-    // Scene-wide lighting settings (View > Lighting): the ambient, the tone mapping
+    // Scene-wide lighting settings (View > Lighting): the ambient, the light of the
+    // skybox on the PBR materials (on/off, intensity), the tone mapping
     // with the exposure of the viewport's camera, and the shadow settings
     // (CoreEngine::ShadowSettings: on/off, Hard / PCF filtering and its radii, shadow
     // map sizes, directional shadow distance). Edits go to the editor

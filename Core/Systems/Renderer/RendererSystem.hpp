@@ -7,7 +7,12 @@
 #include <Systems/Renderer/Shadow/ISoftShadowStrategy.hpp>
 #include <Systems/Renderer/Shadow/ShadowCaster.hpp>
 #include <Systems/Renderer/Shadow/ShadowRenderer.hpp>
+#include <Systems/Renderer/Environment/IrradianceSH.hpp>
+#include <Systems/Renderer/Resource/ICubeMap.hpp>
+#include <Systems/Renderer/Resource/ITexture.hpp>
 #include <ECS/ISystem.hpp>
+#include <cstdint>
+#include <unordered_map>
 
 namespace CoreEngine
 {
@@ -86,6 +91,13 @@ namespace CoreEngine
             bool IsMultisampled = false;          // The scene is drawn with several samples per pixel
         };
 
+        // The light of one skybox on the PBR materials, prepared from its cubemap.
+        struct Environment
+        {
+            IrradianceSH Irradiance{};
+            ICubeMap* Prefiltered = nullptr; // Null when it couldn't be made. Owned by the resource manager
+        };
+
         // A transparent mesh waiting for the second group (sorted by Config->RenderOrder, then distance), with its
         // distance to the camera (GetSortDistance).
         struct TransparentDraw
@@ -128,6 +140,10 @@ namespace CoreEngine
         void UploadLights(ECS::ComponentView<MeshComponent>& meshes, const CameraComponent* camera);
         // Binds the shadow maps and the strategy's uniforms on the shader (BindShader, once per frame).
         void ApplyShadows(IShader* shader);
+        // Picks the environment of this frame (EnvironmentSettings, the scene's skybox), preparing it the first time.
+        void UpdateEnvironment(const SkyboxComponent* skybox);
+        // Sets the environment uniforms of the shader that declares them (BindShader, once per frame).
+        void ApplyEnvironment(IShader* shader);
         // Follows ShadowSettings::SoftShadow (or the strategy of SetSoftShadowStrategy): creates the strategy and
         // switches to the lit shaders compiled with it, then configures it with the settings.
         void UpdateSoftShadowStrategy(const ShadowSettings& settings);
@@ -171,6 +187,10 @@ namespace CoreEngine
         unsigned int mSceneTargetHeight = 0;
         unsigned int mSceneTargetSamples = 0;
         bool mDefaultResourcesCreated = false;
+        std::unordered_map<std::uint64_t, Environment> mEnvironments; // By ICubeMap::GetSerial
+        const Environment* mEnvironment = nullptr;                    // Of this frame, null without one
+        float mEnvironmentIntensity = 1.f;
+        ITexture* mBrdfLut = nullptr; // Made with the first environment. Owned by the resource manager
         std::vector<IShader*> mFrameUniformShaders;        // Shaders that got the camera/LightBlock this frame (reused, no allocation)
         std::vector<TransparentDraw> mTransparentFallback; // Without per-frame memory (no Application, or it ran out)
     };

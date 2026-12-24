@@ -1,6 +1,7 @@
 #pragma once
 #include <pch.h>
 #include <glm/glm.hpp>
+#include <algorithm>
 #include <array>
 #include <vector>
 
@@ -65,6 +66,22 @@ namespace CoreEngine
                 }
             }
             return true;
+        }
+    };
+
+    // The six faces in linear light, three floats (red, green, blue) per texel, rows from the top, indexed by CubeMapFace.
+    struct CORE_API CubeMapHdrFaces
+    {
+        int Size = 0;
+        std::array<std::vector<float>, CUBE_MAP_FACE_COUNT> Faces;
+
+        // Every face has Size * Size * 3 floats.
+        bool IsValid() const
+        {
+            const size_t faceSize = static_cast<size_t>(Size) * static_cast<size_t>(Size) * 3;
+            return Size > 0 && std::all_of(Faces.begin(), Faces.end(), [faceSize](const auto& face) {
+                       return face.size() == faceSize;
+                   });
         }
     };
 }

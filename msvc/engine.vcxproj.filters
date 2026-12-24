@@ -55,6 +55,9 @@
     <Filter Include="Core\Systems\Renderer\Components">
       <UniqueIdentifier>{36B5B6AC-E6BD-5027-907B-02953B35746A}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Core\Systems\Renderer\Environment">
+      <UniqueIdentifier>{5C866440-0C4B-57C9-ABD5-9BF07932089F}</UniqueIdentifier>
+    </Filter>
     <Filter Include="Core\Systems\Renderer\Material">
       <UniqueIdentifier>{9A1DCA72-7F46-5F69-8561-131CBE3A2B19}</UniqueIdentifier>
     </Filter>
@@ -260,6 +263,12 @@
     </ClCompile>
     <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Components\SkyboxComponent.cpp">
       <Filter>Core\Systems\Renderer\Components</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Environment\BrdfLut.cpp">
+      <Filter>Core\Systems\Renderer\Environment</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Environment\IrradianceSH.cpp">
+      <Filter>Core\Systems\Renderer\Environment</Filter>
     </ClCompile>
     <ClCompile Include="$(IPRoot)Core\Systems\Renderer\LightManager.cpp">
       <Filter>Core\Systems\Renderer</Filter>
@@ -682,6 +691,15 @@
     </ClInclude>
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\DefaultShaderType.hpp">
       <Filter>Core\Systems\Renderer</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Environment\BrdfLut.hpp">
+      <Filter>Core\Systems\Renderer\Environment</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Environment\EnvironmentSettings.hpp">
+      <Filter>Core\Systems\Renderer\Environment</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Environment\IrradianceSH.hpp">
+      <Filter>Core\Systems\Renderer\Environment</Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\IRendererPlatform.hpp">
       <Filter>Core\Systems\Renderer</Filter>

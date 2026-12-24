@@ -574,6 +574,36 @@ vec3 ShadeAmbient(vec3 light, Surface surface)
     return light * mix(dielectric, metal, surface.Metallic);
 }
 
+// Image-based lighting from the scene's skybox (Real-Time Rendering 4, 10.5.2 and 10.6.1), in place of the ambient
+uniform bool uEnvironment = false;
+uniform float uEnvironmentIntensity = 1.0;
+uniform vec3 uIrradiance[9]; // Spherical harmonics of the irradiance / pi (IrradianceSH.hpp)
+uniform samplerCube uPrefilteredMap;
+uniform float uPrefilteredMaxLevel = 0.0;
+uniform sampler2D uBrdfLut; // Scale (r) and bias (g) of F0 at (cos of the view angle, roughness)
+
+// Cubemaps are left-handed, the world right-handed: they are read at the mirrored direction (GetCubeMapDirection)
+vec3 ShadeEnvironment(Surface surface)
+{
+    vec3 n = vec3(surface.Normal.xy, -surface.Normal.z);
+    vec3 irradiance = uIrradiance[0] + uIrradiance[1] * n.y + uIrradiance[2] * n.z + uIrradiance[3] * n.x +
+        uIrradiance[4] * (n.x * n.y) + uIrradiance[5] * (n.y * n.z) + uIrradiance[6] * (3.0 * n.z * n.z - 1.0) +
+        uIrradiance[7] * (n.x * n.z) + uIrradiance[8] * (n.x * n.x - n.y * n.y);
+    irradiance = max(irradiance, vec3(0.0));
+
+    // The split sum: the light of the lobe around the reflection, times the BRDF integrated over it
+    vec3 reflected = reflect(-surface.ViewDirection, surface.Normal);
+    vec3 prefiltered = textureLod(uPrefilteredMap, vec3(reflected.xy, -reflected.z),
+        surface.Roughness * uPrefilteredMaxLevel).rgb;
+    float cosView = clamp(dot(surface.Normal, surface.ViewDirection), 0.0, 1.0);
+    vec2 brdf = texture(uBrdfLut, vec2(cosView, surface.Roughness)).rg;
+
+    float reflectance = DIELECTRIC_F0 * brdf.x + brdf.y;
+    vec3 dielectric = surface.BaseColor * irradiance * (1.0 - reflectance) + prefiltered * reflectance;
+    vec3 metal = prefiltered * (surface.BaseColor * brdf.x + brdf.y);
+    return mix(dielectric, metal, surface.Metallic) * uEnvironmentIntensity;
+}
+
 // Linear light to the gamma encoded color the framebuffer holds, and back.
 vec3 Encode(vec3 light)
 {
@@ -641,9 +671,15 @@ void main()
 
     Surface surface = Surface(normals.Shading, ViewDirection(vFragPosition), baseColor.rgb,
         clamp(metallic, 0.0, 1.0), clamp(roughness, MIN_ROUGHNESS, 1.0));
-    // The scene's ambient is a displayed color, unlike the lights
-    vec3 light = occlusion * ShadeAmbient(Decode(uAmbient.rgb), surface);
-    light += ShadeLights(surface, normals.Mesh) + emissive;
+    // The sky when the scene has one, else its ambient, a displayed color unlike the lights
+    vec3 indirect = uEnvironment ? ShadeEnvironment(surface) : ShadeAmbient(Decode(uAmbient.rgb), surface);
+    vec3 light = occlusion * indirect;
+    // The default light stands in for lights the scene lacks, and a sky that lights the surface is one
+    if (!(uEnvironment && uAmbient.a > 0.5))
+    {
+        light += ShadeLights(surface, normals.Mesh);
+    }
+    light += emissive;
     FragColor = vec4(ToDisplay(light), alpha);
 }
 )";
@@ -770,12 +806,116 @@ void main()
     inline constexpr const char* DEFAULT_SKYBOX_FRAGMENT_SHADER = R"(#version 330 core
 in vec3 vDirection;
 uniform samplerCube uSkybox;
+uniform bool uSkyboxLinear = false; // An HDR sky: linear light, displayed like the lit surfaces
+uniform float uExposure = 1.0;
+uniform int uToneMapping = 0;
 out vec4 FragColor;
 void main()
 {
     // Cubemap images are left-handed, the world right-handed: sample at the mirror through the XY plane
     // (GetCubeMapDirection in Resource/CubeMapLayout/CubeMapImageTypes.hpp)
-    FragColor = vec4(texture(uSkybox, vec3(vDirection.xy, -vDirection.z)).rgb, 1.0);
+    vec3 color = texture(uSkybox, vec3(vDirection.xy, -vDirection.z)).rgb;
+    if (uSkyboxLinear)
+    {
+        color *= uExposure;
+        if (uToneMapping == 1)
+        {
+            color = color / (1.0 + color);
+        }
+        color = pow(max(color, vec3(0.0)), vec3(1.0 / 2.2));
+    }
+    FragColor = vec4(color, 1.0);
+}
+)";
+
+    // The GGX prefiltering of an environment (OpenglCubeMap::CreatePrefiltered): a triangle covering one face of one mip
+    // level of the destination cubemap.
+    inline constexpr const char* DEFAULT_ENVIRONMENT_FILTER_VERTEX_SHADER = R"(#version 410 core
+out vec2 vPosition; // -1..1 over the face
+void main()
+{
+    vPosition = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2) * 2.0 - 1.0;
+    gl_Position = vec4(vPosition, 0.0, 1.0);
+}
+)";
+
+    // Real-Time Rendering 4, 10.5.1: the light of the lobe around a direction, taken as normal and view direction, with
+    // GGX importance sampling (Karis, "Real Shading in Unreal Engine 4", 2013). Each sample reads the mip level of the
+    // source whose texels cover the solid angle the sample stands for, against noise (Krivanek and Colbert).
+    inline constexpr const char* DEFAULT_ENVIRONMENT_FILTER_FRAGMENT_SHADER = R"(#version 410 core
+in vec2 vPosition;
+uniform samplerCube uSource;
+uniform bool uSourceLinear = true;
+uniform float uSourceSize = 128.0; // Width of a face of mip level 0, in texels
+uniform int uFace = 0;
+uniform float uRoughness = 0.0;
+uniform float uMirrorLevel = 0.0;  // Level of the source for roughness 0
+uniform int uSampleCount = 512;
+out vec4 FragColor;
+
+const float PI = 3.14159265359;
+
+// The direction through the point (u, v) of the face, v growing with the rows of the texture
+vec3 FaceDirection(float u, float v)
+{
+    if (uFace == 0) return vec3(1.0, -v, -u);
+    if (uFace == 1) return vec3(-1.0, -v, u);
+    if (uFace == 2) return vec3(u, 1.0, v);
+    if (uFace == 3) return vec3(u, -1.0, -v);
+    if (uFace == 4) return vec3(u, -v, 1.0);
+    return vec3(-u, -v, -1.0);
+}
+
+float RadicalInverse(uint bits)
+{
+    return float(bitfieldReverse(bits)) * 2.3283064365386963e-10;
+}
+
+// Linear light. An ordinary image holds displayed colors.
+vec3 ReadSource(vec3 direction, float level)
+{
+    vec3 color = textureLod(uSource, direction, level).rgb;
+    return uSourceLinear ? color : pow(max(color, vec3(0.0)), vec3(2.2));
+}
+
+void main()
+{
+    vec3 normal = normalize(FaceDirection(vPosition.x, vPosition.y));
+    if (uRoughness <= 0.0)
+    {
+        FragColor = vec4(ReadSource(normal, uMirrorLevel), 1.0);
+        return;
+    }
+
+    vec3 up = abs(normal.z) < 0.999 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
+    vec3 tangent = normalize(cross(up, normal));
+    vec3 bitangent = cross(normal, tangent);
+    float alpha = uRoughness * uRoughness;
+    float alpha2 = alpha * alpha;
+    float texelAngle = 4.0 * PI / (6.0 * uSourceSize * uSourceSize);
+
+    vec3 sum = vec3(0.0);
+    float weight = 0.0;
+    for (int i = 0; i < uSampleCount; ++i)
+    {
+        float phi = 2.0 * PI * (float(i) + 0.5) / float(uSampleCount);
+        float v = RadicalInverse(uint(i));
+        float cosHalf = sqrt((1.0 - v) / (1.0 + (alpha2 - 1.0) * v));
+        float sinHalf = sqrt(max(0.0, 1.0 - cosHalf * cosHalf));
+        vec3 halfVector = sinHalf * cos(phi) * tangent + sinHalf * sin(phi) * bitangent + cosHalf * normal;
+        vec3 light = 2.0 * cosHalf * halfVector - normal;
+        float cosLight = dot(normal, light);
+        if (cosLight <= 0.0)
+        {
+            continue;
+        }
+        float spread = cosHalf * cosHalf * (alpha2 - 1.0) + 1.0;
+        float density = alpha2 / (PI * spread * spread) * 0.25; // Of the light directions: D / 4 when n = v
+        float level = 0.5 * log2(1.0 / (float(uSampleCount) * density * texelAngle));
+        sum += ReadSource(light, max(level, uMirrorLevel)) * cosLight;
+        weight += cosLight;
+    }
+    FragColor = vec4(sum / max(weight, 1e-4), 1.0);
 }
 )";
 }

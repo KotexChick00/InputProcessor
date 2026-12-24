@@ -63,6 +63,10 @@ namespace Editor
             wxPGProperty* environment = mGrid->Append(new wxPropertyCategory("Environment", "Category.Environment"));
             PropertyBuilder environmentBuilder(*mGrid, environment, "Environment");
             environmentBuilder.AddColour("Ambient", mEditor->GetAmbient());
+            // With a skybox in the scene, its light stands in for the ambient on the PBR materials
+            const CoreEngine::EnvironmentSettings& sky = mEditor->GetEnvironmentSettings();
+            environmentBuilder.AddBool("Sky Lighting", sky.Enabled);
+            environmentBuilder.AddFloat("Sky Intensity", sky.Intensity, 0.1, 0.0, 100.0);
 
             wxPGProperty* display = mGrid->Append(new wxPropertyCategory("Display", "Category.Display"));
             PropertyBuilder displayBuilder(*mGrid, display, "Display");
@@ -113,6 +117,20 @@ namespace Editor
         if (label == "Ambient")
         {
             mEditor->SetAmbient(PropertyReader::ReadColour(*field));
+            return;
+        }
+        if (label == "Sky Lighting" || label == "Sky Intensity")
+        {
+            CoreEngine::EnvironmentSettings sky = mEditor->GetEnvironmentSettings();
+            if (label == "Sky Lighting")
+            {
+                sky.Enabled = PropertyReader::ReadBool(*field);
+            }
+            else
+            {
+                sky.Intensity = PropertyReader::ReadFloat(*field);
+            }
+            mEditor->SetEnvironmentSettings(sky);
             return;
         }
         if (label == "Tone Mapping")

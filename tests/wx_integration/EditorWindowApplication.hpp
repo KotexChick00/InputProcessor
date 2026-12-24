@@ -3,10 +3,12 @@
 #include <Application/Application.hpp>
 #include <Editor/EditorApplication.hpp>
 #include <Editor/Panels/InspectorPanel.hpp>
+#include <Editor/Panels/LightingPanel.hpp>
 #include <Editor/Window/WxEditorWindow.hpp>
 #include <Scene/Node.hpp>
 #include <Systems/Renderer/CameraManager.hpp>
 #include <Systems/Renderer/Components/CameraComponent.hpp>
+#include <Systems/Renderer/LightManager.hpp>
 #include <Systems/Transform/TransformComponent.hpp>
 #include <glm/glm.hpp>
 #include <wx/propgrid/propgrid.h>
@@ -58,6 +60,7 @@ public:
             assert(GetPositionX(*mFirst) == 50); // What was typed for a deleted node goes nowhere
             CheckDeleteSelectsNothing();
             CheckFocusShowsTheWholeNode();
+            CheckSkyLightingFields();
             // wx frees the validators of its number fields when it ends, but goes on using them when the next window of
             // this process starts it again (static s_ptr in WX_PG_DOGETVALIDATOR_ENTRY). So these are never freed.
             wxPGGlobalVars->m_arrValidators.clear();
@@ -142,6 +145,30 @@ private:
         CreateNode(Editor::NodePreset::Cube, child);
         DeleteNode(child); // An ancestor of the selected one
         assert(GetSelected() == nullptr);
+    }
+
+    // The Lighting pane edits how much the scene's skybox lights the PBR materials.
+    static void CheckSkyLightingFields()
+    {
+        Editor::LightingPanel* panel = nullptr;
+        for (wxWindow* window : wxTopLevelWindows)
+        {
+            panel = panel != nullptr ? panel : FindWindow<Editor::LightingPanel>(window);
+        }
+        assert(panel);
+        auto* grid = FindWindow<wxPropertyGrid>(panel);
+        assert(grid);
+        const CoreEngine::LightManager& lights = CoreEngine::LightManager::GetInstance();
+        wxPGProperty* const enabled = grid->GetPropertyByName("Environment.Sky Lighting");
+        wxPGProperty* const intensity = grid->GetPropertyByName("Environment.Sky Intensity");
+        assert(enabled && intensity && lights.GetEnvironmentSettings().Enabled);
+
+        grid->ChangePropertyValue(enabled, false);
+        assert(!lights.GetEnvironmentSettings().Enabled);
+        grid->ChangePropertyValue(enabled, true);
+        grid->ChangePropertyValue(intensity, 2.5);
+        assert(lights.GetEnvironmentSettings().Enabled && lights.GetEnvironmentSettings().Intensity == 2.5f);
+        grid->ChangePropertyValue(intensity, 1.0);
     }
 
     // The farthest and the nearest corner of a cube of the scene, as distances in front of the camera, and whether
