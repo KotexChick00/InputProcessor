@@ -55,6 +55,8 @@ namespace CoreEngine
     {
         ECS::ComponentManager& components = ECS::ComponentManager::GetInstance();
         ECS::ComponentView<MeshComponent> meshes = components.GetEnabledComponents<MeshComponent>();
+        mDrawnMeshCount = 0;
+        mCulledMeshCount = 0;
         const SkyboxComponent* skybox = SkyboxComponent::GetSceneSkybox();
         // Every frame starts cleared with the configured ClearBufferColor, even when there is nothing to draw.
         if ((meshes.Empty() && skybox == nullptr) || !CreateDefaultResources())
@@ -99,8 +101,19 @@ namespace CoreEngine
         // are put aside with their distance to the camera.
         TransparentDraw* transparentDraws = AllocateTransparentDraws(components.GetComponentCount<MeshConfigComponent>());
         size_t transparentCount = 0;
+        // Without a camera the shaders get identity matrices, so the view is the clip cube itself
+        const ViewFrustum view(
+            state.Camera != nullptr
+                ? state.Camera->GetProjectionMatrix() * state.Camera->GetViewMatrix()
+                : glm::mat4(1.f)
+        );
         for (MeshComponent& mesh : meshes)
         {
+            if (IsOutsideView(mesh, view, state))
+            {
+                ++mCulledMeshCount;
+                continue;
+            }
             const MeshConfigComponent* config = GetEnabledComponent<MeshConfigComponent>(mesh.GetOwner());
             if (config != nullptr && config->BlendOptions.Enabled && transparentDraws != nullptr)
             {
@@ -172,6 +185,7 @@ namespace CoreEngine
         {
             return;
         }
+        ++mDrawnMeshCount;
 
         // No (or a disabled) MeshMaterialComponent: the vertex color shader, no material.
         // Otherwise its shader (the shared lit shader of its MaterialData when it has none) with its MaterialData.
@@ -473,6 +487,23 @@ namespace CoreEngine
         }
         const glm::vec3 offset = center - (camera != nullptr ? camera->GetPosition() : DEFAULT_VIEW_POSITION);
         return glm::dot(offset, offset);
+    }
+
+    bool RendererSystem::IsOutsideView(const MeshComponent& mesh, const ViewFrustum& view, const DrawState& state)
+    {
+        // A shader of its own may put the vertices anywhere: only the built-in ones are known to follow the bounds
+        if (state.HasMaterials)
+        {
+            const MeshMaterialComponent* material = GetEnabledComponent<MeshMaterialComponent>(mesh.GetOwner());
+            if (material != nullptr && material->GetShader() != nullptr)
+            {
+                return false;
+            }
+        }
+
+        const TransformComponent* transform = GetEnabledComponent<TransformComponent>(mesh.GetOwner());
+        const glm::mat4 model = transform != nullptr ? transform->GetModelMatrix() : glm::mat4(1.f);
+        return !view.Intersects(WorldBox::FromMesh(model, mesh.GetBoundsCenter(), mesh.GetBoundsHalfSize()));
     }
 
     bool RendererSystem::IsMirrored(const MeshComponent& mesh)

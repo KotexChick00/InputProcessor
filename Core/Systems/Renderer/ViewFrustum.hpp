@@ -15,19 +15,21 @@ namespace CoreEngine
         {
             WorldBox box;
             box.Center = glm::vec3(model * glm::vec4(center, 1.f));
-            box.HalfSize = glm::abs(glm::vec3(model[0])) * halfSize.x + glm::abs(glm::vec3(model[1])) * halfSize.y + glm::abs(glm::vec3(model[2])) * halfSize.z;
+            box.HalfSize = glm::abs(glm::vec3(model[0])) * halfSize.x + glm::abs(glm::vec3(model[1])) * halfSize.y +
+                glm::abs(glm::vec3(model[2])) * halfSize.z;
             return box;
         }
     };
 
-    // What one shadow map sees: the 6 planes of the light's clip volume, to skip the meshes that can't reach the map.
-    class LightFrustum
+    // What a camera or one shadow map sees: the 6 planes of its clip volume, to skip the meshes that can't reach the
+    // picture (Real-Time Rendering 4th ed., 19.4; the planes as in 22.14.1, the box test as in 22.10.1).
+    class ViewFrustum
     {
     public:
-        // lightSpace: world to the light's clip space (-w..w), orthographic or perspective.
-        explicit LightFrustum(const glm::mat4& lightSpace)
+        // worldToClip: world to clip space (-w..w), orthographic or perspective.
+        explicit ViewFrustum(const glm::mat4& worldToClip)
         {
-            const glm::mat4 rows = glm::transpose(lightSpace);
+            const glm::mat4 rows = glm::transpose(worldToClip);
             for (int axis = 0; axis < 3; ++axis)
             {
                 mPlanes[axis * 2] = rows[3] + rows[axis];     // -w <= axis
@@ -51,6 +53,6 @@ namespace CoreEngine
         }
 
     private:
-        glm::vec4 mPlanes[6]; // xyz: normal towards the inside (not normalized), w: offset
+        glm::vec4 mPlanes[6] = {}; // xyz: normal towards the inside (not normalized), w: offset
     };
 }

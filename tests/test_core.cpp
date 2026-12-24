@@ -40,7 +40,7 @@
 #include <Systems/Renderer/Resource/CubeMapLayout/HorizontalCrossLayoutHandler.hpp>
 #include <Systems/Renderer/Components/CameraComponent.hpp>
 #include <Systems/Renderer/Components/PointLightComponent.hpp>
-#include <Systems/Renderer/Shadow/LightFrustum.hpp>
+#include <Systems/Renderer/ViewFrustum.hpp>
 #include <Systems/Renderer/Shadow/ShadowCascades.hpp>
 #include <Systems/Renderer/Components/MeshMaterialComponent.hpp>
 #include <algorithm>
@@ -1988,7 +1988,7 @@ static void TestShadowDepthRange()
     CHECK(behind.Near == .1f && behind.Far == 100.f);
 }
 
-static void TestLightFrustum()
+static void TestViewFrustum()
 {
     std::seed_seq seed{7}; // The same boxes on every run
     std::mt19937 random(seed);
@@ -2000,7 +2000,7 @@ static void TestLightFrustum()
     for (const glm::mat4& projection : projections)
     {
         const glm::mat4 lightSpace = projection * view;
-        const LightFrustum frustum(lightSpace);
+        const ViewFrustum frustum(lightSpace);
         int keptCount = 0;
         int skippedCount = 0;
         int wronglySkippedCount = 0;
@@ -2031,7 +2031,10 @@ static void TestLightFrustum()
     }
 
     // Around the light, but behind it or beyond its range
-    const LightFrustum down(glm::perspective(glm::radians(90.f), 1.f, .05f, 8.f) * glm::lookAt(glm::vec3(0.f), glm::vec3(0.f, -1.f, 0.f), glm::vec3(0.f, 0.f, 1.f)));
+    const ViewFrustum down(
+        glm::perspective(glm::radians(90.f), 1.f, .05f, 8.f) *
+        glm::lookAt(glm::vec3(0.f), glm::vec3(0.f, -1.f, 0.f), glm::vec3(0.f, 0.f, 1.f))
+    );
     CHECK(down.Intersects({glm::vec3(0.f, -4.f, 0.f), glm::vec3(.5f)}));
     CHECK(!down.Intersects({glm::vec3(0.f, 4.f, 0.f), glm::vec3(.5f)}));
     CHECK(!down.Intersects({glm::vec3(0.f, -9.f, 0.f), glm::vec3(.5f)}));
@@ -2273,7 +2276,7 @@ int main(int argc, char** argv)
         {"ShadowSliceSphere", TestShadowSliceSphere},
         {"ShadowCascadeFit", TestShadowCascadeFit},
         {"ShadowDepthRange", TestShadowDepthRange},
-        {"LightFrustum", TestLightFrustum},
+        {"ViewFrustum", TestViewFrustum},
         {"ToneMappingSettings", TestToneMappingSettings},
         {"IrradianceSH", TestIrradianceSH},
         {"BrdfLut", TestBrdfLut},

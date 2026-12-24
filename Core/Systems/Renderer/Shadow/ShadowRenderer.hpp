@@ -3,7 +3,7 @@
 #include <ECS/ComponentManager.hpp>
 #include <Systems/Renderer/IRendererPlatform.hpp>
 #include <Systems/Renderer/LightData.hpp>
-#include <Systems/Renderer/Shadow/LightFrustum.hpp>
+#include <Systems/Renderer/ViewFrustum.hpp>
 #include <Systems/Renderer/Shadow/ShadowCascades.hpp>
 #include <Systems/Renderer/Shadow/ShadowCaster.hpp>
 #include <Systems/Renderer/Shadow/ShadowSettings.hpp>
@@ -25,7 +25,7 @@ namespace CoreEngine
     // - Point lights: a cubemap each of a depth cubemap array (IFrameDepthCubeBuffer, ShadowSettings::PointMapSize), its
     //   6 faces drawn one after the other, storing the distance to the light divided by its range.
     // Only the enabled, opaque MeshComponents whose MeshConfigComponent doesn't turn CastShadows off are drawn, each one
-    // only in the maps it can reach (LightFrustum).
+    // only in the maps it can reach (ViewFrustum).
     // A material with an alpha cutoff (IMaterialData::ApplyShadowMaterial) casts the shadow of its opaque part only.
     // The framebuffers are created on the first need, and recreated when their size setting changes or when more lights
     // need a map (not when there are fewer, so a light turned off and on doesn't recreate them); one that can't be created

@@ -296,7 +296,7 @@ namespace CoreEngine
     void ShadowRenderer::DrawCasters(IShader* shader, const glm::mat4& lightSpace)
     {
         BaseRendererCommand* command = mPlatform->GetRendererCommand();
-        const LightFrustum frustum(lightSpace);
+        const ViewFrustum frustum(lightSpace);
         shader->SetUniformMatrix4fv(SHADER_UNIFORM_LIGHT_SPACE, glm::value_ptr(lightSpace));
 
         for (const CasterMesh& caster : mCasterMeshes)

@@ -1,7 +1,7 @@
 #pragma once
 #include <pch.h>
 #include <Systems/Renderer/LightData.hpp>
-#include <Systems/Renderer/Shadow/LightFrustum.hpp>
+#include <Systems/Renderer/ViewFrustum.hpp>
 #include <glm/glm.hpp>
 #include <array>
 
