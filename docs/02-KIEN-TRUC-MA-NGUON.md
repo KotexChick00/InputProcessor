@@ -39,7 +39,7 @@ flowchart TB
         T4["test_wx_integration"]
     end
     subgraph Domain["Domain/ (đọc model, camera cũ)"]
-        Model["Model: ImportedScene,<br/>GltfSceneImporter,<br/>AssimpSceneImporter,<br/>ModelNodeBuilder,<br/>NodeTreeReader,<br/>GltfSceneExporter"]
+        Model["Model: ImportedScene,<br/>GltfSceneImporter,<br/>AssimpSceneImporter,<br/>ModelNodeBuilder,<br/>NodeTreeReader,<br/>GltfSceneExporter,<br/>StlSceneImporter,<br/>StlSceneExporter"]
         Cam["Camera: OrbitCamera,<br/>InputMap"]
     end
     subgraph Core["Core/ (thư viện engine, namespace CoreEngine)"]
@@ -91,6 +91,9 @@ Ba nguyên tắc dựng nên toàn bộ thiết kế:
 | `Core/Logger/`, `Core/Time/`, `Core/UI/` | log (spdlog), thời gian, ImGui | `CoreEngine` |
 | `Domain/Model/` | `ImportedScene`, `ModelNodeBuilder` (→ cây `Node`), `NodeTreeReader` (chiều ngược lại), `AnimationTrackReader`, importer; `RenderModel`, `AdsMaterial` (đường cũ) | `Model` |
 | `Domain/Model/Formats/Gltf/` | đọc và ghi glTF/GLB không qua Assimp: `GltfReader` (file → `GltfDocument`), `GltfAccessorReader`, `GltfMeshReader`, `GltfAnimationReader`, `GltfSceneImporter` (→ `ImportedScene`); `GltfSceneExporter` (`ImportedScene` →), `GltfImageFile`, `GltfWriter` (`GltfDocument` → file); `GltfUri`, `GltfError` | `Model` |
+| `Domain/Model/Formats/Stl/` | đọc và ghi STL không qua Assimp: `StlReader` (byte → `StlDocument`), `StlSceneImporter` (→ `ImportedScene`); `StlSceneExporter` (`ImportedScene` →), `StlWriter` (`StlDocument` → byte); `StlError` | `Model` |
+| `Domain/Model/Formats/PendingFiles` | ghi file qua tên tạm rồi mới thay file cũ, exporter glTF và STL dùng chung | `Model` |
+| `Domain/Model/Exporters/` | `SceneExporterFactory`: chọn exporter theo đuôi file | `Model` |
 | `Domain/Model/Fallback/Assimp/` | fallback cho định dạng engine không tự đọc: `AssimpSceneImporter` cùng các bộ đọc vật liệu, skin, animation, camera của nó; `AssimpModelImporter` (đường cũ) | `Model` |
 | `Domain/Camera/` | `OrbitCamera` + máy trạng thái, `FreeCamera` (thư viện cũ) | `Domain::Camera` |
 | `Editor/` | `EditorApplication`, `main.cpp` | `Editor` |
@@ -635,6 +638,8 @@ Ai dùng gì: `ComponentContainer<T>` và `OpenglResourceManager` dùng `MemoryC
 flowchart LR
     F["file model"] --> FA{"SceneImporterFactory<br/>theo đuôi file"}
     FA -- ".gltf .glb" --> GI["GltfSceneImporter"]
+    FA -- ".stl" --> TI["StlSceneImporter"]
+    TI --> IS
     FA -- ".fbx .obj .dae ..." --> SI["Assimp → aiScene →<br/>AssimpSceneImporter"]
     GI --> IS["ImportedScene<br/>ImportedNode: TRS cục bộ,<br/>ImportedMesh, ImportedLight"]
     SI --> IS
@@ -644,7 +649,7 @@ flowchart LR
     TEX -. "texture mượn" .-> SI
 ```
 
-Hai importer cùng cài đặt `ISceneImporter`; nơi cần đọc một file (`Editor/Scene/ModelImport`) hỏi `SceneImporterFactory`, không gọi thẳng một importer.
+Các importer cùng cài đặt `ISceneImporter`; nơi cần đọc một file (`Editor/Scene/ModelImport`) hỏi `SceneImporterFactory`, không gọi thẳng một importer.
 
 `AssimpSceneImporter` (mới) khác `AssimpModelImporter` (cũ): giữ **cây node** với transform cục bộ, trong khi bản cũ nướng transform vào đỉnh và trả `RenderModel`. Nó không đọc morph target, đèn ambient và area, camera của file 3DS, điểm và đường, map độ trong suốt và gồ ghề (bump, kể cả `bump_map` của 3ds Max), map specular của vật liệu PBR, bộ UV thứ hai và phép biến đổi UV; mỗi phần như vậy có trong file, cũng như ảnh không đọc được, có một mục trong `ImportedScene::Warnings`, như importer glTF.
 
@@ -721,6 +726,12 @@ flowchart LR
 - **Cường độ đèn** nằm riêng ở `ImportedLight::Intensity`. Assimp thì nhân sẵn vào `Color`.
 - `ImportedScene::Textures` ghi nguồn, byte gốc của ảnh nhúng và cách lấy mẫu của mỗi texture, đủ để xuất lại. Cả hai importer đều điền.
 - **Ảnh ngoài luôn đi qua `CreateTexture`**, kèm không gian màu và cách lấy mẫu: resource manager giữ một texture cho mỗi bộ ba đó, nên importer không tự đọc file và không đổi cách lấy mẫu của texture mà Editor đang dùng. Đường dẫn là UTF-8; `OpenglTexture.cpp` bật `STBI_WINDOWS_UTF8` để `ảnh gỗ.png` mở được cả khi bảng mã của máy không phải UTF-8.
+
+### STL
+
+`StlReader` nhận cả ASCII lẫn binary: file có cỡ đúng `84 + 50 × số tam giác` là binary, kể cả khi header bắt đầu bằng `solid`. `StlSceneImporter` cho mỗi tam giác ba đỉnh riêng, một solid thành một node, nhiều solid thành một node gốc và các node con. Màu theo tam giác (VisCAM/SolidView, Materialise `COLOR=`) thành vertex color. File STL không ghi đơn vị nên số trong file được coi là mét, trừ file do engine ghi: header của nó nói đơn vị và trục lên, và importer đổi ngược lại.
+
+`StlSceneExporter` gộp mọi mesh đang hiện theo toạ độ cảnh (mesh có skin ở tư thế hiện tại), tính facet normal từ ba đỉnh, đảo thứ tự đỉnh khi ma trận lật hình, và ghi binary. Vật liệu, màu, đèn, camera, animation và cây node không vào được STL; `ISceneExporter::FindDropped` nêu từng thứ. Không có mesh đang hiện, đỉnh không hữu hạn hoặc không ghi được file thì `ExportScene` trả `false` và file cũ còn nguyên.
 
 ### Exporter glTF
 
@@ -899,9 +910,9 @@ Texture của material do importer tự tạo qua resource manager, còn `Textur
 
 ### Xuất cảnh (Ctrl+E)
 
-File > Export Scene gọi `EditorApplication::ExportScene` → `ModelExport::Save`: `NodeTreeReader` đọc cây dưới `mSceneRoot`, hỏi `TextureLibrary` (`GetPath`, `GetOrigin`) nguồn của từng texture, rồi `GltfSceneExporter` ghi file (xem [mục 10](#10-domain-nhập-và-xuất-model)). Camera, gizmo và lưới của Editor nằm ngoài cây nên không bị xuất. File > Export Selected Node (`ExportSelected`) đi cùng đường, nhưng đưa cho `ModelExport::Save` node đang chọn thay cho gốc của cảnh. Ambient, tone mapping và cấu hình bóng là của cả cảnh, không thuộc Node nào, nên cũng không được ghi.
+File > Export Scene gọi `EditorApplication::ExportScene` → `ModelExport::Save`: `NodeTreeReader` đọc cây dưới `mSceneRoot`, hỏi `TextureLibrary` (`GetPath`, `GetOrigin`) nguồn của từng texture, rồi exporter mà `SceneExporterFactory` chọn theo đuôi file (`GltfSceneExporter` hoặc `StlSceneExporter`) ghi file (xem [mục 10](#10-domain-nhập-và-xuất-model)). Camera, gizmo và lưới của Editor nằm ngoài cây nên không bị xuất. File > Export Selected Node (`ExportSelected`) đi cùng đường, nhưng đưa cho `ModelExport::Save` node đang chọn thay cho gốc của cảnh. Ambient, tone mapping và cấu hình bóng là của cả cảnh, không thuộc Node nào, nên cũng không được ghi.
 
-Gõ tên không có đuôi `.glb` hay `.gltf` thì đuôi của bộ lọc đang chọn được thêm vào. Có phần không xuất được thì thanh trạng thái thêm `N warnings (see the log)`.
+Gõ tên không có đuôi `.glb`, `.gltf` hay `.stl` thì đuôi của bộ lọc đang chọn được thêm vào. STL có hai bộ lọc: cho in 3D (mm, Z lên) và theo engine (m, Y lên). Có phần không xuất được thì thanh trạng thái thêm `N warnings (see the log)`.
 
 ### Điều khiển trong viewport
 
@@ -936,13 +947,13 @@ Cột phải của `AnimatorPanel` hiện thứ đang chọn trên đồ thị; 
 
 Test **không dùng framework**: mỗi bộ có một `main()` gọi các hàm `TestXxx()` bằng `assert` (`NDEBUG` bị tắt cưỡng bức). Có bộ lọc theo tên: `test_engine_logic.exe <Tên>`.
 
-`tests/test_engine_logic.cpp` chỉ có `main()`; các test nằm trong `tests/engine_logic/`, mỗi file một chủ đề (`CameraAndInputTests`, `MaterialTests`, `SceneImportTests`, `SceneImportMaterialTests`, `NormalMapTests`, `GltfFileTests`, `GltfImportTests`, `GltfMaterialTests`, `GltfSkinTests`, `GltfExportTests`, `NodeTreeTests`, `AssimpCameraTests`, `AssimpAnimationTests`, `AssimpSkinTests`, `AssimpPbrTests`) và có danh sách test của nó ở cuối file. Phần dùng chung ở `TestHelpers.hpp`, `TestResources.hpp` (resource manager giả) và `GltfTestFiles.hpp` (dựng file glTF trong bộ nhớ). `tests/test_wx_integration.cpp` chạy lần lượt các ứng dụng trong `tests/wx_integration/`, mỗi lớp `*Application` một file.
+`tests/test_engine_logic.cpp` chỉ có `main()`; các test nằm trong `tests/engine_logic/`, mỗi file một chủ đề (`CameraAndInputTests`, `MaterialTests`, `SceneImportTests`, `SceneImportMaterialTests`, `NormalMapTests`, `GltfFileTests`, `GltfImportTests`, `GltfMaterialTests`, `GltfSkinTests`, `GltfExportTests`, `NodeTreeTests`, `AssimpCameraTests`, `AssimpAnimationTests`, `AssimpSkinTests`, `AssimpPbrTests`, `StlImportTests`, `StlExportTests`) và có danh sách test của nó ở cuối file. Phần dùng chung ở `TestHelpers.hpp`, `TestResources.hpp` (resource manager giả) `GltfTestFiles.hpp` và `StlTestFiles.hpp` (dựng file glTF, STL trong bộ nhớ). `tests/test_wx_integration.cpp` chạy lần lượt các ứng dụng trong `tests/wx_integration/`, mỗi lớp `*Application` một file.
 
 | Bộ test | Cần cửa sổ/GL? | Bao phủ |
 |---|---|---|
 | `test_core` | không | `EventDispatcher`, Logger, Time, các bộ cấp phát (`Linear/Stack/Pool/MemoryManager/MemoryChunkManager`), input wx (máy trạng thái phím/chuột), vòng lặp `Application` (có renderer/cửa sổ giả), `Node` (kể cả số thế hệ của entity, `Actor` của entity đã hủy), `TransformComponent`, `Script` (kể cả `OnFixedUpdate`), `SystemManager` (kể cả `FixedUpdate`), bố cục cubemap, skybox của Node gốc, cấp ô bóng (`LightBlockShadowSlots`), chia và khớp cascade (`ShadowCascadeSplits`, `ShadowSliceSphere`, `ShadowCascadeFit`, `ShadowDepthRange`), spherical harmonics, bảng BRDF và mặt cubemap từ panorama HDR (`IrradianceSH`, `BrdfLut`, `HdrPanoramaFaces`) |
 | `test_animation` | không | `Core/Systems/Animation`: nội suy, track, clip, thuộc tính, điều kiện, máy trạng thái, chuyển mượt, thứ tự sau `ScriptSystem`, `Stop` trả lại giá trị cũ, đổi đường dẫn của track, chép và so track |
-| `test_engine_logic` | không | camera cũ (`OrbitCamera` và điều khiển), máy trạng thái input wx, nhập model: UV, texture fallback, `alphaMode`, blending, vật liệu PBR và `KHR_materials_unlit` của glTF, wrap mode, `doubleSided`, điểm/đường lẫn trong mesh, alpha màu diffuse của COLLADA, vệt sáng của vật liệu Phong, tangent và normal map, cây node, animation của node, camera, node ẩn, glTF thật; ghi glTF, xuất rồi mở lại (`GltfExport*`), đọc cây `Node` và clip của animator (`NodeTree*`) |
+| `test_engine_logic` | không | camera cũ (`OrbitCamera` và điều khiển), máy trạng thái input wx, nhập model: UV, texture fallback, `alphaMode`, blending, vật liệu PBR và `KHR_materials_unlit` của glTF, wrap mode, `doubleSided`, điểm/đường lẫn trong mesh, alpha màu diffuse của COLLADA, vệt sáng của vật liệu Phong, tangent và normal map, cây node, animation của node, camera, node ẩn, glTF thật; ghi glTF, xuất rồi mở lại (`GltfExport*`), đọc cây `Node` và clip của animator (`NodeTree*`), đọc và ghi STL (`StlImport*`, `StlExport*`) |
 | `test_editor` | không | `MeshPrimitives`, `NodePresets`, `NodeBounds`, `ModelImport` (kể cả texture và nguồn của chúng), `ViewportPicker`, các gizmo, `TextureLibrary` (kể cả `Register`), `FrameStatistics`, `AnimationEditing`, `AnimatorSelection`, `TrackTargets`, lịch sử (`HistoryStack*`, `ComponentRecorders*`, `SceneHistory*`, `ControllerRecord*`), công cụ trên model nhập |
 | `test_wx_integration` | **có** (màn hình + OpenGL 4.1) | wx + GL thật: shader Phong và PBR, texture nhúng, input wx, framebuffer màu và độ sâu, bóng Directional/Point (Hard, PCF, đổi kích thước map), cascade với camera lùi xa, camera trực giao, vật đổ bóng ở xa và bóng kéo qua nhiều cascade (`CascadedShadowApplication`), skybox không lộ cạnh giữa các mặt, ảnh `.hdr` và ánh sáng từ skybox trên vật liệu PBR (`EnvironmentApplication`), MSAA làm mịn cạnh và theo viewport (`MsaaApplication`); Editor với cửa sổ và panel thật (`EditorWindowApplication`: ô Inspector đang gõ dở, xóa node, căn camera vào model lớn; `EditorSceneApplication`: node mới nằm ở gốc, câu hỏi trước khi bỏ cảnh, xem animation không sửa cảnh, Undo và Redo của từng loại thao tác qua cửa sổ thật; các bước cần menu bật lên chỉ chạy trên Windows) |
 
