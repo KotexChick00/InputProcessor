@@ -409,7 +409,7 @@ namespace Editor
         const bool isOnArrow = HitTransition(mMouse, selection); // None when no arrow is there
         if (!isOnArrow && event.AltDown())
         {
-            StartPan(mMouse);
+            StartPan(mMouse, wxMOUSE_BTN_LEFT);
             return;
         }
         Select(selection);
@@ -418,8 +418,7 @@ namespace Editor
     void AnimatorGraphCtrl::OnLeftUp(wxMouseEvent&)
     {
         mDragNode = NoNode;
-        mPanning = false;
-        ReleaseCapture();
+        EndPan(wxMOUSE_BTN_LEFT);
     }
 
     void AnimatorGraphCtrl::OnLeftDoubleClick(wxMouseEvent& event)
@@ -499,12 +498,16 @@ namespace Editor
 
     void AnimatorGraphCtrl::OnMiddleDown(wxMouseEvent& event)
     {
-        StartPan(event.GetPosition());
+        StartPan(event.GetPosition(), wxMOUSE_BTN_MIDDLE);
     }
 
-    void AnimatorGraphCtrl::StartPan(const wxPoint& point)
+    void AnimatorGraphCtrl::StartPan(const wxPoint& point, wxMouseButton button)
     {
-        mPanning = true;
+        if (mPanButton != wxMOUSE_BTN_NONE)
+        {
+            return;
+        }
+        mPanButton = button;
         mPanStart = point - mPan;
         if (!HasCapture())
         {
@@ -512,16 +515,24 @@ namespace Editor
         }
     }
 
+    void AnimatorGraphCtrl::EndPan(wxMouseButton button)
+    {
+        if (mPanButton == button)
+        {
+            mPanButton = wxMOUSE_BTN_NONE;
+        }
+        ReleaseCapture();
+    }
+
     void AnimatorGraphCtrl::OnMiddleUp(wxMouseEvent&)
     {
-        mPanning = false;
-        ReleaseCapture();
+        EndPan(wxMOUSE_BTN_MIDDLE);
     }
 
     void AnimatorGraphCtrl::OnMotion(wxMouseEvent& event)
     {
         mMouse = event.GetPosition();
-        if (mPanning)
+        if (mPanButton != wxMOUSE_BTN_NONE)
         {
             mPan = mMouse - mPanStart;
             Refresh();
@@ -541,12 +552,12 @@ namespace Editor
     void AnimatorGraphCtrl::OnCaptureLost(wxMouseCaptureLostEvent&)
     {
         mDragNode = NoNode;
-        mPanning = false;
+        mPanButton = wxMOUSE_BTN_NONE;
     }
 
     void AnimatorGraphCtrl::ReleaseCapture()
     {
-        if (HasCapture() && mDragNode == NoNode && !mPanning)
+        if (HasCapture() && mDragNode == NoNode && mPanButton == wxMOUSE_BTN_NONE)
         {
             ReleaseMouse();
         }

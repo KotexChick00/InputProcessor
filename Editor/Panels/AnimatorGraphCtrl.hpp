@@ -86,7 +86,8 @@ namespace Editor
         void GetArrow(size_t from, size_t to, wxPoint& start, wxPoint& end) const;
 
         void Select(const AnimatorGraphSelection& selection);
-        void StartPan(const wxPoint& point);
+        void StartPan(const wxPoint& point, wxMouseButton button); // Keeps the pan already going on
+        void EndPan(wxMouseButton button);                         // Only the button that began it ends it
         void CreateState(const wxPoint& point);
         void FinishLink(size_t target);
         void DeleteSelection();
@@ -101,7 +102,7 @@ namespace Editor
         AnimatorGraphLayout mLayout; // Box positions of every controller shown, kept while the Editor runs
 
         wxPoint mPan = wxPoint(0, 0);
-        bool mPanning = false;
+        wxMouseButton mPanButton = wxMOUSE_BTN_NONE; // The one that pans now
         wxPoint mPanStart;
         size_t mDragNode = NoNode;
         wxPoint mDragOffset; // Mouse position minus the dragged box's corner
