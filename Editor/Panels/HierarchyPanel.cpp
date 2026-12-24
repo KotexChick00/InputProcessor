@@ -13,12 +13,14 @@ namespace Editor
         class NodeItemData : public wxTreeItemData
         {
         public:
-            explicit NodeItemData(Node* node)
+            NodeItemData(Node* node, SceneNodeId id)
                 : NodeRef(node)
+                , Id(id)
             {
             }
 
             Node* NodeRef; // Borrowed, may be stale until the next Rebuild
+            SceneNodeId Id;
         };
 
         enum MenuID
@@ -92,16 +94,23 @@ namespace Editor
     {
         mSyncing = true;
         mTree->Freeze();
+        if (mTree->GetRootItem().IsOk())
+        {
+            RememberCollapsed(mTree->GetRootItem());
+        }
         mTree->DeleteAllItems();
         if (mEditor != nullptr && mEditor->GetSceneRoot() != nullptr)
         {
             Node& root = *mEditor->GetSceneRoot();
-            const wxTreeItemId rootItem = mTree->AddRoot(wxString::FromUTF8(root.GetName()), -1, -1, new NodeItemData(&root));
+            const wxTreeItemId rootItem = mTree->AddRoot(
+                wxString::FromUTF8(root.GetName()), -1, -1, new NodeItemData(&root, mEditor->GetNodeId(root))
+            );
             for (const Unique<Node>& child : root.GetChildren())
             {
                 AddItems(rootItem, *child);
             }
             mTree->ExpandAll();
+            CollapseRemembered(rootItem);
         }
         mTree->Thaw();
         mSyncing = false;
@@ -110,10 +119,51 @@ namespace Editor
 
     void HierarchyPanel::AddItems(const wxTreeItemId& parentItem, Node& node)
     {
-        const wxTreeItemId item = mTree->AppendItem(parentItem, wxString::FromUTF8(node.GetName()), -1, -1, new NodeItemData(&node));
+        const wxTreeItemId item = mTree->AppendItem(
+            parentItem, wxString::FromUTF8(node.GetName()), -1, -1, new NodeItemData(&node, mEditor->GetNodeId(node))
+        );
         for (const Unique<Node>& child : node.GetChildren())
         {
             AddItems(item, *child);
+        }
+    }
+
+    void HierarchyPanel::RememberCollapsed(const wxTreeItemId& item)
+    {
+        const auto* data = static_cast<const NodeItemData*>(mTree->GetItemData(item));
+        // A leaf says nothing: a node that lost its children for a moment keeps what the user chose.
+        if (!mTree->ItemHasChildren(item) || data == nullptr)
+        {
+            return;
+        }
+        if (mTree->IsExpanded(item))
+        {
+            mCollapsed.erase(data->Id);
+        }
+        else
+        {
+            mCollapsed.insert(data->Id);
+        }
+        wxTreeItemIdValue cookie;
+        for (wxTreeItemId child = mTree->GetFirstChild(item, cookie); child.IsOk();
+             child = mTree->GetNextChild(item, cookie))
+        {
+            RememberCollapsed(child);
+        }
+    }
+
+    void HierarchyPanel::CollapseRemembered(const wxTreeItemId& item)
+    {
+        wxTreeItemIdValue cookie;
+        for (wxTreeItemId child = mTree->GetFirstChild(item, cookie); child.IsOk();
+             child = mTree->GetNextChild(item, cookie))
+        {
+            CollapseRemembered(child);
+        }
+        const auto* data = static_cast<const NodeItemData*>(mTree->GetItemData(item));
+        if (data != nullptr && mCollapsed.contains(data->Id))
+        {
+            mTree->Collapse(item);
         }
     }
 

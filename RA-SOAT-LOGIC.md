@@ -1,6 +1,6 @@
 # Rà soát logic nghiệp vụ
 
-Ngày 2026-12-23, ở commit `d7a66dc`. Phạm vi: đọc hết mã của `Core/`, `Domain/`, `Editor/` và `main.cpp`; không gồm `tests/`, `examples/` và thư viện ngoài. Đợt này chỉ ghi lại phát hiện. Sau đó hai mươi lăm lỗi đã được sửa, mỗi lỗi kèm test: năm lỗi ở mục "Sửa trước", rồi N2, N3, N4, rồi L7 và L8, rồi L6, L14, T6, T2, T3, T4 và N8, rồi T5, rồi L4, rồi N7, rồi L9, rồi L11, rồi L10, rồi N6, rồi T8, rồi T7; phần mô tả bên dưới, số dòng và số liệu vẫn là của commit trên.
+Ngày 2026-12-23, ở commit `d7a66dc`. Phạm vi: đọc hết mã của `Core/`, `Domain/`, `Editor/` và `main.cpp`; không gồm `tests/`, `examples/` và thư viện ngoài. Đợt này chỉ ghi lại phát hiện. Sau đó hai mươi lăm lỗi đã được sửa, mỗi lỗi kèm test: năm lỗi ở mục "Sửa trước", rồi N2, N3, N4, rồi L7 và L8, rồi L6, L14, T6, T2, T3, T4 và N8, rồi T5, rồi L4, rồi N7, rồi L9, rồi L11, rồi L10, rồi N6, rồi T8, rồi T7, rồi N9; phần mô tả bên dưới, số dòng và số liệu vẫn là của commit trên.
 
 - **T**: trái lý thuyết đồ họa hoặc animation.
 - **N**: trái với cách đa số người dùng làm, hoặc với các phần mềm quen thuộc như Unity và Blender.
@@ -66,7 +66,7 @@ Lúc rà soát Editor chưa có undo, nên L1, L2, N1 và N3 đều không lấy
 | N6 | Vừa | (đã sửa) Tắt ngọn đèn duy nhất thì cảnh sáng lên | Chạy |
 | N7 | Vừa | (đã sửa) Camera ở trong phòng thì không chọn được đồ vật bên trong | Chạy |
 | N8 | Vừa | (đã sửa) Gõ góc Y = 120, chọn lại node thì thấy 180, 60, 180 | Chạy |
-| N9 | Vừa | Nhánh đã thu gọn trong Hierarchy tự bung ra | Chạy |
+| N9 | Vừa | (đã sửa) Nhánh đã thu gọn trong Hierarchy tự bung ra | Chạy |
 | N10 | Vừa | Không xem được qua node Camera | Đọc |
 | N11 | Thấp | New Scene giữ ánh sáng và phơi sáng của cảnh cũ | Chạy |
 | N12 | Thấp | Shift phải được báo là Shift trái | Chạy |
@@ -74,7 +74,7 @@ Lúc rà soát Editor chưa có undo, nên L1, L2, N1 và N3 đều không lấy
 | N14 | Thấp | Các điểm nhỏ khác trong Editor | Đọc |
 | N15 | Thấp | Kéo chuột xoay camera của `DomainDemo` ngược chiều với Editor | Đọc |
 
-Tổng: 46 mục, gồm 9 Cao, 21 Vừa, 16 Thấp. Đã sửa cả 9 mục Cao, 16 mục Vừa và 1 mục Thấp; còn 20 mục: 5 Vừa, 15 Thấp.
+Tổng: 46 mục, gồm 9 Cao, 21 Vừa, 16 Thấp. Đã sửa cả 9 mục Cao, 17 mục Vừa và 1 mục Thấp; còn 19 mục: 4 Vừa, 15 Thấp.
 
 ## L. Dễ gây lỗi
 
@@ -346,6 +346,7 @@ Tổng: 46 mục, gồm 9 Cao, 21 Vừa, 16 Thấp. Đã sửa cả 9 mục Cao,
 - **Đã thử:** thu gọn một nhánh rồi đổi tên một node khác: nhánh đó bung ra. Model nhiều node thì phải thu gọn lại sau mỗi thao tác.
 - **Dẫn chứng:** `Editor/Panels/HierarchyPanel.cpp:95` và `:104` xóa cả cây rồi gọi `ExpandAll`.
 - **Hướng sửa:** nhớ các node đang thu gọn và vị trí cuộn, hoặc chỉ cập nhật mục đã đổi.
+- **Đã sửa:** `HierarchyPanel` nhớ các nhánh đã thu gọn theo `SceneNodeId` trước khi dựng lại cây, nên nhánh vẫn đóng sau khi đổi tên, và cả khi Undo tạo lại node đã xóa. Node được chọn nằm trong nhánh đóng thì nhánh mở ra để thấy nó. **Chưa làm** phần nhớ vị trí cuộn. Test: `EditorWindowApplication` (`test_wx_integration`).
 
 ### N10. Không xem được qua node Camera (Vừa)
 

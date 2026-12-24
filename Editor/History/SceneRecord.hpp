@@ -63,6 +63,8 @@ namespace Editor
         void Apply(const SceneChange& change, bool undo, const NodeRemoving& removing);
         // The topmost node the last Apply made again, null when it made none.
         CoreEngine::Node* GetRestoredNode() const;
+        // The id of a node of the scene: the same one after an undo or a redo made the node again.
+        SceneNodeId GetNodeId(const CoreEngine::Node& node) { return mIds.GetId(node); }
 
     private:
         struct KnownNode
