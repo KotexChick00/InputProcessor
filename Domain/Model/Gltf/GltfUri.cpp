@@ -1,5 +1,6 @@
 #include <Model/Gltf/GltfError.hpp>
 #include <Model/Gltf/GltfUri.hpp>
+#include <Model/Utf8Path.hpp>
 
 #include <cstdint>
 #include <system_error>
@@ -80,7 +81,7 @@ namespace Model {
 		}
 		if (text.empty() || text.front() == '/') return std::nullopt;
 		try {
-			return std::filesystem::path(std::u8string(text.begin(), text.end()));
+			return PathFromUtf8(text);
 		}
 		catch (const std::system_error&) {
 			return std::nullopt; // không phải UTF-8

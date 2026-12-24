@@ -1069,7 +1069,20 @@ private:
         field.SelectAll();
         field.WriteText(text);
         field.MarkDirty();
+#ifdef __WXGTK__
+        assert(!field.CanUndo()); // wxTextEntry::Undo isn't implemented there: Edit > Undo takes the typed text back
+#else
         assert(field.CanUndo());
+#endif
+    }
+
+    // wxGTK fields have no undo of their own: the scene takes the typed text and undoes it, and the panel fills the
+    // field again between two frames.
+    void SettleUndoneField()
+    {
+#ifdef __WXGTK__
+        SettlePanels();
+#endif
     }
 
     // The field being typed in takes its own text back.
@@ -1078,6 +1091,7 @@ private:
         auto* name = FindWindow<wxTextCtrl>(FindWindow<Editor::InspectorPanel>(GetFrame()));
         Type(*name, "Box");
         PressUndo();
+        SettleUndoneField();
         assert(name->GetValue() == "Cube" && GetUndoName() == "Create Empty");
 
         Type(*name, "Box");
@@ -1100,13 +1114,20 @@ private:
     void CheckUndoAfterGridField()
     {
         const CoreEngine::Node& cube = *GetSelected();
-        wxTextCtrl& text = EditPositionX();
-        Type(text, "7");
+        wxTextCtrl* text = &EditPositionX();
+        Type(*text, "7");
         PressUndo();
-        assert(text.GetValue() != "7" && GetUndoName() == "Create Empty");
-        Type(text, "7");
+#ifdef __WXGTK__
+        // The scene took the value and undid it, which closed the editor of the field
+        SettlePanels();
+        assert(GetTransform(cube).GetPosition().x == mBefore && GetUndoName() == "Create Empty");
+        text = &EditPositionX();
+#else
+        assert(text->GetValue() != "7" && GetUndoName() == "Create Empty");
+#endif
+        Type(*text, "7");
         assert(GetInspectorField("Position").GetGrid()->CommitChangesFromEditor());
-        assert(IsAt(cube, 7) && wxWindow::FindFocus() == &text);
+        assert(IsAt(cube, 7) && wxWindow::FindFocus() == text);
         PressUndo();
         assert(GetTransform(cube).GetPosition().x == mBefore && GetRedoName() == "Change Transform Position");
     }
@@ -1117,10 +1138,13 @@ private:
         auto* name = FindWindow<wxTextCtrl>(FindWindow<Editor::InspectorPanel>(GetFrame()));
         Type(*name, "Box");
         PressUndo();
+        SettleUndoneField();
         assert(name->GetValue() == "Cube");
         PressRedo();
+        SettleUndoneField();
         assert(name->GetValue() == "Box");
         PressUndo();
+        SettleUndoneField();
         assert(name->GetValue() == "Cube" && GetUndoName() == "Create Empty");
         PressUndo();
         assert(GetUndoName().empty() && GetRedoName() == "Create Empty" && GetSelected()->GetName() == "Cube");
@@ -1529,6 +1553,17 @@ private:
         ShowClipToEdit();
         const CoreEngine::AnimationClip& clip = *GetController().GetClips().front();
         wxSpinCtrlDouble& field = GetLengthField();
+#ifdef __WXGTK__
+        // A native GtkSpinButton, with no text control inside and keys that only GTK reads: send what it would send
+        assert(FindWindow<wxTextCtrl>(&field) == nullptr);
+        field.SetFocus();
+        for (int notch = 1; notch <= 5; ++notch)
+        {
+            field.SetValue(notch * field.GetIncrement());
+            wxSpinDoubleEvent up(wxEVT_SPINCTRLDOUBLE, field.GetId(), field.GetValue());
+            field.ProcessWindowEvent(up);
+        }
+#else
         auto* text = FindWindow<wxTextCtrl>(&field);
         text->SetFocus();
         for (int notch = 1; notch <= 5; ++notch)
@@ -1537,6 +1572,7 @@ private:
             up.m_keyCode = WXK_UP;
             text->ProcessWindowEvent(up);
         }
+#endif
         assert(clip.GetLength() == 0.5f && GetUndoName() == "Set Clip Length");
         PressUndo(); // With the focus still in the field
         assert(clip.GetLength() == 0 && GetUndoName() == "Make Clip");

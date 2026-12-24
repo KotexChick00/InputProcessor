@@ -152,6 +152,14 @@ int main() {
         assert(app.checked);
     }
 #ifdef INPUTPROCESSOR_BUILD_EDITOR
+    #ifdef __WXGTK__
+    // wxWidgets 3.3.3: the static GTK renderer (src/gtk/renderer.cpp) keeps a reference to the generic renderer, which
+    // wxEntryCleanup deletes, so a wxPropertyGrid of a second wxWidgets lifetime reads freed memory. The two Editor
+    // groups share one lifetime there.
+    wxApp::SetInstance(new wxApp());
+    const wxInitializer wxForEditorGroups;
+    assert(wxForEditorGroups.IsOk());
+    #endif
     {
         CoreEngine::ApplicationConfiguration config{1100, 700, "wx editor window check"};
         config.RendererConfig.DepthOptions.Enabled = true;

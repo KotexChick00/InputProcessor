@@ -53,11 +53,7 @@ using Unique = std::unique_ptr<T>;
 #define CORE_ASSERT assert
 
 // Static assert
-#if defined(__clang__) || defined(__GNUC__)
-    #define CORE_STATIC_ASSERT _Static_assert
-#else
-    #define CORE_STATIC_ASSERT static_assert
-#endif
+#define CORE_STATIC_ASSERT static_assert
 
 // Inline
 #if defined(__clang__) || defined(__GNUC__)
