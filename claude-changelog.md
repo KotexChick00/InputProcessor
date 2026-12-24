@@ -16,9 +16,9 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 
 | Luật (xếp theo lần thay đổi gần nhất, mới nhất trên cùng) | Thêm ở | Đổi ở |
 |---|---|---|
-| OBJ: `.obj` đọc bằng `ObjSceneImporter`; reader và writer chỉ biết byte hoặc chữ và `ObjDocument`/`ObjMaterial`; mỗi `o` (không có thì `g`) một node; `map_Bump` ảnh màu là normal map, ảnh xám thì không; 1 đơn vị là 1 m, Y up; exporter chỉ giữ hình khối, tên node và vật liệu, làm sạch tên, nêu thứ bị bỏ qua `FindDropped`; giữ `ObjImport*`, `ObjExport*`, `MetallicRoughness*`, `ModelExport*`, `ModelImport*` đạt (mục "Design principle") | commit này (`c18cb28`) | commit này (`fa78c14`) (chỉ số `vt`, `vn` không trỏ tới đâu không còn làm file bị từ chối) |
+| OBJ: `.obj` đọc bằng `ObjSceneImporter`; reader và writer chỉ biết byte hoặc chữ và `ObjDocument`/`ObjMaterial`; mỗi `o` (không có thì `g`) một node; `map_Bump` ảnh màu là normal map, ảnh xám thì không; 1 đơn vị là 1 m, Y up; exporter chỉ giữ hình khối, tên node và vật liệu, làm sạch tên, nêu thứ bị bỏ qua `FindDropped`; giữ `ObjImport*`, `ObjExport*`, `MetallicRoughness*`, `ModelExport*`, `ModelImport*` đạt (mục "Design principle") | commit này (`c18cb28`) | commit này (`fa78c14`) (chỉ số `vt`, `vn` không trỏ tới đâu không còn làm file bị từ chối), commit này (hash chờ điền) (thêm: byte NUL cuối file, dòng `v` hỏng không từ chối file, tên trong dấu nháy, gộp node và giới hạn entity, `norm` cho normal map xám, báo tangent) |
+| STL: binary khi cỡ đúng `84 + 50n`, đơn vị mét trừ file do engine ghi, exporter nêu thứ bị bỏ qua `FindDropped`; exporter chọn qua `SceneExporterFactory` và ghi qua `PendingFiles`; giữ `StlImport*`, `StlExport*` đạt (mục "Design principle") | commit này (`0f28683`) | commit này (`d76c88e`) (thêm: `HoldsScene`, mesh skin đặt đỉnh theo khớp, không đánh dấu đã lưu), commit này (`d435ea0`) (gộp mesh chuyển sang `MeshFlattener`, dùng chung với PLY), commit này (`c18cb28`) (exporter không giữ cả cảnh gồm thêm OBJ, không nhận `MeshExportOptions`), commit này (hash chờ điền) (thêm: `GetCompanionNames`, Editor hỏi trước khi ghi đè file đi kèm) |
 | glTF/GLB đọc bằng `GltfSceneImporter`, định dạng khác bằng Assimp; chọn qua `SceneImporterFactory`; giữ `Gltf*` đạt (mục "Design principle") | commit này (`9471549`) | commit này (`19c9264`) (nêu rõ thứ gì có cảnh báo), commit này (`6c8106e`) (animation của node, camera và scene được chọn không còn bị bỏ), commit này (`0a9c9c1`) (vật liệu glTF giữ đủ metallic, roughness, occlusion, emissive; chỉ file dùng Phong mới bỏ occlusion và emissive), commit này (`5ba8329`) (importer Assimp cũng ghi `Warnings`), commit này (`6020a0d`) (map độ trong suốt, gồ ghề, phát sáng mà importer Assimp bỏ cũng có cảnh báo), commit này (`074f84a`) (thêm: màu phát sáng cũng có cảnh báo), commit này (`600a5f5`) (skin không còn bị bỏ; chỉ phần skin không đọc được mới cảnh báo), commit này (`f5ab05c`) (thêm: skin có inverse bind matrix không affine cũng bị bỏ kèm cảnh báo), commit này (`eae1b63`) (importer Assimp đọc camera, animation, skin và emissive; map emissive của specular-glossiness được đọc), commit này (`0f28683`) (thêm: `.stl` đọc bằng `StlSceneImporter`; file importer của engine từ chối không thử lại bằng Assimp), commit này (`d435ea0`) (thêm: `.ply` đọc bằng `PlySceneImporter`), commit này (`c18cb28`) (thêm: `.obj` đọc bằng `ObjSceneImporter`) |
-| STL: binary khi cỡ đúng `84 + 50n`, đơn vị mét trừ file do engine ghi, exporter nêu thứ bị bỏ qua `FindDropped`; exporter chọn qua `SceneExporterFactory` và ghi qua `PendingFiles`; giữ `StlImport*`, `StlExport*` đạt (mục "Design principle") | commit này (`0f28683`) | commit này (`d76c88e`) (thêm: `HoldsScene`, mesh skin đặt đỉnh theo khớp, không đánh dấu đã lưu), commit này (`d435ea0`) (gộp mesh chuyển sang `MeshFlattener`, dùng chung với PLY), commit này (`c18cb28`) (exporter không giữ cả cảnh gồm thêm OBJ, không nhận `MeshExportOptions`) |
 | Skinning: `Skin` dùng chung, `SkinPose` là nguồn vị trí duy nhất của mesh skin, location 5/6, `JointBlock` binding 1, 256 khớp; giữ `SkinPose*`, `GltfImportSkin*`, `GltfExportSkin`, `ViewportPickerSkinned`, `SelectionBoundsSkinned`, `ModelImportSkin`, `SceneHistorySkin`, `SkinningApplication` đạt (mục "Design principle") | commit này (`600a5f5`) | commit này (`eae1b63`) (không còn chỉ cho glTF; giữ thêm `SceneImportSkin*`), commit này (`d76c88e`) (thêm: định dạng chỉ giữ hình khối ghi mesh theo khớp), commit này (`c18cb28`) (nêu STL, PLY, OBJ ghi mesh theo khớp) |
 | Màu của vật liệu: Phong tính trên màu đã mã hóa, PBR tính tuyến tính rồi mã hóa ở cuối shader; texture mang không gian màu; cả hai không chia cho π (mục "Design principle") | commit này (`0a9c9c1`) | commit này (`5ba8329`) (thêm: cách lấy mẫu cũng thuộc khóa của cache texture, importer đưa nó vào `CreateTexture`), commit này (`eae1b63`) (thêm: ngoại lệ ghép map metallic và roughness, tối đa 16384 pixel), commit này (`c18cb28`) (ngoại lệ tự đọc ảnh gồm thêm `ObjSceneImporter`, cả map bump; packer ở `Formats/` và tách được ảnh ghép) |
 | PBR đứng cạnh Phong: vật liệu glTF là `PbrMaterialData`, định dạng khác là PBR khi file có metallic hoặc map metalness/roughness, còn lại và vật liệu tạo trong Editor là `PhongMaterialData`; hai shader dùng chung GLSL về đèn, bóng, normal map (mục "Design principle") | commit này (`0a9c9c1`) | commit này (`5ba8329`) (`Shading` là variant, trường chung ở `BaseLitMaterialData`), commit này (`eae1b63`) (định dạng khác là PBR khi có metallic hoặc map metalness/roughness; emissive nằm riêng ở mỗi loại; giữ thêm `SceneImportPbr*`, `MetallicRoughnessPack`), commit này (`c18cb28`) (thêm: OBJ là PBR khi có `Pm`, `map_Pm` hoặc `map_Pr`) |
@@ -77,6 +77,30 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 | Editor chỉ chạm hệ thống ở `TextureLibrary` (sau đó thêm `GridGizmo`) | `58d28d1` (AnTruong204) | `013afc2` (ghi rõ `ImportModel` đi qua `TextureLibrary`) |
 | Chỉ Editor (tool) được dùng `SystemManager::GetSystem<T>()` | `ba81bb0` | `013afc2` (giới hạn vào đúng hai chỗ) |
 | Phân tầng `Core/` ← `Domain/` ← `Editor/` | `ba81bb0` (khi đó chỉ có `Core/`, `Domain/`, Editor là tool trên `Core/`) | `013afc2`, commit này (`9471549`) (Editor được dùng `Domain/` ở thêm một chỗ: `ModelExport`; header chung cũng không được chứa RapidJSON) |
+
+---
+
+## commit này (hash chờ điền): sửa các lỗi nhỏ của OBJ, hỏi trước khi ghi đè file đi kèm
+
+Loại: **đổi luật** (mục "Design principle": "OBJ", "Exporters"). Luật gốc: "OBJ" `c18cb28`, "Exporters" `0f28683`.
+
+Commit code đi kèm (làm trước): `eece1e9`, `16e4e61`.
+
+| | Trước (`fa78c14`) | Sau (commit này (hash chờ điền)) |
+|---|---|---|
+| Byte NUL ở cuối file | file bị từ chối | được bỏ qua; byte NUL chỗ khác vẫn từ chối |
+| Dòng `v` thiếu số hoặc có chữ | file bị từ chối | giữ chỗ là đỉnh không hữu hạn, có cảnh báo, mặt dùng nó bị bỏ (`vt`, `vn` không đổi) |
+| `+-1` làm chỉ số | được đọc như một số | không phải số nguyên, file bị từ chối |
+| File chỉ có mặt dưới ba đỉnh | chưa nói (mã từ chối) | mở như file không có mặt |
+| Cảnh quá `maxEntities` | chưa nói | gộp một node; vẫn quá thì từ chối |
+| `vn` bằng 0 hay không hữu hạn | chưa nói (thay im lặng) | thay, một cảnh báo |
+| Tên trong dấu nháy kép | chưa nói (không tìm thấy) | tìm không nháy khi không có file đúng tên đã ghi |
+| `Ns` từ 0 trở xuống, `Tr` khi đã có `d` | chưa nói | nêu là bỏ im lặng |
+| Ghi normal map là ảnh xám | chưa nói (`map_Bump`, mở lại bị bỏ) | `norm` |
+| Tangent của mesh có normal map khi ghi OBJ | chưa nói (không cảnh báo) | `FindDropped` nêu |
+| File, thư mục ghi cạnh file được chọn | chưa nói | exporter nêu ở `GetCompanionNames`; Editor hỏi trước khi ghi đè thứ đã có khi file được chọn là file mới hoặc tên không theo tên nó; giữ thêm `*ExportCompanionNames`, `ModelExportReplaced` |
+
+Đối chiếu: "Model importers" (file bị importer của engine từ chối không thử lại bằng Assimp), "glTF export" và luật Editor về lịch sử không đổi.
 
 ---
 
