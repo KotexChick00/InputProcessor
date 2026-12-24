@@ -7,9 +7,13 @@
 #include <assimp/scene.h>
 #include <glm/gtc/constants.hpp>
 #include <algorithm>
+#include <cstdint>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
+#include <initializer_list>
 #include <iostream>
+#include <string>
 #include <vector>
 
 namespace
@@ -232,6 +236,52 @@ Connections:  { C: "OO",200,0
         std::cout << "  -> Scaled root PASS!\n";
     }
 
+    // Một chunk của file 3DS: mã 2 byte, độ dài cả chunk 4 byte, rồi nội dung (little-endian).
+    std::string Chunk(std::uint16_t id, const std::string& body)
+    {
+        const auto length = static_cast<std::uint32_t>(body.size() + 6);
+        std::string chunk(reinterpret_cast<const char*>(&id), sizeof(id));
+        chunk.append(reinterpret_cast<const char*>(&length), sizeof(length));
+        return chunk + body;
+    }
+
+    template <typename T>
+    std::string Raw(std::initializer_list<T> values)
+    {
+        return {reinterpret_cast<const char*>(values.begin()), values.size() * sizeof(T)};
+    }
+
+    // Assimp đưa vị trí camera của 3DS vào cả node lẫn mPosition, và mặt cắt gần là 0 khi file không ghi: không đọc
+    // camera nào của định dạng này.
+    void TestSceneImportCamera3ds()
+    {
+        std::cout << "[RUN] Refusing the cameras of a 3DS file...\n";
+        const std::string mesh = Chunk(
+            0x4100,
+            Chunk(0x4110, Raw<std::uint16_t>({3}) + Raw<float>({0, 0, 0, 1, 0, 0, 0, 1, 0})) +
+                Chunk(0x4120, Raw<std::uint16_t>({1, 0, 1, 2, 0}))
+        );
+        // Vị trí, điểm nhìn, góc nghiêng, tiêu cự; chunk 0x4720 là hai mặt cắt.
+        const std::string view = Raw<float>({0, 0, 5, 0, 0, 0, 0, 35});
+        const std::string objects = Chunk(0x4000, std::string("tri") + '\0' + mesh) +
+            Chunk(0x4000, std::string("bare") + '\0' + Chunk(0x4700, view)) +
+            Chunk(0x4000, std::string("ranged") + '\0' + Chunk(0x4700, view + Chunk(0x4720, Raw<float>({1, 100}))));
+        const auto root = WriteModelFiles("ip_assimp_camera_3ds", {});
+        {
+            const std::string file = Chunk(0x4D4D, Chunk(0x3D3D, objects));
+            std::ofstream stream(root / "cam.3ds", std::ios::binary);
+            stream.write(file.data(), static_cast<std::streamsize>(file.size()));
+        }
+        const auto scene = Model::AssimpSceneImporter(nullptr).ImportScene((root / "cam.3ds").string().c_str(), 1000);
+        std::filesystem::remove_all(root);
+        assert(scene && scene->CountMeshes() == 1);
+        assert(std::ranges::none_of(scene->Nodes, [](const Model::ImportedNode& node) { return !!node.Camera; }));
+        assert(HasWarning(*scene, "camera 'bare' is not read: the cameras of a 3DS file are not read"));
+        assert(HasWarning(*scene, "camera 'ranged' is not read: the cameras of a 3DS file are not read"));
+        assert(!HasWarning(*scene, "can't be drawn"));
+        std::cout << "  -> 3DS cameras PASS!\n";
+    }
+
     void TestSceneImportCameraFlattened()
     {
         std::cout << "[RUN] Cameras of a model merged into one node...\n";
@@ -250,6 +300,7 @@ std::vector<TestCase> GetAssimpCameraTests()
         {"SceneImportCameraFbx", TestSceneImportCameraFbx},
         {"SceneImportCameraCases", TestSceneImportCameraCases},
         {"SceneImportCameraRootScale", TestSceneImportCameraRootScale},
+        {"SceneImportCamera3ds", TestSceneImportCamera3ds},
         {"SceneImportCameraFlattened", TestSceneImportCameraFlattened},
     };
 }

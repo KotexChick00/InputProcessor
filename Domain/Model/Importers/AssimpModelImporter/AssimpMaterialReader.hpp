@@ -9,9 +9,9 @@
 #include <tuple>
 
 namespace Model {
-	// Vật liệu là metallic-roughness, đọc thành ImportedPbr: file có hệ số metallic, map metalness hoặc map roughness. Chỉ
-	// hệ số roughness thì không tính, vì Assimp tự suy nó từ ShininessExponent của FBX. isFbx: map ReflectionFactor của
-	// FBX, mà Assimp xếp vào ô metalness, không tính.
+	// Vật liệu là metallic-roughness, đọc thành ImportedPbr: file có hệ số metallic, map metalness hoặc map roughness (kể
+	// cả "specularRoughness" của Maya). Chỉ hệ số roughness thì không tính, vì Assimp tự suy nó từ ShininessExponent của
+	// FBX. isFbx: map ReflectionFactor của FBX, mà Assimp xếp vào ô metalness, không tính.
 	bool IsMetallicRoughness(const aiMaterial& material, bool isFbx);
 
 	// Đọc vật liệu và texture của các mesh Assimp trong một scene. Mỗi lần đọc file dùng một reader.
@@ -46,7 +46,7 @@ namespace Model {
 		ImportedPbr ReadPbr(const aiMesh& mesh);
 		// Đặt MetallicRoughnessTexture, và 1 vào hệ số mà một map thay.
 		void ReadMetallicRoughness(const aiMesh& mesh, ImportedPbr& pbr);
-		// Map emissive nằm ở ô EMISSIVE, vật liệu PBR của Maya và 3ds Max thì ở EMISSION_COLOR.
+		// Map emissive nằm ở ô EMISSIVE, vật liệu PBR của Maya và 3ds Max thì ở EMISSION_COLOR. nullptr khi bị tắt.
 		CoreEngine::ITexture* LoadEmissiveTexture(const aiMesh& mesh, CoreEngine::TextureColorSpace colorSpace);
 		// nullopt khi vật liệu không có map này, hoặc không nạp được nó (đã cảnh báo).
 		std::optional<Map> FindMap(const aiMesh& mesh, aiTextureType type);

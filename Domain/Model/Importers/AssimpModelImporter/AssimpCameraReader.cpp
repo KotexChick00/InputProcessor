@@ -62,9 +62,16 @@ namespace Model {
 		const bool isFbx = IsFbx(scene);
 		const float positionUnit = isFbx ? FbxMetersPerUnit(scene) : 1.0f;
 		const float clipUnit = isFbx ? positionUnit : ColladaMetersPerUnit(scene);
+		// Assimp đưa vị trí camera của 3DS vào cả node lẫn mPosition (ra xa gấp đôi), và mặt cắt gần là 0 khi file
+		// không ghi: không đọc camera nào của định dạng này.
+		const bool is3ds = IsSourceFormat(scene, "Discreet 3DS");
 		for (unsigned int i = 0; i < scene.mNumCameras; i++) {
 			const aiCamera& source = *scene.mCameras[i];
 			const std::string name = source.mName.C_Str();
+			if (is3ds) {
+				result.Warn(std::format("camera '{}' is not read: the cameras of a 3DS file are not read", name));
+				continue;
+			}
 			const std::optional<int> found = LookUpNode(nodes, name, result);
 			if (!found) {
 				result.Warn(std::format("camera '{}' is not on any node and is not read", name));

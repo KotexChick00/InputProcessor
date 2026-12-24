@@ -65,27 +65,56 @@ namespace Model {
 			return intensity;
 		}
 
+		// Vật liệu của file có khoá "$raw." mang tên này: thuộc tính mà Assimp không tự đọc.
+		bool HasRawProperty(const aiMaterial& material, const char* key) {
+			aiString value;
+			return material.Get(key, aiTextureType_UNKNOWN, 0, value) == AI_SUCCESS;
+		}
+
+		// true: vật liệu Stingray của Maya tắt một map ("use_*_map" = 0) dù vẫn có ảnh nối vào.
+		bool IsSwitchedOff(const aiMaterial& material, const char* key, unsigned int type, unsigned int index) {
+			float use = 1.0f;
+			return material.Get(key, type, index, use) == AI_SUCCESS && use == 0.0f;
+		}
+
+		// Ô chứa map roughness của mặt. Standard Surface của Maya để nó ở ô riêng, còn "diffuseRoughness" của nó, mà
+		// Assimp xếp vào DIFFUSE_ROUGHNESS, là đại lượng khác.
+		aiTextureType RoughnessMapType(const aiMaterial& material) {
+			return material.GetTextureCount(aiTextureType_MAYA_SPECULAR_ROUGHNESS) > 0
+				? aiTextureType_MAYA_SPECULAR_ROUGHNESS
+				: aiTextureType_DIFFUSE_ROUGHNESS;
+		}
+
+		// "bump_map" của 3ds Max, mà Assimp xếp chung ô với normal map, có thể là bản đồ độ cao. "norm_map" ghi đè nó.
+		bool HasMaxBumpMap(const aiMaterial& material) {
+			return HasRawProperty(material, "$raw.3dsMax|Parameters|bump_map|file")
+				&& !HasRawProperty(material, "$raw.3dsMax|main|norm_map|file");
+		}
+
+		// Ô chứa normal map: NORMALS, còn vật liệu PBR của Maya và 3ds Max thì NORMAL_CAMERA.
+		aiTextureType NormalMapType(const aiMaterial& material) {
+			if (material.GetTextureCount(aiTextureType_NORMALS) > 0 || HasMaxBumpMap(material))
+				return aiTextureType_NORMALS;
+			return aiTextureType_NORMAL_CAMERA;
+		}
+
 		// Map metalness của vật liệu. Trong FBX, Assimp còn xếp vào ô đó map ReflectionFactor của vật liệu Phong cũ: map đó
 		// không tính. Không so đường dẫn: ảnh nhúng có hai đường dẫn khác nhau ở hai khoá. Thay vào đó xem file có một trong các
 		// thuộc tính metalness thật không.
 		bool HasMetalnessMap(const aiMaterial& material, bool isFbx) {
 			if (material.GetTextureCount(aiTextureType_METALNESS) == 0) return false;
 			if (!isFbx) return true;
-			const auto hasProperty = [&material](const char* key) {
-				aiString path;
-				return material.Get(key, aiTextureType_UNKNOWN, 0, path) == AI_SUCCESS;
-			};
 			for (const char* key : {
 					 "$raw.Maya|metalness|file",
 					 "$raw.Maya|TEX_metallic_map|file",
 					 "$raw.3dsMax|Parameters|metalness_map|file",
 					 "$raw.3dsMax|main|metalness_map|file",
 				 }) {
-				if (hasProperty(key)) return true;
+				if (HasRawProperty(material, key)) return true;
 			}
 			// ReflectionFactor là LayeredTexture thì không có khoá $raw, chỉ có cách trộn của các lớp.
 			int operation = 0;
-			return !hasProperty("$raw.ReflectionFactor|file")
+			return !HasRawProperty(material, "$raw.ReflectionFactor|file")
 				&& material.Get(_AI_MATKEY_TEXOP_BASE, aiTextureType_METALNESS, 0, operation) != AI_SUCCESS;
 		}
 
@@ -123,7 +152,7 @@ namespace Model {
 	bool IsMetallicRoughness(const aiMaterial& material, bool isFbx) {
 		float factor = 0.0f;
 		return material.Get(AI_MATKEY_METALLIC_FACTOR, factor) == AI_SUCCESS || HasMetalnessMap(material, isFbx)
-			|| material.GetTextureCount(aiTextureType_DIFFUSE_ROUGHNESS) > 0;
+			|| material.GetTextureCount(RoughnessMapType(material)) > 0;
 	}
 
 	AssimpMaterialReader::AssimpMaterialReader(
@@ -168,11 +197,14 @@ namespace Model {
 		const bool isPbr = IsMetallicRoughness(*material, IsFbx(mScene));
 		// PBR chiếu sáng màu tuyến tính nên ảnh màu của nó là sRGB; Phong chiếu sáng màu đã mã hóa gamma.
 		const auto colorSpace = isPbr ? CoreEngine::TextureColorSpace::Srgb : CoreEngine::TextureColorSpace::Linear;
-		result.BaseColorTexture = LoadTexture(mesh, aiTextureType_BASE_COLOR, colorSpace);
+		if (!IsSwitchedOff(*material, AI_MATKEY_USE_COLOR_MAP))
+			result.BaseColorTexture = LoadTexture(mesh, aiTextureType_BASE_COLOR, colorSpace);
 		if (!result.BaseColorTexture) result.BaseColorTexture = LoadTexture(mesh, aiTextureType_DIFFUSE, colorSpace);
 		if (isPbr) result.Shading = ReadPbr(mesh);
 		else result.Shading = ReadPhong(mesh);
-		result.NormalTexture = LoadTexture(mesh, aiTextureType_NORMALS, CoreEngine::TextureColorSpace::Linear);
+		// Công tắc của normal map không có khoá riêng của Assimp.
+		if (!IsSwitchedOff(*material, "$raw.Maya|use_normal_map", aiTextureType_NONE, 0))
+			result.NormalTexture = LoadTexture(mesh, NormalMapType(*material), CoreEngine::TextureColorSpace::Linear);
 		material->Get(AI_MATKEY_GLTF_TEXTURE_SCALE(aiTextureType_NORMALS, 0), result.NormalScale); // không có thì giữ 1
 		if (mResources) ReportSkippedMaps(material, isPbr);
 		return result;
@@ -200,16 +232,23 @@ namespace Model {
 		pbr.EmissiveTexture = LoadEmissiveTexture(mesh, CoreEngine::TextureColorSpace::Srgb);
 		pbr.Emissive = ReadEmissiveColor(material, pbr.EmissiveTexture != nullptr);
 		pbr.EmissiveStrength = ReadEmissiveIntensity(material);
-		pbr.OcclusionTexture =
-			LoadTexture(mesh, aiTextureType_AMBIENT_OCCLUSION, CoreEngine::TextureColorSpace::Linear);
+		if (!IsSwitchedOff(*material, AI_MATKEY_USE_AO_MAP)) {
+			pbr.OcclusionTexture =
+				LoadTexture(mesh, aiTextureType_AMBIENT_OCCLUSION, CoreEngine::TextureColorSpace::Linear);
+		}
 		return pbr;
 	}
 
 	void AssimpMaterialReader::ReadMetallicRoughness(const aiMesh& mesh, ImportedPbr& pbr) {
 		const aiMaterial& material = *mScene.mMaterials[mesh.mMaterialIndex];
 		std::optional<Map> metallic;
-		if (HasMetalnessMap(material, IsFbx(mScene))) metallic = FindMap(mesh, aiTextureType_METALNESS);
-		const std::optional<Map> roughness = FindMap(mesh, aiTextureType_DIFFUSE_ROUGHNESS);
+		if (HasMetalnessMap(material, IsFbx(mScene)) && !IsSwitchedOff(material, AI_MATKEY_USE_METALLIC_MAP)) {
+			metallic = FindMap(mesh, aiTextureType_METALNESS);
+		}
+		std::optional<Map> roughness;
+		if (!IsSwitchedOff(material, AI_MATKEY_USE_ROUGHNESS_MAP)) {
+			roughness = FindMap(mesh, RoughnessMapType(material));
+		}
 		if (!metallic && !roughness) return;
 
 		PackedImage image;
@@ -284,6 +323,7 @@ namespace Model {
 	CoreEngine::ITexture* AssimpMaterialReader::LoadEmissiveTexture(
 		const aiMesh& mesh, CoreEngine::TextureColorSpace colorSpace
 	) {
+		if (IsSwitchedOff(*mScene.mMaterials[mesh.mMaterialIndex], AI_MATKEY_USE_EMISSIVE_MAP)) return nullptr;
 		CoreEngine::ITexture* texture = LoadTexture(mesh, aiTextureType_EMISSIVE, colorSpace);
 		return texture ? texture : LoadTexture(mesh, aiTextureType_EMISSION_COLOR, colorSpace);
 	}
@@ -415,9 +455,18 @@ namespace Model {
 		report(aiTextureType_OPACITY, "an opacity map");
 		if (isPbr) report(aiTextureType_SPECULAR, "a specular map");
 
+		if (HasMaxBumpMap(*material) && material->GetTextureCount(aiTextureType_NORMALS) == 0) {
+			mResult.Warn(
+				std::format(
+					"material '{}' has a 3ds Max bump map, which may be a height map and is not read",
+					material->GetName().C_Str()
+				)
+			);
+		}
+
 		aiString bump, normal; // rỗng khi không có
 		material->GetTexture(aiTextureType_HEIGHT, 0, &bump);
-		material->GetTexture(aiTextureType_NORMALS, 0, &normal);
+		material->GetTexture(NormalMapType(*material), 0, &normal);
 		if (bump != normal) report(aiTextureType_HEIGHT, "a bump map"); // cùng ảnh: đã đọc làm normal map
 	}
 }
