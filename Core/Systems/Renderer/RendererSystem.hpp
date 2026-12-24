@@ -4,6 +4,7 @@
 #include <Systems/Renderer/IRendererPlatform.hpp>
 #include <Systems/Renderer/Resource/IFrameMultisampleBuffer.hpp>
 #include <Systems/Renderer/LightData.hpp>
+#include <Systems/Renderer/ViewFrustum.hpp>
 #include <Systems/Renderer/Shadow/ISoftShadowStrategy.hpp>
 #include <Systems/Renderer/Shadow/ShadowCaster.hpp>
 #include <Systems/Renderer/Shadow/ShadowRenderer.hpp>
@@ -30,6 +31,9 @@ namespace CoreEngine
     // Node) behind everything, without depth; then it draws in two groups: the opaque meshes first, in component order, then the transparent ones
     // (MeshConfigComponent with BlendOptions.Enabled), sorted from the farthest to the nearest to the camera
     // and without depth writes, so they blend over everything behind them.
+    // Frustum culling: a mesh whose bounds are wholly outside what the main camera sees (ViewFrustum) is in neither
+    // group, unless its material has a shader of its own. The shadow maps have their own culling (ShadowRenderer), so
+    // a mesh the camera doesn't see still casts its shadow into the picture.
     // Each mesh is uploaded when dirty and drawn with its vertex colors when the
     // entity has no MeshMaterialComponent, otherwise with the component's shader (when it has
     // none, the built-in lit shader its MaterialData asks for: Phong or PBR) and its MaterialData applied.
@@ -65,6 +69,11 @@ namespace CoreEngine
         void SetSoftShadowStrategy(Unique<ISoftShadowStrategy> strategy);
         // The filtering in use, null before the first frame.
         CORE_FORCE_INLINE const ISoftShadowStrategy* GetSoftShadowStrategy() const { return mSoftShadowStrategy.get(); }
+
+        // Of the last OnUpdate: the meshes drawn into the picture, and those skipped because the camera can't see them.
+        // Neither counts the shadow maps.
+        CORE_FORCE_INLINE size_t GetDrawnMeshCount() const { return mDrawnMeshCount; }
+        CORE_FORCE_INLINE size_t GetCulledMeshCount() const { return mCulledMeshCount; }
 
     private:
         // The built-in lit shaders, compiled with the functions of one ISoftShadowStrategy. Owned by the resource manager.
@@ -122,6 +131,9 @@ namespace CoreEngine
         // How far the mesh's bounds center is, to sort by: the squared distance from a perspective camera (or the
         // default view position without one), the depth in front of an orthographic camera.
         static float GetSortDistance(const MeshComponent& mesh, const CameraComponent* camera);
+        // Whether the camera can't see any of the mesh's bounds. Never true for a mesh with a shader of its own, which
+        // may draw it somewhere else.
+        static bool IsOutsideView(const MeshComponent& mesh, const ViewFrustum& view, const DrawState& state);
         // Whether the mesh's model matrix mirrors it (an odd number of negative scales), which turns its winding around.
         static bool IsMirrored(const MeshComponent& mesh);
 
@@ -187,6 +199,8 @@ namespace CoreEngine
         unsigned int mSceneTargetHeight = 0;
         unsigned int mSceneTargetSamples = 0;
         bool mDefaultResourcesCreated = false;
+        size_t mDrawnMeshCount = 0;
+        size_t mCulledMeshCount = 0;
         std::unordered_map<std::uint64_t, Environment> mEnvironments; // By ICubeMap::GetSerial
         const Environment* mEnvironment = nullptr;                    // Of this frame, null without one
         float mEnvironmentIntensity = 1.f;
