@@ -51,7 +51,7 @@ namespace Model {
 				if (lower == "newmtl") {
 					StartMaterial(TrimObjText(rest));
 				} else if (mMaterial) {
-					ReadStatement(keyword, rest);
+					ReadStatement(keyword, lower, rest);
 				} else if (!mIsSkipping) {
 					Warn("statements before the first 'newmtl' are skipped");
 				}
@@ -75,9 +75,8 @@ namespace Model {
 				}
 			}
 
-			void ReadStatement(std::string_view keyword, std::string_view rest) {
+			void ReadStatement(std::string_view keyword, const std::string& lower, std::string_view rest) {
 				ObjMaterial& material = *mMaterial;
-				const std::string lower = ToLowerAscii(keyword);
 				if (lower == "kd") ReadColor(keyword, rest, material.Diffuse);
 				else if (lower == "ks") ReadColor(keyword, rest, material.Specular);
 				else if (lower == "ke") ReadColor(keyword, rest, material.Emissive);

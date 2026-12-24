@@ -1,6 +1,7 @@
 #include <Logger/Logger.hpp>
 #include <Model/Formats/AsciiNumber.hpp>
 #include <Model/Formats/MeshExportOptions.hpp>
+#include <Model/Formats/MeshWarnings.hpp>
 #include <Model/Formats/Ply/PlyError.hpp>
 #include <Model/Formats/Ply/PlyReader.hpp>
 #include <Model/Formats/Ply/PlySceneImporter.hpp>
@@ -109,7 +110,7 @@ namespace Model {
 				ReportUnread();
 				if (mTriangles.empty()) {
 					if (mHasFaces) throw PlyError("it has no usable triangles");
-					mResult->Warn("there are no faces: a point cloud can't be drawn");
+					mResult->Warn(NoFacesWarning);
 				} else {
 					mesh = BuildMesh();
 				}
@@ -258,7 +259,7 @@ namespace Model {
 				const bool isFinite = std::ranges::all_of(corners, [&](const Corner& corner) {
 					return IsFinite(mPositions[corner.Vertex]);
 				});
-				if (!isFinite) mResult->Warn("faces with a vertex that is not a finite number are skipped");
+				if (!isFinite) mResult->Warn(NonFiniteFacesWarning);
 				return isFinite;
 			}
 
@@ -285,7 +286,7 @@ namespace Model {
 						corners.push_back(corner);
 					}
 					if (corners.size() < 3) {
-						mResult->Warn("faces with fewer than three vertices are skipped");
+						mResult->Warn(ShortFacesWarning);
 						continue;
 					}
 					if (coordinates) AddCoordinates(*coordinates, face, corners);
@@ -301,9 +302,7 @@ namespace Model {
 						AddTriangle({ corners[part[0]], corners[part[1]], corners[part[2]] });
 					}
 					if (isTooLarge) {
-						mResult->Warn(
-							"concave faces with too many corners are split as a fan: they may come out wrong"
-						);
+						mResult->Warn(FanSplitWarning);
 					}
 				}
 			}
@@ -409,7 +408,7 @@ namespace Model {
 					}
 				}
 				if (std::ranges::find(isUsed, false) != isUsed.end()) {
-					mResult->Warn("vertices that no face uses are not read");
+					mResult->Warn(UnusedVerticesWarning);
 				}
 
 				ImportedMesh mesh;

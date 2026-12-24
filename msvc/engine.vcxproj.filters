@@ -486,6 +486,9 @@
     <ClCompile Include="$(IPRoot)Domain\Model\Formats\Obj\MtlReader.cpp">
       <Filter>Domain\Model\Formats\Obj</Filter>
     </ClCompile>
+    <ClCompile Include="$(IPRoot)Domain\Model\Formats\Obj\ObjMaterialBuilder.cpp">
+      <Filter>Domain\Model\Formats\Obj</Filter>
+    </ClCompile>
     <ClCompile Include="$(IPRoot)Domain\Model\Formats\Obj\ObjReader.cpp">
       <Filter>Domain\Model\Formats\Obj</Filter>
     </ClCompile>
@@ -1133,6 +1136,9 @@
     <ClInclude Include="$(IPRoot)Domain\Model\Formats\MeshFlattener.hpp">
       <Filter>Domain\Model\Formats</Filter>
     </ClInclude>
+    <ClInclude Include="$(IPRoot)Domain\Model\Formats\MeshWarnings.hpp">
+      <Filter>Domain\Model\Formats</Filter>
+    </ClInclude>
     <ClInclude Include="$(IPRoot)Domain\Model\Formats\MetallicRoughnessPacker.hpp">
       <Filter>Domain\Model\Formats</Filter>
     </ClInclude>
@@ -1143,6 +1149,9 @@
       <Filter>Domain\Model\Formats\Obj</Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Domain\Model\Formats\Obj\ObjError.hpp">
+      <Filter>Domain\Model\Formats\Obj</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Domain\Model\Formats\Obj\ObjMaterialBuilder.hpp">
       <Filter>Domain\Model\Formats\Obj</Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Domain\Model\Formats\Obj\ObjReader.hpp">

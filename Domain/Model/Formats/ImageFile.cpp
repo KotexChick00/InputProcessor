@@ -33,9 +33,8 @@ namespace Model {
 			int width = 0, height = 0, channels = 0;
 			std::unique_ptr<stbi_uc, decltype(&stbi_image_free)> pixels(nullptr, &stbi_image_free);
 			if (!bytes.empty() && bytes.size() <= static_cast<size_t>(std::numeric_limits<int>::max())) {
-				stbi_set_flip_vertically_on_load(
-					false
-				); // biến toàn cục: OpenglTexture bật nó, và đặt lại trước mỗi lần nạp
+				// Biến toàn cục: OpenglTexture bật nó, và đặt lại trước mỗi lần nạp.
+				stbi_set_flip_vertically_on_load(false);
 				pixels.reset(
 					stbi_load_from_memory(bytes.data(), static_cast<int>(bytes.size()), &width, &height, &channels, 0)
 				);
