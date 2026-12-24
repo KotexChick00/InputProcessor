@@ -212,7 +212,8 @@ namespace
             {{"a.png", SolidPng(10, 200, 30)}},
             &resources
         );
-        assert(scene && scene->Warnings.empty());
+        // "noNs" chỉ có Ks.
+        assert(scene && scene->Warnings.size() == 1 && HasWarning(*scene, "only one of 'Ks' and 'Ns'"));
 
         const Model::ImportedMaterial& paint = MaterialOf(*scene, "paint");
         assert(paint.BaseColor == glm::vec4(0.5f, 0.25f, 1.0f, 0.4f) && paint.Alpha == Model::AlphaMode::Blend);
@@ -246,6 +247,28 @@ namespace
         assert(repeated == PhongOf(*scene, "onlyMap").SpecularTexture && repeated != clamped);
         assert(resources.FileRequests == 2 && scene->Textures.size() == 2);
         assert(SourceOf(*scene, repeated).ends_with("a.png"));
+    }
+
+    // Ks, Ns không vào vật liệu thì có cảnh báo, mỗi loại một lần cho cả file.
+    void CheckObjDroppedHighlight()
+    {
+        const Model::ImportedPhong unset;
+        const auto lone = ImportMaterials(
+            {"ks", "ns", "ns2"}, "newmtl ks\nKs 1 0 0\nnewmtl ns\nNs 9\nnewmtl ns2\nNs 8\n", {}, nullptr
+        );
+        assert(lone->Warnings.size() == 1 && HasWarning(*lone, "only one of 'Ks' and 'Ns'"));
+        assert(PhongOf(*lone, "ns").Specular == unset.Specular && PhongOf(*lone, "ns").Shininess == unset.Shininess);
+        const auto metallic = ImportMaterials(
+            {"both", "ks", "ns"},
+            "newmtl both\nPm 1\nKs 1\nNs 5\nnewmtl ks\nPm 1\nKs 1\nnewmtl ns\nPm 1\nNs 5\n",
+            {},
+            nullptr
+        );
+        assert(metallic->Warnings.size() == 1);
+        assert(HasWarning(*metallic, "'Ks' and 'Ns' of a metallic-roughness material"));
+        const auto quiet =
+            ImportMaterials({"phong", "pbr"}, "newmtl phong\nKs 1\nNs 5\nnewmtl pbr\nPm 1\n", {}, nullptr);
+        assert(quiet->Warnings.empty());
     }
 
     void CheckObjMaterialLibraries()
@@ -289,6 +312,13 @@ namespace
         const auto cased = ImportMaterials({"red"}, "", {{"a.mtl", red}}, nullptr, "mtllib a.mtl A.MTL\n");
         assert(isRed(*cased, "red") && cased->Warnings.empty());
 #endif
+        // Một tên trên dòng bị thiếu vẫn được báo, dù tên file cuối dòng tìm được.
+        for (const char* line : {"mtllib gone.mtl ./b.mtl\n", "mtllib Z:/other/gone.mtl Z:/other/b.mtl\n"})
+        {
+            const auto partly = ImportMaterials({"green"}, "", {{"b.mtl", green}}, nullptr, line);
+            assert(MaterialOf(*partly, "green").BaseColor == glm::vec4(0, 1, 0, 1));
+            assert(HasWarning(*partly, "gone.mtl' is not found") && partly->Warnings.size() == 1);
+        }
         // Vật liệu trùng tên giữa hai file: bản đầu, có cảnh báo.
         const auto twice = ImportMaterials(
             {"red"}, "", {{"a.mtl", red}, {"b.mtl", "newmtl red\nKd 0 0 1\n"}}, nullptr, "mtllib a.mtl b.mtl\n"
@@ -754,6 +784,7 @@ static void TestObjImportGeometry()
 static void TestObjImportMaterial()
 {
     CheckObjMaterialTable();
+    CheckObjDroppedHighlight();
     CheckObjMaterialLibraries();
 
     // Ảnh hỏng hoặc không có: cảnh báo, không texture; ảnh đó chỉ đọc một lần.

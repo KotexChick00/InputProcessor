@@ -59,6 +59,30 @@ namespace Model {
 			return std::filesystem::is_regular_file(path, error);
 		}
 
+		// Có file mang đúng tên này trong directory. Windows bỏ "x/.." mà không xét x, nên "./a.mtl sub/../b.mtl" thành
+		// "b.mtl": thư mục đứng trước mỗi ".." phải có thật.
+		bool IsLiteralFile(const std::filesystem::path& directory, const std::filesystem::path& name) {
+			if (!IsFile(directory / name)) return false;
+			std::filesystem::path before = directory;
+			std::error_code error;
+			for (const std::filesystem::path& part : name) {
+				if (part == ".." && !std::filesystem::is_directory(before, error)) return false;
+				before /= part;
+			}
+			return true;
+		}
+
+		// Đuôi ".mtl", không phân biệt hoa thường.
+		bool IsLibraryName(std::string_view word) {
+			constexpr std::string_view Extension = ".mtl";
+			return word.size() >= Extension.size()
+				&& std::ranges::equal(
+					word.substr(word.size() - Extension.size()), Extension, [](char left, char right) {
+						return (left >= 'A' && left <= 'Z' ? left - 'A' + 'a' : left) == right;
+					}
+				);
+		}
+
 		// Đổi các dòng mtllib và usemtl thành ImportedMaterial. Mỗi thư viện, vật liệu và ảnh chỉ đọc một lần; file hỏng có
 		// thể nêu rất nhiều tên, nên mọi thứ được tìm bằng bảng tra.
 		class MaterialBuilder {
@@ -130,11 +154,13 @@ namespace Model {
 				for (std::string_view word = NextObjWord(rest); !word.empty(); word = NextObjWord(rest)) {
 					words.emplace_back(word);
 				}
-				const auto exists = [&](const std::string& name) {
-					return IsFile(PathFromUtf8(TexturePathResolver::Resolve(mDirectory, name)));
-				};
-				// Đường dẫn gãy có nhiều tên cũng tìm được theo tên file cuối, nên mọi từ đều là file thì theo các từ.
-				if (words.size() > 1 && exists(line) && !std::ranges::all_of(words, exists)) return { line };
+				if (words.size() <= 1 || IsLiteralFile(mDirectory, PathFromUtf8(NameToUtf8(line)))) return { line };
+				// Đường dẫn gãy được tìm theo tên file cuối dòng: dòng nhiều tên mà coi là một thì các tên trước mất mà
+				// không có cảnh báo. Nên chỉ coi là một khi không quá một từ mang đuôi ".mtl".
+				if (std::ranges::count_if(words, IsLibraryName) <= 1
+					&& IsFile(PathFromUtf8(TexturePathResolver::Resolve(mDirectory, line)))) {
+					return { line };
+				}
 				return words;
 			}
 
@@ -197,6 +223,9 @@ namespace Model {
 					pbr.Emissive = emissive;
 					pbr.EmissiveTexture = emissiveMap;
 					ReadMetallicRoughness(source, folder, name, pbr);
+					if (source.Specular || source.Shininess) {
+						Warn("'Ks' and 'Ns' of a metallic-roughness material are not used");
+					}
 					if (mResources && source.SpecularMap) {
 						Warn(std::format("material '{}' has a specular map, which is not read", name));
 					}
@@ -229,6 +258,9 @@ namespace Model {
 			) {
 				phong.SpecularTexture =
 					Load(Find(source.SpecularMap, folder), CoreEngine::TextureColorSpace::Linear, name);
+				if (source.Specular.has_value() != source.Shininess.has_value()) {
+					Warn("a material with only one of 'Ks' and 'Ns' keeps the default highlight");
+				}
 				if (!source.Specular || !source.Shininess) return;
 				// Màu đen mà có map: file chỉ ghi map_Ks. Nhân với màu đen thì map không còn tác dụng.
 				const bool isOnlyMap = phong.SpecularTexture && *source.Specular == glm::vec3(0.0f);
