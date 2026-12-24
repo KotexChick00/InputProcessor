@@ -335,20 +335,36 @@ static void TestObjExportMaterials()
         const auto& repeated = static_cast<const ConfiguredTexture*>(read.NormalTexture)->Applied;
         assert(repeated.WrapSMethod == CoreEngine::TextureConfiguration().WrapSMethod);
     }
+    // PBR: map thay cho hệ số, nên hệ số được nhân sẵn vào ảnh. Với 0.5, hai ảnh xám giống nhau và chỉ được ghi một.
+    for (const auto& [metallic, blue] : {std::pair{0.5f, 100}, std::pair{0.25f, 50}})
     {
-        // PBR: map thay cho hệ số, nên hệ số được nhân sẵn vào ảnh.
         TestTexture packed;
         Model::ImportedScene scene = FullObjTriangle();
         Model::ImportedPbr pbr;
-        pbr.Metallic = 0.5f;
+        pbr.Metallic = metallic;
         pbr.MetallicRoughnessTexture = &packed;
         scene.Nodes[0].Meshes[0].Material.Shading = pbr;
         Embed(scene, packed, "packed", ColorPng(255, 100, 200));
-        const auto back = RoundTrip(scene, resources);
+        const std::filesystem::path folder = EmptyFolder("ip_obj_export");
+        const auto back = ReadObj(ExportObj(scene, folder), resources);
+        assert(back && back->Warnings.empty());
         const auto& read = std::get<Model::ImportedPbr>(MeshOf(*back, "triangle").Material.Shading);
         assert(read.Metallic == 1.0f && read.Roughness == 1.0f);
         const std::array<int, 3> pixel = FirstPixel(ImageBytesOf(*back, read.MetallicRoughnessTexture));
-        assert(pixel[1] == 100 && pixel[2] == 100);
+        assert(pixel[1] == 100 && pixel[2] == blue);
+
+        // Tên file của một map trong .mtl.
+        const std::string mtl = ReadFileBytes(folder / "model.mtl");
+        const auto fileOf = [&](const std::string& keyword) {
+            const size_t line = mtl.find("\n" + keyword + " ");
+            assert(line != std::string::npos);
+            const size_t first = line + keyword.size() + 2;
+            return mtl.substr(first, mtl.find('\n', first) - first);
+        };
+        const std::string metallicFile = fileOf("map_Pm"), roughnessFile = fileOf("map_Pr");
+        assert((metallicFile != roughnessFile) == (blue != 100));
+        assert(FirstPixel(ReadFileBytes(folder / metallicFile))[0] == blue);
+        assert(FirstPixel(ReadFileBytes(folder / roughnessFile))[0] == 100);
     }
     {
         // Emissive quá 1; vẫn là PBR khi Metallic 0 và không map; màu đỉnh được mã hóa rồi giải mã.
@@ -373,6 +389,37 @@ static void TestObjExportMaterials()
         assert(read.Metallic == 0.0f && read.Roughness == 0.25f);
         assert(Vec3Equal(read.Emissive, {2.0f, 1.0f, 0.0f}));
         assert(ColorEquals(readMesh.Data.Colors.at(0), {0.5f, 0.25f, 0.125f}));
+    }
+    {
+        // PBR: map màu nền, normal và emissive; ảnh màu được đọc lại là sRGB.
+        std::array<TestTexture, 3> textures;
+        Model::ImportedScene scene = FullObjTriangle();
+        Model::ImportedMaterial& material = scene.Nodes[0].Meshes[0].Material;
+        material.BaseColorTexture = &textures[0];
+        material.NormalTexture = &textures[1];
+        material.NormalScale = 0.5f;
+        Model::ImportedPbr pbr;
+        pbr.Emissive = {1.0f, 1.0f, 1.0f};
+        pbr.EmissiveTexture = &textures[2];
+        material.Shading = pbr;
+        Embed(scene, textures[0], "color", ColorPng(1, 2, 3));
+        Embed(scene, textures[1], "normal", ColorPng(128, 128, 255));
+        Embed(scene, textures[2], "emissive", ColorPng(7, 8, 9));
+
+        const auto back = RoundTrip(scene, resources);
+        assert(back->Warnings.empty());
+        const Model::ImportedMaterial& read = MeshOf(*back, "triangle").Material;
+        const auto& readPbr = std::get<Model::ImportedPbr>(read.Shading);
+        assert(read.NormalScale == 0.5f);
+        assert(ImageBytesOf(*back, read.BaseColorTexture) == Text(*scene.Textures[0].EmbeddedBytes));
+        assert(ImageBytesOf(*back, read.NormalTexture) == Text(*scene.Textures[1].EmbeddedBytes));
+        assert(ImageBytesOf(*back, readPbr.EmissiveTexture) == Text(*scene.Textures[2].EmbeddedBytes));
+        const auto colorSpaceOf = [](const CoreEngine::ITexture* texture) {
+            return static_cast<const ConfiguredTexture*>(texture)->ColorSpace;
+        };
+        assert(colorSpaceOf(read.BaseColorTexture) == CoreEngine::TextureColorSpace::Srgb);
+        assert(colorSpaceOf(readPbr.EmissiveTexture) == CoreEngine::TextureColorSpace::Srgb);
+        assert(colorSpaceOf(read.NormalTexture) == CoreEngine::TextureColorSpace::Linear);
     }
     {
         // Vật liệu giống hệt ghi một lần; chỉ khác ảnh thì ghi hai.
@@ -589,7 +636,42 @@ static void TestObjExportDropped()
     Model::ImportedScene twice = ObjTriangle();
     twice.Nodes[0].Meshes[0].Material.Sides = Model::FaceSides::Single;
     twice.Nodes[0].Meshes.push_back(twice.Nodes[0].Meshes[0]);
-    assert(exporter.FindDropped(twice).size() == 1);
+    assert(exporter.FindDropped(twice).size() == 2); // mặt một phía, và hai mesh bị gộp
+
+    // Vật liệu giống nhau ghi một lần, nên mesh của một node dùng chung nó mở lại thành một mesh. Báo một lần cho cả file.
+    const auto isMerged = [](const std::string& warning) {
+        return warning.starts_with("OBJ ") && warning.find("one mesh") != std::string::npos;
+    };
+    Model::ImportedScene merged = ObjTriangle("first");
+    merged.Nodes[0].Meshes.push_back(merged.Nodes[0].Meshes[0]);
+    merged.Nodes.push_back(merged.Nodes[0]);
+    merged.Nodes[1].Name = "second";
+    const std::vector<std::string> once = exporter.FindDropped(merged);
+    assert(once.size() == 1 && isMerged(once[0]));
+    ExportResources resources;
+    assert(MeshOf(*RoundTrip(merged, resources), "second").Data.GetIndexCount() == 6);
+
+    // Hai texture của cùng một ảnh cũng là một vật liệu; ảnh khác nhau thì không.
+    std::array<TestTexture, 2> textures;
+    Model::ImportedScene sameImage = ObjTriangle();
+    sameImage.Nodes[0].Meshes.push_back(sameImage.Nodes[0].Meshes[0]);
+    sameImage.Nodes[0].Meshes[0].Material.BaseColorTexture = &textures[0];
+    sameImage.Nodes[0].Meshes[1].Material.BaseColorTexture = &textures[1];
+    Embed(sameImage, textures[0], "one", ColorPng(1, 1, 1));
+    Embed(sameImage, textures[1], "two", ColorPng(1, 1, 1));
+    const std::vector<std::string> shared = exporter.FindDropped(sameImage);
+    assert(shared.size() == 1 && isMerged(shared[0]));
+    sameImage.Textures[1].EmbeddedBytes = std::make_shared<const std::vector<unsigned char>>(ColorPng(2, 2, 2));
+    assert(exporter.FindDropped(sameImage).empty());
+
+    // Vật liệu giống nhau ở hai node, hoặc hai vật liệu khác nhau trong một node: không báo.
+    Model::ImportedScene apart = ObjTriangle("first");
+    apart.Nodes.push_back(ObjTriangle("second").Nodes[0]);
+    assert(exporter.FindDropped(apart).empty());
+    Model::ImportedScene different = ObjTriangle();
+    different.Nodes[0].Meshes.push_back(different.Nodes[0].Meshes[0]);
+    different.Nodes[0].Meshes[1].Material.BaseColor = {1, 0, 0, 1};
+    assert(exporter.FindDropped(different).empty());
     std::cout << "  -> OBJ export dropped PASS!\n";
 }
 

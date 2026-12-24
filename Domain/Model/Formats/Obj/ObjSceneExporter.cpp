@@ -311,6 +311,28 @@ namespace Model {
 			return document;
 		}
 
+		// Có node mang hai mesh ghi ra cùng một vật liệu, nên chúng mở lại thành một mesh. Vật liệu được so đúng như khi ghi
+		// (đọc cả ảnh), và chỉ cho node nhiều mesh.
+		bool HasMergedMeshes(const ImportedScene& scene, const std::vector<bool>& shown) {
+			try {
+				MaterialBuilder materials(scene, {});
+				for (size_t i = 0; i < scene.Nodes.size(); ++i) {
+					const std::vector<ImportedMesh>& meshes = scene.Nodes[i].Meshes;
+					if (!shown[i] || meshes.size() < 2) continue;
+					std::unordered_set<std::string> used;
+					for (const ImportedMesh& mesh : meshes) {
+						// Mesh không có tam giác nào không được ghi.
+						if (mesh.Data.GetIndexCount() >= 3 && !used.insert(materials.Add(mesh)).second) return true;
+					}
+				}
+				return false;
+			}
+			// Vật liệu không ghi được (ảnh mất, số không hữu hạn): ExportScene sẽ thất bại và ghi log lý do.
+			catch (const std::exception&) {
+				return false;
+			}
+		}
+
 		void Save(const ImportedScene& scene, const std::filesystem::path& file) {
 			const std::vector<FlatMesh> meshes = FlattenMeshes(scene);
 			const std::string stem = ReadableFileName(PathToUtf8(file.stem()));
@@ -392,6 +414,8 @@ namespace Model {
 		};
 		add(hasHidden, "OBJ does not write hidden meshes and nodes");
 		add(hasTree, "OBJ has no node tree: each node is written where it is in the scene, without its parent");
+		add(HasMergedMeshes(scene, shown),
+			"OBJ writes identical materials once, so meshes of a node that share one are read back as one mesh");
 		add(hasOcclusion, "OBJ holds no occlusion maps");
 		add(hasUnlit, "OBJ has no unlit materials");
 		add(hasMask, "OBJ has no alpha cutoff: cut out materials are written as opaque ones");
