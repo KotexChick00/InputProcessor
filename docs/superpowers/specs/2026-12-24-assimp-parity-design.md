@@ -73,7 +73,8 @@ Sau khi thêm tệp: chạy lại configure và `py msvc/generate.py`.
 ## Camera
 
 - Camera thuộc node trùng tên. Số entity cộng thêm cho mỗi camera trước khi so với `maxEntities`.
-- Góc nhìn: `mHorizontalFOV` của FBX là nửa góc, của DAE và 3DS là cả góc (3DS: xác nhận bằng test).
+- Góc nhìn: `mHorizontalFOV` của FBX là nửa góc, của DAE và 3DS là cả góc (3DS: repo không có file có camera, chưa xác nhận
+  được bằng file thật).
   `FovY = 2·atan(tan(nửa góc ngang) / aspect)`.
 - File không ghi aspect: dùng 16:9 để đổi góc, `HasFixedAspectRatio = false`. `HasFixedAspectRatio` luôn là false.
 - Camera không nhìn theo −Z với +Y hướng lên (FBX nhìn theo +X) hoặc không ở gốc node: thêm một node con tên
