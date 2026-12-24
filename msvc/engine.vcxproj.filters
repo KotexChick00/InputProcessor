@@ -366,6 +366,9 @@
     <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Shadow\ShadowRenderer.cpp">
       <Filter>Core\Systems\Renderer\Shadow</Filter>
     </ClCompile>
+    <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Skinning\SkinBuffers.cpp">
+      <Filter>Core\Systems\Renderer\Skinning</Filter>
+    </ClCompile>
     <ClCompile Include="$(IPRoot)Core\Systems\Renderer\Skinning\SkinPose.cpp">
       <Filter>Core\Systems\Renderer\Skinning</Filter>
     </ClCompile>
@@ -885,6 +888,9 @@
       <Filter>Core\Systems\Renderer\Skinning</Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Skinning\Skin.hpp">
+      <Filter>Core\Systems\Renderer\Skinning</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Skinning\SkinBuffers.hpp">
       <Filter>Core\Systems\Renderer\Skinning</Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Core\Systems\Renderer\Skinning\SkinPose.hpp">

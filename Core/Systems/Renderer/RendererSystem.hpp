@@ -9,6 +9,7 @@
 #include <Systems/Renderer/Shadow/ShadowCaster.hpp>
 #include <Systems/Renderer/Shadow/ShadowRenderer.hpp>
 #include <Systems/Renderer/Environment/IrradianceSH.hpp>
+#include <Systems/Renderer/Skinning/SkinBuffers.hpp>
 #include <Systems/Renderer/Resource/ICubeMap.hpp>
 #include <Systems/Renderer/Resource/ITexture.hpp>
 #include <ECS/ISystem.hpp>
@@ -34,6 +35,8 @@ namespace CoreEngine
     // Frustum culling: a mesh whose bounds are wholly outside what the main camera sees (ViewFrustum) is in neither
     // group, unless its material has a shader of its own. The shadow maps have their own culling (ShadowRenderer), so
     // a mesh the camera doesn't see still casts its shadow into the picture.
+    // Skinning: a mesh with a SkinnedMeshComponent is drawn where its joints put it (SkinBuffers), so its own
+    // transform places nothing and its bounds are those of the pose. A mesh with a shader of its own isn't skinned.
     // Each mesh is uploaded when dirty and drawn with its vertex colors when the
     // entity has no MeshMaterialComponent, otherwise with the component's shader (when it has
     // none, the built-in lit shader its MaterialData asks for: Phong or PBR) and its MaterialData applied.
@@ -97,6 +100,7 @@ namespace CoreEngine
             bool BoundHasModel = false;        // The bound shader declares uModel
             bool BoundHasNormalMatrix = false; // The bound shader declares uNormalMatrix
             bool BoundHasAlphaToCoverage = false; // The bound shader declares uAlphaToCoverage
+            bool BoundHasSkinned = false;         // The bound shader declares uSkinned
             bool IsMultisampled = false;          // The scene is drawn with several samples per pixel
         };
 
@@ -130,10 +134,10 @@ namespace CoreEngine
         TransparentDraw* AllocateTransparentDraws(size_t count);
         // How far the mesh's bounds center is, to sort by: the squared distance from a perspective camera (or the
         // default view position without one), the depth in front of an orthographic camera.
-        static float GetSortDistance(const MeshComponent& mesh, const CameraComponent* camera);
+        float GetSortDistance(const MeshComponent& mesh, const CameraComponent* camera) const;
         // Whether the camera can't see any of the mesh's bounds. Never true for a mesh with a shader of its own, which
         // may draw it somewhere else.
-        static bool IsOutsideView(const MeshComponent& mesh, const ViewFrustum& view, const DrawState& state);
+        bool IsOutsideView(const MeshComponent& mesh, const ViewFrustum& view, const DrawState& state) const;
         // Whether the mesh's model matrix mirrors it (an odd number of negative scales), which turns its winding around.
         static bool IsMirrored(const MeshComponent& mesh);
 
@@ -144,8 +148,9 @@ namespace CoreEngine
         static void ApplyCamera(IShader* shader, const CameraComponent* camera);
         // Sets the exposure and the tone mapping (ShaderUniforms.hpp) the shader declares.
         static void ApplyToneMapping(IShader* shader, const CameraComponent* camera);
-        // Sets uModel/uNormalMatrix on the bound shader from the entity's TransformComponent (identity without one).
-        static void ApplyTransform(const MeshComponent& mesh, const DrawState& state);
+        // Sets uModel/uNormalMatrix on the bound shader from the entity's TransformComponent (identity without one, and for
+        // a skinned mesh, whose joints place it).
+        static void ApplyTransform(const MeshComponent& mesh, bool isSkinned, const DrawState& state);
         // Binds the shader's LightBlock (when it declares one) to the light buffer's binding point.
         void ApplyLightBlock(IShader* shader);
         // Fills the LightBlock from the LightManager, draws the shadow maps (ShadowRenderer) and uploads it.
@@ -194,6 +199,7 @@ namespace CoreEngine
         Unique<IIndexBuffer> mSkyboxIndexBuffer;
         IUniformBuffer* mLightBuffer = nullptr; // LightBlock, owned by the resource manager (null without one)
         LightBlockData mLightBlock = {};        // CPU copy, rebuilt every frame
+        SkinBuffers mSkins;                     // Joint matrices of this frame, released with the system
         Unique<IFrameMultisampleBuffer> mSceneTarget; // GetSceneTarget, released with the system
         unsigned int mSceneTargetWidth = 0;           // What mSceneTarget was last made (or tried) for
         unsigned int mSceneTargetHeight = 0;

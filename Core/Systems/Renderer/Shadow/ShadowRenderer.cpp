@@ -80,10 +80,25 @@ namespace CoreEngine
             IP_ENGINE_ERROR("ShadowRenderer: failed to create the shadow depth shaders, the lights won't cast shadows");
             return false;
         }
+        for (IShader* shader : {mDepthShader, mPointDepthShader})
+        {
+            if (shader->HasUniformBlock(SHADER_UNIFORM_JOINT_BLOCK))
+            {
+                shader->SetUniformBuffer(SHADER_UNIFORM_JOINT_BLOCK, JOINT_BLOCK_BINDING_POINT);
+            }
+        }
         return true;
     }
 
-    void ShadowRenderer::Render(const ShadowCasterList& casters, LightBlockData& lightBlock, ECS::ComponentView<MeshComponent>& meshes, const CameraComponent* camera, const ShadowSettings& settings, const ViewPortOptions& viewport)
+    void ShadowRenderer::Render(
+        const ShadowCasterList& casters,
+        LightBlockData& lightBlock,
+        ECS::ComponentView<MeshComponent>& meshes,
+        const SkinBuffers& skins,
+        const CameraComponent* camera,
+        const ShadowSettings& settings,
+        const ViewPortOptions& viewport
+    )
     {
         lightBlock.Counts.w = 0;
         if (casters.Empty())
@@ -98,7 +113,7 @@ namespace CoreEngine
         depthOptions.Operation = DepthOperation::ReadAndWrite;
         mPlatform->ApplyRenderStates(depthOptions, StencilOptions{}, BlendOptions{}, CullFaceOptions{});
 
-        CollectMeshes(meshes);
+        CollectMeshes(meshes, skins);
         RenderAtlas(casters, lightBlock, camera, settings);
         RenderPointMaps(casters, lightBlock, settings);
 
@@ -220,7 +235,7 @@ namespace CoreEngine
         }
     }
 
-    void ShadowRenderer::CollectMeshes(ECS::ComponentView<MeshComponent>& meshes)
+    void ShadowRenderer::CollectMeshes(ECS::ComponentView<MeshComponent>& meshes, const SkinBuffers& skins)
     {
         mCasterMeshes.clear();
         mCasterBounds.clear();
@@ -238,8 +253,13 @@ namespace CoreEngine
 
             const TransformComponent* transform = GetEnabledComponent<TransformComponent>(mesh.GetOwner());
             const MeshMaterialComponent* material = GetEnabledComponent<MeshMaterialComponent>(mesh.GetOwner());
-            const glm::mat4 model = transform != nullptr ? transform->GetModelMatrix() : glm::mat4(1.f);
-            const WorldBox bounds = WorldBox::FromMesh(model, mesh.GetBoundsCenter(), mesh.GetBoundsHalfSize());
+            // The joints of a skinned mesh place it, not its own transform
+            const SkinnedDraw* skinned = skins.Find(mesh);
+            const glm::mat4 model =
+                skinned == nullptr && transform != nullptr ? transform->GetModelMatrix() : glm::mat4(1.f);
+            const WorldBox bounds = skinned != nullptr
+                ? skinned->Bounds
+                : WorldBox::FromMesh(model, mesh.GetBoundsCenter(), mesh.GetBoundsHalfSize());
             // Shadows show on the lit shaders, and on a shader of its own that reads the atlas
             if (material != nullptr &&
                 (material->GetShader() == nullptr || material->GetShader()->HasUniform(SHADER_UNIFORM_SHADOW_ATLAS)))
@@ -255,6 +275,7 @@ namespace CoreEngine
             CasterMesh caster;
             caster.Mesh = &mesh;
             caster.Material = material != nullptr ? material->GetMaterialData() : nullptr;
+            caster.Joints = skinned != nullptr ? skinned->Joints : nullptr;
             caster.Model = model;
             caster.Bounds = bounds;
             mCasterMeshes.push_back(caster);
@@ -306,6 +327,11 @@ namespace CoreEngine
                 continue;
             }
             shader->SetUniformMatrix4fv(SHADER_UNIFORM_MODEL, glm::value_ptr(caster.Model));
+            if (caster.Joints != nullptr)
+            {
+                caster.Joints->BindLocation(JOINT_BLOCK_BINDING_POINT);
+            }
+            shader->SetUniform1i(SHADER_UNIFORM_SKINNED, caster.Joints != nullptr ? 1 : 0);
 
             // Alpha test: off unless the material turns it on (the previous mesh's must not stay)
             shader->SetUniform1f(SHADER_UNIFORM_SHADOW_ALPHA_CUTOFF, 0.f);

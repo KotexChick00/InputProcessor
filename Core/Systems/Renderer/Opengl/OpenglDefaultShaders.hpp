@@ -4,7 +4,51 @@ namespace CoreEngine
 {
     // Shader of the meshes without a MeshMaterialComponent: vertex color (attribute 3, RGBA), transformed by
     // the pipeline matrices (ShaderUniforms.hpp, identity until set).
-    inline constexpr const char* DEFAULT_VERTEX_COLOR_VERTEX_SHADER = R"(#version 330 core
+    // What the vertex shaders of meshes share, put between their #version and MAX_SKIN_JOINTS and the shader itself
+    // (OpenglRendererPlatform): a skinned mesh's vertex follows up to four joints.
+    inline constexpr const char* SKINNING_VERTEX_INPUTS = R"(
+layout(location = 5) in vec4 aJoints;
+layout(location = 6) in vec4 aWeights;
+layout(std140) uniform JointBlock
+{
+    mat4 uJoints[MAX_SKIN_JOINTS];
+};
+uniform bool uSkinned = false;
+
+mat4 JointMatrix(float joint)
+{
+    return uJoints[clamp(int(joint), 0, MAX_SKIN_JOINTS - 1)];
+}
+
+// The identity for a mesh that isn't skinned.
+mat4 SkinMatrix()
+{
+    if (!uSkinned)
+    {
+        return mat4(1.0);
+    }
+    return aWeights.x * JointMatrix(aJoints.x) + aWeights.y * JointMatrix(aJoints.y)
+         + aWeights.z * JointMatrix(aJoints.z) + aWeights.w * JointMatrix(aJoints.w);
+}
+
+// The cofactor matrix times the sign of the determinant: it turns a normal like the inverse transpose does, without a
+// division, so it exists for a joint scaled to nothing too.
+mat3 SkinNormalMatrix(mat3 m)
+{
+    mat3 cofactor = mat3(cross(m[1], m[2]), cross(m[2], m[0]), cross(m[0], m[1]));
+    return dot(m[0], cofactor[0]) < 0.0 ? -cofactor : cofactor;
+}
+
+// Unit length, so that joints of different scales weigh the same between the vertices; zero stays zero.
+vec3 SkinDirection(mat3 m, vec3 direction)
+{
+    vec3 turned = m * direction;
+    float size = length(turned);
+    return size > 0.0 ? turned / size : turned;
+}
+)";
+
+    inline constexpr const char* DEFAULT_VERTEX_COLOR_VERTEX_SHADER = R"(
 layout(location = 0) in vec3 aPosition;
 layout(location = 3) in vec4 aColor;
 uniform mat4 uModel = mat4(1.0);
@@ -14,7 +58,7 @@ out vec4 vColor;
 void main()
 {
     vColor = aColor;
-    gl_Position = uProjection * uView * uModel * vec4(aPosition, 1.0);
+    gl_Position = uProjection * uView * uModel * (SkinMatrix() * vec4(aPosition, 1.0));
 }
 )";
 
@@ -35,7 +79,7 @@ void main()
     // 3 color, 4 tangent.
     // The pipeline uniforms default to identity matrices; the renderer sets Model/NormalMatrix from the
     // TransformComponent and View/Projection from the main camera.
-    inline constexpr const char* LIT_VERTEX_SHADER = R"(#version 410 core
+    inline constexpr const char* LIT_VERTEX_SHADER = R"(
 layout(location = 0) in vec3 aPosition;
 layout(location = 1) in vec3 aNormal;
 layout(location = 2) in vec2 aTextureCoordinate;
@@ -56,13 +100,24 @@ out vec4 vColor;
 
 void main()
 {
-    vec4 worldPosition = uModel * vec4(aPosition, 1.0);
+    vec3 normal = aNormal;
+    vec3 tangent = aTangent.xyz;
+    vec3 bitangent = cross(aNormal, aTangent.xyz) * aTangent.w;
+    mat4 skin = SkinMatrix();
+    if (uSkinned)
+    {
+        mat3 normalMatrix = SkinNormalMatrix(mat3(skin));
+        normal = SkinDirection(normalMatrix, normal);
+        tangent = SkinDirection(normalMatrix, tangent);
+        bitangent = SkinDirection(normalMatrix, bitangent);
+    }
+    vec4 worldPosition = uModel * (skin * vec4(aPosition, 1.0));
     vFragPosition = worldPosition.xyz;
-    vNormal = uNormalMatrix * aNormal; // Zero when the mesh has no normals
+    vNormal = uNormalMatrix * normal; // Zero when the mesh has no normals
     // Zero when the mesh has no tangents. The bitangent is built in the mesh's space, then transformed like the normal
     // (the normal map bends the mesh's own surface): a mirrored model matrix keeps it on the right side.
-    vTangent = uNormalMatrix * aTangent.xyz;
-    vBitangent = uNormalMatrix * (cross(aNormal, aTangent.xyz) * aTangent.w);
+    vTangent = uNormalMatrix * tangent;
+    vBitangent = uNormalMatrix * bitangent;
     vTextureCoordinate = aTextureCoordinate;
     vColor = aColor;
     gl_Position = uProjection * uView * worldPosition;
@@ -688,7 +743,7 @@ void main()
     // Alpha test: a material with uAlphaCutoff > 0 (BaseLitMaterialData::ApplyShadowMaterial) doesn't cast a shadow
     // where its base color alpha (the lit shader's: Diffuse, vertex color, diffuse texture) is below the cutoff. The
     // same uniforms and test are in DEFAULT_POINT_SHADOW_DEPTH_FRAGMENT_SHADER.
-    inline constexpr const char* DEFAULT_SHADOW_DEPTH_VERTEX_SHADER = R"(#version 330 core
+    inline constexpr const char* DEFAULT_SHADOW_DEPTH_VERTEX_SHADER = R"(
 layout(location = 0) in vec3 aPosition;
 layout(location = 2) in vec2 aTextureCoordinate;
 layout(location = 3) in vec4 aColor;
@@ -700,7 +755,7 @@ void main()
 {
     vTextureCoordinate = aTextureCoordinate;
     vColor = aColor;
-    gl_Position = uLightSpace * uModel * vec4(aPosition, 1.0);
+    gl_Position = uLightSpace * uModel * (SkinMatrix() * vec4(aPosition, 1.0));
 }
 )";
 
@@ -735,7 +790,7 @@ void main()
 
     // Depth pass of one face of a point light's shadow cubemap: stores the distance to the light divided by its range
     // (uFarPlane), which the lit shader compares the same way in every direction.
-    inline constexpr const char* DEFAULT_POINT_SHADOW_DEPTH_VERTEX_SHADER = R"(#version 330 core
+    inline constexpr const char* DEFAULT_POINT_SHADOW_DEPTH_VERTEX_SHADER = R"(
 layout(location = 0) in vec3 aPosition;
 layout(location = 2) in vec2 aTextureCoordinate;
 layout(location = 3) in vec4 aColor;
@@ -746,7 +801,7 @@ out vec2 vTextureCoordinate;
 out vec4 vColor;
 void main()
 {
-    vec4 worldPosition = uModel * vec4(aPosition, 1.0);
+    vec4 worldPosition = uModel * (SkinMatrix() * vec4(aPosition, 1.0));
     vWorldPosition = worldPosition.xyz;
     vTextureCoordinate = aTextureCoordinate;
     vColor = aColor;

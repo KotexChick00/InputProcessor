@@ -77,6 +77,9 @@ namespace CoreEngine
         {
             state.Camera->SetViewportSize(mConfiguration.ViewPortOptions.Width, mConfiguration.ViewPortOptions.Height);
         }
+        // Before the shadow maps, which draw the skinned meshes too
+        mSkins.BindIdentity(*GetResourceManager());
+        mSkins.Update(meshes, *GetResourceManager());
         UpdateEnvironment(skybox);
         UpdateSoftShadowStrategy(LightManager::GetInstance().GetShadowSettings());
         UploadLights(meshes, state.Camera);
@@ -203,14 +206,24 @@ namespace CoreEngine
         {
             material->GetMaterialData()->ApplyMaterial(shader);
         }
-        ApplyTransform(mesh, state);
+        const SkinnedDraw* skinned = mSkins.Find(mesh);
+        if (skinned != nullptr)
+        {
+            skinned->Joints->BindLocation(JOINT_BLOCK_BINDING_POINT);
+        }
+        // Set for every mesh: the shader keeps the previous mesh's flag otherwise
+        if (state.BoundHasSkinned)
+        {
+            shader->SetUniform1i(SHADER_UNIFORM_SKINNED, skinned != nullptr ? 1 : 0);
+        }
+        ApplyTransform(mesh, skinned != nullptr, state);
 
         // No config: the renderer's states, with or without one the front face of a mirrored mesh is turned around.
         CullFaceOptions cullFaceOptions = config != nullptr ? config->CullFaceOptions : mConfiguration.CullFaceOptions;
-        const bool isMirrored = cullFaceOptions.Enabled && IsMirrored(mesh);
+        const bool isMirrored = cullFaceOptions.Enabled && (skinned != nullptr ? skinned->Mirrored : IsMirrored(mesh));
         if (isMirrored)
         {
-            // The model matrix turns the winding around: what was the front must stay the front
+            // The model matrix (or the skeleton) turns the winding around: what was the front must stay the front
             cullFaceOptions.CullFaceDirection = cullFaceOptions.CullFaceDirection == CullFaceDirection::ClockWise
                 ? CullFaceDirection::CounterClockWise
                 : CullFaceDirection::ClockWise;
@@ -308,6 +321,7 @@ namespace CoreEngine
         state.BoundHasModel = shader->HasUniform(SHADER_UNIFORM_MODEL);
         state.BoundHasNormalMatrix = shader->HasUniform(SHADER_UNIFORM_NORMAL_MATRIX);
         state.BoundHasAlphaToCoverage = shader->HasUniform(SHADER_UNIFORM_ALPHA_TO_COVERAGE);
+        state.BoundHasSkinned = shader->HasUniform(SHADER_UNIFORM_SKINNED);
 
         // A program keeps its uniforms: the camera and the LightBlock binding are set once per frame per shader.
         if (std::find(mFrameUniformShaders.begin(), mFrameUniformShaders.end(), shader) == mFrameUniformShaders.end())
@@ -315,6 +329,10 @@ namespace CoreEngine
             ApplyCamera(shader, state.Camera);
             ApplyToneMapping(shader, state.Camera);
             ApplyLightBlock(shader);
+            if (shader->HasUniformBlock(SHADER_UNIFORM_JOINT_BLOCK))
+            {
+                shader->SetUniformBuffer(SHADER_UNIFORM_JOINT_BLOCK, JOINT_BLOCK_BINDING_POINT);
+            }
             ApplyShadows(shader);
             ApplyEnvironment(shader);
             mFrameUniformShaders.push_back(shader);
@@ -427,7 +445,7 @@ namespace CoreEngine
         }
     }
 
-    void RendererSystem::ApplyTransform(const MeshComponent& mesh, const DrawState& state)
+    void RendererSystem::ApplyTransform(const MeshComponent& mesh, bool isSkinned, const DrawState& state)
     {
         if (!state.BoundHasModel && !state.BoundHasNormalMatrix)
         {
@@ -437,7 +455,8 @@ namespace CoreEngine
         // Set for every mesh: the shader keeps the previous mesh's matrices otherwise.
         static const glm::mat4 IDENTITY_MODEL = glm::mat4(1.f);
         static const glm::mat3 IDENTITY_NORMAL = glm::mat3(1.f);
-        const TransformComponent* transform = GetEnabledComponent<TransformComponent>(mesh.GetOwner());
+        const TransformComponent* transform =
+            isSkinned ? nullptr : GetEnabledComponent<TransformComponent>(mesh.GetOwner());
 
         if (state.BoundHasModel)
         {
@@ -473,10 +492,14 @@ namespace CoreEngine
         return mTransparentFallback.data();
     }
 
-    float RendererSystem::GetSortDistance(const MeshComponent& mesh, const CameraComponent* camera)
+    float RendererSystem::GetSortDistance(const MeshComponent& mesh, const CameraComponent* camera) const
     {
         glm::vec3 center = mesh.GetBoundsCenter();
-        if (const TransformComponent* transform = GetEnabledComponent<TransformComponent>(mesh.GetOwner()))
+        if (const SkinnedDraw* skinned = mSkins.Find(mesh))
+        {
+            center = skinned->Bounds.Center;
+        }
+        else if (const TransformComponent* transform = GetEnabledComponent<TransformComponent>(mesh.GetOwner()))
         {
             center = glm::vec3(transform->GetModelMatrix() * glm::vec4(center, 1.f));
         }
@@ -489,7 +512,7 @@ namespace CoreEngine
         return glm::dot(offset, offset);
     }
 
-    bool RendererSystem::IsOutsideView(const MeshComponent& mesh, const ViewFrustum& view, const DrawState& state)
+    bool RendererSystem::IsOutsideView(const MeshComponent& mesh, const ViewFrustum& view, const DrawState& state) const
     {
         // A shader of its own may put the vertices anywhere: only the built-in ones are known to follow the bounds
         if (state.HasMaterials)
@@ -501,6 +524,10 @@ namespace CoreEngine
             }
         }
 
+        if (const SkinnedDraw* skinned = mSkins.Find(mesh))
+        {
+            return !view.Intersects(skinned->Bounds);
+        }
         const TransformComponent* transform = GetEnabledComponent<TransformComponent>(mesh.GetOwner());
         const glm::mat4 model = transform != nullptr ? transform->GetModelMatrix() : glm::mat4(1.f);
         return !view.Intersects(WorldBox::FromMesh(model, mesh.GetBoundsCenter(), mesh.GetBoundsHalfSize()));
@@ -532,7 +559,15 @@ namespace CoreEngine
         lightManager.BuildLightBlock(mLightBlock, mShadowCasters);
         if (mShadowRenderer != nullptr)
         {
-            mShadowRenderer->Render(mShadowCasters, mLightBlock, meshes, camera, lightManager.GetShadowSettings(), mConfiguration.ViewPortOptions);
+            mShadowRenderer->Render(
+                mShadowCasters,
+                mLightBlock,
+                meshes,
+                mSkins,
+                camera,
+                lightManager.GetShadowSettings(),
+                mConfiguration.ViewPortOptions
+            );
             ApplyDefaultRenderStates();
         }
         else

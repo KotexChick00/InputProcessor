@@ -53,6 +53,7 @@ namespace CoreEngine
     SkinPalette SkinPose::GetPalette(const Skin& skin, const glm::mat4& meshWorld) const
     {
         SkinPalette palette;
+        palette.MeshWorld = meshWorld;
         palette.JointMatrices.assign(skin.InverseBindMatrices.size(), meshWorld);
         const auto joints = mJoints.find(&skin);
         if (joints == mJoints.end())
@@ -77,7 +78,7 @@ namespace CoreEngine
         return palette;
     }
 
-    std::optional<WorldBox> SkinPose::FindWorldBox(const MeshComponent& mesh) const
+    std::optional<SkinPalette> SkinPose::FindPalette(const MeshComponent& mesh) const
     {
         const SkinnedMeshComponent* skinned = FindEnabled<SkinnedMeshComponent>(mesh.GetOwner());
         if (skinned == nullptr || skinned->GetSkin() == nullptr || !mesh.GetMeshData().HasJoints() ||
@@ -93,7 +94,17 @@ namespace CoreEngine
 
         const TransformComponent* transform = FindEnabled<TransformComponent>(mesh.GetOwner());
         const glm::mat4 meshWorld = transform != nullptr ? transform->GetModelMatrix() : glm::mat4(1.f);
-        return GetBounds(mesh, GetPalette(*skinned->GetSkin(), meshWorld), meshWorld);
+        return GetPalette(*skinned->GetSkin(), meshWorld);
+    }
+
+    std::optional<WorldBox> SkinPose::FindWorldBox(const MeshComponent& mesh) const
+    {
+        const std::optional<SkinPalette> palette = FindPalette(mesh);
+        if (!palette.has_value())
+        {
+            return std::nullopt;
+        }
+        return GetBounds(mesh, *palette, palette->MeshWorld);
     }
 
     WorldBox SkinPose::GetBounds(const MeshComponent& mesh, const SkinPalette& palette, const glm::mat4& meshWorld)
