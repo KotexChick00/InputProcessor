@@ -456,6 +456,9 @@
     <ClCompile Include="$(IPRoot)Domain\Model\Importers\AssimpModelImporter\AssimpSkinReader.cpp">
       <Filter>Domain\Model\Importers\AssimpModelImporter</Filter>
     </ClCompile>
+    <ClCompile Include="$(IPRoot)Domain\Model\Importers\AssimpModelImporter\MetallicRoughnessPacker.cpp">
+      <Filter>Domain\Model\Importers\AssimpModelImporter</Filter>
+    </ClCompile>
     <ClCompile Include="$(IPRoot)Domain\Model\Importers\SceneImporterFactory.cpp">
       <Filter>Domain\Model\Importers</Filter>
     </ClCompile>
@@ -1068,6 +1071,9 @@
       <Filter>Domain\Model\Importers\AssimpModelImporter</Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Domain\Model\Importers\AssimpModelImporter\AssimpSkinReader.hpp">
+      <Filter>Domain\Model\Importers\AssimpModelImporter</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Domain\Model\Importers\AssimpModelImporter\MetallicRoughnessPacker.hpp">
       <Filter>Domain\Model\Importers\AssimpModelImporter</Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Domain\Model\Importers\IModelImporter.hpp">

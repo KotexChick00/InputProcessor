@@ -69,7 +69,7 @@ Các thuộc tính có sẵn được đăng ký trong `Property/BuiltInAnimatab
 | `Material.Shininess` | `float` | như trên |
 | `Material.BaseColor` | `ColorRGBA` | chỉ có tác dụng với `PbrMaterialData`; màu tuyến tính |
 | `Material.Emissive` | `ColorRGBA` | cả hai loại vật liệu; Phong: màu đã mã hóa gamma, PBR: màu tuyến tính |
-| `Material.Metallic`, `Material.Roughness`, `Material.EmissiveStrength` | `float` | như trên |
+| `Material.Metallic`, `Material.Roughness`, `Material.EmissiveStrength` | `float` | chỉ có tác dụng với `PbrMaterialData` |
 | `Camera.FovY` | `float` | đặt camera về phép chiếu phối cảnh |
 
 Thuộc tính `Material.*` chỉ có trên vật liệu đúng loại: Add Track của Editor không liệt kê thuộc tính Phong trên vật liệu PBR, và ngược lại. Đó là điều kiện tùy chọn đưa cho `Register`.

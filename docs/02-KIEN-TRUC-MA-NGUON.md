@@ -488,7 +488,7 @@ Mesh có hộp bao nằm hẳn ngoài khung nhìn của camera chính thì khôn
 
 | | `PhongMaterialData` | `PbrMaterialData` |
 |---|---|---|
-| Dùng cho | FBX, OBJ và định dạng khác, vật liệu tạo trong Editor, glTF do engine xuất từ Phong | vật liệu của file glTF |
+| Dùng cho | FBX, OBJ và định dạng khác, vật liệu tạo trong Editor, glTF do engine xuất từ Phong | vật liệu của file glTF; FBX, OBJ và định dạng khác khi có hệ số metallic hoặc map metalness/roughness |
 | Số trong màu | đã mã hóa gamma, như hiện trên màn hình | tuyến tính |
 | Texture | mọi texture nạp `Linear` (giữ nguyên số trong ảnh) | màu nền và emissive nạp `Srgb`; normal, metallic-roughness, occlusion nạp `Linear` |
 | Cuối shader | màu đi thẳng ra, trừ khi có phơi sáng hoặc tone mapping | luôn mã hóa `^1/2,2` |
@@ -645,7 +645,7 @@ flowchart LR
 
 Hai importer cùng cài đặt `ISceneImporter`; nơi cần đọc một file (`Editor/Scene/ModelImport`) hỏi `SceneImporterFactory`, không gọi thẳng một importer.
 
-`AssimpSceneImporter` (mới) khác `AssimpModelImporter` (cũ): giữ **cây node** với transform cục bộ, trong khi bản cũ nướng transform vào đỉnh và trả `RenderModel`. Nó không đọc animation, camera, skin, morph target, đèn ambient và area, điểm và đường, map độ trong suốt và gồ ghề (bump), map và màu phát sáng, bộ UV thứ hai và phép biến đổi UV; mỗi phần như vậy có trong file, cũng như ảnh không đọc được, có một mục trong `ImportedScene::Warnings`, như importer glTF.
+`AssimpSceneImporter` (mới) khác `AssimpModelImporter` (cũ): giữ **cây node** với transform cục bộ, trong khi bản cũ nướng transform vào đỉnh và trả `RenderModel`. Nó không đọc morph target, đèn ambient và area, điểm và đường, map độ trong suốt và gồ ghề (bump), map specular của vật liệu PBR, bộ UV thứ hai và phép biến đổi UV; mỗi phần như vậy có trong file, cũng như ảnh không đọc được, có một mục trong `ImportedScene::Warnings`, như importer glTF.
 
 **Vệt sáng của vật liệu Phong** (`ReadHighlight`): `Specular` = màu specular × hệ số của nó (FBX và 3DS), `Shininess` = số mũ trong file. `Ks 0 0 0` cho vật nhám. Giữ mặc định của `ImportedPhong` (0,3 và 32) khi file không có thông tin này: Assimp tự đặt màu trắng cho STL và PLY nhưng không cho số mũ. Vật liệu Lambert của COLLADA không có vệt sáng.
 

@@ -146,6 +146,7 @@
     <ClCompile Include="$(IPRoot)Domain\Model\Importers\AssimpModelImporter\AssimpModelImporter.cpp" />
     <ClCompile Include="$(IPRoot)Domain\Model\Importers\AssimpModelImporter\AssimpSceneImporter.cpp" />
     <ClCompile Include="$(IPRoot)Domain\Model\Importers\AssimpModelImporter\AssimpSkinReader.cpp" />
+    <ClCompile Include="$(IPRoot)Domain\Model\Importers\AssimpModelImporter\MetallicRoughnessPacker.cpp" />
     <ClCompile Include="$(IPRoot)Domain\Model\Importers\SceneImporterFactory.cpp" />
     <ClCompile Include="$(IPRoot)Domain\Model\Importers\TexturePathResolver.cpp" />
     <ClCompile Include="$(IPRoot)Domain\Model\ModelNodeBuilder.cpp" />
@@ -352,6 +353,7 @@
     <ClInclude Include="$(IPRoot)Domain\Model\Importers\AssimpModelImporter\AssimpModelImporter.hpp" />
     <ClInclude Include="$(IPRoot)Domain\Model\Importers\AssimpModelImporter\AssimpSceneImporter.hpp" />
     <ClInclude Include="$(IPRoot)Domain\Model\Importers\AssimpModelImporter\AssimpSkinReader.hpp" />
+    <ClInclude Include="$(IPRoot)Domain\Model\Importers\AssimpModelImporter\MetallicRoughnessPacker.hpp" />
     <ClInclude Include="$(IPRoot)Domain\Model\Importers\IModelImporter.hpp" />
     <ClInclude Include="$(IPRoot)Domain\Model\Importers\ModelImporter\GltfModelFormatHandler.hpp" />
     <ClInclude Include="$(IPRoot)Domain\Model\Importers\ModelImporter\ModelFormatHandler.hpp" />
