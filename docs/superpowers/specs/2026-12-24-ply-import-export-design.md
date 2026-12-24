@@ -4,13 +4,14 @@ Ngày: 2026-12-24. Trạng thái: hướng và phạm vi đã duyệt, chờ duy
 
 ## Mục đích
 
-Đợt thứ hai của lộ trình STL, PLY, OBJ, FBX: engine tự đọc và ghi PLY, Assimp chỉ còn là fallback. PLY giữ được nhiều hơn STL (đỉnh dùng chung, normal, màu, UV), nên là định dạng để trao đổi với MeshLab, Blender, phần mềm quét 3D và in 3D màu.
+Đợt thứ hai của lộ trình STL, PLY, OBJ, FBX: engine tự đọc và ghi PLY, Assimp chỉ còn là fallback. PLY giữ được nhiều hơn STL (đỉnh dùng chung, normal, màu, UV), nên là định dạng để trao đổi với MeshLab, Blender và phần mềm quét 3D.
 
 ## Phạm vi
 
 Làm:
 
 - Đọc PLY ASCII, binary little-endian và big-endian; `.ply` không còn qua Assimp.
+- Đọc màu theo đỉnh và theo mặt.
 - Ghi PLY binary little-endian từ cảnh hoặc từ node đang chọn, với hai lựa chọn đơn vị như STL: m, trục Y lên; hoặc mm, trục Z lên.
 - Tách phần gộp mesh của `StlSceneExporter` để STL và PLY dùng chung.
 
@@ -18,7 +19,7 @@ Không làm:
 
 - Ghi PLY ASCII; ghi ảnh texture.
 - Vẽ đám mây điểm hay Gaussian splat.
-- Đọc element `material`, màu theo mặt, nhiều texture (`texnumber`).
+- Đọc element `material`, nhiều texture (`texnumber`).
 - Chọn đơn vị hoặc trục khi mở file của chương trình khác. PLY không ghi đơn vị: 1 đơn vị là 1 m, trục giữ nguyên.
 - Gộp đỉnh, sửa mesh.
 
@@ -50,6 +51,16 @@ Tài liệu:
 
 Không nguồn nào quy định đơn vị, trục, khoảng giá trị của màu hay chiều của mặt.
 
+Ứng dụng đọc gì (không ứng dụng nào bắt buộc gì hơn `x y z` cho mesh):
+
+| Ứng dụng | Đọc | Nguồn |
+|---|---|---|
+| MeshLab (VCGlib) | normal, màu đỉnh, màu mặt, UV `texture_u texture_v`, `s t` hoặc `texcoord` + `texnumber`, `quality`, `tristrips` | [`import_ply.h`](https://github.com/cnr-isti-vclab/vcglib/blob/main/wrap/io_trimesh/import_ply.h) |
+| Blender | normal, `red green blue alpha`, UV chỉ `s t`, cạnh, `tristrips` | [`ply_import_data.cc`](https://github.com/blender/blender/blob/main/source/blender/io/ply/importer/ply_import_data.cc) |
+| CloudCompare | normal, màu, scalar field, một texture; hay gặp đám mây điểm | [File I/O](https://www.cloudcompare.org/doc/wiki/index.php/FILE_I/O) |
+
+Chưa xác nhận được slicer nào đọc màu từ PLY, nên bộ lọc xuất không nhắc tới in 3D.
+
 ## Các hướng đã xét
 
 1. **Tự viết (chọn).** Cùng khuôn với STL và glTF, kiểm được mọi số đếm và chỉ số, không thêm dependency. Phần khó (tên thuộc tính, UV theo mặt, tristrip, đa giác) thư viện không làm hộ.
@@ -75,7 +86,7 @@ Sửa:
 - `SceneExporterFactory`: `SceneExporterSpec::Ply`.
 - `StlSceneExporter`: dùng `MeshFlattener`.
 - `Editor/Scene/ModelExport`: `AddExtension` giữ đuôi `.ply`.
-- `WxEditorWindow`: `ExportWildcard` thêm `PLY, m, Y up (*.ply)` và `PLY for 3D printing, mm, Z up (*.ply)`.
+- `WxEditorWindow`: `ExportWildcard` thêm `PLY, m, Y up (*.ply)` và `PLY, mm, Z up (*.ply)`.
 - `CMakeLists.txt`, `msvc/generate.py`: thêm thư mục mới.
 
 `PlySceneExporter::HoldsScene` trả `false`, nên mesh skin được đặt theo khớp (`SkinExport::Pose`) và xuất PLY không được tính là đã lưu cảnh.
@@ -92,7 +103,7 @@ Sửa:
 ### Dữ liệu
 
 - ASCII: mỗi phần tử một dòng, dòng trống được bỏ qua, giá trị thừa cuối dòng bị bỏ (cảnh báo). Số đọc như STL: `std::from_chars`, không phụ thuộc locale, nhận dấu `+` và dấu phẩy thập phân.
-- Element và thuộc tính lạ được đọc qua để giữ đúng vị trí, rồi bỏ, có cảnh báo (`edge`, `material`, màu theo mặt).
+- Element và thuộc tính lạ được đọc qua để giữ đúng vị trí, rồi bỏ, có cảnh báo (`edge`, `material`, `quality`, `flags`).
 
 Từ chối file khi:
 
@@ -116,9 +127,11 @@ Số phần tử và số đếm list được so với phần còn lại của 
 | màu | `red green blue alpha`, `diffuse_red diffuse_green diffuse_blue diffuse_alpha`, `r g b` |
 | UV theo đỉnh | `s t`, `u v`, `tx ty`, `texture_u texture_v` |
 | mặt | `vertex_indices`, `vertex_index` |
+| màu theo mặt | `red green blue alpha` của `face` |
 | UV theo mặt | list `texcoord`, 2 số cho mỗi đỉnh |
 
 - Màu: kiểu nguyên chia cho giá trị lớn nhất của kiểu (`uchar` 255, `ushort` 65535), số âm thành 0; kiểu thực giữ nguyên và kẹp vào 0..1. Màu là màu đã mã hóa gamma, dùng thẳng cho Phong. `alpha` không tự bật blending.
+- Màu theo mặt được dùng khi đỉnh không có màu: đỉnh mang màu khác nhau ở các mặt được tách. Đỉnh đã có màu thì màu đỉnh thắng, màu mặt bị bỏ, có cảnh báo. Đa giác được chia thì mọi tam giác của nó giữ màu đó.
 - UV có gốc dưới-trái, như Assimp đang đưa ra. `texcoord` theo mặt thắng UV theo đỉnh; đỉnh mang UV khác nhau ở các mặt được tách. List sai độ dài: bỏ UV của mặt đó, cảnh báo.
 - Đa giác hơn 3 đỉnh được chia bằng ear clipping trên mặt phẳng của nó, nên đa giác lõm đúng hình; đa giác tự cắt hoặc suy biến chia hình quạt. Mặt dưới 3 đỉnh bị bỏ, có cảnh báo.
 - Element `tristrips`: chỉ số `-1` bắt đầu dải mới; chiều đảo xen kẽ; tam giác suy biến bị bỏ.
@@ -153,7 +166,7 @@ Test mới ở `tests/engine_logic/PlyImportTests.cpp` và `PlyExportTests.cpp`,
 
 - Một mesh ở ba kiểu mã hóa cho cùng kết quả.
 - Mọi tên kiểu của hai bộ; LF, CRLF, CR; thuộc tính đảo thứ tự; element và thuộc tính lạ ở trước và sau `vertex`.
-- Màu `uchar`, `ushort`, `float`, `diffuse_*`, `alpha`; bốn kiểu tên UV; `texcoord` theo mặt, đỉnh bị tách.
+- Màu `uchar`, `ushort`, `float`, `diffuse_*`, `alpha`; màu theo mặt, có và không có màu đỉnh; bốn kiểu tên UV; `texcoord` theo mặt, đỉnh bị tách.
 - Đa giác lồi và lõm; `tristrips` có `-1`; đám mây điểm.
 - `TextureFile` có và không tìm thấy ảnh.
 - Header của exporter: đổi đơn vị và trục.
