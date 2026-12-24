@@ -62,6 +62,7 @@ namespace Editor
             {".stl", AsInScene},
             {".ply", AsInScene},
             {".ply", ForPrinting},
+            {".obj", AsInScene},
         };
         const FileType& chosen = Types[std::clamp(filter, 0, static_cast<int>(std::size(Types)) - 1)];
         Target target{AddExtension(path, chosen.Extension), chosen.Mesh};

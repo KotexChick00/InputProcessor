@@ -58,7 +58,8 @@ namespace Editor
         const char* const ExportWildcard =
             "glTF Binary (*.glb)|*.glb|glTF (*.gltf)|*.gltf|"
             "STL for 3D printing, mm, Z up (*.stl)|*.stl|STL, m, Y up (*.stl)|*.stl|"
-            "PLY, m, Y up (*.ply)|*.ply|PLY, mm, Z up (*.ply)|*.ply";
+            "PLY, m, Y up (*.ply)|*.ply|PLY, mm, Z up (*.ply)|*.ply|"
+            "OBJ, m, Y up (*.obj)|*.obj";
         const char* const ToolLabels[3] = {"Move (W)", "Rotate (E)", "Scale (R)"};
     }
 

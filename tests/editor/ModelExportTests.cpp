@@ -331,7 +331,7 @@ static void TestModelExportDialogChoice()
     const auto isForPrinting = [](const ModelExport::Target& target) {
         return target.Mesh.Unit == Model::LengthUnit::Millimeter && target.Mesh.Up == Model::UpAxis::Z;
     };
-    // The order of the dialog: .glb, .gltf, STL mm, STL m, PLY m, PLY mm.
+    // The order of the dialog: .glb, .gltf, STL mm, STL m, PLY m, PLY mm, OBJ m.
     CHECK(ModelExport::Resolve("D:/scene", 0).File == "D:/scene.glb");
     CHECK(ModelExport::Resolve("D:/scene", 2).File == "D:/scene.stl");
     CHECK(isForPrinting(ModelExport::Resolve("D:/scene", 2)));
@@ -347,7 +347,42 @@ static void TestModelExportDialogChoice()
     CHECK(isForPrinting(ModelExport::Resolve("D:/scene.stl", 4)));
     // No file type chosen, or one out of range.
     CHECK(ModelExport::Resolve("D:/scene", -1).File == "D:/scene.glb");
-    CHECK(ModelExport::Resolve("D:/scene", 99).File == "D:/scene.ply");
+    // OBJ is the last file type; an index past the end chooses it, and a typed .obj keeps its extension.
+    CHECK(ModelExport::Resolve("D:/scene", 6).File == "D:/scene.obj");
+    CHECK(ModelExport::Resolve("D:/scene", 99).File == "D:/scene.obj");
+    CHECK(ModelExport::Resolve("D:/scene.obj", 0).File == "D:/scene.obj");
+}
+
+// An OBJ export writes the node in its place in the scene, and the file reads back with the same bounds.
+static void TestModelExportObj()
+{
+    const std::filesystem::path folder = std::filesystem::temp_directory_path() / "ip_model_export_obj";
+    std::filesystem::remove_all(folder);
+    std::filesystem::create_directories(folder);
+    {
+        const Unique<Node> root = Node::Create("Scene");
+        Node* cube = root->CreateChild("cube");
+        NodePresets::Apply(*cube, NodePreset::Cube);
+        cube->GetComponent<TransformComponent>()->SetPosition(glm::vec3(0.0f, 2.0f, 0.0f));
+        glm::vec3 minimum, maximum;
+        CHECK(NodeBounds::GetWorldBounds(*cube, minimum, maximum));
+
+        const std::string path = (folder / "cube.obj").string();
+        const ModelExportResult saved = ModelExport::Save(path, *cube, TextureLibrary());
+        CHECK(saved.Succeeded && !saved.HoldsScene && saved.MeshCount == 1);
+
+        const Unique<Node> again = Node::Create("Again");
+        const ModelImportResult opened = ModelImport::Load(path, *again, "", nullptr, 1000);
+        CHECK(opened.Root != nullptr && opened.MeshCount == 1 && opened.TriangleCount == 12);
+        glm::vec3 openedMinimum, openedMaximum;
+        if (opened.Root != nullptr && NodeBounds::GetWorldBounds(*opened.Root, openedMinimum, openedMaximum))
+        {
+            CHECK(NearlyEqual(minimum, openedMinimum));
+            CHECK(NearlyEqual(maximum, openedMaximum));
+        }
+    }
+    std::filesystem::remove_all(folder);
+    ECS::Shutdown();
 }
 
 std::vector<TestCase> GetModelExportTests()
@@ -363,5 +398,6 @@ std::vector<TestCase> GetModelExportTests()
         {"ModelExportShapeOnlyReport", TestModelExportShapeOnlyReport},
         {"ModelExportPly", TestModelExportPly},
         {"ModelExportDialogChoice", TestModelExportDialogChoice},
+        {"ModelExportObj", TestModelExportObj},
     };
 }
