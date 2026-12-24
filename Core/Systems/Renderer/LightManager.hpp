@@ -28,7 +28,7 @@ namespace CoreEngine
         CORE_FORCE_INLINE void SetAmbient(const ColorRGBA& ambient) { mAmbient = ambient; }
         CORE_FORCE_INLINE const ColorRGBA& GetAmbient() const { return mAmbient; }
 
-        // True (default): a scene without any enabled light is lit by GetDefaultLight(), so it isn't black.
+        // True (default): a scene without any light component, enabled or not, is lit by GetDefaultLight(), so it isn't black.
         CORE_FORCE_INLINE void SetUseDefaultLight(bool useDefaultLight) { mUseDefaultLight = useDefaultLight; }
         CORE_FORCE_INLINE bool IsUsingDefaultLight() const { return mUseDefaultLight; }
         // The default light has no entity, so its direction is given here.

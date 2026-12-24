@@ -1,6 +1,6 @@
 # Rà soát logic nghiệp vụ
 
-Ngày 2026-12-23, ở commit `d7a66dc`. Phạm vi: đọc hết mã của `Core/`, `Domain/`, `Editor/` và `main.cpp`; không gồm `tests/`, `examples/` và thư viện ngoài. Đợt này chỉ ghi lại phát hiện. Sau đó hai mươi ba lỗi đã được sửa, mỗi lỗi kèm test: năm lỗi ở mục "Sửa trước", rồi N2, N3, N4, rồi L7 và L8, rồi L6, L14, T6, T2, T3, T4 và N8, rồi T5, rồi L4, rồi N7, rồi L9, rồi L11, rồi L10; phần mô tả bên dưới, số dòng và số liệu vẫn là của commit trên.
+Ngày 2026-12-23, ở commit `d7a66dc`. Phạm vi: đọc hết mã của `Core/`, `Domain/`, `Editor/` và `main.cpp`; không gồm `tests/`, `examples/` và thư viện ngoài. Đợt này chỉ ghi lại phát hiện. Sau đó hai mươi tư lỗi đã được sửa, mỗi lỗi kèm test: năm lỗi ở mục "Sửa trước", rồi N2, N3, N4, rồi L7 và L8, rồi L6, L14, T6, T2, T3, T4 và N8, rồi T5, rồi L4, rồi N7, rồi L9, rồi L11, rồi L10, rồi N6; phần mô tả bên dưới, số dòng và số liệu vẫn là của commit trên.
 
 - **T**: trái lý thuyết đồ họa hoặc animation.
 - **N**: trái với cách đa số người dùng làm, hoặc với các phần mềm quen thuộc như Unity và Blender.
@@ -63,7 +63,7 @@ Lúc rà soát Editor chưa có undo, nên L1, L2, N1 và N3 đều không lấy
 | N3 | Cao | (đã sửa) Preview, Play hoặc bấm vào key ghi đè cảnh; Stop không trả lại | Chạy |
 | N4 | Cao | (đã sửa) Đóng cửa sổ bỏ cả cảnh mà không hỏi | Chạy |
 | N5 | Vừa | Kéo Opacity không có tác dụng | Chạy |
-| N6 | Vừa | Tắt ngọn đèn duy nhất thì cảnh sáng lên | Chạy |
+| N6 | Vừa | (đã sửa) Tắt ngọn đèn duy nhất thì cảnh sáng lên | Chạy |
 | N7 | Vừa | (đã sửa) Camera ở trong phòng thì không chọn được đồ vật bên trong | Chạy |
 | N8 | Vừa | (đã sửa) Gõ góc Y = 120, chọn lại node thì thấy 180, 60, 180 | Chạy |
 | N9 | Vừa | Nhánh đã thu gọn trong Hierarchy tự bung ra | Chạy |
@@ -74,7 +74,7 @@ Lúc rà soát Editor chưa có undo, nên L1, L2, N1 và N3 đều không lấy
 | N14 | Thấp | Các điểm nhỏ khác trong Editor | Đọc |
 | N15 | Thấp | Kéo chuột xoay camera của `DomainDemo` ngược chiều với Editor | Đọc |
 
-Tổng: 46 mục, gồm 9 Cao, 21 Vừa, 16 Thấp. Đã sửa cả 9 mục Cao, 13 mục Vừa và 1 mục Thấp; còn 23 mục: 8 Vừa, 15 Thấp.
+Tổng: 46 mục, gồm 9 Cao, 21 Vừa, 16 Thấp. Đã sửa cả 9 mục Cao, 14 mục Vừa và 1 mục Thấp; còn 22 mục: 7 Vừa, 15 Thấp.
 
 ## L. Dễ gây lỗi
 
@@ -323,6 +323,7 @@ Tổng: 46 mục, gồm 9 Cao, 21 Vừa, 16 Thấp. Đã sửa cả 9 mục Cao,
 - **Nguyên nhân:** không còn đèn bật thì đèn mặc định 0,8 lx thay vào. Tài liệu có nêu, nhưng Editor không có chỗ tắt.
 - **Dẫn chứng:** `Core/Systems/Renderer/LightManager.cpp:63-64` và `:168-172`.
 - **Hướng sửa:** chỉ dùng đèn mặc định khi cảnh không có component đèn nào, kể cả đèn đang tắt; thêm ô bật/tắt ở panel Lighting.
+- **Đã sửa:** đèn mặc định chỉ thay vào khi cảnh không có component đèn nào, kể cả đèn đang tắt; tắt ngọn đèn duy nhất thì cảnh tối đi. Một file glTF có đèn đều bị ẩn (`visible: false`) vì vậy cũng không được thêm đèn mặc định. **Chưa làm** ô bật/tắt đèn mặc định ở panel Lighting. Test: `DefaultLightOnlyWithoutLights` (`test_core`), `EnvironmentApplication::CheckDefaultLight` (`test_wx_integration`, đổi theo hành vi mới).
 
 ### N7. Không chọn được đồ vật khi camera ở trong phòng (Vừa)
 

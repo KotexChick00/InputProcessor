@@ -320,33 +320,43 @@ public:
         const glm::vec3 sky(0.25f);
         SetSky(GetResources().CreateCubeMapFromHdrFaces(CreateFaces(32, sky)));
         SetPlane(glm::vec3(0, 1, 0), glm::vec3(1.f), 0.f, 1.f);
-        auto* lamp = mLamp.GetComponent<CoreEngine::DirectionalLightComponent>();
+        const auto removeLamp = [this] {
+            mLamp.RemoveComponent<CoreEngine::DirectionalLightComponent>();
+        };
+        const auto addLamp = [this] {
+            auto* lamp = mLamp.AddComponent<CoreEngine::DirectionalLightComponent>();
+            lamp->Intensity = 0.f;
+            return lamp;
+        };
 
-        lamp->SetEnabled(false);
+        removeLamp();
         Check("no light in the scene: the sky alone", RenderAndRead(), Encode(sky));
 
         CoreEngine::LightManager& lights = CoreEngine::LightManager::GetInstance();
         lights.SetEnvironmentSettings({false, 1.f});
         const int withoutSky = RenderAndRead().r;
+        auto* lamp = addLamp();
+        lamp->SetEnabled(false);
+        const int lampOff = RenderAndRead().r;
         lights.SetEnvironmentSettings({});
 
         lamp->SetEnabled(true);
         lamp->Intensity = 0.5f;
         const int withLamp = RenderAndRead().r;
-        lamp->Intensity = 0.f;
 
-        lamp->SetEnabled(false);
+        removeLamp();
         mPlane.GetComponent<CoreEngine::MeshMaterialComponent>()->EmplaceMaterialData<CoreEngine::PhongMaterialData>();
         const glm::ivec3 phongUnderSky = RenderAndRead();
         SetSky(nullptr);
         const glm::ivec3 phongWithoutSky = RenderAndRead();
-        lamp->SetEnabled(true);
+        addLamp();
 
-        std::cout
-            << "  environment, default light: PBR without sky lighting " << withoutSky << ", with a lamp " << withLamp
-            << ", Phong " << phongUnderSky.r << " under the sky, " << phongWithoutSky.r << " without\n"
-            << std::flush;
+        std::cout << "  environment, default light: PBR without sky lighting " << withoutSky << ", its lamp off "
+                  << lampOff << ", with a lamp " << withLamp << ", Phong " << phongUnderSky.r << " under the sky, "
+                  << phongWithoutSky.r << " without\n"
+                  << std::flush;
         assert(withoutSky > 100);              // PBR keeps the default light when no sky lights it
+        assert(lampOff < withoutSky - 30);     // A light that is off keeps the default one away
         assert(withLamp > Encode(sky).r + 30); // A light of the scene adds to the sky
         assert(phongUnderSky == phongWithoutSky && phongUnderSky.r > 100);
     }

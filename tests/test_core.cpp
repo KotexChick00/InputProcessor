@@ -1860,6 +1860,31 @@ static void TestLightBlockShadowSlots()
     ECS::Shutdown();
 }
 
+// The default light stands in only where the scene has no light at all: turning the lights of a scene off leaves it dark.
+static void TestDefaultLightOnlyWithoutLights()
+{
+    LightManager& lightManager = LightManager::GetInstance();
+    lightManager.Clear();
+    LightBlockData lightBlock = {};
+    ShadowCasterList casters;
+
+    lightManager.BuildLightBlock(lightBlock, casters);
+    CHECK(lightBlock.Counts.x == 1 && lightBlock.Ambient.w == 1.f);
+
+    {
+        const auto check = [&](auto* light) {
+            light->SetEnabled(false);
+            lightBlock = {};
+            lightManager.BuildLightBlock(lightBlock, casters);
+            CHECK(lightBlock.Counts.x + lightBlock.Counts.y + lightBlock.Counts.z == 0 && lightBlock.Ambient.w == 0.f);
+            ECS::Shutdown();
+        };
+        check(AddLightAt<DirectionalLightComponent>(glm::vec3(0.f)));
+        check(AddLightAt<PointLightComponent>(glm::vec3(0.f)));
+        check(AddLightAt<SpotLightComponent>(glm::vec3(0.f)));
+    }
+}
+
 // A mesh is skipped in a shadow map only when no point of it can be drawn there: checked on random boxes, moved by random
 // matrices, against the clip space position of points all over each box.
 static void TestShadowCascadeSplits()
@@ -2269,6 +2294,7 @@ int main(int argc, char** argv)
         {"CubeMapLayoutsAgree", TestCubeMapLayoutsAgree},
         {"SceneSkybox", TestSceneSkybox},
         {"LightBlockShadowSlots", TestLightBlockShadowSlots},
+        {"DefaultLightOnlyWithoutLights", TestDefaultLightOnlyWithoutLights},
         {"ShadowCascadeSplits", TestShadowCascadeSplits},
         {"ShadowSliceSphere", TestShadowSliceSphere},
         {"ShadowCascadeFit", TestShadowCascadeFit},

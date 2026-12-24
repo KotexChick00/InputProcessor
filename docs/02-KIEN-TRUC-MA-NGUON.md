@@ -404,7 +404,7 @@ Vai trò:
 | `IRendererPlatform` | mọi thứ phụ thuộc API: trạng thái render, clear/viewport, mã nguồn shader dựng sẵn, các manager |
 | `BaseResourceManager` | tạo và **sở hữu** buffer/shader/texture/cubemap; tra theo id; chia sẻ texture theo đường dẫn, **không gian màu và cách lấy mẫu** (`TextureConfiguration`) |
 | `CameraManager` | camera chính (đặt tường minh, hoặc camera bật đầu tiên) |
-| `LightManager` | gom đèn thành `LightBlockData`; đèn mặc định nếu cảnh không có đèn (vật liệu PBR được bầu trời chiếu thì bỏ qua đèn này); cấp ô bóng; giữ ambient và `ShadowSettings` (cấu hình **chung cho cả cảnh**) |
+| `LightManager` | gom đèn thành `LightBlockData`; đèn mặc định chỉ khi cảnh không có component đèn nào, đèn đang tắt cũng tính (vật liệu PBR được bầu trời chiếu thì bỏ qua đèn này); cấp ô bóng; giữ ambient và `ShadowSettings` (cấu hình **chung cho cả cảnh**) |
 | `BaseFrameBufferManager` | tạo framebuffer: `IFrameColorBuffer` (texture màu), `IFrameDepthBuffer` (texture độ sâu, **mặc định không stencil**: atlas bóng; `CreateDepthFrameBuffer(w, h, true)` tạo một texture `DEPTH24_STENCIL8` gộp cả hai, `HasStencil()` báo có hay không), `IFrameDepthCubeBuffer` (mảng cubemap độ sâu, vẽ từng mặt: bóng đèn Point), `IFrameMultisampleBuffer` (renderbuffer màu và độ sâu/stencil đa mẫu, `Resolve()` ra framebuffer cửa sổ: MSAA) |
 | `ShadowRenderer` | vẽ bóng trước cảnh (không phải system; `RendererSystem` sở hữu) |
 | `ISoftShadowStrategy` | cách lọc bóng (Hard, PCF): hàm GLSL chèn vào shader Phong và PBR |
