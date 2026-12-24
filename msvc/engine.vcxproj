@@ -151,6 +151,7 @@
     <ClCompile Include="$(IPRoot)Domain\Model\Formats\MeshFlattener.cpp" />
     <ClCompile Include="$(IPRoot)Domain\Model\Formats\PendingFiles.cpp" />
     <ClCompile Include="$(IPRoot)Domain\Model\Formats\Ply\PlyReader.cpp" />
+    <ClCompile Include="$(IPRoot)Domain\Model\Formats\PolygonTriangulator.cpp" />
     <ClCompile Include="$(IPRoot)Domain\Model\Formats\Stl\StlReader.cpp" />
     <ClCompile Include="$(IPRoot)Domain\Model\Formats\Stl\StlSceneExporter.cpp" />
     <ClCompile Include="$(IPRoot)Domain\Model\Formats\Stl\StlSceneImporter.cpp" />
@@ -363,6 +364,7 @@
     <ClInclude Include="$(IPRoot)Domain\Model\Formats\Ply\PlyDocument.hpp" />
     <ClInclude Include="$(IPRoot)Domain\Model\Formats\Ply\PlyError.hpp" />
     <ClInclude Include="$(IPRoot)Domain\Model\Formats\Ply\PlyReader.hpp" />
+    <ClInclude Include="$(IPRoot)Domain\Model\Formats\PolygonTriangulator.hpp" />
     <ClInclude Include="$(IPRoot)Domain\Model\Formats\ReadFileBytes.hpp" />
     <ClInclude Include="$(IPRoot)Domain\Model\Formats\Stl\StlDocument.hpp" />
     <ClInclude Include="$(IPRoot)Domain\Model\Formats\Stl\StlError.hpp" />

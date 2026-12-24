@@ -486,6 +486,9 @@
     <ClCompile Include="$(IPRoot)Domain\Model\Formats\Ply\PlyReader.cpp">
       <Filter>Domain\Model\Formats\Ply</Filter>
     </ClCompile>
+    <ClCompile Include="$(IPRoot)Domain\Model\Formats\PolygonTriangulator.cpp">
+      <Filter>Domain\Model\Formats</Filter>
+    </ClCompile>
     <ClCompile Include="$(IPRoot)Domain\Model\Formats\Stl\StlReader.cpp">
       <Filter>Domain\Model\Formats\Stl</Filter>
     </ClCompile>
@@ -1117,6 +1120,9 @@
     </ClInclude>
     <ClInclude Include="$(IPRoot)Domain\Model\Formats\Ply\PlyReader.hpp">
       <Filter>Domain\Model\Formats\Ply</Filter>
+    </ClInclude>
+    <ClInclude Include="$(IPRoot)Domain\Model\Formats\PolygonTriangulator.hpp">
+      <Filter>Domain\Model\Formats</Filter>
     </ClInclude>
     <ClInclude Include="$(IPRoot)Domain\Model\Formats\ReadFileBytes.hpp">
       <Filter>Domain\Model\Formats</Filter>

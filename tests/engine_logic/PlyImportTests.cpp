@@ -1,6 +1,7 @@
 #include "TestHelpers.hpp"
 #include "PlyTestFiles.hpp"
 #include "EngineLogicTests.hpp"
+#include <Model/Formats/PolygonTriangulator.hpp>
 #include <iostream>
 
 namespace
@@ -150,11 +151,53 @@ static void TestPlyImportRefused()
     std::cout << "  -> PLY refused PASS!\n";
 }
 
+// Tổng diện tích có dấu (so với normal) của các tam giác, và mọi tam giác phải cùng chiều với đa giác.
+static float CheckTriangles(const std::vector<glm::vec3>& corners, const glm::vec3& normal)
+{
+    const auto triangles = Model::TriangulatePolygon(corners);
+    assert(triangles.size() == corners.size() - 2);
+    float area = 0.0f;
+    for (const auto& triangle : triangles)
+    {
+        const glm::vec3 cross =
+            glm::cross(corners[triangle[1]] - corners[triangle[0]], corners[triangle[2]] - corners[triangle[0]]);
+        const float signedArea = glm::dot(cross, normal) / 2.0f;
+        assert(signedArea >= 0.0f);
+        area += signedArea;
+    }
+    return area;
+}
+
+static void TestPlyImportPolygons()
+{
+    // Mũi tên lõm: chia quạt từ đỉnh 0 sẽ ra một tam giác lật.
+    const std::vector<glm::vec3> arrow{{0, 0, 0}, {2, 1, 0}, {0, 2, 0}, {1, 1, 0}};
+    assert(std::abs(CheckTriangles(arrow, {0, 0, 1}) - 1.0f) < 1e-5f);
+    const std::vector<glm::vec3> reversed(arrow.rbegin(), arrow.rend());
+    assert(std::abs(CheckTriangles(reversed, {0, 0, -1}) - 1.0f) < 1e-5f);
+    // Chữ U trong mặt phẳng XZ: diện tích 3 x 3 trừ khe 1 x 2.
+    const std::vector<glm::vec3> letter{
+        {0, 0, 0}, {0, 0, 3}, {1, 0, 3}, {1, 0, 1}, {2, 0, 1}, {2, 0, 3}, {3, 0, 3}, {3, 0, 0}};
+    assert(std::abs(CheckTriangles(letter, {0, 1, 0}) - 7.0f) < 1e-5f);
+    // Cạnh có đỉnh giữa (thẳng hàng).
+    const std::vector<glm::vec3> square{{0, 0, 0}, {1, 0, 0}, {2, 0, 0}, {2, 2, 0}, {0, 2, 0}};
+    assert(std::abs(CheckTriangles(square, {0, 0, 1}) - 4.0f) < 1e-5f);
+
+    // Suy biến hoặc tự cắt: vẫn đủ số tam giác, không lặp vô hạn.
+    const std::vector<glm::vec3> line{{0, 0, 0}, {1, 0, 0}, {2, 0, 0}, {3, 0, 0}};
+    assert(Model::TriangulatePolygon(line).size() == 2);
+    const std::vector<glm::vec3> bowtie{{0, 0, 0}, {1, 1, 0}, {1, 0, 0}, {0, 1, 0}};
+    assert(Model::TriangulatePolygon(bowtie).size() == 2);
+    assert(Model::TriangulatePolygon(std::vector<glm::vec3>{{0, 0, 0}, {1, 0, 0}}).empty());
+    std::cout << "  -> PLY polygons PASS!\n";
+}
+
 std::vector<TestCase> GetPlyImportTests()
 {
     return {
         {"PlyImportEncodings", TestPlyImportEncodings},
         {"PlyImportHeader", TestPlyImportHeader},
         {"PlyImportRefused", TestPlyImportRefused},
+        {"PlyImportPolygons", TestPlyImportPolygons},
     };
 }
