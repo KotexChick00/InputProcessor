@@ -13,6 +13,7 @@
 #include <Systems/Renderer/Skinning/SkinPose.hpp>
 #include <Systems/Renderer/Skinning/SkinnedMeshComponent.hpp>
 #include <Systems/Transform/TransformComponent.hpp>
+#include <glm/gtc/matrix_access.hpp>
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -342,6 +343,31 @@ namespace
         }
         std::cout << "  -> Damaged skinned files PASS!\n";
     }
+
+    void TestGltfImportSkinMatrixRow()
+    {
+        std::cout << "[RUN] Checking the fourth row of the inverse bind matrices...\n";
+        SkinFile noisy; // What rounding leaves of 0 0 0 1
+        noisy.Matrices[3] = 1e-6f;
+        noisy.Matrices[31] = 0.999999f;
+        const auto rounded = Import(noisy);
+        assert(rounded && rounded->Warnings.empty() && rounded->Skins.size() == 1);
+        for (const glm::mat4& matrix : rounded->Skins[0].InverseBindMatrices)
+        {
+            assert(glm::row(matrix, 3) == glm::vec4(0, 0, 0, 1));
+        }
+
+        for (const size_t element : {3u, 23u, 31u}) // Of the fourth row, in the first and the second matrix
+        {
+            SkinFile file;
+            file.Matrices[element] = 0.5f;
+            const auto scene = Import(file);
+            assert(scene && HasWarning(*scene, "fourth row") && scene->Skins.empty());
+            assert(MeshOf(*scene).Skin == -1 && !MeshOf(*scene).Data.HasJoints());
+        }
+        std::cout << "  -> Fourth row PASS!\n";
+    }
+
     // Where the pose puts every vertex of every skinned mesh of the tree, in the order of the tree.
     std::vector<glm::vec3> PosedVertices(Node& root)
     {
@@ -585,6 +611,7 @@ std::vector<TestCase> GetGltfSkinTests()
         {"GltfImportSkinRefused", TestGltfImportSkinRefused},
         {"GltfImportSkinWarnings", TestGltfImportSkinWarnings},
         {"GltfImportSkinDamaged", TestGltfImportSkinDamaged},
+        {"GltfImportSkinMatrixRow", TestGltfImportSkinMatrixRow},
         {"GltfExportSkin", TestGltfExportSkin},
         {"GltfExportSkinSeparateTrees", TestGltfExportSkinSeparateTrees},
     };

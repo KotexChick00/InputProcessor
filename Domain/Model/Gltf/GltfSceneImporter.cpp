@@ -260,16 +260,24 @@ namespace Model {
 						);
 						continue;
 					}
-					ReadInverseBindMatrices(source, skin);
+					if (!ReadInverseBindMatrices(source, skin)) {
+						Warn(
+							"skin '" + skin.Name
+							+ "' has an inverse bind matrix whose fourth row isn't 0 0 0 1, so its meshes stay in their "
+							  "bind pose"
+						);
+						continue;
+					}
 					mSkins[i] = static_cast<int>(mResult->Skins.size());
 					mResult->Skins.push_back(std::move(skin));
 				}
 			}
 
-			void ReadInverseBindMatrices(const GltfSkin& source, ImportedSkin& skin) const {
+			// False khi một ma trận không affine: hàng thứ tư của glTF phải là 0 0 0 1. Sai số làm tròn thì được sửa.
+			bool ReadInverseBindMatrices(const GltfSkin& source, ImportedSkin& skin) const {
 				if (source.InverseBindMatrices < 0) {
 					skin.InverseBindMatrices.assign(skin.Joints.size(), glm::mat4(1.0f));
-					return;
+					return true;
 				}
 				skin.InverseBindMatrices = GltfAccessorReader(mDocument).ReadMatrices(source.InverseBindMatrices);
 				if (skin.InverseBindMatrices.size() < skin.Joints.size()) {
@@ -283,7 +291,7 @@ namespace Model {
 					);
 				}
 				skin.InverseBindMatrices.resize(skin.Joints.size());
-				for (const glm::mat4& matrix : skin.InverseBindMatrices) {
+				for (glm::mat4& matrix : skin.InverseBindMatrices) {
 					for (int column = 0; column < 4; ++column) {
 						if (glm::any(glm::isnan(matrix[column])) || glm::any(glm::isinf(matrix[column]))) {
 							throw GltfError(
@@ -292,8 +300,12 @@ namespace Model {
 								)
 							);
 						}
+						const float expected = column == 3 ? 1.0f : 0.0f;
+						if (std::abs(matrix[column][3] - expected) > 1e-4f) return false;
+						matrix[column][3] = expected;
 					}
 				}
+				return true;
 			}
 
 			void AddFlattenedContent() {
