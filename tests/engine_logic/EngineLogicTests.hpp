@@ -24,3 +24,4 @@ std::vector<TestCase> GetGltfSkinTests();
 std::vector<TestCase> GetGltfMaterialTests();
 std::vector<TestCase> GetGltfExportTests();
 std::vector<TestCase> GetNodeTreeTests();
+std::vector<TestCase> GetStlImportTests();

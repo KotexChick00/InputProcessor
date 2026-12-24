@@ -23,7 +23,8 @@ int main(int argc, char** argv)
           GetGltfSkinTests,
           GetGltfMaterialTests,
           GetGltfExportTests,
-          GetNodeTreeTests})
+          GetNodeTreeTests,
+          GetStlImportTests})
     {
         const std::vector<TestCase> group = getTests();
         tests.insert(tests.end(), group.begin(), group.end());
