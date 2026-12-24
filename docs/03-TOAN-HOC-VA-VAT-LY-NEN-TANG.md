@@ -329,7 +329,7 @@ t_vào = max(các t_nhỏ)          t_ra = min(các t_lớn)
 va chạm ⇔ t_vào ≤ t_ra  và  t_ra ≥ 0
 ```
 
-Trường hợp `d_i ≈ 0` (tia song song slab): nếu `O_i` nằm ngoài `[min_i, max_i]` thì trượt, ngược lại slab đó không hạn chế gì. Code (`ViewportPicker::IntersectBox`) khởi tạo `t_vào = 0` nên điểm gốc nằm trong hộp cho khoảng cách 0.
+Trường hợp `d_i ≈ 0` (tia song song slab): nếu `O_i` nằm ngoài `[min_i, max_i]` thì trượt, ngược lại slab đó không hạn chế gì. Code (`ViewportPicker::IntersectBox`) khởi tạo `t_vào = 0`; khi gốc tia nằm trong hộp (`t_vào` vẫn bằng 0) thì trả `t_ra`. Nhờ vậy hộp của căn phòng không che mọi vật ở trong phòng.
 
 **Tại sao đưa tia vào không gian cục bộ**: sau khi nhân `Model⁻¹`, hộp bao của mesh **luôn song song trục**, dù node đã quay. Hướng cục bộ **không chuẩn hóa**, nên tham số `t` vẫn là khoảng cách **thế giới** (vì biến đổi tuyến tính giữ tỉ lệ `t`), để so sánh giữa các mesh có scale khác nhau.
 

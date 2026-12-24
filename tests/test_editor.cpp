@@ -2511,6 +2511,24 @@ static void TestViewportPicker()
     ECS::Shutdown();
 }
 
+// With the camera in the box of a room, what is in the room is picked; the room only where nothing else is hit.
+static void TestViewportPickerFromInside()
+{
+    const glm::vec2 viewport(800.0f, 600.0f);
+    {
+        const Unique<Node> root = Node::Create("Scene");
+        const Node* cameraNode = MakeCamera(*root, glm::vec3(0, 0, 5), glm::vec3(0), viewport.x / viewport.y);
+        const CameraComponent& camera = *cameraNode->GetComponent<CameraComponent>();
+        const Node* room = MakeCube(*root, "Room", glm::vec3(0));
+        room->GetComponent<TransformComponent>()->SetScale(20.0f);
+        const Node* chair = MakeCube(*root, "Chair", glm::vec3(0));
+
+        CHECK(ViewportPicker::Pick(*root, camera, viewport * 0.5f, viewport) == chair);
+        CHECK(ViewportPicker::Pick(*root, camera, glm::vec2(5.0f, 5.0f), viewport) == room);
+    }
+    ECS::Shutdown();
+}
+
 // -----------------------------------------------------------------------------
 // TransformGizmo
 // -----------------------------------------------------------------------------
@@ -3371,6 +3389,7 @@ int main(int argc, char** argv)
         {"ModelImportFormats", TestModelImportFormats},
         {"FrameStatistics", TestFrameStatistics},
         {"ViewportPicker", TestViewportPicker},
+        {"ViewportPickerFromInside", TestViewportPickerFromInside},
         {"SameRotation", TestSameRotation},
         {"TransformGizmo", TestTransformGizmo},
         {"SelectionBoundsGizmo", TestSelectionBoundsGizmo},

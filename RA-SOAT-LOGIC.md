@@ -1,6 +1,6 @@
 # Rà soát logic nghiệp vụ
 
-Ngày 2026-12-23, ở commit `d7a66dc`. Phạm vi: đọc hết mã của `Core/`, `Domain/`, `Editor/` và `main.cpp`; không gồm `tests/`, `examples/` và thư viện ngoài. Đợt này chỉ ghi lại phát hiện. Sau đó mười chín lỗi đã được sửa, mỗi lỗi kèm test: năm lỗi ở mục "Sửa trước", rồi N2, N3, N4, rồi L7 và L8, rồi L6, L14, T6, T2, T3, T4 và N8, rồi T5, rồi L4; phần mô tả bên dưới, số dòng và số liệu vẫn là của commit trên.
+Ngày 2026-12-23, ở commit `d7a66dc`. Phạm vi: đọc hết mã của `Core/`, `Domain/`, `Editor/` và `main.cpp`; không gồm `tests/`, `examples/` và thư viện ngoài. Đợt này chỉ ghi lại phát hiện. Sau đó hai mươi lỗi đã được sửa, mỗi lỗi kèm test: năm lỗi ở mục "Sửa trước", rồi N2, N3, N4, rồi L7 và L8, rồi L6, L14, T6, T2, T3, T4 và N8, rồi T5, rồi L4, rồi N7; phần mô tả bên dưới, số dòng và số liệu vẫn là của commit trên.
 
 - **T**: trái lý thuyết đồ họa hoặc animation.
 - **N**: trái với cách đa số người dùng làm, hoặc với các phần mềm quen thuộc như Unity và Blender.
@@ -64,7 +64,7 @@ Lúc rà soát Editor chưa có undo, nên L1, L2, N1 và N3 đều không lấy
 | N4 | Cao | (đã sửa) Đóng cửa sổ bỏ cả cảnh mà không hỏi | Chạy |
 | N5 | Vừa | Kéo Opacity không có tác dụng | Chạy |
 | N6 | Vừa | Tắt ngọn đèn duy nhất thì cảnh sáng lên | Chạy |
-| N7 | Vừa | Camera ở trong phòng thì không chọn được đồ vật bên trong | Chạy |
+| N7 | Vừa | (đã sửa) Camera ở trong phòng thì không chọn được đồ vật bên trong | Chạy |
 | N8 | Vừa | (đã sửa) Gõ góc Y = 120, chọn lại node thì thấy 180, 60, 180 | Chạy |
 | N9 | Vừa | Nhánh đã thu gọn trong Hierarchy tự bung ra | Chạy |
 | N10 | Vừa | Không xem được qua node Camera | Đọc |
@@ -74,7 +74,7 @@ Lúc rà soát Editor chưa có undo, nên L1, L2, N1 và N3 đều không lấy
 | N14 | Thấp | Các điểm nhỏ khác trong Editor | Đọc |
 | N15 | Thấp | Kéo chuột xoay camera của `DomainDemo` ngược chiều với Editor | Đọc |
 
-Tổng: 46 mục, gồm 9 Cao, 21 Vừa, 16 Thấp. Đã sửa cả 9 mục Cao, 9 mục Vừa và 1 mục Thấp; còn 27 mục: 12 Vừa, 15 Thấp.
+Tổng: 46 mục, gồm 9 Cao, 21 Vừa, 16 Thấp. Đã sửa cả 9 mục Cao, 10 mục Vừa và 1 mục Thấp; còn 26 mục: 11 Vừa, 15 Thấp.
 
 ## L. Dễ gây lỗi
 
@@ -327,6 +327,7 @@ Tổng: 46 mục, gồm 9 Cao, 21 Vừa, 16 Thấp. Đã sửa cả 9 mục Cao,
 - **Nguyên nhân:** tia bắt đầu bên trong hộp bao thì khoảng cách là 0, luôn gần nhất. Chọn theo hộp bao là giới hạn đã biết; trường hợp này nặng hơn vì chặn mọi vật khác.
 - **Dẫn chứng:** `Editor/Viewport/ViewportPicker.cpp:91` và `:116`.
 - **Hướng sửa:** khi gốc tia ở trong hộp, dùng khoảng cách tới mặt ra hoặc xếp vật đó sau cùng; tốt hơn là thử từng tam giác.
+- **Đã sửa:** tia bắt đầu trong hộp thì `IntersectBox` trả khoảng cách tới chỗ tia ra khỏi hộp. Bấm vào ghế chọn được ghế, bấm vào chỗ trống vẫn chọn phòng. Vẫn chọn theo hộp bao, chưa thử từng tam giác. Test: `ViewportPickerFromInside` (`test_editor`).
 
 ### N8. Góc quay hiện khác góc đã gõ (Vừa)
 
