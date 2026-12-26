@@ -7,5 +7,6 @@
 std::vector<TestCase> GetClipTests();
 std::vector<TestCase> GetAnimatablePropertyTests();
 std::vector<TestCase> GetStateMachineTests();
+std::vector<TestCase> GetAnimatorCrossFadeTests();
 std::vector<TestCase> GetAnimatorStopTests();
 std::vector<TestCase> GetAnimationSystemTests();

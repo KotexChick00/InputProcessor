@@ -52,6 +52,7 @@
     <ClCompile Include="$(IPRoot)tests\test_animation.cpp" />
     <ClCompile Include="$(IPRoot)tests\animation\AnimatablePropertyTests.cpp" />
     <ClCompile Include="$(IPRoot)tests\animation\AnimationSystemTests.cpp" />
+    <ClCompile Include="$(IPRoot)tests\animation\AnimatorCrossFadeTests.cpp" />
     <ClCompile Include="$(IPRoot)tests\animation\AnimatorStopTests.cpp" />
     <ClCompile Include="$(IPRoot)tests\animation\ClipTests.cpp" />
     <ClCompile Include="$(IPRoot)tests\animation\StateMachineTests.cpp" />

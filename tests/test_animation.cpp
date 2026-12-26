@@ -15,7 +15,12 @@ int main(int argc, char** argv)
 {
     ExitOnFailure();
     return RunTests(
-        {GetClipTests, GetAnimatablePropertyTests, GetStateMachineTests, GetAnimatorStopTests, GetAnimationSystemTests},
+        {GetClipTests,
+         GetAnimatablePropertyTests,
+         GetStateMachineTests,
+         GetAnimatorCrossFadeTests,
+         GetAnimatorStopTests,
+         GetAnimationSystemTests},
         argc,
         argv
     );

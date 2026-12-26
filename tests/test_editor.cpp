@@ -21,13 +21,15 @@ int main(int argc, char** argv)
          GetComponentRecordersTests,
          GetControllerRecordTests,
          GetSceneHistoryTests,
+         GetSceneHistoryAnimationTests,
          GetScenePrimitivesTests,
          GetAnimationTests,
          GetViewportTests,
          GetGizmoTests,
          GetTextureTests,
          GetModelImportTests,
-         GetModelExportTests},
+         GetModelExportTests,
+         GetModelExportSkinTests},
         argc,
         argv
     );

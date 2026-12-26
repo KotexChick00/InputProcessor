@@ -9,12 +9,41 @@ int main(int argc, char** argv)
 
     std::vector<TestCase> tests;
     for (const auto getTests :
-         {GetCameraAndInputTests, GetMaterialTests,        GetSceneImportTests, GetSceneImportMaterialTests,
-          GetAssimpCameraTests,   GetAssimpAnimationTests, GetAssimpSkinTests,  GetAssimpPbrTests,
-          GetNormalMapTests,      GetGltfFileTests,        GetGltfImportTests,  GetGltfSkinTests,
-          GetGltfMaterialTests,   GetGltfExportTests,      GetNodeTreeTests,    GetStlImportTests,
-          GetStlExportTests,      GetPlyImportTests,       GetPlyExportTests,   GetObjImportTests,
-          GetObjExportTests,      GetFormatHelperTests})
+         {GetCameraAndInputTests,
+          GetMaterialTests,
+          GetSceneImportTests,
+          GetSceneImportLightTests,
+          GetSceneImportMaterialTests,
+          GetSceneImportTextureTests,
+          GetAssimpCameraTests,
+          GetAssimpAnimationTests,
+          GetAssimpSkinTests,
+          GetAssimpPbrTests,
+          GetAssimpPbrFbxTests,
+          GetNormalMapTests,
+          GetGltfFileTests,
+          GetGltfImportTests,
+          GetGltfImportTextureTests,
+          GetGltfImportAnimationTests,
+          GetGltfSkinTests,
+          GetGltfExportSkinTests,
+          GetGltfMaterialTests,
+          GetGltfExportTests,
+          GetGltfExportFileTests,
+          GetNodeTreeTests,
+          GetNodeTreeAnimationTests,
+          GetNodeTreeCameraTests,
+          GetStlImportTests,
+          GetStlExportTests,
+          GetPlyImportTests,
+          GetPlyImportSceneTests,
+          GetPlyExportTests,
+          GetObjImportTests,
+          GetObjImportMaterialTests,
+          GetObjReaderTests,
+          GetObjExportTests,
+          GetObjExportMaterialTests,
+          GetFormatHelperTests})
     {
         const std::vector<TestCase> group = getTests();
         tests.insert(tests.end(), group.begin(), group.end());
