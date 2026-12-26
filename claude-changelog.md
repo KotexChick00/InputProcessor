@@ -16,6 +16,7 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 
 | Luật (xếp theo lần thay đổi gần nhất, mới nhất trên cùng) | Thêm ở | Đổi ở |
 |---|---|---|
+| Phần của cửa sổ Editor kiểm được tự động thì đặt trong application theo chủ đề ở `tests/wx_integration/editor/` (mục "Build & test") | commit này (`074f84a`) | commit này (`889c2ec`) (thêm `EditorSceneApplication` cho những gì đổi hoặc không được đổi cảnh), commit này (hash chờ điền) (chia theo chủ đề: thêm application cho camera, field, Hierarchy, hộp thoại file) |
 | Test nằm trong folder con theo chủ đề: `tests/engine_logic/`, `core/`, `animation/`, `editor/`, `wx_integration/`; phần dùng chung cả folder ở gốc folder đó; mỗi chủ đề một tệp, thêm test vào danh sách của tệp (mục "Build & test") | `5ba8329` (khi đó chỉ `test_engine_logic`) | commit này (`a8935dc`), commit này (`ae1246d`) (folder con theo chủ đề) |
 | OBJ: `.obj` đọc bằng `ObjSceneImporter`; reader và writer chỉ biết byte hoặc chữ và `ObjDocument`/`ObjMaterial`; mỗi `o` (không có thì `g`) một node; `map_Bump` ảnh màu là normal map, ảnh xám thì không; 1 đơn vị là 1 m, Y up; exporter chỉ giữ hình khối, tên node và vật liệu, làm sạch tên, nêu thứ bị bỏ qua `FindDropped`; giữ `ObjImport*`, `ObjExport*`, `MetallicRoughness*`, `ModelExport*`, `ModelImport*` đạt (mục "Design principle") | commit này (`c18cb28`) | commit này (`fa78c14`) (chỉ số `vt`, `vn` không trỏ tới đâu không còn làm file bị từ chối), commit này (`560f581`) (thêm: byte NUL cuối file, dòng `v` hỏng không từ chối file, tên trong dấu nháy, gộp node và giới hạn entity, `norm` cho normal map xám, báo tangent) |
 | STL: binary khi cỡ đúng `84 + 50n`, đơn vị mét trừ file do engine ghi, exporter nêu thứ bị bỏ qua `FindDropped`; exporter chọn qua `SceneExporterFactory` và ghi qua `PendingFiles`; giữ `StlImport*`, `StlExport*` đạt (mục "Design principle") | commit này (`0f28683`) | commit này (`d76c88e`) (thêm: `HoldsScene`, mesh skin đặt đỉnh theo khớp, không đánh dấu đã lưu), commit này (`d435ea0`) (gộp mesh chuyển sang `MeshFlattener`, dùng chung với PLY), commit này (`c18cb28`) (exporter không giữ cả cảnh gồm thêm OBJ, không nhận `MeshExportOptions`), commit này (`560f581`) (thêm: `GetCompanionNames`, Editor hỏi trước khi ghi đè file đi kèm) |
@@ -48,7 +49,6 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 | `test_editor` là nơi đặt logic Editor | `b17b4b4` | `013afc2` (mô tả: thêm `ModelImport`, `NodeBounds`), commit này (`9471549`) (mô tả: thêm `ModelExport`), commit này (`44ac7ff`) (mô tả: thêm `Editor/History`) |
 | Node mới nằm ở gốc cảnh, preset có tỉ lệ 1 (mục "Build & test", "Editor") | commit này (`889c2ec`) | chưa có |
 | Ô của Inspector ghi vào node đã điền vào lưới, không ghi vào node đang chọn (mục "Build & test", "Editor") | commit này (`074f84a`) | chưa có |
-| Phần của cửa sổ Editor kiểm được tự động thì đặt trong `EditorWindowApplication` hoặc `EditorSceneApplication` của `test_wx_integration` (mục "Build & test") | commit này (`074f84a`) | commit này (`889c2ec`) (thêm `EditorSceneApplication` cho những gì đổi hoặc không được đổi cảnh) |
 | Giới hạn số đèn chỉ viết ở `LightData.hpp`, shader nhận qua macro cùng tên (mục "Core architecture", Renderer) | commit này (`6020a0d`) | chưa có |
 | Ô của lưới property gắn với `PropertyEdit` khi tạo, không tìm lại theo tên; chỉ `PropertyGridRebuilder` hoãn việc dựng lại lưới (mục "Build & test", "Editor") | commit này (`5ba8329`) | chưa có |
 | Cách chạy từng nhóm test (`test_engine_logic` có bộ lọc tên) | có sẵn (comment tạm lời gọi trong `main()`) | commit này (`ec89b12`), commit này (`5ba8329`) (test của `test_engine_logic` nằm trong `tests/engine_logic/`, mỗi file có danh sách riêng) |
@@ -77,6 +77,21 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 | Editor chỉ chạm hệ thống ở `TextureLibrary` (sau đó thêm `GridGizmo`) | `58d28d1` (AnTruong204) | `013afc2` (ghi rõ `ImportModel` đi qua `TextureLibrary`) |
 | Chỉ Editor (tool) được dùng `SystemManager::GetSystem<T>()` | `ba81bb0` | `013afc2` (giới hạn vào đúng hai chỗ) |
 | Phân tầng `Core/` ← `Domain/` ← `Editor/` | `ba81bb0` (khi đó chỉ có `Core/`, `Domain/`, Editor là tool trên `Core/`) | `013afc2`, commit này (`9471549`) (Editor được dùng `Domain/` ở thêm một chỗ: `ModelExport`; header chung cũng không được chứa RapidJSON) |
+
+---
+
+## commit này (hash chờ điền): test của Editor chia theo chủ đề trong `wx_integration/editor/`
+
+Loại: **đổi luật** (mục "Build & test"). Luật gốc: `074f84a`, đổi gần nhất ở `889c2ec`.
+
+Commit code đi kèm (làm trước): `a6007f7`.
+
+| | Trước (`889c2ec`) | Sau (commit này (hash chờ điền)) |
+|---|---|---|
+| Kiểm tự động một phần của cửa sổ Editor | `EditorWindowApplication` (panel, camera) hoặc `EditorSceneApplication` (đổi cảnh) | application theo chủ đề trong `tests/wx_integration/editor/`: thêm `EditorCameraApplication`, `EditorFieldsApplication`, `EditorHierarchyApplication`, `EditorFileDialogApplication`; nêu cả `EditorCommandApplication` |
+| `test_wx_integration` chạy gì của Editor (mô tả) | `EditorWindowApplication`, `EditorSceneApplication` | các application của `wx_integration/editor/`; những application chạy theo từng bước dùng chung `EditorTestApplication` |
+
+Đối chiếu: luật "mỗi lớp `*Application` một file" và "file mới vào folder con theo chủ đề" không đổi; các luật nêu `EditorSceneApplication` phải đạt vẫn giữ.
 
 ---
 
