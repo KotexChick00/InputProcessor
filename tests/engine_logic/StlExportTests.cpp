@@ -280,9 +280,43 @@ static void TestStlExportReadByAssimp()
     std::cout << "  -> STL export read by Assimp PASS!\n";
 }
 
+// Đơn vị và trục nào cũng đọc lại đúng chỗ; đổi sang mm vượt khoảng của float thì từ chối.
+static void TestStlExportLimits()
+{
+    Model::ImportedScene placed = Triangle();
+    placed.Nodes[0].Position = {1, 2, 3};
+    for (const Model::StlLengthUnit unit : {Model::StlLengthUnit::Meter, Model::StlLengthUnit::Millimeter})
+    {
+        for (const Model::StlUpAxis up : {Model::StlUpAxis::Y, Model::StlUpAxis::Z})
+        {
+            const auto read = ImportStl(Export(placed, {unit, up}));
+            assert(read && Vec3Equal(read->Nodes[0].Meshes[0].Data.Positions[1], {2, 2, 3}));
+            assert(Vec3Equal(read->Nodes[0].Meshes[0].Data.Normals[0], {0, 0, 1}));
+        }
+    }
+
+    Model::ImportedScene huge = Triangle();
+    huge.Nodes[0].Meshes[0].Data.Positions[1].x = 1e36f;
+    assert(Triangles(Export(huge, MetersYUp))[0].Vertices[1].x == 1e36f);
+    const std::filesystem::path folder = EmptyFolder("ip_stl_export_limits");
+    const bool isWritten = Model::StlSceneExporter().ExportScene(huge, ToUtf8(folder / "model.stl").c_str());
+    assert(!isWritten && CountEntries(folder) == 0);
+    std::filesystem::remove_all(folder);
+
+    // Tam giác rất nhỏ vẫn có normal đơn vị.
+    Model::ImportedScene tiny = Triangle();
+    for (glm::vec3& position : tiny.Nodes[0].Meshes[0].Data.Positions)
+    {
+        position *= 1e-25f;
+    }
+    assert(Vec3Equal(Triangles(Export(tiny, MetersYUp))[0].Normal, {0, 0, 1}));
+    std::cout << "  -> STL export limits PASS!\n";
+}
+
 std::vector<TestCase> GetStlExportTests()
 {
     return {
+        {"StlExportLimits", TestStlExportLimits},
         {"StlExportUnitsAndAxis", TestStlExportUnitsAndAxis},
         {"StlExportTransforms", TestStlExportTransforms},
         {"StlExportRefused", TestStlExportRefused},

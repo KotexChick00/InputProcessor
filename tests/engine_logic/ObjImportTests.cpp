@@ -1245,9 +1245,21 @@ static void TestObjImportFileNames()
     std::cout << "  -> OBJ file names PASS!\n";
 }
 
+// Số có hai dấu không phải số: dòng "v" giữ chỗ, "vt" và "vn" từ chối file.
+static void TestObjImportSignedNumbers()
+{
+    const std::string good = "v 0 0 0\nv 1 0 0\nv 0 1 0\n";
+    const auto document = Read(good + "v +-1 0 0\nv +1 -1 0\n");
+    assert(document.Positions.size() == 5 && std::isnan(document.Positions[3].x));
+    assert(document.Positions[4] == glm::vec3(1.0f, -1.0f, 0.0f) && document.Warnings.size() == 1);
+    assert(IsRefused(good + "vt +-1 0\n") && IsRefused(good + "vn 0 +-1 0\n"));
+    std::cout << "  -> OBJ signed numbers PASS!\n";
+}
+
 std::vector<TestCase> GetObjImportTests()
 {
     return {
+        {"ObjImportSignedNumbers", TestObjImportSignedNumbers},
         {"ObjImportReader", TestObjImportReader},
         {"ObjImportReaderRefused", TestObjImportReaderRefused},
         {"ObjImportMtlReader", TestObjImportMtlReader},

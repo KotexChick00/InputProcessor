@@ -787,9 +787,43 @@ static void TestPlyImportSampleFiles()
     std::cout << "  -> PLY sample files PASS!\n";
 }
 
+// Số nguyên có dấu và không dấu ở hai đầu khoảng, hai thứ tự byte; list ở chỗ cần một số thì không dùng được.
+static void TestPlyImportBinaryTypes()
+{
+    const std::string elements =
+        "element item 1\nproperty char a\nproperty uchar b\nproperty short c\nproperty ushort d\n"
+        "property int e\nproperty uint f\nproperty float g\nproperty double h\n";
+    for (const bool isBig : {false, true})
+    {
+        std::string data;
+        Append(data, std::int8_t{-128}, isBig);
+        Append(data, std::uint8_t{255}, isBig);
+        Append(data, std::int16_t{-32768}, isBig);
+        Append(data, std::uint16_t{65535}, isBig);
+        Append(data, std::int32_t{-2}, isBig);
+        Append(data, std::uint32_t{4000000000u}, isBig);
+        Append(data, -0.5f, isBig);
+        Append(data, 1e300, isBig);
+        const Model::PlyDocument document =
+            ReadPly(Ply(isBig ? "binary_big_endian" : "binary_little_endian", elements, data));
+        const double expected[] = {-128, 255, -32768, 65535, -2, 4000000000.0, -0.5, 1e300};
+        for (size_t i = 0; i < std::size(expected); ++i)
+        {
+            assert(document.Elements.at(0).Properties.at(i).Values.at(0) == expected[i]);
+        }
+    }
+
+    const auto listed = ImportPly(
+        Ply("ascii", "element vertex 1\nproperty list uchar float x\nproperty float y\nproperty float z\n", "1 0 0 0\n")
+    );
+    assert(listed == nullptr);
+    std::cout << "  -> PLY binary types PASS!\n";
+}
+
 std::vector<TestCase> GetPlyImportTests()
 {
     return {
+        {"PlyImportBinaryTypes", TestPlyImportBinaryTypes},
         {"PlyImportEncodings", TestPlyImportEncodings},
         {"PlyImportHeader", TestPlyImportHeader},
         {"PlyImportRefused", TestPlyImportRefused},

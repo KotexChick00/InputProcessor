@@ -11,6 +11,7 @@ namespace Model {
 	// Một số trong file chữ, không phụ thuộc locale. Nhận dấu "+" và dấu phẩy thập phân. Rỗng khi không phải số, hoặc
 	// ngoài khoảng của double.
 	inline std::optional<double> ParseNumber(std::string_view token) {
+		if (token.starts_with("+-")) return std::nullopt; // bỏ "+" thì from_chars đọc được, nhưng hai dấu không phải số
 		std::string_view digits = token.starts_with('+') ? token.substr(1) : token;
 		std::string withPoint;
 		if (digits.find(',') != std::string_view::npos) {
@@ -28,6 +29,7 @@ namespace Model {
 	// vô cực hay 0, và "1.#QNAN", "-1.#IND", "1.#INF" (cách MSVC cũ in NaN và vô cực).
 	inline std::optional<double> ParseLenientNumber(std::string_view word) {
 		if (const std::optional<double> value = ParseNumber(word)) return value;
+		if (word.starts_with("+-")) return std::nullopt;
 		const std::string_view digits = word.starts_with('+') ? word.substr(1) : word;
 		const bool isNegative = digits.starts_with('-');
 		const std::string_view magnitude = digits.substr(isNegative ? 1 : 0);

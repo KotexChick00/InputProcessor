@@ -9,27 +9,12 @@ int main(int argc, char** argv)
 
     std::vector<TestCase> tests;
     for (const auto getTests :
-         {GetCameraAndInputTests,
-          GetMaterialTests,
-          GetSceneImportTests,
-          GetSceneImportMaterialTests,
-          GetAssimpCameraTests,
-          GetAssimpAnimationTests,
-          GetAssimpSkinTests,
-          GetAssimpPbrTests,
-          GetNormalMapTests,
-          GetGltfFileTests,
-          GetGltfImportTests,
-          GetGltfSkinTests,
-          GetGltfMaterialTests,
-          GetGltfExportTests,
-          GetNodeTreeTests,
-          GetStlImportTests,
-          GetStlExportTests,
-          GetPlyImportTests,
-          GetPlyExportTests,
-          GetObjImportTests,
-          GetObjExportTests})
+         {GetCameraAndInputTests, GetMaterialTests,        GetSceneImportTests, GetSceneImportMaterialTests,
+          GetAssimpCameraTests,   GetAssimpAnimationTests, GetAssimpSkinTests,  GetAssimpPbrTests,
+          GetNormalMapTests,      GetGltfFileTests,        GetGltfImportTests,  GetGltfSkinTests,
+          GetGltfMaterialTests,   GetGltfExportTests,      GetNodeTreeTests,    GetStlImportTests,
+          GetStlExportTests,      GetPlyImportTests,       GetPlyExportTests,   GetObjImportTests,
+          GetObjExportTests,      GetFormatHelperTests})
     {
         const std::vector<TestCase> group = getTests();
         tests.insert(tests.end(), group.begin(), group.end());

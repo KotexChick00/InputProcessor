@@ -652,9 +652,90 @@ static void TestModelExportDialogChoiceGltf()
     CHECK(ModelExport::Resolve("D:/scene.gltf", 6).File == "D:/scene.gltf");
 }
 
+// A scene with nothing to show can't become a shape file: the export fails and the older file stays.
+static void TestModelExportNothingToShow()
+{
+    const std::filesystem::path folder = std::filesystem::temp_directory_path() / "ip_model_export_nothing";
+    std::filesystem::remove_all(folder);
+    std::filesystem::create_directories(folder);
+    {
+        const Unique<Node> root = Node::Create("Scene");
+        Node* cube = root->CreateChild("cube");
+        NodePresets::Apply(*cube, NodePreset::Cube);
+        cube->GetComponent<MeshComponent>()->SetEnabled(false);
+
+        for (const char* name : {"model.stl", "model.ply", "model.obj"})
+        {
+            std::ofstream(folder / name, std::ios::binary) << "old";
+            const ModelExportResult saved = ModelExport::Save((folder / name).string(), *root, TextureLibrary());
+            CHECK(!saved.Succeeded && saved.MeshCount == 0);
+            CHECK(std::filesystem::file_size(folder / name) == 3);
+        }
+        // Nothing is left beside the three old files.
+        CHECK(std::distance(std::filesystem::directory_iterator(folder), std::filesystem::directory_iterator()) == 3);
+    }
+    std::filesystem::remove_all(folder);
+    ECS::Shutdown();
+}
+
+// A hidden mesh is not written to a shape file and is not counted.
+static void TestModelExportHiddenMesh()
+{
+    const std::filesystem::path folder = std::filesystem::temp_directory_path() / "ip_model_export_hidden";
+    std::filesystem::remove_all(folder);
+    std::filesystem::create_directories(folder);
+    {
+        const Unique<Node> root = Node::Create("Scene");
+        NodePresets::Apply(*root->CreateChild("shown"), NodePreset::Cube);
+        Node* hidden = root->CreateChild("hidden");
+        NodePresets::Apply(*hidden, NodePreset::Cube);
+        hidden->GetComponent<TransformComponent>()->SetPosition(glm::vec3(10.0f, 0.0f, 0.0f));
+        hidden->GetComponent<MeshComponent>()->SetEnabled(false);
+
+        for (const char* name : {"model.stl", "model.ply", "model.obj"})
+        {
+            const std::string path = (folder / name).string();
+            const ModelExportResult saved = ModelExport::Save(path, *root, TextureLibrary());
+            CHECK(saved.Succeeded && saved.MeshCount == 1);
+            const Unique<Node> again = Node::Create("Again");
+            CHECK(ModelImport::Load(path, *again, "", nullptr, 1000).TriangleCount == 12);
+        }
+    }
+    std::filesystem::remove_all(folder);
+    ECS::Shutdown();
+}
+
+// A Vietnamese folder and file name work for every shape format.
+static void TestModelExportUnicodePath()
+{
+    const std::filesystem::path folder = std::filesystem::temp_directory_path() / u8"ip_xu\u1EA5t m\u1EABu";
+    std::filesystem::remove_all(folder);
+    std::filesystem::create_directories(folder);
+    {
+        const Unique<Node> root = Node::Create("Scene");
+        NodePresets::Apply(*root->CreateChild("cube"), NodePreset::Cube);
+
+        for (const char8_t* name : {u8"kh\u1ED1i.stl", u8"kh\u1ED1i.ply", u8"kh\u1ED1i.obj"})
+        {
+            const std::u8string wide = (folder / name).u8string();
+            const std::string path(wide.begin(), wide.end());
+            CHECK(ModelExport::Save(path, *root, TextureLibrary()).Succeeded);
+            CHECK(std::filesystem::exists(folder / name));
+            const Unique<Node> again = Node::Create("Again");
+            CHECK(ModelImport::Load(path, *again, "", nullptr, 1000).TriangleCount == 12);
+        }
+        CHECK(std::filesystem::exists(folder / u8"kh\u1ED1i.mtl"));
+    }
+    std::filesystem::remove_all(folder);
+    ECS::Shutdown();
+}
+
 std::vector<TestCase> GetModelExportTests()
 {
     return {
+        {"ModelExportNothingToShow", TestModelExportNothingToShow},
+        {"ModelExportHiddenMesh", TestModelExportHiddenMesh},
+        {"ModelExportUnicodePath", TestModelExportUnicodePath},
         {"ModelExportScene", TestModelExportScene},
         {"ModelExportNode", TestModelExportNode},
         {"ModelExportFileName", TestModelExportFileName},

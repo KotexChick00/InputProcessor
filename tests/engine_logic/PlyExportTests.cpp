@@ -372,9 +372,62 @@ static void TestPlyExportMemory()
     std::cout << "  -> PLY export memory PASS!\n";
 }
 
+// PlyWriter: kiểu số nào đọc lại cũng đúng; list dài quá kiểu đếm và cột thiếu giá trị bị từ chối.
+static void TestPlyExportWriterLimits()
+{
+    using enum Model::PlyType;
+    const auto documentOf = [](size_t count, Model::PlyProperty property) {
+        Model::PlyDocument document;
+        document.Format = Model::PlyFormat::BinaryLittleEndian;
+        document.Elements.push_back({"item", count, {std::move(property)}});
+        return document;
+    };
+    const auto written = [](const Model::PlyDocument& document) {
+        const std::vector<std::byte> bytes = Model::PlyWriter::Write(document);
+        return Model::PlyReader::Read(bytes).Elements.at(0).Properties.at(0).Values;
+    };
+    const auto isRefused = [](const Model::PlyDocument& document) {
+        try
+        {
+            Model::PlyWriter::Write(document);
+            return false;
+        }
+        catch (const Model::PlyError&)
+        {
+            return true;
+        }
+    };
+
+    const std::pair<Model::PlyType, std::vector<double>> columns[] = {
+        {Int8, {-128, 127}},
+        {Uint8, {0, 255}},
+        {Int16, {-32768, 32767}},
+        {Uint16, {0, 65535}},
+        {Int32, {-2147483648.0, 2147483647.0}},
+        {Uint32, {0, 4294967295.0}},
+        {Float32, {-0.5, 1.25}},
+        {Float64, {0.1, -1e300}},
+    };
+    for (const auto& [type, values] : columns)
+    {
+        assert(written(documentOf(2, {"v", type, std::nullopt, values, {}})) == values);
+    }
+
+    const auto list = [&](std::uint32_t length) {
+        return documentOf(1, {"v", Uint8, Uint8, std::vector<double>(length, 7.0), {0, length}});
+    };
+    assert(written(list(0)).empty() && written(list(255)).size() == 255);
+    assert(isRefused(list(256)));
+    assert(isRefused(documentOf(2, {"v", Float32, std::nullopt, {1.0}, {}}))); // thiếu giá trị
+    assert(isRefused(documentOf(1, {"v", Uint8, Uint8, {1.0}, {0}})));         // thiếu offset
+    assert(isRefused(documentOf(1, {"v", Uint8, Uint8, {1.0}, {0, 2}})));      // offset quá số giá trị
+    std::cout << "  -> PLY writer limits PASS!\n";
+}
+
 std::vector<TestCase> GetPlyExportTests()
 {
     return {
+        {"PlyExportWriterLimits", TestPlyExportWriterLimits},
         {"PlyExportRoundTrip", TestPlyExportRoundTrip},
         {"PlyExportColumns", TestPlyExportColumns},
         {"PlyExportTransforms", TestPlyExportTransforms},
