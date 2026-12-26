@@ -165,6 +165,40 @@ static void TestViewportPickerSkinned()
     ECS::Shutdown();
 }
 
+// The box that is picked is the turned one, not the box around it along the world's axes.
+static void TestViewportPickerTurnedAndBehind()
+{
+    const glm::vec2 viewport(800.0f, 800.0f);
+    {
+        const Unique<Node> root = Node::Create("Scene");
+        const Node* cameraNode = MakeCamera(*root, {0, 0, 10}, {0, 0, 0}, 1.0f);
+        CameraComponent& camera = *cameraNode->GetComponent<CameraComponent>();
+        const Node* cube = MakeCube(*root, "Cube", glm::vec3(0));
+        cube->GetComponent<TransformComponent>()->SetRotationEuler({0, 0, glm::radians(45.0f)});
+        const auto pick = [&](const glm::vec3& point) {
+            return ViewportPicker::Pick(*root, camera, ToScreen(camera, point, viewport), viewport);
+        };
+
+        // Seen from the front a diamond with its corners 0.707 from the middle
+        CHECK(pick({0, 0.65f, 0.5f}) == cube);
+        CHECK(pick({0.6f, 0.6f, 0}) == nullptr);
+
+        // Behind the camera: the line of the ray meets it, the ray doesn't
+        const glm::vec2 corner(100.0f, 100.0f);
+        glm::vec3 origin;
+        glm::vec3 direction;
+        CHECK(ViewportPicker::GetMouseRay(camera, corner, viewport, origin, direction));
+        MakeCube(*root, "Behind", origin - direction * 5.0f);
+        CHECK(ViewportPicker::Pick(*root, camera, corner, viewport) == nullptr);
+
+        // Orthographic: the rays are parallel, so a far cube is where its x and y say
+        camera.SetOrthographic(8.0f, 0.1f, 100.0f);
+        const Node* distant = MakeCube(*root, "Far", {2, 0, -20});
+        CHECK(pick({2, 0, 0}) == distant);
+    }
+    ECS::Shutdown();
+}
+
 std::vector<TestCase> GetViewportTests()
 {
     return {
@@ -172,5 +206,6 @@ std::vector<TestCase> GetViewportTests()
         {"ViewportPicker", TestViewportPicker},
         {"ViewportPickerFromInside", TestViewportPickerFromInside},
         {"ViewportPickerSkinned", TestViewportPickerSkinned},
+        {"ViewportPickerTurnedAndBehind", TestViewportPickerTurnedAndBehind},
     };
 }

@@ -289,6 +289,75 @@ static void TestAnimationClipSetTracks()
     CHECK(clip.GetTracks().empty() && clip.GetDuration() == 0.f);
 }
 
+// The ends of each wrap mode, and a clip that lasts no time.
+static void TestAnimationClipWrapBoundaries()
+{
+    {
+        const Unique<Node> root = Node::Create("Root");
+        const TransformComponent* transform = root->AddComponent<TransformComponent>();
+        AnimationClip clip("Edge", AnimationWrapMode::Loop);
+        AnimationTrack<glm::vec3>* track = clip.AddTrack<glm::vec3>("", "Transform.Position");
+        track->AddKey(0.f, {4.f, 0.f, 0.f});
+
+        // One key at 0: no length, so every time is the start, and the pose is still applied.
+        for (const AnimationWrapMode mode :
+             {AnimationWrapMode::Once, AnimationWrapMode::Loop, AnimationWrapMode::PingPong})
+        {
+            clip.SetWrapMode(mode);
+            CHECK(clip.GetDuration() == 0.f);
+            CHECK(clip.WrapTime(0.f) == 0.f && clip.WrapTime(5.f) == 0.f);
+        }
+        clip.Sample(*root, clip.WrapTime(5.f));
+        CHECK(transform->GetPosition().x == 4.f);
+
+        track->AddKey(2.f, {8.f, 0.f, 0.f});
+        clip.SetWrapMode(AnimationWrapMode::Once);
+        CHECK(clip.WrapTime(2.f) == 2.f && clip.WrapTime(1000.f) == 2.f);
+        clip.SetWrapMode(AnimationWrapMode::Loop); // The end of a loop is the start of the next one
+        CHECK(clip.WrapTime(2.f) == 0.f && clip.WrapTime(4.f) == 0.f && clip.WrapTime(-0.5f) == 0.f);
+        clip.SetWrapMode(AnimationWrapMode::PingPong); // Turns at the end, is back at the start after twice as long
+        CHECK(clip.WrapTime(2.f) == 2.f && clip.WrapTime(3.f) == 1.f);
+        CHECK(clip.WrapTime(4.f) == 0.f && clip.WrapTime(8.f) == 0.f);
+
+        // A length shorter than the keys cuts the clip; a negative one means none.
+        clip.SetWrapMode(AnimationWrapMode::Once);
+        clip.SetLength(1.f);
+        CHECK(clip.GetDuration() == 1.f && clip.WrapTime(5.f) == 1.f);
+        clip.SetLength(-3.f);
+        CHECK(clip.GetLength() == 0.f && clip.GetDuration() == 2.f);
+    }
+    ECS::Shutdown();
+}
+
+// Two keys never share a time: the one added or moved there replaces the other.
+static void TestAnimationTrackKeyCollisions()
+{
+    AnimationClip clip;
+    AnimationTrack<float>* track = clip.AddTrack<float>("", "PointLight.Intensity");
+    track->AddKey(-1.f, 5.f); // A negative time is 0
+    CHECK(track->GetKeyTime(0) == 0.f);
+    CHECK(track->AddKey(0.f, 6.f) == 0);
+    CHECK(track->GetKeyCount() == 1 && track->GetKey(0).Value == 6.f);
+
+    CHECK(track->AddKey(1.f, 10.f, KeyInterpolationSpec::EaseIn) == 1);
+    CHECK(track->AddKey(1.00005f, 12.f) == 1); // Within the epsilon of the key at 1
+    CHECK(track->GetKeyCount() == 2 && track->GetKey(1).Value == 12.f);
+    CHECK(track->GetKeyInterpolation(1) == KeyInterpolationSpec::Linear);
+
+    // The last key moved onto the first: it takes its place, with its own value and interpolation.
+    CHECK(track->AddKey(2.f, 20.f, KeyInterpolationSpec::Step) == 2);
+    CHECK(track->SetKeyTime(2, 0.f) == 0);
+    CHECK(track->GetKeyCount() == 2 && track->GetKey(0).Value == 20.f);
+    CHECK(track->GetKeyInterpolation(0) == KeyInterpolationSpec::Step);
+    CHECK(track->GetKey(1).Value == 12.f);
+
+    CHECK(track->SetKeyTime(1, -4.f) == 0); // Before the start: onto the key at 0
+    CHECK(track->GetKeyCount() == 1 && track->GetKey(0).Value == 12.f);
+    track->RemoveKey(7); // No such key
+    CHECK(track->GetKeyCount() == 1);
+    CHECK(track->Evaluate(-1.f) == 12.f && track->Evaluate(100.f) == 12.f);
+}
+
 std::vector<TestCase> GetClipTests()
 {
     return {
@@ -298,5 +367,7 @@ std::vector<TestCase> GetClipTests()
         {"AnimationClipTrackPath", TestAnimationClipTrackPath},
         {"AnimationTrackClone", TestAnimationTrackClone},
         {"AnimationClipSetTracks", TestAnimationClipSetTracks},
+        {"AnimationClipWrapBoundaries", TestAnimationClipWrapBoundaries},
+        {"AnimationTrackKeyCollisions", TestAnimationTrackKeyCollisions},
     };
 }

@@ -104,6 +104,39 @@ void TestMeshTangentsSplitMirroredSeam() {
     std::cout << "  -> Mirrored seam PASS!\n";
 }
 
+// Mesh có skin: đỉnh được tách ở đường nối phải theo đúng các khớp của đỉnh gốc, nếu không mảng khớp ngắn hơn số đỉnh và
+// cả mesh hỏng.
+void TestMeshTangentsSplitKeepsSkinWeights()
+{
+    std::cout << "[RUN] Splitting the vertices of a skinned mesh...\n";
+    MeshData mesh;
+    for (const float y : {0.0f, 1.0f})
+    {
+        for (const float x : {-1.0f, 0.0f, 1.0f})
+        {
+            const float joint = static_cast<float>(mesh.Positions.size()); // mỗi đỉnh một khớp riêng để phân biệt
+            mesh.Positions.emplace_back(x, y, 0.0f);
+            mesh.Normals.emplace_back(0.0f, 0.0f, 1.0f);
+            mesh.TextureCoordinates.emplace_back(std::fabs(x), y);
+            mesh.JointIndices.emplace_back(joint, joint + 1.0f, 0.0f, 0.0f);
+            mesh.JointWeights.emplace_back(0.75f, 0.25f, 0.0f, 0.0f);
+        }
+    }
+    mesh.Indices = {0, 1, 4, 0, 4, 3, 1, 2, 5, 1, 5, 4};
+    const MeshData original = mesh;
+
+    assert(MeshTangentGenerator::Generate(mesh));
+    assert(mesh.IsValid() && mesh.GetVertexCount() == 8); // hai đỉnh trên đường nối x = 0 được tách
+    assert(mesh.JointIndices.size() == 8 && mesh.JointWeights.size() == 8);
+    for (size_t i = 0; i < mesh.Indices.size(); ++i)
+    {
+        const unsigned int now = mesh.Indices[i], before = original.Indices[i];
+        assert(mesh.JointIndices[now] == original.JointIndices[before]);
+        assert(mesh.JointWeights[now] == original.JointWeights[before]);
+    }
+    std::cout << "  -> Skinned seam PASS!\n";
+}
+
 void TestMeshTangentsNeedTheirInputs() {
     std::cout << "[RUN] Generating tangents for meshes that can't have them...\n";
     const MeshData quad = MakeQuad([](float x, float y) { return glm::vec2(x, y); });
@@ -225,6 +258,7 @@ std::vector<TestCase> GetNormalMapTests()
         {"MeshTangentsFollowTextureCoordinates", TestMeshTangentsFollowTextureCoordinates},
         {"MeshTangentsSplitMirroredSeam", TestMeshTangentsSplitMirroredSeam},
         {"MeshTangentsNeedTheirInputs", TestMeshTangentsNeedTheirInputs},
+        {"MeshTangentsSplitKeepsSkinWeights", TestMeshTangentsSplitKeepsSkinWeights},
         {"SceneImportNormalMap", TestSceneImportNormalMap},
         {"SceneImportTangentsOfModels", TestSceneImportTangentsOfModels},
     };

@@ -24,16 +24,18 @@ namespace CoreEngine
         ECS::ComponentManager& components = ECS::ComponentManager::GetInstance();
 
         // Scripts may add or remove ScriptComponents (create or destroy actors), which invalidates a
-        // ComponentView: iterate over the owners and look each component up again.
-        mEntities.clear();
+        // ComponentView: iterate over the owners and look each component up again. An Actor, not the bare id:
+        // a script may destroy an actor and create one that gets its id, whose scripts start next frame.
+        mActors.clear();
         for (const ScriptComponent& component : components.GetEnabledComponents<ScriptComponent>())
         {
-            mEntities.push_back(component.GetOwner());
+            mActors.emplace_back(component.GetOwner());
         }
 
-        for (ECS::EntityID entityID : mEntities)
+        for (const ECS::Actor& actor : mActors)
         {
-            ScriptComponent* component = components.GetComponentByEntityID<ScriptComponent>(entityID);
+            ScriptComponent* component =
+                actor.IsValid() ? components.GetComponentByEntityID<ScriptComponent>(actor.GetID()) : nullptr;
             if (component != nullptr && component->IsEnabled())
             {
                 (component->*run)(deltaTime);

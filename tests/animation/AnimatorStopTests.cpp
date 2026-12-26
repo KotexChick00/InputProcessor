@@ -370,6 +370,78 @@ static void TestAnimatorStopWithoutTarget()
     ECS::Shutdown();
 }
 
+// A track without keys writes nothing, so Stop has nothing to take back from it: an edit made by hand stays.
+static void TestAnimatorStopKeylessTrack()
+{
+    {
+        const Unique<Node> root = Node::Create("Hero");
+        TransformComponent* transform = root->AddComponent<TransformComponent>();
+        transform->SetPosition({1.f, 0.f, 0.f});
+        const Shared<AnimatorController> controller = std::make_shared<AnimatorController>("Half");
+        const Shared<AnimationClip> clip = controller->CreateClip("Half", AnimationWrapMode::Loop);
+        clip->AddTrack<glm::vec3>("", "Transform.Position"); // Added, no key yet
+        AnimatorComponent* animator = root->AddComponent<AnimatorComponent>(controller);
+
+        animator->PreviewClip(*clip, 0.f);
+        CHECK(transform->GetPosition().x == 1.f);
+        CHECK(!animator->IsPosing());
+        transform->SetPosition({8.f, 0.f, 0.f});
+        animator->Stop();
+        CHECK(transform->GetPosition().x == 8.f);
+    }
+    ECS::Shutdown();
+}
+
+// The same in a crossfade: a destination track without keys gets no snapshot, so nothing is written for it.
+static void TestAnimatorStopKeylessTrackCrossFade()
+{
+    {
+        const Unique<Node> root = Node::Create("Hero");
+        TransformComponent* transform = root->AddComponent<TransformComponent>();
+        transform->SetPosition({1.f, 0.f, 0.f});
+        const Shared<AnimatorController> controller = std::make_shared<AnimatorController>("Half");
+        controller->AddState("Empty", controller->CreateClip("Empty", AnimationWrapMode::Loop));
+        const Shared<AnimationClip> added = controller->CreateClip("Added", AnimationWrapMode::Loop);
+        added->AddTrack<glm::vec3>("", "Transform.Position");
+        controller->AddState("Added", added);
+        AnimatorComponent* animator = root->AddComponent<AnimatorComponent>(controller);
+        animator->Play();
+        StepAnimators(1);
+        CHECK(animator->CrossFade("Added", 1.f));
+        StepAnimators(2);
+        CHECK(!animator->IsPosing());
+        transform->SetPosition({8.f, 0.f, 0.f});
+        StepAnimators(1);
+        CHECK(transform->GetPosition().x == 8.f);
+        animator->Stop();
+        CHECK(transform->GetPosition().x == 8.f);
+    }
+    ECS::Shutdown();
+}
+
+// A track whose node doesn't exist is skipped; a node that appears later is animated and gets its own value back.
+static void TestAnimatorStopTargetAddedLater()
+{
+    {
+        const Unique<Node> root = Node::Create("Hero");
+        const TransformComponent* transform = root->AddComponent<TransformComponent>();
+        const Shared<AnimatorController> controller = MakeHoldController("Ghost", 3.f);
+        controller->FindClip("Hold")->AddTrack<glm::vec3>("", "Transform.Scale")->AddKey(0.f, glm::vec3(2.f));
+        AnimatorComponent* animator = root->AddComponent<AnimatorComponent>(controller);
+        animator->Play();
+        StepAnimators(2);
+        CHECK(Vec3Near(transform->GetScale(), glm::vec3(2.f)));
+
+        TransformComponent* ghost = root->CreateChild("Ghost")->AddComponent<TransformComponent>();
+        ghost->SetPosition({6.f, 0.f, 0.f});
+        StepAnimators(1);
+        CHECK(ghost->GetPosition().x == 3.f);
+        animator->Stop();
+        CHECK(ghost->GetPosition().x == 6.f && Vec3Near(transform->GetScale(), glm::vec3(1.f)));
+    }
+    ECS::Shutdown();
+}
+
 std::vector<TestCase> GetAnimatorStopTests()
 {
     return {
@@ -383,5 +455,8 @@ std::vector<TestCase> GetAnimatorStopTests()
         {"AnimatorStopKeepsEulerAngles", TestAnimatorStopKeepsEulerAngles},
         {"AnimatorStopWithoutTarget", TestAnimatorStopWithoutTarget},
         {"AnimatorSwapSceneValues", TestAnimatorSwapSceneValues},
+        {"AnimatorStopKeylessTrack", TestAnimatorStopKeylessTrack},
+        {"AnimatorStopKeylessTrackCrossFade", TestAnimatorStopKeylessTrackCrossFade},
+        {"AnimatorStopTargetAddedLater", TestAnimatorStopTargetAddedLater},
     };
 }

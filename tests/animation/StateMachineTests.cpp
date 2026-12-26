@@ -537,6 +537,330 @@ static void TestAnimatorCrossFadeInterrupted()
     ECS::Shutdown();
 }
 
+// States A (default), B and C, each holding x at its own place (0, 100, 300).
+static Shared<AnimatorController> MakeHoldStatesController()
+{
+    Shared<AnimatorController> controller = std::make_shared<AnimatorController>("Holds");
+    const auto add = [&controller](const char* name, float x) {
+        const Shared<AnimationClip> clip = controller->CreateClip(name, AnimationWrapMode::Loop);
+        clip->AddTrack<glm::vec3>("", "Transform.Position")->AddKey(0.f, {x, 0.f, 0.f});
+        clip->SetLength(1.f);
+        controller->AddState(name, clip);
+    };
+    add("A", 0.f);
+    add("B", 100.f);
+    add("C", 300.f);
+    return controller;
+}
+
+static void StepAnimatorSystem(AnimationSystem& system, int count)
+{
+    for (int i = 0; i < count; ++i)
+    {
+        system.OnFixedUpdate(0.02f);
+    }
+    system.OnUpdate(0.f);
+}
+
+// A trigger stays set until a transition using it fires, and of the transitions that can fire the first one does.
+static void TestAnimatorTriggerKeptUntilUsed()
+{
+    {
+        const Unique<Node> root = Node::Create("Hero");
+        root->AddComponent<TransformComponent>();
+        const Shared<AnimatorController> controller = MakeHoldStatesController();
+        controller->AddParameter("Go", AnimatorParameterSpec::Trigger);
+        controller->AddParameter("Far", AnimatorParameterSpec::Trigger);
+        controller->AddParameter("Ready", AnimatorParameterSpec::Bool);
+        AnimatorTransition* toB = controller->AddTransition(0, 1);
+        toB->Duration = 0.f;
+        toB->AddCondition(AnimatorConditionSpec::If, "Go");
+        toB->AddCondition(AnimatorConditionSpec::If, "Ready");
+        AnimatorTransition* toC = controller->AddTransition(0, 2);
+        toC->Duration = 0.f;
+        toC->AddCondition(AnimatorConditionSpec::If, "Far");
+        AnimatorComponent* animator = root->AddComponent<AnimatorComponent>(controller);
+        AnimationSystem system;
+
+        CHECK(animator->SetTrigger("Go"));
+        StepAnimatorSystem(system, 3);
+        CHECK(animator->GetCurrentStateName() == "A" && animator->GetBool("Go")); // The other condition fails
+
+        CHECK(animator->SetBool("Ready", true));
+        CHECK(animator->SetTrigger("Far"));
+        StepAnimatorSystem(system, 1);
+        CHECK(animator->GetCurrentStateName() == "B");
+        CHECK(!animator->GetBool("Go") && animator->GetBool("Far")); // Only what was used is consumed
+
+        CHECK(animator->Play("A"));
+        CHECK(animator->ResetTrigger("Far"));
+        StepAnimatorSystem(system, 2);
+        CHECK(animator->GetCurrentStateName() == "A");
+    }
+    // Any State doesn't restart the state it leads to; the trigger waits until that state is left.
+    {
+        const Unique<Node> root = Node::Create("Hero");
+        root->AddComponent<TransformComponent>();
+        AnimatorComponent* animator = root->AddComponent<AnimatorComponent>(MakeLocomotionController());
+        AnimationSystem system;
+        CHECK(animator->Play("Jump"));
+        CHECK(animator->SetTrigger("Jump"));
+        StepAnimatorSystem(system, 5);
+        CHECK(animator->GetCurrentStateName() == "Jump" && animator->GetBool("Jump"));
+        CHECK(NearlyEqual(animator->GetCurrentStateTime(), 0.1f));
+        // Lands after 0.5 s and jumps again in the step after that.
+        StepAnimatorSystem(system, 22);
+        CHECK(animator->GetCurrentStateName() == "Jump" && !animator->GetBool("Jump"));
+        CHECK(animator->GetCurrentStateTime() < 0.03f);
+    }
+    ECS::Shutdown();
+}
+
+// A crossfade isn't cut short by a transition: a trigger set during it fires once it is over.
+static void TestAnimatorTriggerDuringCrossFade()
+{
+    {
+        const Unique<Node> root = Node::Create("Hero");
+        root->AddComponent<TransformComponent>();
+        const Shared<AnimatorController> controller = MakeHoldStatesController();
+        controller->AddParameter("Go", AnimatorParameterSpec::Trigger);
+        controller->AddParameter("Hit", AnimatorParameterSpec::Trigger);
+        AnimatorTransition* toB = controller->AddTransition(0, 1);
+        toB->Duration = 0.2f;
+        toB->AddCondition(AnimatorConditionSpec::If, "Go");
+        AnimatorTransition* toC = controller->AddAnyStateTransition(2);
+        toC->Duration = 0.f;
+        toC->AddCondition(AnimatorConditionSpec::If, "Hit");
+        AnimatorComponent* animator = root->AddComponent<AnimatorComponent>(controller);
+        AnimationSystem system;
+
+        CHECK(animator->SetTrigger("Go"));
+        StepAnimatorSystem(system, 1);
+        CHECK(animator->IsInTransition() && animator->GetNextState() == 1);
+        CHECK(animator->SetTrigger("Hit"));
+        StepAnimatorSystem(system, 5);
+        CHECK(animator->IsInTransition() && animator->GetNextState() == 1 && animator->GetBool("Hit"));
+        StepAnimatorSystem(system, 10);
+        CHECK(animator->GetCurrentStateName() == "C" && !animator->IsInTransition() && !animator->GetBool("Hit"));
+    }
+    ECS::Shutdown();
+}
+
+// State and animator speeds move the clips; a crossfade lasts its duration whatever the states' speeds are.
+static void TestAnimatorSpeeds()
+{
+    {
+        const Unique<Node> root = Node::Create("Hero");
+        const TransformComponent* transform = root->AddComponent<TransformComponent>();
+        const Shared<AnimatorController> controller = std::make_shared<AnimatorController>("Lines");
+        // x moves by 1 per second of the clip, from 0 in A and from 100 in B.
+        const auto add = [&controller](const char* name, float from, float speed) {
+            const Shared<AnimationClip> clip = controller->CreateClip(name, AnimationWrapMode::Once);
+            AnimationTrack<glm::vec3>* track = clip->AddTrack<glm::vec3>("", "Transform.Position");
+            track->AddKey(0.f, {from, 0.f, 0.f});
+            track->AddKey(10.f, {from + 10.f, 0.f, 0.f});
+            controller->AddState(name, clip).Speed = speed;
+        };
+        add("A", 0.f, 2.f);
+        add("B", 100.f, 3.f);
+        AnimatorComponent* animator = root->AddComponent<AnimatorComponent>(controller);
+        animator->SetSpeed(0.5f);
+        AnimationSystem system;
+
+        StepAnimatorSystem(system, 10); // 0.1 s of the animator, 0.2 s of A
+        CHECK(NearlyEqual(transform->GetPosition().x, 0.2f));
+        CHECK(animator->CrossFade("B", 0.2f));
+        StepAnimatorSystem(system, 10); // Halfway: A at 0.4, B at 0.3
+        CHECK(NearlyEqual(animator->GetTransitionProgress(), 0.5f, 1e-3f));
+        CHECK(NearlyEqual(transform->GetPosition().x, 0.5f * 0.4f + 0.5f * 100.3f, 1e-3f));
+        StepAnimatorSystem(system, 11);
+        CHECK(!animator->IsInTransition() && animator->GetCurrentStateName() == "B");
+        CHECK(NearlyEqual(animator->GetCurrentStateTime(), 0.63f));
+        CHECK(NearlyEqual(transform->GetPosition().x, 100.63f, 1e-3f));
+
+        // A negative speed is 0: nothing runs backwards.
+        animator->SetSpeed(-2.f);
+        CHECK(animator->GetSpeed() == 0.f);
+        StepAnimatorSystem(system, 10);
+        CHECK(NearlyEqual(animator->GetCurrentStateTime(), 0.63f));
+        CHECK(NearlyEqual(transform->GetPosition().x, 100.63f, 1e-3f));
+        animator->SetTime(-5.f);
+        StepAnimatorSystem(system, 1);
+        CHECK(animator->GetCurrentStateTime() == 0.f && transform->GetPosition().x == 100.f);
+    }
+    ECS::Shutdown();
+}
+
+// Play drops a running crossfade for good; a state name that doesn't exist leaves it running.
+static void TestAnimatorPlayDuringCrossFade()
+{
+    {
+        const Unique<Node> root = Node::Create("Hero");
+        const TransformComponent* transform = root->AddComponent<TransformComponent>();
+        AnimatorComponent* animator = root->AddComponent<AnimatorComponent>(MakeHoldStatesController());
+        AnimationSystem system;
+        StepAnimatorSystem(system, 1);
+        CHECK(animator->CrossFade("B", 1.f));
+        StepAnimatorSystem(system, 25);
+
+        CHECK(!animator->CrossFade("Nope", 1.f));
+        CHECK(!animator->Play(""));
+        CHECK(animator->IsInTransition() && animator->GetNextState() == 1);
+        CHECK(NearlyEqual(animator->GetTransitionProgress(), 0.5f, 1e-3f));
+        CHECK(NearlyEqual(transform->GetPosition().x, 50.f, 0.1f));
+
+        CHECK(animator->Play("C"));
+        CHECK(!animator->IsInTransition() && animator->GetNextState() == AnimatorComponent::NoIndex);
+        CHECK(animator->GetTransitionProgress() == 0.f);
+        CHECK(animator->GetCurrentStateName() == "C" && animator->GetCurrentStateTime() == 0.f);
+        StepAnimatorSystem(system, 50);
+        CHECK(animator->GetCurrentStateName() == "C" && transform->GetPosition().x == 300.f);
+    }
+    ECS::Shutdown();
+}
+
+// Parameters start at the controller's defaults, can be set before the first update, and take the new default when
+// their type changes.
+static void TestAnimatorParameterDefaults()
+{
+    {
+        const Unique<Node> root = Node::Create("Hero");
+        root->AddComponent<TransformComponent>();
+        const Shared<AnimatorController> controller = MakeLocomotionController();
+        controller->SetParameterDefault(controller->FindParameter("Speed"), AnimatorParameterValue::MakeFloat(0.05f));
+        controller->AddParameter("Ammo", AnimatorParameterValue::MakeInt(30));
+        AnimatorComponent* animator = root->AddComponent<AnimatorComponent>(controller);
+        AnimationSystem system;
+
+        CHECK(animator->SetFloat("Speed", 1.f)); // Before the animator has ever updated
+        CHECK(animator->GetInt("Ammo") == 30);
+        StepAnimatorSystem(system, 1);
+        CHECK(animator->GetCurrentStateName() == "Run" && animator->GetFloat("Speed") == 1.f);
+
+        CHECK(animator->SetInt("Ammo", 3));
+        animator->Stop();
+        CHECK(animator->GetFloat("Speed") == 0.05f && animator->GetInt("Ammo") == 30);
+
+        CHECK(animator->SetFloat("Speed", 0.07f));
+        CHECK(animator->SetInt("Ammo", 3));
+        controller->SetParameterDefault(controller->FindParameter("Ammo"), AnimatorParameterValue::MakeBool(true));
+        StepAnimatorSystem(system, 1); // The animator takes the change at its next update
+        CHECK(animator->GetBool("Ammo"));
+        CHECK(!animator->SetInt("Ammo", 4) && animator->GetInt("Ammo") == 0);
+        CHECK(animator->GetFloat("Speed") == 0.07f); // Same name and type: kept
+
+        // Another controller: its own defaults, not the values of the old one.
+        animator->SetController(MakeLocomotionController());
+        CHECK(animator->GetFloat("Speed") == 0.f && animator->GetCurrentStateName() == "Idle");
+        CHECK(!animator->SetBool("Ammo", true));
+    }
+    ECS::Shutdown();
+}
+
+// No controller, no state, and every state removed while playing: nothing is written, and a state added later plays.
+static void TestAnimatorWithoutStates()
+{
+    {
+        const Unique<Node> root = Node::Create("Hero");
+        TransformComponent* transform = root->AddComponent<TransformComponent>();
+        transform->SetPosition({1.f, 0.f, 0.f});
+        AnimatorComponent* animator = root->AddComponent<AnimatorComponent>();
+        AnimationSystem system;
+        const auto hasNoState = [&animator]() {
+            return animator->GetCurrentState() == AnimatorComponent::NoIndex &&
+                animator->GetCurrentStateName().empty() && !animator->IsInTransition();
+        };
+
+        StepAnimatorSystem(system, 2);
+        CHECK(hasNoState());
+        CHECK(!animator->Play("First") && !animator->CrossFade("First", 1.f) && !animator->SetFloat("Speed", 1.f));
+
+        const Shared<AnimatorController> controller = std::make_shared<AnimatorController>("Late");
+        animator->SetController(controller);
+        StepAnimatorSystem(system, 2);
+        CHECK(hasNoState() && !animator->Play("First"));
+        CHECK(!animator->IsPosing() && transform->GetPosition().x == 1.f);
+
+        const Shared<AnimationClip> clip = controller->CreateClip("First", AnimationWrapMode::Loop);
+        clip->AddTrack<glm::vec3>("", "Transform.Position")->AddKey(0.f, {7.f, 0.f, 0.f});
+        controller->AddState("First", clip);
+        StepAnimatorSystem(system, 1);
+        CHECK(animator->GetCurrentStateName() == "First" && transform->GetPosition().x == 7.f);
+
+        CHECK(controller->RemoveState(0));
+        transform->SetPosition({2.f, 0.f, 0.f});
+        StepAnimatorSystem(system, 2);
+        CHECK(hasNoState() && transform->GetPosition().x == 2.f);
+        animator->Stop();
+        CHECK(transform->GetPosition().x == 1.f);
+    }
+    ECS::Shutdown();
+}
+
+// A state without a clip shows nothing, is over at once, and a crossfade out of it starts from the node's own values.
+static void TestAnimatorStateWithoutClip()
+{
+    {
+        const Unique<Node> root = Node::Create("Hero");
+        TransformComponent* transform = root->AddComponent<TransformComponent>();
+        transform->SetPosition({4.f, 0.f, 0.f});
+        const Shared<AnimatorController> controller = std::make_shared<AnimatorController>("Gap");
+        const Shared<AnimationClip> pose = controller->CreateClip("Pose", AnimationWrapMode::Once);
+        pose->AddTrack<glm::vec3>("", "Transform.Position")->AddKey(0.f, {10.f, 0.f, 0.f});
+        controller->AddState("Empty");
+        controller->AddState("Pose", pose);
+        AnimatorComponent* animator = root->AddComponent<AnimatorComponent>(controller);
+        AnimationSystem system;
+
+        StepAnimatorSystem(system, 3);
+        CHECK(!animator->IsPosing() && transform->GetPosition().x == 4.f);
+        CHECK(animator->CrossFade("Pose", 0.2f));
+        StepAnimatorSystem(system, 5);
+        CHECK(NearlyEqual(transform->GetPosition().x, 7.f, 1e-3f));
+        StepAnimatorSystem(system, 6);
+        CHECK(animator->GetCurrentStateName() == "Pose" && transform->GetPosition().x == 10.f);
+        animator->Stop();
+        CHECK(transform->GetPosition().x == 4.f);
+
+        // With an exit time it is left in the first step.
+        AnimatorTransition* leave = controller->AddTransition(0, 1);
+        leave->Duration = 0.f;
+        leave->HasExitTime = true;
+        animator->Play();
+        StepAnimatorSystem(system, 1);
+        CHECK(animator->GetCurrentStateName() == "Pose");
+    }
+    ECS::Shutdown();
+}
+
+// A looping clip of one pose lasts no time, so its end is already reached: an exit time must not hold the state.
+static void TestAnimatorExitTimeOfOnePoseClip()
+{
+    {
+        const Unique<Node> root = Node::Create("Hero");
+        const TransformComponent* transform = root->AddComponent<TransformComponent>();
+        const Shared<AnimatorController> controller = std::make_shared<AnimatorController>("Pose");
+        const auto add = [&controller](const char* name, float x) {
+            const Shared<AnimationClip> clip = controller->CreateClip(name, AnimationWrapMode::Loop);
+            clip->AddTrack<glm::vec3>("", "Transform.Position")->AddKey(0.f, {x, 0.f, 0.f});
+            controller->AddState(name, clip);
+        };
+        add("Hold", 5.f);
+        add("Next", 9.f);
+        AnimatorTransition* leave = controller->AddTransition(0, 1);
+        leave->Duration = 0.f;
+        leave->HasExitTime = true;
+        leave->ExitTime = 1.f;
+        const AnimatorComponent* animator = root->AddComponent<AnimatorComponent>(controller);
+        AnimationSystem system;
+
+        StepAnimatorSystem(system, 5);
+        CHECK(animator->GetCurrentStateName() == "Next");
+        CHECK(transform->GetPosition().x == 9.f);
+    }
+    ECS::Shutdown();
+}
+
 std::vector<TestCase> GetStateMachineTests()
 {
     return {
@@ -548,5 +872,13 @@ std::vector<TestCase> GetStateMachineTests()
         {"AnimatorCrossFade", TestAnimatorCrossFade},
         {"AnimatorChangeDuringCrossFade", TestAnimatorChangeDuringCrossFade},
         {"AnimatorCrossFadeInterrupted", TestAnimatorCrossFadeInterrupted},
+        {"AnimatorTriggerKeptUntilUsed", TestAnimatorTriggerKeptUntilUsed},
+        {"AnimatorTriggerDuringCrossFade", TestAnimatorTriggerDuringCrossFade},
+        {"AnimatorSpeeds", TestAnimatorSpeeds},
+        {"AnimatorPlayDuringCrossFade", TestAnimatorPlayDuringCrossFade},
+        {"AnimatorParameterDefaults", TestAnimatorParameterDefaults},
+        {"AnimatorWithoutStates", TestAnimatorWithoutStates},
+        {"AnimatorStateWithoutClip", TestAnimatorStateWithoutClip},
+        {"AnimatorExitTimeOfOnePoseClip", TestAnimatorExitTimeOfOnePoseClip},
     };
 }

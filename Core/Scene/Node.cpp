@@ -91,7 +91,7 @@ namespace CoreEngine
         return AddChild(Create(std::move(name)), false);
     }
 
-    Node* Node::AddChild(Unique<Node> child, bool keepWorldTransform)
+    Node* Node::AddChild(Unique<Node>&& child, bool keepWorldTransform)
     {
         if (!child)
         {

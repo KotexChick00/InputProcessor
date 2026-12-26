@@ -434,6 +434,69 @@ static void TestApplicationRejectsInvalidConfiguration()
     CHECK(probe.Lifecycle.empty());
 }
 
+// The camera controls read the delta: the sum of the moves of one frame, without a jump at the first position.
+static void TestWxMouseMoveDelta()
+{
+    WxMouseInput mouse;
+    mouse.MoveTo(100.f, 50.f); // The pointer enters: nothing to measure from
+    CHECK(mouse.GetDeltaX() == 0.f && mouse.GetDeltaY() == 0.f);
+    CHECK(mouse.GetPositionX() == 100.f && mouse.GetPositionY() == 50.f);
+
+    mouse.MoveTo(110.f, 45.f);
+    mouse.MoveTo(115.f, 60.f);
+    CHECK(mouse.GetDeltaX() == 15.f && mouse.GetDeltaY() == 10.f);
+
+    mouse.Update();
+    CHECK(mouse.GetDeltaX() == 0.f && mouse.GetDeltaY() == 0.f);
+    mouse.MoveTo(120.f, 60.f); // Measured from the last position of the frame before
+    CHECK(mouse.GetDeltaX() == 5.f && mouse.GetDeltaY() == 0.f);
+}
+
+class ThrowingApplication : public Application
+{
+public:
+    explicit ThrowingApplication(ApplicationConfiguration& config)
+        : Application(config)
+    { }
+
+    int LoopFrames = 0;
+    int ShutdownCalls = 0;
+    ECS::Actor Created;
+    bool CreatedAliveAtShutdown = false;
+
+    void OnInitClient() override { Created = ECS::CreateActor(); }
+    void OnLoopClient() override
+    {
+        if (++LoopFrames == 2)
+        {
+            throw std::runtime_error("client failure");
+        }
+    }
+    void OnShutdownClient() override
+    {
+        ++ShutdownCalls;
+        CreatedAliveAtShutdown = Created.IsValid();
+    }
+};
+
+// An exception of the client's loop still shuts everything down, in order, and reaches the caller.
+static void TestApplicationClientException()
+{
+    ApplicationProbe probe;
+    ApplicationConfiguration config = MakeInjectedConfiguration(&probe);
+    ThrowingApplication app(config);
+    CHECK_THROWS(std::runtime_error, app.Run());
+
+    CHECK(app.LoopFrames == 2 && app.ShutdownCalls == 1);
+    CHECK(probe.EndFrameCount == 1 && probe.SwapCount == 1);
+    CHECK(app.CreatedAliveAtShutdown && !app.Created.IsValid());
+    CHECK(ECS::SystemManager::GetInstance().GetSystemCount() == 0);
+    CHECK(
+        (probe.Lifecycle ==
+         std::vector<std::string>{"window-init", "renderer-destroyed", "window-close", "window-destroyed"})
+    );
+}
+
 std::vector<TestCase> GetApplicationAndInputTests()
 {
     return {
@@ -442,5 +505,7 @@ std::vector<TestCase> GetApplicationAndInputTests()
         {"WxInputTapWithinOneFrame", TestWxInputTapWithinOneFrame},
         {"ApplicationLoop", TestApplicationLoop},
         {"ApplicationRejectsInvalidConfiguration", TestApplicationRejectsInvalidConfiguration},
+        {"WxMouseMoveDelta", TestWxMouseMoveDelta},
+        {"ApplicationClientException", TestApplicationClientException},
     };
 }

@@ -195,6 +195,56 @@ static void TestHistoryStackLimit()
     CHECK(history.Stack.GetRedoName() == "1");
 }
 
+// Typing on in a field after an Undo is a new edit: joined, it would sit in the step before the undone one.
+static void TestHistoryStackUndoEndsMerge()
+{
+    LoggedHistory history;
+    history.Push("A", "", 0.0f);
+    history.Push("B", "length", 0.1f);
+    CHECK(history.Stack.Undo());
+    history.Push("C", "length", 0.2f);
+    CHECK(history.Stack.GetUndoName() == "C");
+    history.TakeLog();
+    CHECK(history.Stack.Undo() && history.TakeLog() == std::vector<std::string>({"undo C"}));
+    CHECK(history.Stack.GetUndoName() == "A");
+}
+
+static void TestHistoryStackLimitEdges()
+{
+    {
+        // The state after the dropped step is the one all the Undos end at: saved there, nothing is lost
+        LoggedHistory history;
+        history.Push("0");
+        history.Stack.MarkSaved();
+        for (size_t i = 1; i <= HistoryStack::MaxSteps; ++i)
+        {
+            history.Push(std::to_string(i));
+        }
+        size_t undone = 0;
+        while (history.Stack.Undo())
+        {
+            ++undone;
+        }
+        CHECK(undone == HistoryStack::MaxSteps && history.Stack.IsClean());
+    }
+    {
+        // A full history loses no step to a push that joins the last one
+        LoggedHistory history;
+        for (size_t i = 0; i + 1 < HistoryStack::MaxSteps; ++i)
+        {
+            history.Push(std::to_string(i));
+        }
+        history.Push("drag", "length", 0.0f);
+        history.Push("drag on", "length", 0.5f);
+        size_t undone = 0;
+        while (history.Stack.Undo())
+        {
+            ++undone;
+        }
+        CHECK(undone == HistoryStack::MaxSteps && history.Log.back() == "undo 0");
+    }
+}
+
 std::vector<TestCase> GetHistoryStackTests()
 {
     return {
@@ -204,5 +254,7 @@ std::vector<TestCase> GetHistoryStackTests()
         {"HistoryStackMergeKeepsSavedState", TestHistoryStackMergeKeepsSavedState},
         {"HistoryStackClean", TestHistoryStackClean},
         {"HistoryStackLimit", TestHistoryStackLimit},
+        {"HistoryStackUndoEndsMerge", TestHistoryStackUndoEndsMerge},
+        {"HistoryStackLimitEdges", TestHistoryStackLimitEdges},
     };
 }

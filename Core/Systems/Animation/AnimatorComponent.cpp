@@ -345,6 +345,11 @@ namespace CoreEngine
     {
         for (const Unique<IAnimationTrack>& track : clip.GetTracks())
         {
+            // A track without keys writes nothing, so there is no value to keep: Stop must not give one back.
+            if (track->GetKeyCount() == 0)
+            {
+                continue;
+            }
             if (Node* target = AnimationClip::ResolveTarget(root, track->GetTargetPath()))
             {
                 mBackup.Keep(*target, *track);
@@ -396,7 +401,8 @@ namespace CoreEngine
     void AnimatorComponent::TryStartTransition(float previousNormalizedTime, float normalizedTime)
     {
         const AnimationClip* clip = GetClip(mCurrent.State);
-        const bool looping = clip != nullptr && clip->IsLooping();
+        // A clip of one pose (length 0) is always at its end (GetNormalizedTime), so it has no loop to cross.
+        const bool looping = clip != nullptr && clip->IsLooping() && clip->GetDuration() > 0.f;
 
         const auto fire = [this](const AnimatorTransition& transition, size_t source, size_t index) {
             // Triggers are consumed by the transition that used them.
@@ -529,7 +535,7 @@ namespace CoreEngine
                 TrackBlendPair pair;
                 pair.To = track.get();
                 pair.From = from != nullptr ? from->FindTrack(track->GetTargetPath(), track->GetProperty()) : nullptr;
-                if (pair.From == nullptr && root != nullptr)
+                if (pair.From == nullptr && root != nullptr && track->GetKeyCount() > 0)
                 {
                     // Only the destination animates it: fade from the value it had at the start, which is now for a
                     // new pair.
@@ -605,7 +611,9 @@ namespace CoreEngine
         {
             const IAnimationTrack* track = pair.To != nullptr ? pair.To : pair.From;
             Node* target = AnimationClip::ResolveTarget(*root, track->GetTargetPath());
-            if (target == nullptr)
+            const bool writes = (pair.To != nullptr && pair.To->GetKeyCount() > 0) ||
+                (pair.From != nullptr && pair.From->GetKeyCount() > 0);
+            if (target == nullptr || !writes)
             {
                 continue;
             }

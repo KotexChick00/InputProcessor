@@ -2,6 +2,7 @@
 #include "EngineLogicTests.hpp"
 #include "TestHelpers.hpp"
 #include "TestResources.hpp"
+#include <Model/Exporters/SceneExporterFactory.hpp>
 #include <Model/Formats/Gltf/GltfAccessorReader.hpp>
 #include <Model/Formats/Gltf/GltfReader.hpp>
 #include <Model/Formats/Gltf/GltfSceneExporter.hpp>
@@ -574,9 +575,75 @@ static void TestGltfExportCompanionNames()
     std::cout << "  -> glTF export companion names PASS!\n";
 }
 
+// Cảnh không khớp nhau (mảng đỉnh lệch độ dài, texture lạ, camera không vẽ được, skin không có): từ chối, và bản đã xuất
+// trước đó còn nguyên từng byte.
+static void TestGltfExportRefusesInconsistentScenes()
+{
+    std::cout << "[RUN] Refusing to export inconsistent scenes over an older file...\n";
+    const auto root = WriteModelFiles("ip_gltf_export_inconsistent", {});
+    const std::string file = ToUtf8(root / "scene.gltf");
+    ExportResources resources;
+    CoreEngine::ITexture* unknown = resources.CreateTextureFromMemory(nullptr, 0); // không có trong Textures
+    assert(Model::GltfSceneExporter().ExportScene(MakeTriangleScene(), file.c_str()));
+    const std::string json = ReadFileBytes(root / "scene.gltf"), data = ReadFileBytes(root / "scene.bin");
+
+    const std::vector<std::function<void(Model::ImportedNode&)>> breaks{
+        [](Model::ImportedNode& node) { node.Meshes[0].Data.Normals.resize(2); },
+        [](Model::ImportedNode& node) { node.Meshes[0].Data.TextureCoordinates.resize(4); },
+        [](Model::ImportedNode& node) { node.Meshes[0].Data.Tangents.assign(2, {1, 0, 0, 1}); },
+        [&](Model::ImportedNode& node) { node.Meshes[0].Material.BaseColorTexture = unknown; },
+        [](Model::ImportedNode& node) { node.Meshes[0].Skin = 0; }, // cảnh không có skin nào
+        [](Model::ImportedNode& node) { node.Camera.emplace().NearClip = 0.0f; },
+        [](Model::ImportedNode& node) {
+            Model::ImportedCamera& camera = node.Camera.emplace();
+            camera.Type = Model::CameraType::Orthographic;
+            camera.FarClip = 10.0f; // thiếu tỉ lệ: glTF không ghi được xmag
+        }};
+    for (const auto& breakNode : breaks)
+    {
+        Model::ImportedScene scene = MakeTriangleScene();
+        scene.Nodes[0].Meshes[0].Data.Positions[0].x = -5.0f; // ghi được thì .bin phải khác bản cũ
+        breakNode(scene.Nodes[0]);
+        const bool written = Model::GltfSceneExporter().ExportScene(scene, file.c_str());
+        assert(!written);
+        assert(ReadFileBytes(root / "scene.gltf") == json && ReadFileBytes(root / "scene.bin") == data);
+        // Không để lại file tạm hay thư mục ảnh.
+        assert(std::distance(std::filesystem::directory_iterator(root), std::filesystem::directory_iterator()) == 2);
+    }
+    std::filesystem::remove_all(root);
+    std::cout << "  -> Inconsistent scenes PASS!\n";
+}
+
+// Đuôi file quyết định exporter, không kể hoa thường; chỉ glTF giữ cả cảnh, nên chỉ nó được tính là đã lưu cảnh.
+static void TestSceneExporterFactorySpec()
+{
+    std::cout << "[RUN] Choosing the exporter of a file...\n";
+    using Model::SceneExporterFactory;
+    using Model::SceneExporterSpec;
+    const std::vector<std::pair<const char*, SceneExporterSpec>> known{
+        {"a.gltf", SceneExporterSpec::Gltf},
+        {"D:/m\xC3\xB4.stl/a.GLB", SceneExporterSpec::Gltf},
+        {"a.Stl", SceneExporterSpec::Stl},
+        {"a.PLY", SceneExporterSpec::Ply},
+        {"a.glb.obj", SceneExporterSpec::Obj}};
+    for (const auto& [file, spec] : known)
+    {
+        assert(SceneExporterFactory::GetSpec(file) == spec);
+        const auto exporter = SceneExporterFactory::Create(spec);
+        assert(exporter->HoldsScene() == (spec == SceneExporterSpec::Gltf));
+    }
+    for (const char* file : {"", "a", "gltf", "a.fbx", "a.gltf/b", "a.gltf2", "a.obj.bak"})
+    {
+        assert(!SceneExporterFactory::GetSpec(file));
+    }
+    std::cout << "  -> Exporter choice PASS!\n";
+}
+
 std::vector<TestCase> GetGltfExportTests()
 {
     return {
+        {"GltfExportRefusesInconsistentScenes", TestGltfExportRefusesInconsistentScenes},
+        {"SceneExporterFactorySpec", TestSceneExporterFactorySpec},
         {"GltfExportRoundTrip", TestGltfExportRoundTrip},
         {"GltfExportValues", TestGltfExportValues},
         {"GltfExportPhongEmissive", TestGltfExportPhongEmissive},

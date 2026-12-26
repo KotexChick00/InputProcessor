@@ -357,6 +357,176 @@ static void TestSelectionBoundsSkinned()
     ECS::Shutdown();
 }
 
+// Scaling multiplies what the node has: an uneven or mirrored scale stays uneven and mirrored.
+static void TestTransformGizmoScaleKeepsProportions()
+{
+    const glm::vec2 viewport(800.0f, 800.0f);
+    {
+        const Unique<Node> root = Node::Create("Scene");
+        const Node* cameraNode = MakeCamera(*root, {0, 0, 10}, {0, 0, 0}, 1.0f);
+        const CameraComponent& camera = *cameraNode->GetComponent<CameraComponent>();
+        Node* target = root->CreateChild("Target");
+        TransformComponent* transform = target->AddComponent<TransformComponent>();
+        transform->SetScale(glm::vec3(2.0f, 3.0f, -1.0f));
+
+        TransformGizmo gizmo;
+        gizmo.Create(RendererConfiguration());
+        gizmo.SetMode(GizmoMode::Scale);
+
+        // The center cube: 100 pixels to the right is twice the size
+        const glm::vec2 center = ToScreen(camera, glm::vec3(0), viewport);
+        gizmo.Update(target, camera, center, viewport);
+        CHECK(gizmo.BeginDrag(center));
+        gizmo.Drag(center + glm::vec2(100.0f, 0.0f), false);
+        CHECK(NearlyEqual(transform->GetScale(), glm::vec3(4.0f, 6.0f, -2.0f)));
+        gizmo.Drag(center + glm::vec2(23.0f, 0.0f), true); // 1.23 snaps to 1.2
+        CHECK(NearlyEqual(transform->GetScale(), glm::vec3(2.4f, 3.6f, -1.2f)));
+        gizmo.EndDrag();
+
+        // The green arrow: the mouse 2.37 times as far along it as at the grab, snapped to 2.4
+        transform->SetScale(glm::vec3(2.0f, 3.0f, -1.0f));
+        const float size = TransformGizmo::GetScreenScale(camera, glm::vec3(0));
+        const glm::vec2 grab = ToScreen(camera, {0, 0.5f * size, 0}, viewport);
+        gizmo.Update(target, camera, grab, viewport);
+        CHECK(gizmo.BeginDrag(grab));
+        gizmo.Drag(ToScreen(camera, {0, 1.185f * size, 0}, viewport), true);
+        CHECK(NearlyEqual(transform->GetScale(), glm::vec3(2.0f, 7.2f, -1.0f)));
+        gizmo.EndDrag();
+    }
+    ECS::Shutdown();
+}
+
+// Handles that can't work do nothing: a ring seen edge-on has no angle under the mouse, a disabled transform no handles.
+static void TestTransformGizmoUnusableHandles()
+{
+    const glm::vec2 viewport(800.0f, 800.0f);
+    {
+        const Unique<Node> root = Node::Create("Scene");
+        const Node* frontNode = MakeCamera(*root, {0, 0, 10}, {0, 0, 0}, 1.0f);
+        const Node* sideNode = MakeCamera(*root, {10, 0, 10}, {0, 0, 0}, 1.0f);
+        const CameraComponent& front = *frontNode->GetComponent<CameraComponent>();
+        const CameraComponent& side = *sideNode->GetComponent<CameraComponent>();
+        Node* target = root->CreateChild("Target");
+        TransformComponent* transform = target->AddComponent<TransformComponent>();
+
+        TransformGizmo gizmo;
+        gizmo.Create(RendererConfiguration());
+        gizmo.SetMode(GizmoMode::Rotate);
+
+        // A point of the red ring (around X), which the front camera sees as a vertical line
+        const float frontSize = TransformGizmo::GetScreenScale(front, glm::vec3(0));
+        const glm::vec2 edgeOn = ToScreen(front, frontSize * glm::vec3(0.0f, 0.5f, 0.866025f), viewport);
+        gizmo.Update(target, front, edgeOn, viewport);
+        CHECK(!gizmo.BeginDrag(edgeOn) && !gizmo.IsDragging());
+
+        // Seen from the side the same ring turns the node: from 60 to 30 degrees off +Z is -30 around X
+        const float size = TransformGizmo::GetScreenScale(side, glm::vec3(0));
+        const glm::vec2 from = ToScreen(side, size * glm::vec3(0.0f, 0.5f, 0.866025f), viewport);
+        gizmo.Update(target, side, from, viewport);
+        CHECK(gizmo.BeginDrag(from));
+        gizmo.Drag(ToScreen(side, size * glm::vec3(0.0f, 0.866025f, 0.5f), viewport), false);
+        CHECK(SameRotation(transform->GetRotation(), glm::angleAxis(glm::radians(-30.0f), glm::vec3(1, 0, 0))));
+
+        // Disabled during the drag: it ends, and nothing is written any more
+        const glm::quat turned = transform->GetRotation();
+        transform->SetEnabled(false);
+        gizmo.Drag(from, false);
+        CHECK(!gizmo.IsDragging() && SameRotation(transform->GetRotation(), turned));
+        gizmo.Update(target, side, from, viewport);
+        CHECK(CountEnabledEditorMeshes() == 0 && !gizmo.BeginDrag(from));
+    }
+    ECS::Shutdown();
+}
+
+// The rings are the world's axes: under a turned parent the node turns around them, not around the parent's.
+static void TestTransformGizmoRotateUnderTurnedParent()
+{
+    const glm::vec2 viewport(800.0f, 800.0f);
+    {
+        const Unique<Node> root = Node::Create("Scene");
+        const Node* cameraNode = MakeCamera(*root, {0, 0, 10}, {0, 0, 0}, 1.0f);
+        const CameraComponent& camera = *cameraNode->GetComponent<CameraComponent>();
+        Node* parent = root->CreateChild("Parent");
+        const glm::quat parentTurn = glm::angleAxis(glm::half_pi<float>(), glm::vec3(1, 0, 0));
+        parent->AddComponent<TransformComponent>()->SetRotation(parentTurn);
+        Node* child = parent->CreateChild("Child");
+        const TransformComponent* transform = child->AddComponent<TransformComponent>();
+
+        TransformGizmo gizmo;
+        gizmo.Create(RendererConfiguration());
+        gizmo.SetMode(GizmoMode::Rotate);
+        const float h = TransformGizmo::GetScreenScale(camera, glm::vec3(0)) * 0.7071f;
+        const glm::vec2 from = ToScreen(camera, {-h, h, 0}, viewport);
+        gizmo.Update(child, camera, from, viewport);
+        CHECK(gizmo.BeginDrag(from));
+        gizmo.Drag(ToScreen(camera, {-h, -h, 0}, viewport), false); // A quarter turn around world Z
+
+        const glm::quat quarterZ = glm::angleAxis(glm::half_pi<float>(), glm::vec3(0, 0, 1));
+        CHECK(SameRotation(transform->GetWorldRotation(), quarterZ * parentTurn));
+        // In the space of a parent turned 90 degrees around X, the world's Z is the local Y
+        CHECK(SameRotation(transform->GetRotation(), glm::angleAxis(glm::half_pi<float>(), glm::vec3(0, 1, 0))));
+        gizmo.EndDrag();
+    }
+    ECS::Shutdown();
+}
+
+// A flat box has four edges of length zero, which have no direction: they are left out, not drawn as NaN.
+static void TestSelectionBoundsFlatMesh()
+{
+    const glm::vec2 viewport(800.0f, 600.0f);
+    {
+        const Unique<Node> root = Node::Create("Scene");
+        const Node* cameraNode = MakeCamera(*root, {0, 5, 10}, {0, 0, 0}, viewport.x / viewport.y);
+        const CameraComponent& camera = *cameraNode->GetComponent<CameraComponent>();
+        SelectionBoundsGizmo gizmo;
+        gizmo.Create(RendererConfiguration());
+        const MeshComponent& bounds = *GetEditorMeshes().front();
+
+        Node* plane = root->CreateChild("Plane");
+        NodePresets::Apply(*plane, NodePreset::Plane);
+        const Node* squashed = MakeCube(*root, "Squashed", glm::vec3(0));
+        squashed->GetComponent<TransformComponent>()->SetScale(glm::vec3(1.0f, 1.0f, 0.0f));
+        for (const Node* node : {static_cast<const Node*>(plane), squashed})
+        {
+            gizmo.Update(node, camera, viewport);
+            CHECK(bounds.IsEnabled() && bounds.GetVertexCount() == 64 && bounds.GetIndexCount() == 192);
+            bool finite = true;
+            for (const glm::vec3& position : bounds.GetMeshData().Positions)
+            {
+                finite = finite && !glm::any(glm::isnan(position)) && !glm::any(glm::isinf(position));
+            }
+            CHECK(finite);
+        }
+    }
+    ECS::Shutdown();
+}
+
+// A light without a TransformComponent is at the origin shining down -Z, whatever light was shown before.
+static void TestLightGizmoWithoutTransform()
+{
+    {
+        const Unique<Node> root = Node::Create("Scene");
+        const Node* cameraNode = MakeCamera(*root, {0, 0, 10}, {0, 0, 0}, 1.0f);
+        const CameraComponent& camera = *cameraNode->GetComponent<CameraComponent>();
+        LightGizmo gizmo;
+        gizmo.Create(RendererConfiguration());
+        const MeshComponent& rays = *GetEditorMeshes().front();
+        const TransformComponent* gizmoTransform =
+            ECS::ComponentManager::GetInstance().GetComponentByEntityID<TransformComponent>(rays.GetOwner());
+
+        Node* spot = root->CreateChild("Spot");
+        NodePresets::Apply(*spot, NodePreset::SpotLight); // At (0, 4, 0), shining down
+        gizmo.Update(spot, camera);
+        Node* bare = root->CreateChild("Bare");
+        bare->AddComponent<DirectionalLightComponent>();
+        gizmo.Update(bare, camera);
+        CHECK(rays.IsEnabled());
+        CHECK(NearlyEqual(gizmoTransform->GetWorldPosition(), glm::vec3(0)));
+        CHECK(NearlyEqual(gizmoTransform->GetForward(), glm::vec3(0, 0, -1)));
+    }
+    ECS::Shutdown();
+}
+
 std::vector<TestCase> GetGizmoTests()
 {
     return {
@@ -365,5 +535,10 @@ std::vector<TestCase> GetGizmoTests()
         {"SelectionBoundsGizmo", TestSelectionBoundsGizmo},
         {"LightGizmo", TestLightGizmo},
         {"SelectionBoundsSkinned", TestSelectionBoundsSkinned},
+        {"TransformGizmoScaleKeepsProportions", TestTransformGizmoScaleKeepsProportions},
+        {"TransformGizmoUnusableHandles", TestTransformGizmoUnusableHandles},
+        {"TransformGizmoRotateUnderTurnedParent", TestTransformGizmoRotateUnderTurnedParent},
+        {"SelectionBoundsFlatMesh", TestSelectionBoundsFlatMesh},
+        {"LightGizmoWithoutTransform", TestLightGizmoWithoutTransform},
     };
 }

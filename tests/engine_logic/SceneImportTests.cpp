@@ -622,6 +622,30 @@ void TestSceneImportShearScale()
     }
     std::cout << "  -> Assimp shear scale PASS!\n";
 }
+
+// File không đọc được thì trả về nullptr, không ném ngoại lệ và không trả về cảnh rỗng.
+void TestSceneImportUnreadableFiles()
+{
+    std::cout << "[RUN] Importing files that can't be read...\n";
+    const auto root = WriteModelFiles(
+        "ip_unreadable",
+        {{"empty.fbx", ""},
+         {"text.fbx", "not a model"},
+         {"cut.dae", "<?xml version=\"1.0\"?><COLLADA"},
+         {"empty.3ds", ""}}
+    );
+    std::filesystem::create_directories(root / "folder.fbx");
+    std::filesystem::create_directories(root / "folder.gltf");
+    FileSceneImporter importer(nullptr);
+    for (const char* name :
+         {"empty.fbx", "text.fbx", "cut.dae", "empty.3ds", "missing.fbx", "folder.fbx", "folder.gltf", "missing.glb"})
+    {
+        assert(!importer.ImportScene((root / name).string().c_str(), 1000));
+    }
+    assert(!importer.ImportScene("", 1000) && !importer.ImportScene(nullptr, 1000));
+    std::filesystem::remove_all(root);
+    std::cout << "  -> Unreadable files PASS!\n";
+}
 }
 
 std::vector<TestCase> GetSceneImportTests()
@@ -641,5 +665,6 @@ std::vector<TestCase> GetSceneImportTests()
         {"ModelNodeBuilderTiltedLight", TestModelNodeBuilderTiltedLight},
         {"SceneImportWarnings", TestSceneImportWarnings},
         {"SceneImportShearScale", TestSceneImportShearScale},
+        {"SceneImportUnreadableFiles", TestSceneImportUnreadableFiles},
     };
 }

@@ -369,6 +369,186 @@ static void TestTransformDirections()
     ECS::Shutdown();
 }
 
+// AddChild owns what it is given. Refusing to put a root under its own descendant must not free the tree the call runs
+// on: the caller is told "nullptr, not added" and still uses the node it called.
+static void TestNodeRefusedAddKeepsTree()
+{
+    const ECS::EntityManager& entities = ECS::EntityManager::GetInstance();
+    ECS::Shutdown();
+    {
+        Unique<Node> root = Node::Create("Root");
+        Node* body = root->CreateChild("Body");
+
+        CHECK(body->AddChild(nullptr) == nullptr);
+        CHECK(body->GetChildCount() == 0);
+
+        // DestroyChild only takes direct children.
+        Node* hand = body->CreateChild("Hand");
+        root->DestroyChild(hand);
+        root->DestroyChild(root.get());
+        CHECK(entities.GetAliveCount() == 3 && hand->GetParent() == body);
+
+        const ECS::EntityID bodyID = body->GetEntityID();
+        CHECK(body->AddChild(std::move(root)) == nullptr);
+        CHECK(entities.IsAlive(bodyID));
+        CHECK(entities.GetAliveCount() == 3);
+    }
+    ECS::Shutdown();
+}
+
+// World setters under a parent that is moved, turned and scaled, and world matrices that mirror or flatten.
+static void TestTransformWorldSetters()
+{
+    {
+        const Unique<Node> root = Node::Create("Root");
+        Node* parent = root->CreateChild("Parent");
+        parent->AddComponent<TransformComponent>(glm::vec3(10.f, 0.f, 0.f));
+        parent->GetComponent<TransformComponent>()->SetRotationEuler({0.f, glm::half_pi<float>(), 0.f});
+        parent->GetComponent<TransformComponent>()->SetScale(2.f);
+        TransformComponent* child = parent->CreateChild("Child")->AddComponent<TransformComponent>();
+
+        // 4 m along the world's -Z is along the parent's +X, and half as long in its doubled space.
+        child->SetWorldPosition({10.f, 0.f, -4.f});
+        CHECK(Vec3Near(child->GetPosition(), {2.f, 0.f, 0.f}));
+        CHECK(Vec3Near(child->GetWorldPosition(), {10.f, 0.f, -4.f}));
+        child->Translate({0.f, 1.f, 0.f}); // After the matrices were read: they follow
+        CHECK(Vec3Near(child->GetWorldPosition(), {10.f, 2.f, -4.f}));
+
+        // No world rotation under a parent yawed by 90 degrees is a local yaw of -90.
+        child->SetWorldRotation(glm::quat(1.f, 0.f, 0.f, 0.f));
+        CHECK(Vec3Near(child->GetRotation() * glm::vec3(1.f, 0.f, 0.f), {0.f, 0.f, 1.f}));
+        CHECK(Vec3Near(child->GetForward(), {0.f, 0.f, -1.f}));
+    }
+    ECS::Shutdown();
+
+    // A mirrored matrix is kept as a negative X scale, and the matrix read back is the one written.
+    TransformComponent mirrored;
+    mirrored.SetWorldMatrix(
+        glm::translate(glm::mat4(1.f), {1.f, 2.f, 3.f}) * glm::scale(glm::mat4(1.f), {1.f, -2.f, 1.f})
+    );
+    CHECK(Vec3Near(mirrored.GetPosition(), {1.f, 2.f, 3.f}));
+    CHECK(Vec3Near(mirrored.GetScale(), {-1.f, 2.f, 1.f}));
+    CHECK(Vec3Near(glm::vec3(mirrored.GetModelMatrix() * glm::vec4(1.f, 1.f, 1.f, 1.f)), {2.f, 0.f, 4.f}));
+
+    // A flattened axis gives no rotation to read: the one before stays instead of NaN.
+    TransformComponent flat;
+    flat.SetRotationEuler({0.f, 0.5f, 0.f});
+    const glm::quat before = flat.GetRotation();
+    flat.SetWorldMatrix(glm::translate(glm::mat4(1.f), {5.f, 0.f, 0.f}) * glm::scale(glm::mat4(1.f), {0.f, 1.f, 1.f}));
+    CHECK(Vec3Near(flat.GetPosition(), {5.f, 0.f, 0.f}));
+    CHECK(Vec3Near(flat.GetScale(), {0.f, 1.f, 1.f}));
+    CHECK(NearlyEqual(std::fabs(glm::dot(flat.GetRotation(), before)), 1.f));
+}
+
+// Removing moves the last component into the hole, and a destroyed id waits in line once.
+static void TestEntityAndComponentRemoval()
+{
+    ECS::Shutdown();
+    ECS::Actor a = ECS::CreateActor();
+    ECS::Actor b = ECS::CreateActor();
+    ECS::Actor c = ECS::CreateActor();
+    a.AddComponent<TransformComponent>(glm::vec3(1.f, 0.f, 0.f));
+    const TransformComponent* second = b.AddComponent<TransformComponent>(glm::vec3(2.f, 0.f, 0.f));
+    TransformComponent* third = c.AddComponent<TransformComponent>(glm::vec3(3.f, 0.f, 0.f));
+
+    CHECK(third != nullptr);
+    if (third == nullptr)
+    {
+        ECS::Shutdown();
+        return;
+    }
+
+    a.RemoveComponent<TransformComponent>(); // The third takes its place in the list
+    CHECK(!a.HasComponent<TransformComponent>());
+    CHECK(b.GetComponent<TransformComponent>() == second && c.GetComponent<TransformComponent>() == third);
+    CHECK(third->GetOwner() == c.GetID() && third->GetPosition().x == 3.f);
+    b.RemoveComponent<TransformComponent>(); // Now the last one of the list
+    CHECK(c.GetComponent<TransformComponent>() == third);
+
+    // A second Add returns the component that is there, its values untouched.
+    CHECK(c.AddComponent<TransformComponent>(glm::vec3(9.f)) == third && third->GetPosition().x == 3.f);
+
+    const ECS::ComponentManager& components = ECS::ComponentManager::GetInstance();
+    CHECK(components.GetComponentCount<TransformComponent>() == 1);
+    third->Disable();
+    CHECK(components.GetEnabledComponents<TransformComponent>().Empty());
+    CHECK(components.GetEnabledComponents<TransformComponent>().Size() == 0);
+    CHECK(components.GetAllComponents<TransformComponent>().Size() == 1);
+
+    // More than one chunk (64 components): the earlier ones stay where they are.
+    std::vector<ECS::Actor> many;
+    for (int i = 0; i < 70; ++i)
+    {
+        many.push_back(ECS::CreateActor());
+        many.back().AddComponent<TransformComponent>(glm::vec3(static_cast<float>(i), 0.f, 0.f));
+    }
+    CHECK(components.GetComponentCount<TransformComponent>() == 71);
+    CHECK(components.GetEnabledComponents<TransformComponent>().Size() == 70);
+    CHECK(c.GetComponent<TransformComponent>() == third);
+    CHECK(many[69].GetComponent<TransformComponent>()->GetPosition().x == 69.f);
+    ECS::Shutdown();
+
+    ECS::EntityManager& entities = ECS::EntityManager::GetInstance();
+    const ECS::EntityID first = entities.Create();
+    const ECS::EntityID other = entities.Create();
+    const uint32_t generation = entities.GetGeneration(first);
+    entities.Destroy(first);
+    entities.Destroy(first); // Refused: else two entities would get this id
+    CHECK(entities.GetAliveCount() == 1 && entities.GetGeneration(first) == generation + 1);
+    const ECS::EntityID reused = entities.Create();
+    const ECS::EntityID fresh = entities.Create();
+    CHECK(reused == first && fresh != first && fresh != other);
+
+    // The oldest destroyed id comes back first.
+    entities.Destroy(other);
+    entities.Destroy(reused);
+    CHECK(entities.Create() == other);
+    CHECK(entities.Create() == reused);
+    ECS::Shutdown();
+}
+
+// The projection follows every change, a minimized window keeps the aspect ratio, and the view ignores the scale.
+static void TestCameraProjection()
+{
+    const auto toNdc = [](const CameraComponent& camera, const glm::vec3& viewPoint) {
+        const glm::vec4 clip = camera.GetProjectionMatrix() * glm::vec4(viewPoint, 1.f);
+        return glm::vec3(clip) / clip.w;
+    };
+    {
+        ECS::Actor actor = ECS::CreateActor();
+        CameraComponent* camera = actor.AddComponent<CameraComponent>();
+        CHECK(Vec3Near(camera->GetPosition(), {0.f, 0.f, 0.f}) && Vec3Near(camera->GetForward(), {0.f, 0.f, -1.f}));
+        CHECK(camera->GetViewMatrix() == glm::mat4(1.f));
+
+        camera->SetOrthographic(4.f, 1.f, 11.f);
+        camera->SetViewportSize(200, 100);
+        CHECK(Vec3Near(toNdc(*camera, {4.f, 2.f, -1.f}), {1.f, 1.f, -1.f}));
+        CHECK(Vec3Near(toNdc(*camera, {-4.f, -2.f, -11.f}), {-1.f, -1.f, 1.f}));
+
+        camera->SetViewportSize(0, 100);
+        camera->SetViewportSize(100, 0);
+        camera->SetAspectRatio(0.f);
+        camera->SetAspectRatio(-1.f);
+        CHECK(camera->GetAspectRatio() == 2.f);
+        CHECK(Vec3Near(toNdc(*camera, {4.f, 2.f, -1.f}), {1.f, 1.f, -1.f}));
+
+        camera->SetAspectRatio(1.f);
+        CHECK(Vec3Near(toNdc(*camera, {2.f, 2.f, -1.f}), {1.f, 1.f, -1.f}));
+        camera->SetOrthographic(8.f, 1.f, 11.f);
+        CHECK(Vec3Near(toNdc(*camera, {4.f, 4.f, -1.f}), {1.f, 1.f, -1.f}));
+        camera->SetPerspective(glm::half_pi<float>(), 1.f, 3.f);
+        CHECK(Vec3Near(toNdc(*camera, {1.f, 1.f, -1.f}), {1.f, 1.f, -1.f}));
+        CHECK(Vec3Near(toNdc(*camera, {3.f, 3.f, -3.f}), {1.f, 1.f, 1.f}));
+
+        TransformComponent* transform = actor.AddComponent<TransformComponent>(glm::vec3(0.f, 0.f, 5.f));
+        transform->SetScale(5.f);
+        CHECK(Vec3Near(glm::vec3(camera->GetViewMatrix() * glm::vec4(0.f, 0.f, 0.f, 1.f)), {0.f, 0.f, -5.f}));
+        transform->Disable();
+        CHECK(camera->GetTransform() == nullptr && camera->GetViewMatrix() == glm::mat4(1.f));
+    }
+    ECS::Shutdown();
+}
+
 std::vector<TestCase> GetNodeAndTransformTests()
 {
     return {
@@ -380,5 +560,9 @@ std::vector<TestCase> GetNodeAndTransformTests()
         {"TransformRotationEuler", TestTransformRotationEuler},
         {"TransformRotationEulerFollows", TestTransformRotationEulerFollows},
         {"TransformDirections", TestTransformDirections},
+        {"NodeRefusedAddKeepsTree", TestNodeRefusedAddKeepsTree},
+        {"TransformWorldSetters", TestTransformWorldSetters},
+        {"EntityAndComponentRemoval", TestEntityAndComponentRemoval},
+        {"CameraProjection", TestCameraProjection},
     };
 }

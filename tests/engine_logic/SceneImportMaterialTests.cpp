@@ -4,6 +4,7 @@
 #include "TestResources.hpp"
 #include <ECS/ECS.hpp>
 #include <Model/Fallback/Assimp/AssimpSceneImporter.hpp>
+#include <Model/Importers/TexturePathResolver.hpp>
 #include <Model/ModelNodeBuilder.hpp>
 #include <Scene/Node.hpp>
 #include <Systems/Renderer/Components/MeshComponent.hpp>
@@ -607,6 +608,35 @@ void TestSceneImportTextureNameEncoding()
     std::filesystem::remove_all(root);
     std::cout << "  -> Texture name encoding PASS!\n";
 }
+
+// Thứ tự tìm: đường dẫn như file ghi, rồi tên file cạnh model, rồi thư mục "textures". Ảnh trùng tên ở chỗ sau không được
+// thắng ảnh ở chỗ trước.
+void TestSceneImportTextureSearchOrder()
+{
+    std::cout << "[RUN] Choosing between textures of the same name...\n";
+    namespace fs = std::filesystem;
+    const fs::path root = WriteModelFiles("ip_texture_order", {{"wood.png", "beside"}});
+    for (const char* folder : {"maps", "textures"})
+    {
+        fs::create_directories(root / folder);
+        std::ofstream(root / folder / "wood.png") << folder;
+    }
+    const auto resolve = [&](const std::string& name) {
+        return fs::path(Model::TexturePathResolver::Resolve(root, name));
+    };
+    assert(resolve("maps/wood.png") == root / "maps" / "wood.png");
+    // Đường dẫn của máy tác giả, dấu ngăn kiểu Windows hay POSIX: chỉ còn tên file.
+    for (const char* name : {"Z:\\author\\art\\wood.png", "/home/author/wood.png", "gone\\wood.png", "wood.png"})
+    {
+        assert(resolve(name) == root / "wood.png");
+    }
+    fs::remove(root / "wood.png");
+    assert(resolve("gone/wood.png") == root / "textures" / "wood.png");
+    // Không có ở đâu: giữ đường dẫn của file, để cảnh báo nêu đúng nó.
+    assert(resolve("gone/stone.png") == root / "gone" / "stone.png");
+    fs::remove_all(root);
+    std::cout << "  -> Texture search order PASS!\n";
+}
 }
 
 std::vector<TestCase> GetSceneImportMaterialTests()
@@ -625,5 +655,6 @@ std::vector<TestCase> GetSceneImportMaterialTests()
         {"SceneImportEmissiveColor", TestSceneImportEmissiveColor},
         {"SceneImportCoordinateSets", TestSceneImportCoordinateSets},
         {"SceneImportTextureNameEncoding", TestSceneImportTextureNameEncoding},
+        {"SceneImportTextureSearchOrder", TestSceneImportTextureSearchOrder},
     };
 }

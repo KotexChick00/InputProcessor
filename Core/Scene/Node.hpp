@@ -78,8 +78,9 @@ namespace CoreEngine
 
         Node* CreateChild(std::string name = "Node");
         // Takes a root node as the last child. With keepWorldTransform the child stays where it is in the
-        // world, otherwise its local transform is kept. Returns the child, nullptr when it can't be added.
-        Node* AddChild(Unique<Node> child, bool keepWorldTransform = true);
+        // world, otherwise its local transform is kept. Returns the child, nullptr when it can't be added: the
+        // caller then keeps it (a refused child may own this node, which freeing it would destroy).
+        Node* AddChild(Unique<Node>&& child, bool keepWorldTransform = true);
         // Removes this node from its parent and hands it back as a root (nullptr when it's already a root).
         Unique<Node> Detach(bool keepWorldTransform = true);
         // Moves this node (with its subtree) under newParent. Refused (false) for a root node (use

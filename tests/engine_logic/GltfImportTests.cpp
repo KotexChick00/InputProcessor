@@ -720,6 +720,73 @@ void TestGltfImportChooseScene()
     assert(single && calls == 5);
     std::cout << "  -> Choosing a scene PASS!\n";
 }
+
+// Giới hạn entity tính node (cả node gốc thêm vào), từng primitive và từng đèn: đúng bằng giới hạn thì giữ cây node.
+void TestGltfImportEntityLimit()
+{
+    std::cout << "[RUN] Importing a glTF file at the entity limit...\n";
+    GlbBuilder file;
+    const int positions = file.AddFloats({0, 0, 0, 1, 0, 0, 0, 1, 0}, "VEC3");
+    const std::string primitive = std::format(R"({{"attributes":{{"POSITION":{}}}}})", positions);
+    const std::string meshes =
+        std::format(R"("meshes":[{{"primitives":[{0},{0}]}},{{"primitives":[{0}]}}],)", primitive);
+    // 2 node + 3 primitive + 1 đèn = 6 entity.
+    const std::string oneRoot = file.Write(
+        meshes +
+        R"("extensions":{"KHR_lights_punctual":{"lights":[{"type":"point"}]}},)"
+        R"("nodes":[{"mesh":0,"children":[1],"extensions":{"KHR_lights_punctual":{"light":0}}},{"mesh":1}])"
+    );
+    const auto kept = ImportGltf(oneRoot, nullptr, {}, 6);
+    assert(kept && !kept->Flattened && kept->Nodes.size() == 2 && kept->Warnings.empty());
+    const auto merged = ImportGltf(oneRoot, nullptr, {}, 5);
+    assert(merged && merged->Flattened && merged->Nodes.size() == 1 && merged->CountMeshes() == 3);
+    assert(merged->Nodes[0].Lights.size() == 1 && HasWarning(*merged, "up to 6 entities (limit 5)"));
+
+    // Hai gốc: thêm node ROOT, nên 3 node + 2 primitive = 5 entity.
+    const std::string twoRoots = file.Write(meshes + R"("nodes":[{"mesh":1},{"mesh":1}])");
+    const auto pair = ImportGltf(twoRoots, nullptr, {}, 5);
+    assert(pair && !pair->Flattened && pair->Nodes.size() == 3);
+    const auto pairMerged = ImportGltf(twoRoots, nullptr, {}, 4);
+    assert(pairMerged && pairMerged->Flattened && HasWarning(*pairMerged, "up to 5 entities (limit 4)"));
+    std::cout << "  -> Entity limit PASS!\n";
+}
+
+// Đường dẫn của track dùng '/' để ngăn tên: node được animation di chuyển mà tên có '/' phải được đổi tên, nếu không
+// track đi vào một node khác ("arm/left" thành con "left" của "arm") hoặc không tìm thấy gì.
+void TestGltfImportAnimationSlashNames()
+{
+    std::cout << "[RUN] Animating a node whose name has a slash...\n";
+    GlbBuilder file;
+    const int times = file.AddFloats({0, 1}, "SCALAR");
+    const int moves = file.AddFloats({0, 0, 0, 0, 0, 5}, "VEC3");
+    const auto scene = ImportGltf(file.Write(
+        std::format(
+            R"("nodes":[{{"name":"rig","children":[1,2,4,5]}},{{"name":"arm/left"}},{{"name":"arm","children":[3]}},)"
+            R"({{"name":"left"}},{{"name":"arm_left"}},{{"name":"tool/tip"}}],"scenes":[{{"nodes":[0]}}],)"
+            R"("animations":[{{"name":"wave","samplers":[{{"input":{},"output":{}}}],)"
+            R"("channels":[{{"sampler":0,"target":{{"node":1,"path":"translation"}}}}]}}])",
+            times,
+            moves
+        )
+    ));
+    assert(scene && scene->Warnings.empty() && scene->Animations.size() == 1);
+    const Unique<Node> root = Node::Create("Scene");
+    const Node* model = Model::ModelNodeBuilder::Build(*scene, *root, "model");
+    assert(model->GetChildCount() == 4);
+    assert(model->GetChild(0)->GetName() == "arm_left (1)"); // "arm_left" đã là tên của một node khác
+    assert(model->GetChild(2)->GetName() == "arm_left");
+    assert(model->GetChild(3)->GetName() == "tool/tip"); // không có track: giữ tên của file
+
+    PoseModel(*model, "wave", 1.0f);
+    const auto positionOf = [](const Node* node) {
+        return node->GetComponent<TransformComponent>()->GetPosition();
+    };
+    assert(Vec3Equal(positionOf(model->GetChild(0)), {0, 0, 5}));
+    assert(Vec3Equal(positionOf(model->GetChild(1)->GetChild(0)), glm::vec3(0)));
+    assert(Vec3Equal(positionOf(model->GetChild(2)), glm::vec3(0)));
+    ECS::Shutdown();
+    std::cout << "  -> Slash in a node name PASS!\n";
+}
 }
 
 std::vector<TestCase> GetGltfImportTests()
@@ -738,5 +805,7 @@ std::vector<TestCase> GetGltfImportTests()
         {"GltfImportCameras", TestGltfImportCameras},
         {"GltfImportNodeVisibility", TestGltfImportNodeVisibility},
         {"GltfImportChooseScene", TestGltfImportChooseScene},
+        {"GltfImportEntityLimit", TestGltfImportEntityLimit},
+        {"GltfImportAnimationSlashNames", TestGltfImportAnimationSlashNames},
     };
 }

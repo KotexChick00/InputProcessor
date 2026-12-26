@@ -249,6 +249,67 @@ static void TestPoolAllocator()
     CHECK(!pool.Contains(&notOwned));
 }
 
+// A request that fills the memory to the last byte fits, one byte more doesn't and takes nothing.
+static void TestAllocatorExactFit()
+{
+    LinearAllocator linear(64);
+    const char* start = static_cast<char*>(linear.Allocate(64, 1));
+    CHECK(start != nullptr);
+    CHECK(linear.Allocate(1, 1) == nullptr);
+    CHECK(linear.Contains(start) && linear.Contains(start + 63) && !linear.Contains(start + 64));
+
+    // The alignment gap counts: 1 byte, 15 skipped, 48 left. malloc gives an address aligned to 16.
+    linear.Clear();
+    linear.Allocate(1, 1);
+    CHECK(linear.Allocate(49, 16) == nullptr);
+    CHECK(linear.Allocate(48, 16) == start + 16);
+    CHECK(linear.Allocate(1, 1) == nullptr);
+
+    // Every stack block has a header byte before it: 63 bytes fill 64.
+    StackAllocator stack(64);
+    CHECK(stack.Allocate(64, 1) == nullptr);
+    const char* first = static_cast<char*>(stack.Allocate(63, 1));
+    CHECK(first != nullptr);
+    CHECK(stack.Allocate(1, 1) == nullptr);
+
+    // Freeing gives back the alignment padding too.
+    stack.Clear();
+    CHECK(stack.Allocate(1, 1) == first);
+    void* aligned = stack.Allocate(8, 32);
+    CHECK(aligned != nullptr && IsAligned(aligned, 32));
+    stack.Free(aligned);
+    CHECK(stack.Allocate(1, 1) == first + 2);
+}
+
+// Frees the stack can't follow (twice, unknown, already released) leave it usable.
+static void TestMemoryManagerBadFrees()
+{
+    MemoryConfiguration config;
+    config.LinearAllocateSize = 64;
+    config.StackAllocateSize = 256;
+    MemoryManager manager(config);
+
+    void* a = manager.AllocateOnStack(16, 8);
+    void* b = manager.AllocateOnStack(16, 8);
+    void* c = manager.AllocateOnStack(16, 8);
+    int notOwned = 0;
+    manager.FreeOnStack(a);
+    manager.FreeOnStack(a); // Already waiting
+    manager.FreeOnStack(b);
+    manager.FreeOnStack(nullptr);
+    manager.FreeOnStack(&notOwned);
+    CHECK(manager.AllocateOnStack(1024, 8) == nullptr); // Too large: nothing recorded
+
+    // a and b are still held until c goes: the next block lies above c.
+    void* d = manager.AllocateOnStack(16, 8);
+    CHECK(reinterpret_cast<uintptr_t>(d) >= reinterpret_cast<uintptr_t>(c) + 16);
+    manager.FreeOnStack(d);
+    manager.FreeOnStack(c); // Releases b and a with it
+    manager.FreeOnStack(c); // Released already
+    CHECK(manager.AllocateOnStack(16, 8) == a);
+    manager.FreeOnStack(a);
+}
+
 std::vector<TestCase> GetMemoryTests()
 {
     return {
@@ -257,5 +318,7 @@ std::vector<TestCase> GetMemoryTests()
         {"PoolAllocator", TestPoolAllocator},
         {"MemoryManager", TestMemoryManager},
         {"MemoryChunkManager", TestMemoryChunkManager},
+        {"AllocatorExactFit", TestAllocatorExactFit},
+        {"MemoryManagerBadFrees", TestMemoryManagerBadFrees},
     };
 }

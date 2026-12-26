@@ -450,6 +450,72 @@ static void TestAnimatorSelection()
     ECS::Shutdown();
 }
 
+// "Add Animator" on a node that has one must leave the clips and states alone.
+static void TestAnimationEditingEnsureAnimator()
+{
+    {
+        const Unique<Node> root = Node::Create("Scene");
+        Node* hero = root->CreateChild("Hero");
+        const AnimatorComponent* added = AnimationEditing::EnsureAnimator(*hero);
+        CHECK(added != nullptr && added->GetController() != nullptr && !added->IsPlaying());
+        const Shared<AnimatorController> controller = added->GetController();
+        CHECK(controller->GetName() == "Hero Animator");
+        CHECK(controller->GetStates().size() == 1 && controller->GetStates()[0].Name == "Idle");
+        CHECK(controller->GetClips().size() == 1 && controller->GetStates()[0].Clip == controller->GetClips()[0]);
+
+        controller->AddState("Run");
+        CHECK(AnimationEditing::EnsureAnimator(*hero) == added && added->GetController() == controller);
+        CHECK(controller->GetStates().size() == 2);
+
+        // Made by code without a controller: it gets the default one, and doesn't start to move the edited scene
+        Node* bare = root->CreateChild("Bare");
+        const AnimatorComponent* empty = bare->AddComponent<AnimatorComponent>();
+        CHECK(AnimationEditing::EnsureAnimator(*bare) == empty && empty->GetController() != nullptr);
+        CHECK(empty->GetController() != nullptr && empty->GetController()->GetName() == "Bare Animator");
+        AnimationSystem().OnFixedUpdate(0.02f);
+        CHECK(!empty->IsPlaying());
+    }
+    ECS::Shutdown();
+}
+
+// The panels rebuild only when Follow says so: also when the same node has another controller, or none any more.
+static void TestAnimatorSelectionControllerChange()
+{
+    {
+        const Unique<Node> root = Node::Create("Scene");
+        Node* hero = root->CreateChild("Hero");
+        AnimatorComponent* animator = hero->AddComponent<AnimatorComponent>();
+
+        AnimatorSelection selection;
+        CHECK(selection.Follow(hero) && selection.GetNode() == hero && selection.GetController() == nullptr);
+
+        const auto controller = std::make_shared<AnimatorController>("Other");
+        animator->SetController(controller);
+        CHECK(selection.Follow(hero) && selection.GetController() == controller);
+        CHECK(!selection.Follow(hero));
+
+        hero->RemoveComponent<AnimatorComponent>();
+        CHECK(selection.Follow(hero));
+        CHECK(selection.GetNode() == nullptr && selection.GetController() == nullptr);
+    }
+    ECS::Shutdown();
+}
+
+// The empty path means the animator node itself: a child that loses its name must not hand its track to it.
+static void TestTrackTargetsEmptyName()
+{
+    {
+        const AnimatedHero hero;
+        const CoreEngine::IAnimationTrack* headTrack = hero.Clip->AddTrack("Head", "Transform.Position");
+        TrackTargets targets(*hero.Head);
+        hero.Head->SetName("");
+        CHECK(targets.GetLostCount() == 1);
+        targets.Follow();
+        CHECK(headTrack->GetTargetPath() == "Head");
+    }
+    ECS::Shutdown();
+}
+
 std::vector<TestCase> GetAnimationTests()
 {
     return {
@@ -464,5 +530,8 @@ std::vector<TestCase> GetAnimationTests()
         {"TrackTargetsReparent", TestTrackTargetsReparent},
         {"AnimatorGraphLayout", TestAnimatorGraphLayout},
         {"AnimatorSelection", TestAnimatorSelection},
+        {"AnimationEditingEnsureAnimator", TestAnimationEditingEnsureAnimator},
+        {"AnimatorSelectionControllerChange", TestAnimatorSelectionControllerChange},
+        {"TrackTargetsEmptyName", TestTrackTargetsEmptyName},
     };
 }

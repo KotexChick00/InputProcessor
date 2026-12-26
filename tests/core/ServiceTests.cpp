@@ -175,11 +175,78 @@ static void TestTime()
     time->SetFixedRemainder(0.f);
 }
 
+// A listener added while its event is dispatched hears the next one, not this one.
+static void TestEventListenerAddedDuringNotify()
+{
+    EventDispatcher dispatcher;
+    std::vector<std::string> calls;
+    bool added = false;
+    dispatcher.AddEventListener<MouseScrollEventContext>([&](const MouseScrollEventContext&) {
+        calls.emplace_back("first");
+        if (!added)
+        {
+            added = true;
+            // Enough of them that the listener list has to grow.
+            for (int i = 0; i < 8; ++i)
+            {
+                dispatcher.AddEventListener<MouseScrollEventContext>([&](const MouseScrollEventContext&) {
+                    calls.emplace_back("late");
+                    return false;
+                });
+            }
+        }
+        return false;
+    });
+
+    dispatcher.Notify(MouseScrollEventContext(0.0, 1.0));
+    CHECK((calls == std::vector<std::string>{"first"}));
+    calls.clear();
+    dispatcher.Notify(MouseScrollEventContext(0.0, 1.0));
+    CHECK(calls.size() == 9 && calls.front() == "first" && calls.back() == "late");
+}
+
+// Fixed steps right at the step and at the catch-up limit (times that floats hold exactly).
+static void TestTimeStepBoundaries()
+{
+    Time* time = Time::GetInstance();
+    float stepped = 0.f;
+    const auto add = [&stepped](float fixedDeltaTime) {
+        stepped += fixedDeltaTime;
+    };
+    time->SetFixedDeltaTime(0.25f);
+    time->SetFixedTime(0.f);
+
+    time->SetTimeNow(0.25f); // Exactly one step
+    CHECK(time->StepFixed(1.f, add) == 1 && time->GetFixedRemainder() == 0.f && stepped == 0.25f);
+    CHECK(time->StepFixed(1.f, add) == 0 && time->GetFixedRemainder() == 0.f);
+
+    // 10 s stalled: only the last second is caught up, and the fixed time reaches now.
+    time->SetTimeNow(10.25f);
+    CHECK(time->StepFixed(1.f, add) == 4);
+    CHECK(time->GetFixedTime() == 10.25f && time->GetFixedRemainder() == 0.f);
+
+    time->SetTimeNow(10.375f);
+    CHECK(time->StepFixed(1.f, add) == 0 && time->GetFixedRemainder() == 0.125f);
+    time->SetTimeNow(10.5f); // The two halves make one step
+    CHECK(time->StepFixed(1.f, add) == 1 && time->GetFixedRemainder() == 0.f);
+
+    time->SetTimeNow(11.5f); // Exactly the limit: nothing is dropped
+    CHECK(time->StepFixed(1.f, add) == 4 && time->GetFixedTime() == 11.5f);
+    CHECK(stepped == 2.5f);
+
+    time->SetFixedDeltaTime(0.02f);
+    time->SetTimeNow(0.f);
+    time->SetFixedTime(0.f);
+    time->SetFixedRemainder(0.f);
+}
+
 std::vector<TestCase> GetServiceTests()
 {
     return {
         {"EventDispatcher", TestEventDispatcher},
         {"Logger", TestLogger},
         {"Time", TestTime},
+        {"EventListenerAddedDuringNotify", TestEventListenerAddedDuringNotify},
+        {"TimeStepBoundaries", TestTimeStepBoundaries},
     };
 }

@@ -451,6 +451,39 @@ void TestGltfWriterRoundTrip() {
     assert(GltfReader::Read(AsBytes(GltfWriter::WriteJson(small)), {}).Nodes[0].Name == "a\xEF\xBF\xBDz\xEF\xBF\xBD\xEF\xBF\xBD");
     std::cout << "  -> glTF writer PASS!\n";
 }
+
+// Buffer chỉ giữ đúng byteLength byte (file .bin thường dài hơn vì phần đệm), và chunk BIN chỉ thuộc về buffer đầu tiên.
+void TestGltfReaderBufferLengths()
+{
+    std::cout << "[RUN] Reading buffers that hold more than they declare...\n";
+    using Bytes = std::vector<unsigned char>;
+    const auto root = WriteModelFiles("ip_gltf_buffers", {{"my data.bin", "abcdef"}});
+    const std::string members =
+        R"("buffers":[{"byteLength":3,"uri":"my%20data.bin"},)"
+        R"({"byteLength":2,"uri":"data:;base64,AAECAwQ="},{"byteLength":0,"uri":"my%20data.bin"}])";
+    const GltfDocument files = GltfReader::Read(AsBytes(GltfJson(members)), root);
+    assert(files.Buffers.size() == 3);
+    assert(files.Buffers[0].Data == (Bytes{'a', 'b', 'c'}));
+    assert(files.Buffers[1].Data == (Bytes{0, 1}) && files.Buffers[2].Data.empty());
+
+    // Buffer thứ hai không có uri không được lấy chunk BIN, nên đọc qua nó bị từ chối thay vì đọc nhầm dữ liệu.
+    const std::string json =
+        GltfJson(R"("buffers":[{"byteLength":2},{"byteLength":2}],"bufferViews":[{"buffer":1,"byteLength":2}])");
+    const GltfDocument glb = GltfReader::Read(AsBytes(GlbBytes({{GlbJsonChunk, json}, {GlbBinChunk, "abcd"}})), {});
+    assert(glb.Buffers[0].Data == (Bytes{'a', 'b'}) && glb.Buffers[1].Data.empty());
+    bool refused = false;
+    try
+    {
+        GltfAccessorReader(glb).ReadBytes(0);
+    }
+    catch (const GltfError&)
+    {
+        refused = true;
+    }
+    assert(refused);
+    std::filesystem::remove_all(root);
+    std::cout << "  -> Buffer lengths PASS!\n";
+}
 }
 
 std::vector<TestCase> GetGltfFileTests()
@@ -463,5 +496,6 @@ std::vector<TestCase> GetGltfFileTests()
         {"GltfAccessorValues", TestGltfAccessorValues},
         {"GltfAccessorBounds", TestGltfAccessorBounds},
         {"GltfWriterRoundTrip", TestGltfWriterRoundTrip},
+        {"GltfReaderBufferLengths", TestGltfReaderBufferLengths},
     };
 }

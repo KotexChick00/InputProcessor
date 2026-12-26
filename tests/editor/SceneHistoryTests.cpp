@@ -719,6 +719,26 @@ static void TestSceneHistorySkin()
     ECS::Shutdown();
 }
 
+// Undo selects what it brought back. Of several nodes deleted at once that is the oldest, not any of them.
+static void TestSceneHistoryRestoredNodeIsOldest()
+{
+    RecordedScene scene;
+    const std::vector<std::string> names = {"A", "B", "C", "D", "E", "F"};
+    for (const std::string& name : names)
+    {
+        scene.Add(name, {});
+        CHECK(scene.Commit("Create"));
+    }
+    for (auto name = names.rbegin(); name != names.rend(); ++name)
+    {
+        scene.Root->DestroyChild(scene.Root->FindChild(*name));
+    }
+    CHECK(scene.Commit("Delete all"));
+
+    CHECK(scene.Undo() && scene.GetTree() == "A B C D E F");
+    CHECK(scene.History.GetRestoredNode() != nullptr && scene.History.GetRestoredNode() == scene.Root->FindChild("A"));
+}
+
 std::vector<TestCase> GetSceneHistoryTests()
 {
     return {
@@ -743,5 +763,6 @@ std::vector<TestCase> GetSceneHistoryTests()
         {"SceneHistoryAddKeyWhilePosing", TestSceneHistoryAddKeyWhilePosing},
         {"SceneHistoryFreesControllers", TestSceneHistoryFreesControllers},
         {"SceneHistorySkin", TestSceneHistorySkin},
+        {"SceneHistoryRestoredNodeIsOldest", TestSceneHistoryRestoredNodeIsOldest},
     };
 }

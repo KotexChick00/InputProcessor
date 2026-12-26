@@ -1,5 +1,6 @@
 #pragma once
 #include <pch.h>
+#include <ECS/Actor.hpp>
 #include <ECS/ISystem.hpp>
 #include <vector>
 
@@ -25,6 +26,6 @@ namespace CoreEngine
         void RunScripts(void (ScriptComponent::*run)(float), float deltaTime);
 
     private:
-        std::vector<ECS::EntityID> mEntities; // Owners of the ScriptComponents to update this frame (reused)
+        std::vector<ECS::Actor> mActors; // Owners of the ScriptComponents to update this frame (reused)
     };
 }

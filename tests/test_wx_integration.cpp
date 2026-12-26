@@ -15,9 +15,14 @@
 #include "wx_integration/MsaaApplication.hpp"
 #include "wx_integration/CullingApplication.hpp"
 #include "wx_integration/SkinningApplication.hpp"
+#include "wx_integration/ResizeApplication.hpp"
+#include "wx_integration/LifecycleApplication.hpp"
+#include "wx_integration/GpuReleaseApplication.hpp"
+#include "wx_integration/InputEventApplication.hpp"
 #ifdef INPUTPROCESSOR_BUILD_EDITOR
     #include "wx_integration/EditorSceneApplication.hpp"
     #include "wx_integration/EditorWindowApplication.hpp"
+    #include "wx_integration/EditorCommandApplication.hpp"
 #endif
 #include <cstdlib>
 #include <iostream>
@@ -163,7 +168,38 @@ int main() {
         app.Run();
         assert(app.checked);
     }
+    {
+        CoreEngine::ApplicationConfiguration config{320, 240, "wx resize check"};
+        config.RendererConfig.ClearBufferColor = {0, 0, 1, 1};
+        ResizeApplication app(config);
+        app.Run();
+        assert(app.checked);
+    }
+    for (const LifecycleEnd end :
+         {LifecycleEnd::NoRendererPlatform, LifecycleEnd::ThrowInInit, LifecycleEnd::ThrowInLoop, LifecycleEnd::Close})
+    {
+        LifecycleApplication::Check(end);
+    }
+    GpuReleaseApplication::Check();
+    {
+        CoreEngine::ApplicationConfiguration config{320, 240, "wx input event check"};
+        InputEventApplication app(config);
+        app.Run();
+        assert(app.checked);
+    }
 #ifdef INPUTPROCESSOR_BUILD_EDITOR
+    {
+        CoreEngine::ApplicationConfiguration config{1100, 700, "wx editor command check"};
+        config.RendererConfig.DepthOptions.Enabled = true;
+        config.RendererConfig.DepthOptions.PassFunc = CoreEngine::DepthPassFunc::Less;
+        config.RendererConfig.DepthOptions.Operation = CoreEngine::DepthOperation::ReadAndWrite;
+        auto* window = new Editor::WxEditorWindow(); // The application takes ownership
+        config.WindowPlatformSpec = CoreEngine::WindowPlatformSpec::Injection;
+        config.InjectedWindow = window;
+        EditorCommandApplication app(config, *window);
+        app.Run();
+        assert(app.checked);
+    }
     {
         CoreEngine::ApplicationConfiguration config{1100, 700, "wx editor window check"};
         config.RendererConfig.DepthOptions.Enabled = true;
@@ -188,6 +224,6 @@ int main() {
 #endif
     std::cout
         << "wx application/input/resize/embedded texture/close/shadow/light/glTF material/texture color space/"
-           "texture sampler/normal map/PBR material/skybox/environment/MSAA/frustum culling/skinning/editor window/editor scene "
-           "integration PASS\n";
+           "texture sampler/normal map/PBR material/skybox/environment/MSAA/frustum culling/skinning/resize/lifecycle/GPU release/input events/editor command/"
+           "editor window/editor scene integration PASS\n";
 }
