@@ -16,6 +16,7 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 
 | Luật (xếp theo lần thay đổi gần nhất, mới nhất trên cùng) | Thêm ở | Đổi ở |
 |---|---|---|
+| Test nằm trong folder con theo chủ đề: `tests/engine_logic/`, `core/`, `animation/`, `editor/`, `wx_integration/`; phần dùng chung cả folder ở gốc folder đó; mỗi chủ đề một tệp, thêm test vào danh sách của tệp (mục "Build & test") | `5ba8329` (khi đó chỉ `test_engine_logic`) | commit này (`a8935dc`), commit này (hash chờ điền) (folder con theo chủ đề) |
 | OBJ: `.obj` đọc bằng `ObjSceneImporter`; reader và writer chỉ biết byte hoặc chữ và `ObjDocument`/`ObjMaterial`; mỗi `o` (không có thì `g`) một node; `map_Bump` ảnh màu là normal map, ảnh xám thì không; 1 đơn vị là 1 m, Y up; exporter chỉ giữ hình khối, tên node và vật liệu, làm sạch tên, nêu thứ bị bỏ qua `FindDropped`; giữ `ObjImport*`, `ObjExport*`, `MetallicRoughness*`, `ModelExport*`, `ModelImport*` đạt (mục "Design principle") | commit này (`c18cb28`) | commit này (`fa78c14`) (chỉ số `vt`, `vn` không trỏ tới đâu không còn làm file bị từ chối), commit này (`560f581`) (thêm: byte NUL cuối file, dòng `v` hỏng không từ chối file, tên trong dấu nháy, gộp node và giới hạn entity, `norm` cho normal map xám, báo tangent) |
 | STL: binary khi cỡ đúng `84 + 50n`, đơn vị mét trừ file do engine ghi, exporter nêu thứ bị bỏ qua `FindDropped`; exporter chọn qua `SceneExporterFactory` và ghi qua `PendingFiles`; giữ `StlImport*`, `StlExport*` đạt (mục "Design principle") | commit này (`0f28683`) | commit này (`d76c88e`) (thêm: `HoldsScene`, mesh skin đặt đỉnh theo khớp, không đánh dấu đã lưu), commit này (`d435ea0`) (gộp mesh chuyển sang `MeshFlattener`, dùng chung với PLY), commit này (`c18cb28`) (exporter không giữ cả cảnh gồm thêm OBJ, không nhận `MeshExportOptions`), commit này (`560f581`) (thêm: `GetCompanionNames`, Editor hỏi trước khi ghi đè file đi kèm) |
 | glTF/GLB đọc bằng `GltfSceneImporter`, định dạng khác bằng Assimp; chọn qua `SceneImporterFactory`; giữ `Gltf*` đạt (mục "Design principle") | commit này (`9471549`) | commit này (`19c9264`) (nêu rõ thứ gì có cảnh báo), commit này (`6c8106e`) (animation của node, camera và scene được chọn không còn bị bỏ), commit này (`0a9c9c1`) (vật liệu glTF giữ đủ metallic, roughness, occlusion, emissive; chỉ file dùng Phong mới bỏ occlusion và emissive), commit này (`5ba8329`) (importer Assimp cũng ghi `Warnings`), commit này (`6020a0d`) (map độ trong suốt, gồ ghề, phát sáng mà importer Assimp bỏ cũng có cảnh báo), commit này (`074f84a`) (thêm: màu phát sáng cũng có cảnh báo), commit này (`600a5f5`) (skin không còn bị bỏ; chỉ phần skin không đọc được mới cảnh báo), commit này (`f5ab05c`) (thêm: skin có inverse bind matrix không affine cũng bị bỏ kèm cảnh báo), commit này (`eae1b63`) (importer Assimp đọc camera, animation, skin và emissive; map emissive của specular-glossiness được đọc), commit này (`0f28683`) (thêm: `.stl` đọc bằng `StlSceneImporter`; file importer của engine từ chối không thử lại bằng Assimp), commit này (`d435ea0`) (thêm: `.ply` đọc bằng `PlySceneImporter`), commit này (`c18cb28`) (thêm: `.obj` đọc bằng `ObjSceneImporter`) |
@@ -29,7 +30,6 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 | Vệt sáng của vật liệu Phong lấy từ file, chỉ giữ mặc định khi file không có (mục "Design principle", "Phong and PBR materials") | commit này (`074f84a`) | commit này (`eae1b63`) (mô tả: `ReadHighlight` chuyển sang `AssimpMaterialReader`) |
 | Importer mới không dùng `FlipUVs`; texture có đường dẫn gãy tìm theo tên file (mục "Design principle") | commit này (`ff57e6d`) | commit này (48e12ec) (thêm: `aiProcess_GlobalScale` đổi độ dài sang mét), commit này (`9471549`) (áp cho cả hai importer: `GltfMeshReader` đổi V thành `1 - V`; `ResolveTexturePath` thành `TexturePathResolver::Resolve`), commit này (`6020a0d`) (thêm: tên không phải UTF-8 đọc theo Latin-1; mesh dùng bộ UV đầu tiên có dữ liệu), commit này (`eae1b63`) (thêm: camera của FBX và COLLADA được đổi sang mét trong importer) |
 | Animation (`Systems/Animation/`), `AnimationSystem` chạy sau `ScriptSystem`, `AnimatorComponent::SetParameter` (mục "Core architecture") | commit này (b038bbf) | commit này (`6c8106e`) (mô tả: xuất glTF giữ được track vị trí, góc xoay và tỉ lệ), commit này (`0a9c9c1`) (mô tả: thuộc tính `Material` của cả Phong và PBR), commit này (`6020a0d`) (mô tả: crossfade đang chạy được giữ khi controller đổi), commit này (`eae1b63`) (mô tả: `Material.Emissive` dùng cho cả hai loại vật liệu) |
-| Test của `test_core`, `test_animation`, `test_editor` nằm trong `tests/<tên>/`, mỗi chủ đề một tệp; thêm test vào danh sách của tệp (mục "Build & test") | `5ba8329` (khi đó chỉ `test_engine_logic`) | commit này (`a8935dc`) |
 | Mesh ngoài khung nhìn của camera chính không được vẽ, trừ mesh có shader riêng; bóng của nó vẫn vẽ; giữ `ViewFrustum` và `CullingApplication` đạt (mục "Core architecture", Renderer) | commit này (`2877ca2`) | chưa có |
 | Mô tả Renderer (mục "Core architecture") | `a2f09f9` | commit này (`01c8307`) (mô tả: skybox, bóng, framebuffer tách ba loại, depth không stencil), commit này (0b64af1) (mô tả: vật MASK chỉ đổ bóng phần đặc), commit này (6b665bf) (mô tả: framebuffer độ sâu có stencil tùy chọn), commit này (1064adc) (mô tả: mọi đèn của `LightBlock` đều có chỗ cho bóng, atlas và mảng cubemap nở theo số đèn, `LightFrustum`, texture unit 14–15, phơi sáng và tone mapping), commit này (`0a9c9c1`) (mô tả: vật liệu tự chọn shader dựng sẵn Phong hay PBR, cả hai biên dịch theo từng kiểu lọc bóng), commit này (`2877ca2`) (mô tả: `LightFrustum` thành `ViewFrustum`, frustum culling) |
 | Cảnh có skybox thì ánh sáng của nó thay ambient trên vật liệu PBR (split-sum), vật liệu đó không nhận đèn mặc định; giữ `IrradianceSH`, `BrdfLut`, `HdrPanoramaFaces`, `EnvironmentApplication` đạt; texture unit 12, 13 của môi trường (mục "Core architecture", Renderer và Colors of the materials) | commit này (`117b4d6`) | chưa có |
@@ -77,6 +77,23 @@ Ghi lại mọi thay đổi của luật trong `CLAUDE.md` theo từng commit, �
 | Editor chỉ chạm hệ thống ở `TextureLibrary` (sau đó thêm `GridGizmo`) | `58d28d1` (AnTruong204) | `013afc2` (ghi rõ `ImportModel` đi qua `TextureLibrary`) |
 | Chỉ Editor (tool) được dùng `SystemManager::GetSystem<T>()` | `ba81bb0` | `013afc2` (giới hạn vào đúng hai chỗ) |
 | Phân tầng `Core/` ← `Domain/` ← `Editor/` | `ba81bb0` (khi đó chỉ có `Core/`, `Domain/`, Editor là tool trên `Core/`) | `013afc2`, commit này (`9471549`) (Editor được dùng `Domain/` ở thêm một chỗ: `ModelExport`; header chung cũng không được chứa RapidJSON) |
+
+---
+
+## commit này (hash chờ điền): test xếp vào folder con theo chủ đề
+
+Loại: **đổi luật** (mục "Build & test"). Luật gốc: `5ba8329`, đổi gần nhất ở `a8935dc`.
+
+Commit code đi kèm (làm trước): `5b5a978`.
+
+| | Trước (`a8935dc`) | Sau (commit này (hash chờ điền)) |
+|---|---|---|
+| Vị trí file test trong `engine_logic/`, `core/`, `animation/`, `editor/` | nằm thẳng trong folder | trong folder con theo chủ đề (`engine_logic/`: theo định dạng hay lĩnh vực; ba folder còn lại: theo phần mã nguồn được test) |
+| Phần dùng chung | trong folder | chung cả folder ở gốc folder, chung một chủ đề ở folder con |
+| `wx_integration/` | các ứng dụng nằm thẳng trong folder | `application/`, `editor/`, `renderer/` |
+| File test mới | chưa nói đặt đâu | vào folder con của chủ đề đó |
+
+Đối chiếu: luật `_temp_` (test tạm nằm cùng file với test gốc), bộ lọc theo tên và luật "mỗi lớp `*Application` một file" không đổi.
 
 ---
 
