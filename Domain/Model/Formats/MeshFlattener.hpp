@@ -29,7 +29,8 @@ namespace Model {
 	bool HasCoordinates(const ImportedMesh& mesh);
 	bool HasColors(const ImportedMesh& mesh);
 
-	// Normal theo ma trận nghịch đảo chuyển vị (đúng cả khi có shear hay lật hình), (0, 0, 0) khi ma trận suy biến.
+	// Normal theo hướng của ma trận nghịch đảo chuyển vị (đúng cả khi có shear hay lật hình, và khi ma trận ép dẹt một
+	// chiều), (0, 0, 0) khi không còn mặt phẳng nào.
 	glm::vec3 TransformNormal(const glm::mat3& linear, const glm::vec3& normal);
 
 	// Node hiện khi nó và mọi node cha đều hiện.

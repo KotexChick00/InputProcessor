@@ -89,8 +89,13 @@ namespace Model {
 
 	glm::vec3 TransformNormal(const glm::mat3& linear, const glm::vec3& normal) {
 		const glm::dmat3 matrix(linear);
-		if (glm::determinant(matrix) == 0.0) return glm::vec3(0.0f);
-		const glm::dvec3 result = glm::transpose(glm::inverse(matrix)) * glm::dvec3(normal);
+		// Ma trận phụ hợp nhân dấu định thức, như SkinNormalMatrix của shader: cùng hướng với nghịch đảo chuyển vị mà không
+		// phải chia, nên vẫn có khi ma trận ép dẹt một chiều.
+		const glm::dmat3 cofactor(
+			glm::cross(matrix[1], matrix[2]), glm::cross(matrix[2], matrix[0]), glm::cross(matrix[0], matrix[1])
+		);
+		const double side = glm::dot(matrix[0], cofactor[0]) < 0.0 ? -1.0 : 1.0;
+		const glm::dvec3 result = side * (cofactor * glm::dvec3(normal));
 		const double length = glm::length(result);
 		return length > 0.0 && std::isfinite(length) ? glm::vec3(result / length) : glm::vec3(0.0f);
 	}
