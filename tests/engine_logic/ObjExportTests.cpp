@@ -336,6 +336,12 @@ static void TestObjExportMaterials()
         const auto& repeated = static_cast<const ConfiguredTexture*>(read.NormalTexture)->Applied;
         assert(repeated.WrapSMethod == CoreEngine::TextureConfiguration().WrapSMethod);
     }
+    std::cout << "  -> OBJ export Phong material PASS!\n";
+}
+
+static void TestObjExportMaterialsPbrMaps()
+{
+    ExportResources resources;
     // PBR: map thay cho hệ số, nên hệ số được nhân sẵn vào ảnh. Với 0.5, hai ảnh xám giống nhau và chỉ được ghi một.
     for (const auto& [metallic, blue] : {std::pair{0.5f, 100}, std::pair{0.25f, 50}})
     {
@@ -367,6 +373,12 @@ static void TestObjExportMaterials()
         assert(FirstPixel(ReadFileBytes(folder / metallicFile))[0] == blue);
         assert(FirstPixel(ReadFileBytes(folder / roughnessFile))[0] == 100);
     }
+    std::cout << "  -> OBJ export PBR maps PASS!\n";
+}
+
+static void TestObjExportMaterialsPbrFactors()
+{
+    ExportResources resources;
     {
         // Emissive quá 1; vẫn là PBR khi Metallic 0 và không map; màu đỉnh được mã hóa rồi giải mã.
         Model::ImportedScene scene = FullObjTriangle();
@@ -391,6 +403,12 @@ static void TestObjExportMaterials()
         assert(Vec3Equal(read.Emissive, {2.0f, 1.0f, 0.0f}));
         assert(ColorEquals(readMesh.Data.Colors.at(0), {0.5f, 0.25f, 0.125f}));
     }
+    std::cout << "  -> OBJ export PBR factors PASS!\n";
+}
+
+static void TestObjExportMaterialsPbrTextures()
+{
+    ExportResources resources;
     {
         // PBR: map màu nền, normal và emissive; ảnh màu được đọc lại là sRGB.
         std::array<TestTexture, 3> textures;
@@ -422,6 +440,12 @@ static void TestObjExportMaterials()
         assert(colorSpaceOf(readPbr.EmissiveTexture) == CoreEngine::TextureColorSpace::Srgb);
         assert(colorSpaceOf(read.NormalTexture) == CoreEngine::TextureColorSpace::Linear);
     }
+    std::cout << "  -> OBJ export PBR textures PASS!\n";
+}
+
+static void TestObjExportMaterialsShared()
+{
+    ExportResources resources;
     {
         // Vật liệu giống hệt ghi một lần; chỉ khác ảnh thì ghi hai.
         std::array<TestTexture, 2> textures;
@@ -445,6 +469,12 @@ static void TestObjExportMaterials()
         assert(back && MeshOf(*back, "one").Material.BaseColorTexture);
         assert(MeshOf(*back, "one").Material.BaseColorTexture != MeshOf(*back, "two").Material.BaseColorTexture);
     }
+    std::cout << "  -> OBJ export shared materials PASS!\n";
+}
+
+static void TestObjExportMaterialsUnnamedMesh()
+{
+    ExportResources resources;
     {
         // Mesh không tên thì "material_N", không trùng với mesh mang đúng tên đó.
         Model::ImportedScene scene = ObjTriangle("named");
@@ -456,6 +486,12 @@ static void TestObjExportMaterials()
         assert(MeshOf(*back, "named").Name == "material_2");
         assert(MeshOf(*back, "unnamed").Name == "material_2.001");
     }
+    std::cout << "  -> OBJ export unnamed mesh PASS!\n";
+}
+
+static void TestObjExportMaterialsImageNames()
+{
+    ExportResources resources;
     {
         // Hai ảnh khác nhau cùng tên file ra hai file; xuất đè lên chính thư mục mà cảnh đang đọc ảnh.
         const std::filesystem::path folder = EmptyFolder("ip_obj_export_images");
@@ -632,13 +668,23 @@ static void TestObjExportDropped()
         assert(warnings.size() == 1 && warnings[0].starts_with("OBJ "));
         assert(warnings[0].find(text) != std::string::npos);
     }
+    std::cout << "  -> OBJ export dropped kinds PASS!\n";
+}
 
+static void TestObjExportDroppedOncePerKind()
+{
+    const Model::ObjSceneExporter exporter;
     // Mỗi loại một câu, dù nhiều mesh cùng gặp.
     Model::ImportedScene twice = ObjTriangle();
     twice.Nodes[0].Meshes[0].Material.Sides = Model::FaceSides::Single;
     twice.Nodes[0].Meshes.push_back(twice.Nodes[0].Meshes[0]);
     assert(exporter.FindDropped(twice).size() == 2); // mặt một phía, và hai mesh bị gộp
+    std::cout << "  -> OBJ export dropped once per kind PASS!\n";
+}
 
+static void TestObjExportDroppedMergedMeshes()
+{
+    const Model::ObjSceneExporter exporter;
     // Vật liệu giống nhau ghi một lần, nên mesh của một node dùng chung nó mở lại thành một mesh. Báo một lần cho cả file.
     const auto isMerged = [](const std::string& warning) {
         return warning.starts_with("OBJ ") && warning.find("one mesh") != std::string::npos;
@@ -832,8 +878,16 @@ std::vector<TestCase> GetObjExportTests()
         {"ObjExportRoundTrip", TestObjExportRoundTrip},
         {"ObjExportNames", TestObjExportNames},
         {"ObjExportMaterials", TestObjExportMaterials},
+        {"ObjExportMaterialsPbrMaps", TestObjExportMaterialsPbrMaps},
+        {"ObjExportMaterialsPbrFactors", TestObjExportMaterialsPbrFactors},
+        {"ObjExportMaterialsPbrTextures", TestObjExportMaterialsPbrTextures},
+        {"ObjExportMaterialsShared", TestObjExportMaterialsShared},
+        {"ObjExportMaterialsUnnamedMesh", TestObjExportMaterialsUnnamedMesh},
+        {"ObjExportMaterialsImageNames", TestObjExportMaterialsImageNames},
         {"ObjExportRefused", TestObjExportRefused},
         {"ObjExportDropped", TestObjExportDropped},
+        {"ObjExportDroppedOncePerKind", TestObjExportDroppedOncePerKind},
+        {"ObjExportDroppedMergedMeshes", TestObjExportDroppedMergedMeshes},
         {"ObjExportOtherReaders", TestObjExportOtherReaders},
         {"MetallicRoughnessSplit", TestMetallicRoughnessSplit},
         {"ObjExportNormalMaps", TestObjExportNormalMaps},

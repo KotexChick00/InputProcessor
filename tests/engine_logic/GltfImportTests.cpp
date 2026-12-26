@@ -424,6 +424,32 @@ void TestGltfImportExtensions() {
     std::cout << "  -> glTF extensions PASS!\n";
 }
 
+// Một tam giác với các khoá material, textures, samplers, images cho trước, đặt cạnh texture.png.
+struct TexturedTriangleFiles
+{
+    std::filesystem::path Root = WriteModelFiles("ip_gltf_textures", {});
+    GlbBuilder File;
+    std::string Mesh;
+
+    TexturedTriangleFiles()
+    {
+        std::filesystem::copy_file(
+            std::filesystem::path(TEST_ASSET_DIR) / "features/textures/texture.png", Root / "texture.png"
+        );
+        const int positions = File.AddFloats({0, 0, 0, 1, 0, 0, 0, 1, 0}, "VEC3");
+        Mesh = std::format(
+            R"("nodes":[{{"name":"model","mesh":0}}],"meshes":[{{"primitives":[{{"attributes":{{"POSITION":{}}},"material":0}}]}}],)",
+            positions
+        );
+    }
+    ~TexturedTriangleFiles() { std::filesystem::remove_all(Root); }
+
+    auto Load(const std::string& members, ConfiguredResources& resources) const
+    {
+        return ImportGltf(File.Write(Mesh + members), &resources, Root);
+    }
+};
+
 void TestGltfImportTextures() {
     std::cout << "[RUN] Importing glTF textures...\n";
     const std::filesystem::path assets = TEST_ASSET_DIR;
@@ -447,15 +473,17 @@ void TestGltfImportTextures() {
         assert(samplerOf("embedded_mirror_t").Sampler.WrapTMethod == WrapMethod::MirroedRepeat);
         assert(samplerOf("embedded_mirror_t").EmbeddedBytes && (*samplerOf("embedded_mirror_t").EmbeddedBytes)[1] == 'P');
     }
+    std::cout << "  -> glTF textures PASS!\n";
+}
 
-    // Một tam giác với các khoá material, textures, samplers, images cho trước, đặt cạnh texture.png.
-    const auto root = WriteModelFiles("ip_gltf_textures", {});
-    std::filesystem::copy_file(assets / "features/textures/texture.png", root / "texture.png");
-    GlbBuilder file;
-    const int positions = file.AddFloats({ 0, 0, 0, 1, 0, 0, 0, 1, 0 }, "VEC3");
-    const std::string mesh = std::format(R"("nodes":[{{"name":"model","mesh":0}}],"meshes":[{{"primitives":[{{"attributes":{{"POSITION":{}}},"material":0}}]}}],)", positions);
+void TestGltfImportTextureSamplers()
+{
+    TexturedTriangleFiles files;
+    const auto load = [&files](const std::string& members, ConfiguredResources& resources) {
+        return files.Load(members, resources);
+    };
     const std::string baseColor = R"("materials":[{"pbrMetallicRoughness":{"baseColorTexture":{"index":0}}}],"textures":[{"source":0,"sampler":0}],)";
-    const auto load = [&](const std::string& members, ConfiguredResources& resources) { return ImportGltf(file.Write(mesh + members), &resources, root); };
+
     {
         ConfiguredResources resources;
         const auto scene = load(baseColor + R"("samplers":[{"minFilter":9728,"magFilter":9728}],"images":[{"uri":"texture.png"}])", resources);
@@ -470,6 +498,18 @@ void TestGltfImportTextures() {
         const auto scene = load(baseColor + R"("samplers":[{"minFilter":9987,"magFilter":9729,"wrapS":10497}],"images":[{"uri":"texture.png"}])", resources);
         assert(scene && resources.externalCount == 1 && resources.embeddedCount == 0);
     }
+    std::cout << "  -> glTF texture samplers PASS!\n";
+}
+
+void TestGltfImportTextureUnreadableImages()
+{
+    TexturedTriangleFiles files;
+    const auto load = [&files](const std::string& members, ConfiguredResources& resources) {
+        return files.Load(members, resources);
+    };
+    const std::string baseColor =
+        R"("materials":[{"pbrMetallicRoughness":{"baseColorTexture":{"index":0}}}],"textures":[{"source":0,"sampler":0}],)";
+
     for (const char* image : { R"({"uri":"missing%20one.png"})", R"({"uri":"data:image/png;base64,***"})", R"({"uri":"data:image/png;base64,"})", R"({})" }) {
         ConfiguredResources resources;
         const auto scene = load(baseColor + R"("samplers":[{}],"images":[)" + image + "]", resources);
@@ -479,6 +519,19 @@ void TestGltfImportTextures() {
         );
         if (std::string(image).find("missing") != std::string::npos) assert(HasWarning(*scene, "missing one.png"));
     }
+    std::cout << "  -> glTF unreadable images PASS!\n";
+}
+
+void TestGltfImportTextureNetworkPaths()
+{
+    TexturedTriangleFiles files;
+    const auto load = [&files](const std::string& members, ConfiguredResources& resources) {
+        return files.Load(members, resources);
+    };
+    const auto& root = files.Root;
+    const std::string baseColor =
+        R"("materials":[{"pbrMetallicRoughness":{"baseColorTexture":{"index":0}}}],"textures":[{"source":0,"sampler":0}],)";
+
     // Đường dẫn mạng không được mở; ảnh cùng tên cạnh model được dùng thay.
     for (const char* uri : { "//host/share/texture.png", "\\\\\\\\host\\\\share\\\\texture.png", "http://host/texture.png", "file:///C:/art/texture.png", "../elsewhere/texture.png" }) {
         ConfiguredResources resources;
@@ -488,6 +541,16 @@ void TestGltfImportTextures() {
             std::filesystem::path(scene->Textures.at(0).Source).parent_path() == root
         );
     }
+    std::cout << "  -> glTF network image paths PASS!\n";
+}
+
+void TestGltfImportTextureMaterialBlocks()
+{
+    TexturedTriangleFiles files;
+    const auto load = [&files](const std::string& members, ConfiguredResources& resources) {
+        return files.Load(members, resources);
+    };
+
     {
         ConfiguredResources resources;
         const std::string textures = R"("textures":[{"source":0}],"images":[{"uri":"texture.png"}])";
@@ -510,8 +573,7 @@ void TestGltfImportTextures() {
         const auto moved = load(R"("materials":[{"normalTexture":{"index":0,"texCoord":1},"pbrMetallicRoughness":{"baseColorTexture":{"index":0,"extensions":{"KHR_texture_transform":{"scale":[2,2]}}}}}],)" + textures, resources);
         assert(moved->Warnings.size() == 2 && HasWarning(*moved, "TEXCOORD_1") && HasWarning(*moved, "KHR_texture_transform"));
     }
-    std::filesystem::remove_all(root);
-    std::cout << "  -> glTF textures PASS!\n";
+    std::cout << "  -> glTF textures of material blocks PASS!\n";
 }
 
 // Resource manager nhận mọi byte ảnh: file hỏng có thể làm hỏng cả ảnh nhúng.
@@ -801,6 +863,10 @@ std::vector<TestCase> GetGltfImportTests()
         {"GltfImportAnimationProblems", TestGltfImportAnimationProblems},
         {"GltfImportExtensions", TestGltfImportExtensions},
         {"GltfImportTextures", TestGltfImportTextures},
+        {"GltfImportTextureSamplers", TestGltfImportTextureSamplers},
+        {"GltfImportTextureUnreadableImages", TestGltfImportTextureUnreadableImages},
+        {"GltfImportTextureNetworkPaths", TestGltfImportTextureNetworkPaths},
+        {"GltfImportTextureMaterialBlocks", TestGltfImportTextureMaterialBlocks},
         {"GltfImportDamagedFiles", TestGltfImportDamagedFiles},
         {"GltfImportCameras", TestGltfImportCameras},
         {"GltfImportNodeVisibility", TestGltfImportNodeVisibility},

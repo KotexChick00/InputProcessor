@@ -286,6 +286,11 @@ static void TestAnimatorSwapSceneValues()
         animator->Stop();
         CHECK(transform->GetPosition().x == 100.f && !animator->IsPosing());
     }
+    ECS::Shutdown();
+}
+
+static void TestAnimatorSwapSceneValuesSameRotation()
+{
     // Two properties of the same rotation, whichever is written first
     for (const bool eulerFirst : {true, false})
     {
@@ -320,6 +325,11 @@ static void TestAnimatorSwapSceneValues()
         animator->Stop();
         CHECK(IsSameTurn(transform->GetRotation(), before));
     }
+    ECS::Shutdown();
+}
+
+static void TestAnimatorSwapSceneValuesLostTarget()
+{
     {
         // A target that is gone, or lost the component, is left out
         const Unique<Node> root = Node::Create("Hero");
@@ -455,6 +465,8 @@ std::vector<TestCase> GetAnimatorStopTests()
         {"AnimatorStopKeepsEulerAngles", TestAnimatorStopKeepsEulerAngles},
         {"AnimatorStopWithoutTarget", TestAnimatorStopWithoutTarget},
         {"AnimatorSwapSceneValues", TestAnimatorSwapSceneValues},
+        {"AnimatorSwapSceneValuesSameRotation", TestAnimatorSwapSceneValuesSameRotation},
+        {"AnimatorSwapSceneValuesLostTarget", TestAnimatorSwapSceneValuesLostTarget},
         {"AnimatorStopKeylessTrack", TestAnimatorStopKeylessTrack},
         {"AnimatorStopKeylessTrackCrossFade", TestAnimatorStopKeylessTrackCrossFade},
         {"AnimatorStopTargetAddedLater", TestAnimatorStopTargetAddedLater},

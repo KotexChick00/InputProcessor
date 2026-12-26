@@ -153,6 +153,18 @@ void TestGltfExportValues() {
             assert(large.Accessors[static_cast<size_t>(large.Meshes[0].Primitives[0].Indices)].ComponentType == (count == 65535 ? GltfComponentType::UnsignedShort : GltfComponentType::UnsignedInt));
         }
     }
+    std::filesystem::remove_all(root);
+    std::cout << "  -> Exported glTF material and index values PASS!\n";
+}
+
+void TestGltfExportValuesLights()
+{
+    const auto root = WriteModelFiles("ip_gltf_export", {});
+    const std::string file = (root / "scene.gltf").string();
+    const auto exportScene = [&](const Model::ImportedScene& scene) {
+        assert(Model::GltfSceneExporter().ExportScene(scene, file.c_str()));
+        return GltfReader::ReadFile(root / "scene.gltf");
+    };
     {
         Model::ImportedScene scene;
         Model::ImportedNode& node = scene.Nodes.emplace_back();
@@ -181,6 +193,18 @@ void TestGltfExportValues() {
         const Model::ImportedNode& lamp = again->Nodes.at(1);
         assert(lamp.Name == "spot" && lamp.Parent == 0 && Vec3Equal(lamp.Position, { 1, 2, 3 }) && Vec3Equal(lamp.Rotation * glm::vec3(0, 0, -1), { 0, -1, 0 }, 1e-6f));
     }
+    std::filesystem::remove_all(root);
+    std::cout << "  -> Exported glTF lights PASS!\n";
+}
+
+void TestGltfExportValuesSharedMaterials()
+{
+    const auto root = WriteModelFiles("ip_gltf_export", {});
+    const std::string file = (root / "scene.gltf").string();
+    const auto exportScene = [&](const Model::ImportedScene& scene) {
+        assert(Model::GltfSceneExporter().ExportScene(scene, file.c_str()));
+        return GltfReader::ReadFile(root / "scene.gltf");
+    };
     // Hai vật dùng cùng vật liệu thì file chỉ có một vật liệu.
     {
         Model::ImportedScene scene = MakeTriangleScene();
@@ -191,7 +215,11 @@ void TestGltfExportValues() {
         assert(document.Materials.size() == 2 && document.Materials[1].BaseColorFactor == glm::vec4(1, 0, 0, 1) && document.Scenes[0].Nodes == (std::vector<int>{ 0, 1 }));
     }
     std::filesystem::remove_all(root);
+    std::cout << "  -> Exported glTF shared materials PASS!\n";
+}
 
+void TestGltfExportValuesNotFinite()
+{
     // Số không hữu hạn ở bất cứ đâu: không ghi gì.
     const auto empty = WriteModelFiles("ip_gltf_export", {});
     const float nan = std::numeric_limits<float>::quiet_NaN(), infinity = std::numeric_limits<float>::infinity();
@@ -345,65 +373,118 @@ void TestGltfExportSharedData()
     std::cout << "  -> Shared glTF data PASS!\n";
 }
 
+static std::ptrdiff_t CountEntries(const std::filesystem::path& directory)
+{
+    return std::distance(std::filesystem::directory_iterator(directory), std::filesystem::directory_iterator());
+}
+
+// Cảnh có một tam giác cho mỗi file ảnh.
+static Model::ImportedScene SceneWithImages(
+    ExportResources& resources, const std::vector<std::filesystem::path>& images
+)
+{
+    Model::ImportedScene scene;
+    for (const std::filesystem::path& image : images)
+    {
+        Model::ImportedNode& node = scene.Nodes.emplace_back(MakeTriangleScene().Nodes[0]);
+        node.Name = ToUtf8(image.filename());
+        CoreEngine::ITexture* loaded = resources.CreateTextureFromMemory(nullptr, 0);
+        node.Meshes[0].Material.BaseColorTexture = loaded;
+        scene.Textures.push_back({loaded, ToUtf8(image), nullptr, {}});
+    }
+    return scene;
+}
+
+static bool SaveGltf(const Model::ImportedScene& scene, const std::filesystem::path& file)
+{
+    return Model::GltfSceneExporter().ExportScene(scene, ToUtf8(file).c_str());
+}
+
+static auto OpenGltf(ExportResources& resources, const std::filesystem::path& file)
+{
+    return Model::GltfSceneImporter(&resources).ImportScene(ToUtf8(file).c_str(), 1000);
+}
+
 void TestGltfExportFiles() {
     std::cout << "[RUN] Checking the files of an exported glTF...\n";
     namespace Fs = std::filesystem;
-    const Fs::path texture = Fs::path(TEST_ASSET_DIR) / "features/textures/texture.png";
     const auto root = WriteModelFiles("ip_gltf_export", {});
     const Fs::path folder = root / u8"mô hình gỗ";
-    Fs::create_directories(folder / "a");
-    Fs::create_directories(folder / "b");
-    const auto count = [](const Fs::path& directory) { return std::distance(Fs::directory_iterator(directory), Fs::directory_iterator()); };
+    Fs::create_directories(folder);
     ExportResources resources;
-    // Cảnh có một tam giác cho mỗi file ảnh.
-    const auto withImages = [&](const std::vector<Fs::path>& images) {
-        Model::ImportedScene scene;
-        for (const Fs::path& image : images) {
-            Model::ImportedNode& node = scene.Nodes.emplace_back(MakeTriangleScene().Nodes[0]);
-            node.Name = ToUtf8(image.filename());
-            CoreEngine::ITexture* loaded = resources.CreateTextureFromMemory(nullptr, 0);
-            node.Meshes[0].Material.BaseColorTexture = loaded;
-            scene.Textures.push_back({ loaded, ToUtf8(image), nullptr, {} });
-        }
-        return scene;
-    };
-    const auto save = [&](const Model::ImportedScene& scene, const Fs::path& file) { return Model::GltfSceneExporter().ExportScene(scene, ToUtf8(file).c_str()); };
-    const auto open = [&](const Fs::path& file) { return Model::GltfSceneImporter(&resources).ImportScene(ToUtf8(file).c_str(), 1000); };
+    const Fs::path texture = Fs::path(TEST_ASSET_DIR) / "features/textures/texture.png";
 
     // Tên có dấu và dấu cách, ở thư mục, file và ảnh.
     const Fs::path wood = folder / u8"ảnh gỗ.png", target = folder / u8"cảnh 1.gltf";
     Fs::copy_file(texture, wood);
-    assert(save(withImages({ wood }), target));
+    assert(SaveGltf(SceneWithImages(resources, {wood}), target));
     assert(Fs::exists(folder / u8"cảnh 1.bin") && ReadFileBytes(folder / u8"cảnh 1_textures" / u8"ảnh gỗ.png") == ReadFileBytes(texture));
-    auto scene = open(target);
+    auto scene = OpenGltf(resources, target);
     assert(scene && scene->Warnings.empty() && scene->Nodes[0].Meshes[0].Material.BaseColorTexture);
 
     // Xuất đè lên chính file vừa mở: ảnh nguồn cũng là ảnh đích.
-    assert(save(*scene, target) && count(folder / u8"cảnh 1_textures") == 1);
-    scene = open(target);
+    assert(SaveGltf(*scene, target) && CountEntries(folder / u8"cảnh 1_textures") == 1);
+    scene = OpenGltf(resources, target);
     assert(
         scene && ImageBytesOf(*scene, scene->Nodes[0].Meshes[0].Material.BaseColorTexture) == ReadFileBytes(texture)
     );
+    Fs::remove_all(root);
+    std::cout << "  -> Exported glTF files PASS!\n";
+}
+
+void TestGltfExportFilesFailedSave()
+{
+    namespace Fs = std::filesystem;
+    const auto root = WriteModelFiles("ip_gltf_export", {});
+    const Fs::path folder = root / u8"mô hình gỗ";
+    Fs::create_directories(folder);
+    ExportResources resources;
+    const Fs::path wood = folder / u8"ảnh gỗ.png", target = folder / u8"cảnh 1.gltf";
+    Fs::copy_file(Fs::path(TEST_ASSET_DIR) / "features/textures/texture.png", wood);
+    assert(SaveGltf(SceneWithImages(resources, {wood}), target));
+    const auto scene = OpenGltf(resources, target);
+    assert(scene);
 
     // Xuất thất bại: file cũ còn nguyên, không để lại file tạm.
     const std::string oldJson = ReadFileBytes(target), oldData = ReadFileBytes(folder / u8"cảnh 1.bin");
-    const auto files = count(folder);
+    const auto files = CountEntries(folder);
     Model::ImportedScene broken = *scene;
     broken.Nodes[0].Position.x = std::numeric_limits<float>::quiet_NaN();
-    assert(!save(broken, target) && !save(withImages({ folder / "missing.png" }), target) && !save(*scene, folder / "no such folder" / "x.glb"));
+    assert(
+        !SaveGltf(broken, target) && !SaveGltf(SceneWithImages(resources, {folder / "missing.png"}), target) &&
+        !SaveGltf(*scene, folder / "no such folder" / "x.glb")
+    );
     Fs::create_directory(folder / "taken.gltf"); // một thư mục đã chiếm tên file đích
-    assert(!save(MakeTriangleScene(), folder / "taken.gltf"));
+    assert(!SaveGltf(MakeTriangleScene(), folder / "taken.gltf"));
     Fs::remove(folder / "taken.gltf");
-    assert(ReadFileBytes(target) == oldJson && ReadFileBytes(folder / u8"cảnh 1.bin") == oldData && count(folder) == files);
+    assert(
+        ReadFileBytes(target) == oldJson && ReadFileBytes(folder / u8"cảnh 1.bin") == oldData &&
+        CountEntries(folder) == files
+    );
+    Fs::remove_all(root);
+    std::cout << "  -> Failed glTF export PASS!\n";
+}
+
+void TestGltfExportFilesTwinImages()
+{
+    namespace Fs = std::filesystem;
+    const auto root = WriteModelFiles("ip_gltf_export", {});
+    const Fs::path folder = root / u8"mô hình gỗ";
+    Fs::create_directories(folder);
+    ExportResources resources;
+    Fs::create_directories(folder / "a");
+    Fs::create_directories(folder / "b");
+    const Fs::path texture = Fs::path(TEST_ASSET_DIR) / "features/textures/texture.png";
 
     // Hai ảnh khác nhau trùng tên (Windows không phân biệt hoa thường), và một ảnh dùng hai lần.
     std::ofstream(folder / "a/wood.png", std::ios::binary) << ReadFileBytes(texture);
     std::ofstream(folder / "b/Wood.png", std::ios::binary) << ReadFileBytes(texture.parent_path() / "alpha_disc.png");
-    const auto twins = withImages({ folder / "a/wood.png", folder / "b/Wood.png", folder / "a/wood.png" });
-    assert(save(twins, root / "twins.gltf") && count(root / "twins_textures") == 2);
-    assert(save(twins, root / "twins.glb"));
+    const auto twins =
+        SceneWithImages(resources, {folder / "a/wood.png", folder / "b/Wood.png", folder / "a/wood.png"});
+    assert(SaveGltf(twins, root / "twins.gltf") && CountEntries(root / "twins_textures") == 2);
+    assert(SaveGltf(twins, root / "twins.glb"));
     for (const char* name : { "twins.gltf", "twins.glb" }) {
-        const auto again = open(root / name);
+        const auto again = OpenGltf(resources, root / name);
         assert(again && again->Nodes.size() == 4); // thêm node gốc
         for (size_t i = 0; i < 3; ++i) {
             assert(
@@ -413,12 +494,23 @@ void TestGltfExportFiles() {
         }
         assert(GltfReader::ReadFile(root / name).Images.size() == 2);
     }
+    Fs::remove_all(root);
+    std::cout << "  -> Exported glTF image names PASS!\n";
+}
+
+void TestGltfExportFilesImageFormats()
+{
+    namespace Fs = std::filesystem;
+    const auto root = WriteModelFiles("ip_gltf_export", {});
+    const Fs::path folder = root / u8"mô hình gỗ";
+    Fs::create_directories(folder);
+    ExportResources resources;
 
     // Ảnh không phải PNG hay JPEG được đổi sang PNG, giữ nguyên hàng và kênh màu. BMP 2x2, hàng dưới đứng trước, thứ tự BGR.
     const std::vector<unsigned char> bmp{ 'B', 'M', 70, 0, 0, 0, 0, 0, 0, 0, 54, 0, 0, 0, 40, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0, 1, 0, 24, 0, 0, 0, 0, 0, 16, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
         255, 0, 0, 255, 255, 255, 0, 0, 0, 0, 255, 0, 255, 0, 0, 0 }; // dưới: xanh dương, trắng; trên: đỏ, lục
     std::ofstream(folder / "paint.bmp", std::ios::binary).write(reinterpret_cast<const char*>(bmp.data()), static_cast<std::streamsize>(bmp.size()));
-    assert(save(withImages({ folder / "paint.bmp" }), root / "paint.gltf"));
+    assert(SaveGltf(SceneWithImages(resources, {folder / "paint.bmp"}), root / "paint.gltf"));
     const std::string png = ReadFileBytes(root / "paint_textures/paint.png");
     assert(png.substr(0, 4) == "\x89PNG" && GltfReader::ReadFile(root / "paint.gltf").Images[0].Uri == "paint_textures/paint.png");
     int width = 0, height = 0, channels = 0;
@@ -429,17 +521,32 @@ void TestGltfExportFiles() {
     stbi_image_free(pixels);
     // File không phải ảnh, dù tên là .png.
     std::ofstream(folder / "text.png") << "not an image";
-    assert(!save(withImages({ folder / "text.png" }), root / "text.gltf") && !Fs::exists(root / "text.gltf") && !Fs::exists(root / "text_textures"));
+    assert(
+        !SaveGltf(SceneWithImages(resources, {folder / "text.png"}), root / "text.gltf") &&
+        !Fs::exists(root / "text.gltf") && !Fs::exists(root / "text_textures")
+    );
+    Fs::remove_all(root);
+    std::cout << "  -> Exported glTF image formats PASS!\n";
+}
+
+void TestGltfExportFilesWithoutMeshes()
+{
+    namespace Fs = std::filesystem;
+    const auto root = WriteModelFiles("ip_gltf_export", {});
+    ExportResources resources;
 
     // Chỉ có đèn: không có file .bin.
     Model::ImportedScene lamp;
     lamp.Nodes.emplace_back().Lights.emplace_back();
-    assert(save(lamp, root / "lamp.gltf") && !Fs::exists(root / "lamp.bin") && open(root / "lamp.gltf")->Nodes[0].Lights.size() == 1);
-    assert(!save({}, root / "empty.gltf") && !Fs::exists(root / "empty.gltf"));
+    assert(
+        SaveGltf(lamp, root / "lamp.gltf") && !Fs::exists(root / "lamp.bin") &&
+        OpenGltf(resources, root / "lamp.gltf")->Nodes[0].Lights.size() == 1
+    );
+    assert(!SaveGltf({}, root / "empty.gltf") && !Fs::exists(root / "empty.gltf"));
     assert(!Model::GltfSceneExporter().ExportScene(lamp, "") && !Model::GltfSceneExporter().ExportScene(lamp, nullptr));
-    assert(save(lamp, root / "UPPER.GLB") && ReadFileBytes(root / "UPPER.GLB").substr(0, 4) == "glTF");
+    assert(SaveGltf(lamp, root / "UPPER.GLB") && ReadFileBytes(root / "UPPER.GLB").substr(0, 4) == "glTF");
     Fs::remove_all(root);
-    std::cout << "  -> Exported glTF files PASS!\n";
+    std::cout << "  -> Exported glTF without meshes PASS!\n";
 }
 
 // Animation sai thì cả file không được ghi.
@@ -646,9 +753,16 @@ std::vector<TestCase> GetGltfExportTests()
         {"SceneExporterFactorySpec", TestSceneExporterFactorySpec},
         {"GltfExportRoundTrip", TestGltfExportRoundTrip},
         {"GltfExportValues", TestGltfExportValues},
+        {"GltfExportValuesLights", TestGltfExportValuesLights},
+        {"GltfExportValuesSharedMaterials", TestGltfExportValuesSharedMaterials},
+        {"GltfExportValuesNotFinite", TestGltfExportValuesNotFinite},
         {"GltfExportPhongEmissive", TestGltfExportPhongEmissive},
         {"GltfExportSharedData", TestGltfExportSharedData},
         {"GltfExportFiles", TestGltfExportFiles},
+        {"GltfExportFilesFailedSave", TestGltfExportFilesFailedSave},
+        {"GltfExportFilesTwinImages", TestGltfExportFilesTwinImages},
+        {"GltfExportFilesImageFormats", TestGltfExportFilesImageFormats},
+        {"GltfExportFilesWithoutMeshes", TestGltfExportFilesWithoutMeshes},
         {"GltfExportAnimationProblems", TestGltfExportAnimationProblems},
         {"GltfExportKeepsSourceImages", TestGltfExportKeepsSourceImages},
         {"GltfExportRestoresFiles", TestGltfExportRestoresFiles},

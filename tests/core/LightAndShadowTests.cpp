@@ -14,26 +14,32 @@ static TLight* AddLightAt(const glm::vec3& position, Args&&... args)
     return light;
 }
 
+static constexpr float ShadowSpotDistances[] = {4.f, 1.f, 3.f, 2.f};
+static constexpr float ShadowPointDistances[] = {5.f, 1.f, 3.f};
+
+// One directional light, four spot lights and three point lights that cast shadows, plus a point light that doesn't.
+static void AddShadowSlotLights()
+{
+    AddLightAt<DirectionalLightComponent>(glm::vec3(0.f, 50.f, 0.f));
+    for (const float distance : ShadowSpotDistances)
+    {
+        AddLightAt<SpotLightComponent>(glm::vec3(distance, 0.f, 0.f));
+    }
+    for (const float distance : ShadowPointDistances)
+    {
+        AddLightAt<PointLightComponent>(glm::vec3(0.f, 0.f, distance));
+    }
+    // Lights without CastShadows never get a slot
+    AddLightAt<PointLightComponent>(glm::vec3(0.f, 0.f, .5f))->CastShadows = false;
+}
+
 // Shadow slots of LightManager::BuildLightBlock, in component order: the directional lights get an atlas tile per cascade,
 // then the spot lights one each, the point lights a cubemap. Every light of the block that casts shadows gets its maps.
 static void TestLightBlockShadowSlots()
 {
     LightManager& lightManager = LightManager::GetInstance();
     lightManager.Clear();
-
-    AddLightAt<DirectionalLightComponent>(glm::vec3(0.f, 50.f, 0.f));
-    const float spotDistances[] = {4.f, 1.f, 3.f, 2.f};
-    for (float distance : spotDistances)
-    {
-        AddLightAt<SpotLightComponent>(glm::vec3(distance, 0.f, 0.f));
-    }
-    const float pointDistances[] = {5.f, 1.f, 3.f};
-    for (float distance : pointDistances)
-    {
-        AddLightAt<PointLightComponent>(glm::vec3(0.f, 0.f, distance));
-    }
-    // Lights without CastShadows never get a slot
-    AddLightAt<PointLightComponent>(glm::vec3(0.f, 0.f, .5f))->CastShadows = false;
+    AddShadowSlotLights();
 
     LightBlockData lightBlock = {};
     ShadowCasterList casters;
@@ -49,7 +55,7 @@ static void TestLightBlockShadowSlots()
         CHECK(lightBlock.Spot[index].Shadow.x == static_cast<float>(4 + index));
         CHECK(
             caster.Type == ShadowCasterType::Spot && caster.Slot == 4 + index &&
-            NearlyEqual(caster.Position.x, spotDistances[index])
+            NearlyEqual(caster.Position.x, ShadowSpotDistances[index])
         );
     }
     for (int index = 0; index < 3; ++index)
@@ -58,12 +64,22 @@ static void TestLightBlockShadowSlots()
         CHECK(lightBlock.Point[index].Shadow.x == static_cast<float>(index));
         CHECK(
             caster.Type == ShadowCasterType::Point && caster.Slot == index &&
-            NearlyEqual(caster.Position.z, pointDistances[index])
+            NearlyEqual(caster.Position.z, ShadowPointDistances[index])
         );
     }
     CHECK(lightBlock.Point[3].Shadow.x == NO_SHADOW_SLOT); // Without CastShadows
     CHECK(NearlyEqual(lightBlock.Point[1].Shadow.y, PointLightComponent().ShadowBias));
+    lightManager.Clear();
+    ECS::Shutdown();
+}
 
+static void TestLightBlockShadowSlotsFull()
+{
+    LightManager& lightManager = LightManager::GetInstance();
+    lightManager.Clear();
+    AddShadowSlotLights();
+    LightBlockData lightBlock = {};
+    ShadowCasterList casters;
     // As many lights as the block holds: each one still has a map of its own
     for (int index = 1; index < MAX_DIRECTIONAL_LIGHTS; ++index)
     {
@@ -84,7 +100,17 @@ static void TestLightBlockShadowSlots()
     CHECK(lightBlock.Directional[MAX_DIRECTIONAL_LIGHTS - 1].Shadow.x == 12.f);
     CHECK(lightBlock.Spot[MAX_SPOT_LIGHTS - 1].Shadow.x == static_cast<float>(MAX_SHADOW_MAPS - 1));
     CHECK(lightBlock.Point[MAX_POINT_LIGHTS - 1].Shadow.x == static_cast<float>(MAX_POINT_LIGHTS - 2));
+    lightManager.Clear();
+    ECS::Shutdown();
+}
 
+static void TestLightBlockShadowSlotsOff()
+{
+    LightManager& lightManager = LightManager::GetInstance();
+    lightManager.Clear();
+    AddShadowSlotLights();
+    LightBlockData lightBlock = {};
+    ShadowCasterList casters;
     // Shadows off: every light is lit without a shadow
     ShadowSettings settings = lightManager.GetShadowSettings();
     settings.Enabled = false;
@@ -95,7 +121,16 @@ static void TestLightBlockShadowSlots()
         lightBlock.Directional[0].Shadow.x == NO_SHADOW_SLOT && lightBlock.Spot[1].Shadow.x == NO_SHADOW_SLOT &&
         lightBlock.Point[1].Shadow.x == NO_SHADOW_SLOT
     );
+    settings.Enabled = true;
+    lightManager.SetShadowSettings(settings);
+    lightManager.Clear();
+    ECS::Shutdown();
+}
 
+static void TestLightBlockShadowSlotsClampedSettings()
+{
+    LightManager& lightManager = LightManager::GetInstance();
+    ShadowSettings settings = lightManager.GetShadowSettings();
     // The settings are clamped to the supported values
     settings.AtlasSize = 3000;
     settings.PointMapSize = 100000;
@@ -106,7 +141,20 @@ static void TestLightBlockShadowSlots()
     CHECK(lightManager.GetShadowSettings().PointMapSize == 2048);
     CHECK(lightManager.GetShadowSettings().PcfKernelRadius == 3);
     CHECK(lightManager.GetShadowSettings().DirectionalDistance >= 1.f);
+}
 
+static void TestLightBlockShadowSlotsCascadeSettings()
+{
+    LightManager& lightManager = LightManager::GetInstance();
+    lightManager.Clear();
+    for (int index = 0; index < MAX_DIRECTIONAL_LIGHTS; ++index)
+    {
+        AddLightAt<DirectionalLightComponent>(glm::vec3(0.f, 50.f, 0.f));
+    }
+    AddLightAt<SpotLightComponent>(glm::vec3(1.f, 0.f, 0.f));
+    LightBlockData lightBlock = {};
+    ShadowCasterList casters;
+    ShadowSettings settings = lightManager.GetShadowSettings();
     // The cascade settings are clamped, and one cascade takes one tile
     settings.Enabled = true;
     settings.CascadeCount = 9;
@@ -359,6 +407,10 @@ std::vector<TestCase> GetLightAndShadowTests()
 {
     return {
         {"LightBlockShadowSlots", TestLightBlockShadowSlots},
+        {"LightBlockShadowSlotsFull", TestLightBlockShadowSlotsFull},
+        {"LightBlockShadowSlotsOff", TestLightBlockShadowSlotsOff},
+        {"LightBlockShadowSlotsClampedSettings", TestLightBlockShadowSlotsClampedSettings},
+        {"LightBlockShadowSlotsCascadeSettings", TestLightBlockShadowSlotsCascadeSettings},
         {"DefaultLightOnlyWithoutLights", TestDefaultLightOnlyWithoutLights},
         {"ShadowCascadeSplits", TestShadowCascadeSplits},
         {"ShadowSliceSphere", TestShadowSliceSphere},

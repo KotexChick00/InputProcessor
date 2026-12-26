@@ -140,7 +140,17 @@ void TestSceneImportBuildsNodeTree() {
         }
         assert(entities.GetAliveCount() == before); // Node huỷ cả cây
     }
+    ECS::Shutdown();
+    std::cout << "  -> Scene import to Node tree PASS!\n";
+}
 
+void TestSceneImportBuildsNodeTreeFlattened()
+{
+    TestResources resources;
+    FileSceneImporter importer(&resources);
+    auto path = [](const char* name) {
+        return (std::filesystem::path(TEST_ASSET_DIR) / name).string();
+    };
     // Quá giới hạn entity: gộp thành 1 node, đỉnh và đèn theo toạ độ thế giới.
     {
         auto scene = importer.ImportScene(path("features/gltf/lights.gltf").c_str(), 2);
@@ -157,7 +167,17 @@ void TestSceneImportBuildsNodeTree() {
         Node* sun = model->FindChild("Sun");
         assert(sun && Vec3Equal(sun->GetComponent<TransformComponent>()->GetForward(), { 0, -1, 0 }));
     }
+    ECS::Shutdown();
+    std::cout << "  -> Flattened scene import PASS!\n";
+}
 
+void TestSceneImportBuildsNodeTreeShearAndTexture()
+{
+    TestResources resources;
+    FileSceneImporter importer(&resources);
+    auto path = [](const char* name) {
+        return (std::filesystem::path(TEST_ASSET_DIR) / name).string();
+    };
     // shear.gltf: node gốc có shear (bị bỏ khi đổi sang TRS), node con thì không.
     {
         auto scene = importer.ImportScene(path("features/gltf/shear.gltf").c_str(), 1000);
@@ -182,7 +202,17 @@ void TestSceneImportBuildsNodeTree() {
         });
         assert(found);
     }
+    ECS::Shutdown();
+    std::cout << "  -> Scene import shear and texture PASS!\n";
+}
 
+void TestSceneImportBuildsNodeTreeRefused()
+{
+    TestResources resources;
+    FileSceneImporter importer(&resources);
+    auto path = [](const char* name) {
+        return (std::filesystem::path(TEST_ASSET_DIR) / name).string();
+    };
     // Không đọc được file, hoặc scene rỗng.
     assert(!importer.ImportScene(path("features/glb/missing.glb").c_str(), 1000));
     assert(!importer.ImportScene(path("features/gltf/invalid.gltf").c_str(), 1000));
@@ -654,6 +684,9 @@ std::vector<TestCase> GetSceneImportTests()
         {"RealGltfImports", TestRealGltfImports},
         {"SceneImporterFactorySpec", TestSceneImporterFactorySpec},
         {"SceneImportBuildsNodeTree", TestSceneImportBuildsNodeTree},
+        {"SceneImportBuildsNodeTreeFlattened", TestSceneImportBuildsNodeTreeFlattened},
+        {"SceneImportBuildsNodeTreeShearAndTexture", TestSceneImportBuildsNodeTreeShearAndTexture},
+        {"SceneImportBuildsNodeTreeRefused", TestSceneImportBuildsNodeTreeRefused},
         {"SceneImportKeepsGeometry", TestSceneImportKeepsGeometry},
         {"SceneImportLengthsInMeters", TestSceneImportLengthsInMeters},
         {"SceneImportFlattenMirroredWinding", TestSceneImportFlattenMirroredWinding},

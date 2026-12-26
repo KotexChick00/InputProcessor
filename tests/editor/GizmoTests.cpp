@@ -28,26 +28,39 @@ static void TestSameRotation()
     CHECK(!SameRotation(turn, glm::angleAxis(glm::radians(41.5f), axis)));
 }
 
+// A camera looking at a node at the origin, a gizmo, and where the middle of its red arrow is on the screen.
+struct GizmoScene
+{
+    glm::vec2 Viewport{800.0f, 800.0f};
+    glm::vec2 FarAway{5.0f, 5.0f};
+    Unique<Node> Root = Node::Create("Scene");
+    const CameraComponent& Camera =
+        *MakeCamera(*Root, glm::vec3(0, 0, 10), glm::vec3(0), 1.0f)->GetComponent<CameraComponent>();
+    Node* Target = Root->CreateChild("Target");
+    Node* WithoutTransform = Root->CreateChild("Plain");
+    TransformGizmo Gizmo;
+    float Size = TransformGizmo::GetScreenScale(Camera, glm::vec3(0));
+    glm::vec2 Center = ToScreen(Camera, glm::vec3(0), Viewport);
+    glm::vec2 Grab = (Center + ToScreen(Camera, glm::vec3(Size, 0, 0), Viewport)) * 0.5f;
+
+    GizmoScene()
+    {
+        Target->AddComponent<TransformComponent>();
+        Gizmo.Create(RendererConfiguration());
+    }
+};
+
 static void TestTransformGizmo()
 {
-    const glm::vec2 viewport(800.0f, 800.0f);
-    const glm::vec2 farAway(5.0f, 5.0f);
     {
-        Unique<Node> root = Node::Create("Scene");
-        const Node* cameraNode = MakeCamera(*root, glm::vec3(0, 0, 10), glm::vec3(0), 1.0f);
-        const CameraComponent& camera = *cameraNode->GetComponent<CameraComponent>();
-        Node* target = root->CreateChild("Target");
-        target->AddComponent<TransformComponent>();
-        Node* withoutTransform = root->CreateChild("Plain");
+        GizmoScene scene;
+        auto& [viewport, farAway, root, camera, target, withoutTransform, gizmo, size, center, grab] = scene;
 
-        TransformGizmo gizmo;
-        gizmo.Create(RendererConfiguration());
         CHECK(
             GetEditorMeshes().size() == 10 && CountEnabledEditorMeshes() == 0
         ); // 3 arrows, 3 scale arrows, 3 rings, 1 cube
 
         // Size on screen: perspective grows with the distance, orthographic follows the view height.
-        const float size = TransformGizmo::GetScreenScale(camera, glm::vec3(0));
         CHECK(NearlyEqual(size, 10.0f * std::tan(glm::radians(30.0f)) * 0.2f));
         CHECK(TransformGizmo::GetScreenScale(camera, glm::vec3(0, 0, -10)) > size);
         {
@@ -72,19 +85,25 @@ static void TestTransformGizmo()
         gizmo.Update(withoutTransform, camera, farAway, viewport);
         CHECK(CountEnabledEditorMeshes() == 0);
         CHECK(!gizmo.BeginDrag(farAway)); // Nothing under the mouse
+    }
+    ECS::Shutdown();
+}
 
-        // --- Translate along X: grab the middle of the red arrow and pull it to x = 3 ---
+// Translate along X: grab the middle of the red arrow and pull it to x = 3.
+static void TestTransformGizmoTranslate()
+{
+    {
+        GizmoScene scene;
+        auto& [viewport, farAway, root, camera, target, withoutTransform, gizmo, size, center, grab] = scene;
+        TransformComponent* transform = target->GetComponent<TransformComponent>();
+
         gizmo.SetMode(GizmoMode::Translate);
-        const glm::vec2 center = ToScreen(camera, glm::vec3(0), viewport);
-        const glm::vec2 tip = ToScreen(camera, glm::vec3(size, 0, 0), viewport);
-        const glm::vec2 grab = (center + tip) * 0.5f;
         gizmo.Update(target, camera, grab, viewport);
         CHECK(gizmo.BeginDrag(grab) && gizmo.IsDragging());
         gizmo.SetMode(GizmoMode::Rotate); // Refused while dragging
         CHECK(gizmo.GetMode() == GizmoMode::Translate);
 
         const glm::vec2 destination = ToScreen(camera, glm::vec3(3.0f, 0, 0), viewport);
-        TransformComponent* transform = target->GetComponent<TransformComponent>();
         gizmo.Drag(destination, false);
         CHECK(NearlyEqual(transform->GetWorldPosition(), glm::vec3(3.0f - size * 0.5f, 0, 0))); // Keeps the grab offset
         gizmo.Drag(destination, true);
@@ -99,6 +118,16 @@ static void TestTransformGizmo()
         CHECK(gizmo.BeginDrag(grab) && gizmo.IsDragging());
         gizmo.Update(withoutTransform, camera, grab, viewport);
         CHECK(!gizmo.IsDragging());
+    }
+    ECS::Shutdown();
+}
+
+static void TestTransformGizmoRotate()
+{
+    {
+        GizmoScene scene;
+        auto& [viewport, farAway, root, camera, target, withoutTransform, gizmo, size, center, grab] = scene;
+        TransformComponent* transform = target->GetComponent<TransformComponent>();
 
         // --- Rotate around Z: a point of the blue ring, turned a quarter ---
         gizmo.SetMode(GizmoMode::Rotate);
@@ -119,6 +148,16 @@ static void TestTransformGizmo()
         gizmo.Drag(fortyDegrees, false);
         CHECK(SameRotation(transform->GetWorldRotation(), glm::angleAxis(glm::radians(40.0f), glm::vec3(0, 0, 1))));
         gizmo.EndDrag();
+    }
+    ECS::Shutdown();
+}
+
+static void TestTransformGizmoScale()
+{
+    {
+        GizmoScene scene;
+        auto& [viewport, farAway, root, camera, target, withoutTransform, gizmo, size, center, grab] = scene;
+        TransformComponent* transform = target->GetComponent<TransformComponent>();
 
         // --- Scale: the center cube scales uniformly, an arrow one axis ---
         gizmo.SetMode(GizmoMode::Scale);
@@ -140,6 +179,15 @@ static void TestTransformGizmo()
         ); // The mouse is 4 times farther along the axis than at the grab
         CHECK(NearlyEqual(transform->GetScale(), glm::vec3(4.0f, 1.0f, 1.0f)));
         gizmo.EndDrag();
+    }
+    ECS::Shutdown();
+}
+
+static void TestTransformGizmoScaledParent()
+{
+    {
+        GizmoScene scene;
+        auto& [viewport, farAway, root, camera, target, withoutTransform, gizmo, size, center, grab] = scene;
 
         // --- A child of a scaled and moved parent: the node still goes where the mouse says (world space) ---
         Node* parent = root->CreateChild("Parent");
@@ -532,6 +580,10 @@ std::vector<TestCase> GetGizmoTests()
     return {
         {"SameRotation", TestSameRotation},
         {"TransformGizmo", TestTransformGizmo},
+        {"TransformGizmoTranslate", TestTransformGizmoTranslate},
+        {"TransformGizmoRotate", TestTransformGizmoRotate},
+        {"TransformGizmoScale", TestTransformGizmoScale},
+        {"TransformGizmoScaledParent", TestTransformGizmoScaledParent},
         {"SelectionBoundsGizmo", TestSelectionBoundsGizmo},
         {"LightGizmo", TestLightGizmo},
         {"SelectionBoundsSkinned", TestSelectionBoundsSkinned},

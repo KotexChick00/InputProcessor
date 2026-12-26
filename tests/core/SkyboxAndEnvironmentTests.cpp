@@ -120,7 +120,13 @@ static void TestCubeMapLayoutChain()
         CHECK(FaceIsTile(faces, CubeMapFace::PositiveZ, 1, 1, false));
         CHECK(FaceIsTile(faces, CubeMapFace::NegativeZ, 3, 1, false));
     }
+}
 
+static void TestCubeMapLayoutChainVerticalCross()
+{
+    const Unique<ICubeMapLayoutHandler> chain = CubeMapLayoutChain::CreateDefault();
+    FakeCubeMapResources resources;
+    const int tile = 8;
     // Vertical cross (3:4): the -Z tile at the bottom is upside down
     {
         const std::vector<unsigned char> pixels = MakeTiledImage(3, 4, tile);
@@ -135,7 +141,12 @@ static void TestCubeMapLayoutChain()
         CHECK(FaceIsTile(faces, CubeMapFace::PositiveZ, 1, 1, false));
         CHECK(FaceIsTile(faces, CubeMapFace::NegativeZ, 1, 3, true));
     }
+}
 
+static void TestCubeMapLayoutChainPanorama()
+{
+    const Unique<ICubeMapLayoutHandler> chain = CubeMapLayoutChain::CreateDefault();
+    FakeCubeMapResources resources;
     // Equirectangular panorama (2:1): white sky, black ground
     {
         const int width = 64;
@@ -171,7 +182,13 @@ static void TestCubeMapLayoutChain()
         glm::normalize(EquirectangularLayoutHandler::GetFaceDirection(CubeMapFace::NegativeZ, 1, 1, 3)),
         glm::vec3(0, 0, -1)
     ));
+}
 
+static void TestCubeMapLayoutChainRejected()
+{
+    const Unique<ICubeMapLayoutHandler> chain = CubeMapLayoutChain::CreateDefault();
+    FakeCubeMapResources resources;
+    const int tile = 8;
     // No handler for a square image, nor for an empty one: the resource manager isn't asked.
     {
         resources.CreateCount = 0;
@@ -496,6 +513,9 @@ std::vector<TestCase> GetSkyboxAndEnvironmentTests()
 {
     return {
         {"CubeMapLayoutChain", TestCubeMapLayoutChain},
+        {"CubeMapLayoutChainVerticalCross", TestCubeMapLayoutChainVerticalCross},
+        {"CubeMapLayoutChainPanorama", TestCubeMapLayoutChainPanorama},
+        {"CubeMapLayoutChainRejected", TestCubeMapLayoutChainRejected},
         {"CubeMapLayoutsAgree", TestCubeMapLayoutsAgree},
         {"SceneSkybox", TestSceneSkybox},
         {"IrradianceSH", TestIrradianceSH},

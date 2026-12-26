@@ -89,19 +89,31 @@ static void TestAnimatorConditions()
     CHECK(!transition.CanFire(controller, values, 1.2f, 1.3f, false));
 }
 
+// A hero with the locomotion controller, and the system that steps it.
+struct LocomotionRig
+{
+    Unique<Node> Root = Node::Create("Hero");
+    TransformComponent* Transform = Root->AddComponent<TransformComponent>();
+    AnimatorComponent* Animator = Root->AddComponent<AnimatorComponent>(MakeLocomotionController());
+    AnimationSystem System;
+
+    void Step(int count)
+    {
+        for (int i = 0; i < count; ++i)
+        {
+            System.OnFixedUpdate(0.02f);
+        }
+        System.OnUpdate(0.f);
+    }
+};
+
 static void TestAnimatorStateMachine()
 {
     {
-        Unique<Node> root = Node::Create("Hero");
-        TransformComponent* transform = root->AddComponent<TransformComponent>();
-        AnimatorComponent* animator = root->AddComponent<AnimatorComponent>(MakeLocomotionController());
-        AnimationSystem system;
-        const auto step = [&](int count) {
-            for (int i = 0; i < count; ++i)
-            {
-                system.OnFixedUpdate(0.02f);
-            }
-            system.OnUpdate(0.f);
+        LocomotionRig rig;
+        auto& [root, transform, animator, system] = rig;
+        const auto step = [&rig](int count) {
+            rig.Step(count);
         };
 
         // PlayOnStart: the default state plays from the first update.
@@ -136,6 +148,20 @@ static void TestAnimatorStateMachine()
         step(2);
         CHECK(animator->GetCurrentStateName() == "Idle");
         CHECK(NearlyEqual(transform->GetPosition().x, 0.f));
+    }
+    ECS::Shutdown();
+}
+
+static void TestAnimatorStateMachinePlayAndPause()
+{
+    {
+        LocomotionRig rig;
+        auto& [root, transform, animator, system] = rig;
+        const auto step = [&rig](int count) {
+            rig.Step(count);
+        };
+
+        step(1);
 
         // Play(name) switches at once.
         CHECK(animator->Play("Run"));
@@ -155,6 +181,24 @@ static void TestAnimatorStateMachine()
         transform->SetPosition({-1.f, 0.f, 0.f});
         step(1);
         CHECK(NearlyEqual(transform->GetPosition().x, -1.f));
+    }
+    ECS::Shutdown();
+}
+
+static void TestAnimatorStateMachineStopAndRebind()
+{
+    {
+        LocomotionRig rig;
+        auto& [root, transform, animator, system] = rig;
+        const auto step = [&rig](int count) {
+            rig.Step(count);
+        };
+
+        step(1);
+        CHECK(animator->Play("Run"));
+        system.OnUpdate(0.f);
+        animator->Pause();
+        transform->SetPosition({-1.f, 0.f, 0.f});
 
         // Stop: default state, default values, paused.
         animator->SetFloat("Speed", 3.f);
@@ -174,8 +218,12 @@ static void TestAnimatorStateMachine()
         CHECK(animator->SetBool("Grounded", true));
         CHECK(animator->GetCurrentStateName() == "Idle");
     }
+    ECS::Shutdown();
+}
 
-    // Removing a state drops the transitions to it and shifts the indices.
+// Removing a state drops the transitions to it and shifts the indices.
+static void TestAnimatorStateMachineRemoveState()
+{
     {
         Shared<AnimatorController> controller = MakeLocomotionController();
         CHECK(controller->RenameParameter(0, "Velocity"));
@@ -867,6 +915,9 @@ std::vector<TestCase> GetStateMachineTests()
         {"AnimatorConditions", TestAnimatorConditions},
         {"AnimatorIntComparisons", TestAnimatorIntComparisons},
         {"AnimatorStateMachine", TestAnimatorStateMachine},
+        {"AnimatorStateMachinePlayAndPause", TestAnimatorStateMachinePlayAndPause},
+        {"AnimatorStateMachineStopAndRebind", TestAnimatorStateMachineStopAndRebind},
+        {"AnimatorStateMachineRemoveState", TestAnimatorStateMachineRemoveState},
         {"AnimatorRemoveState", TestAnimatorRemoveState},
         {"AnimatorSetParameter", TestAnimatorSetParameter},
         {"AnimatorCrossFade", TestAnimatorCrossFade},

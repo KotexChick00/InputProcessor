@@ -677,7 +677,10 @@ static void TestSceneHistorySkin()
         CHECK(scene.Undo() && isPosed());
     }
     ECS::Shutdown();
+}
 
+static void TestSceneHistorySkinDuringAnimation()
+{
     // Undo while an animation turns the joint: what it wrote is no part of the scene, so no step holds the pose
     {
         RecordedScene scene;
@@ -763,6 +766,7 @@ std::vector<TestCase> GetSceneHistoryTests()
         {"SceneHistoryAddKeyWhilePosing", TestSceneHistoryAddKeyWhilePosing},
         {"SceneHistoryFreesControllers", TestSceneHistoryFreesControllers},
         {"SceneHistorySkin", TestSceneHistorySkin},
+        {"SceneHistorySkinDuringAnimation", TestSceneHistorySkinDuringAnimation},
         {"SceneHistoryRestoredNodeIsOldest", TestSceneHistoryRestoredNodeIsOldest},
     };
 }

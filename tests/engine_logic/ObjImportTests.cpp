@@ -735,7 +735,13 @@ static void TestObjImportGeometry()
     const auto across = ImportObj(bent + "s 1\nusemtl x\nf 1 2 3\nusemtl y\nf 1 4 2\n");
     const CoreEngine::MeshData& seam = across->Nodes[0].Meshes[0].Data;
     assert(Vec3Equal(seam.Normals[seam.Indices[0]], glm::normalize(a + b)));
+    std::cout << "  -> OBJ smoothing PASS!\n";
+}
 
+static void TestObjImportGeometryNormalsAndPolygons()
+{
+    const std::string bent = "v 0 0 0\nv 1 0 0\nv 0 1 0\nv 0 0 2\n";
+    const glm::vec3 a(0.0f, 0.0f, 1.0f);
     // vn bằng 0 hoặc không hữu hạn được tính lại.
     for (const char* bad : {"vn 0 0 0\n", "vn nan 0 0\n", "vn 1e39 0 0\n"})
     {
@@ -752,7 +758,12 @@ static void TestObjImportGeometry()
     const auto thin = ImportObj(bent + "f 1 2\nf 1 2 3\nl 1 2\n");
     assert(OnlyObjMesh(thin).Data.Indices.size() == 3 && HasWarning(*thin, "fewer than three"));
     assert(HasWarning(*thin, "no face uses") && HasWarning(*thin, "'l' lines"));
+    std::cout << "  -> OBJ normals and polygons PASS!\n";
+}
 
+static void TestObjImportGeometryAttributes()
+{
+    const std::string bent = "v 0 0 0\nv 1 0 0\nv 0 1 0\nv 0 0 2\n";
     // Có vt: đỉnh chung giữ một bản khi cùng vt, góc khác vt thì khác đỉnh, góc thiếu vt nhận (0, 0), có Tangents.
     const auto textured = ImportObj(
         "v 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nv 2 0 0\nv 3 0 0\nv 2 1 0\n"
@@ -793,7 +804,12 @@ static void TestObjImportGeometry()
     const auto lines = ImportObj("v 0 0 0\nv 1 0 0\nf 1 2\nf 1\n");
     assert(lines && lines->Nodes.size() == 1 && lines->CountMeshes() == 0);
     assert(HasWarning(*lines, "fewer than three") && HasWarning(*lines, "point cloud"));
+    std::cout << "  -> OBJ attributes PASS!\n";
+}
 
+static void TestObjImportGeometryRefusedAndNames()
+{
+    const std::string bent = "v 0 0 0\nv 1 0 0\nv 0 1 0\nv 0 0 2\n";
     // Không còn mặt nào sau khi bỏ NaN, kể cả khi có thêm mặt ngắn, file rỗng, file không tồn tại: nullptr.
     assert(!ImportObj("v nan 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n"));
     assert(!ImportObj("v nan 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\nf 2 3\n"));
@@ -813,7 +829,12 @@ static void TestObjImportGeometry()
     const auto named = Model::ObjSceneImporter().ImportScene(ToUtf8(file).c_str(), 1000);
     assert(named && named->Nodes[0].Name == "kh\xE1\xBB\x91i");
     std::filesystem::remove_all(folder);
+    std::cout << "  -> OBJ refused files and names PASS!\n";
+}
 
+static void TestObjImportGeometryMissingIndices()
+{
+    const auto shared = ImportObj("v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n");
     // Vật liệu mặc định.
     const Model::ImportedMaterial& material = OnlyObjMesh(shared).Material;
     assert(std::holds_alternative<Model::ImportedPhong>(material.Shading));
@@ -1161,7 +1182,11 @@ static void TestObjImportFileNames()
     const auto partly = ImportMaterials({"green"}, "", {{"b.mtl", green}}, nullptr, "mtllib missing sub/../b.mtl\n");
     assert(MaterialOf(*partly, "green").BaseColor == glm::vec4(0, 1, 0, 1));
     assert(partly->Warnings.size() == 1 && HasWarning(*partly, "'missing' is not found"));
+    std::cout << "  -> OBJ quoted names PASS!\n";
+}
 
+static void TestObjImportFileNamesDirectories()
+{
     // Đường dẫn map là thư mục: như không có ảnh.
     ConfiguredResources anything;
     const auto folders = ImportMaterials(
@@ -1173,7 +1198,11 @@ static void TestObjImportFileNames()
     assert(folders && !MaterialOf(*folders, "a").BaseColorTexture && !MaterialOf(*folders, "b").NormalTexture);
     assert(!std::get<Model::ImportedPbr>(MaterialOf(*folders, "c").Shading).MetallicRoughnessTexture);
     assert(folders->Textures.empty() && CountWarnings(*folders, "can't be read") == 3);
+    std::cout << "  -> OBJ map directories PASS!\n";
+}
 
+static void TestObjImportFileNamesPackedMaps()
+{
     const std::string metal = SolidPng(200, 200, 200);
     const std::string rough = SolidPng(100, 100, 100);
     // Hai map lấy mẫu khác nhau: chỉ một cách dùng được, là của map metallic.
@@ -1222,7 +1251,12 @@ static void TestObjImportFileNames()
     const auto cased = ImportMaterials({"a"}, "newmtl a\nmap_Pm MR.png\nmap_Pr mr.png\n", {{"mr.png", metal}}, &cases);
     assert(cased && textureOf(*cased, "a") && cases.FileRequests == 1 && cased->Warnings.empty());
 #endif
+    std::cout << "  -> OBJ packed maps PASS!\n";
+}
 
+static void TestObjImportFileNamesLatin1()
+{
+    const std::string png = SolidPng(10, 200, 30);
     // Tên Latin-1 của thư viện và ảnh, trong thư mục có tên tiếng Việt.
     const std::filesystem::path folder =
         std::filesystem::temp_directory_path() / u8"InputProcessorObj v\u1EADt li\u1EC7u";
@@ -1269,11 +1303,18 @@ std::vector<TestCase> GetObjImportTests()
         {"ObjImportMtlManyMaterials", TestObjImportMtlManyMaterials},
         {"ObjImportGrouping", TestObjImportGrouping},
         {"ObjImportGeometry", TestObjImportGeometry},
+        {"ObjImportGeometryNormalsAndPolygons", TestObjImportGeometryNormalsAndPolygons},
+        {"ObjImportGeometryAttributes", TestObjImportGeometryAttributes},
+        {"ObjImportGeometryRefusedAndNames", TestObjImportGeometryRefusedAndNames},
+        {"ObjImportGeometryMissingIndices", TestObjImportGeometryMissingIndices},
         {"ObjImportMaterial", TestObjImportMaterial},
         {"ObjImportPbr", TestObjImportPbr},
         {"ObjImportBumpMap", TestObjImportBumpMap},
         {"ObjImportSpider", TestObjImportSpider},
         {"ObjImportDamagedLines", TestObjImportDamagedLines},
         {"ObjImportFileNames", TestObjImportFileNames},
+        {"ObjImportFileNamesDirectories", TestObjImportFileNamesDirectories},
+        {"ObjImportFileNamesPackedMaps", TestObjImportFileNamesPackedMaps},
+        {"ObjImportFileNamesLatin1", TestObjImportFileNamesLatin1},
     };
 }

@@ -173,6 +173,18 @@ static void TestMeshPrimitivesTangents()
 // NodePresets
 // -----------------------------------------------------------------------------
 
+// A scene with one node of each preset, named after it.
+static Unique<Node> MakeSceneOfPresets()
+{
+    Unique<Node> root = Node::Create("Scene");
+    for (int i = 0; i < static_cast<int>(NodePreset::Count); ++i)
+    {
+        const NodePreset preset = static_cast<NodePreset>(i);
+        NodePresets::Apply(*root->CreateChild(GetNodePresetName(preset)), preset);
+    }
+    return root;
+}
+
 static void TestNodePresets()
 {
     {
@@ -210,6 +222,14 @@ static void TestNodePresets()
             CHECK(node->HasComponent<CameraComponent>() == (preset == NodePreset::Camera));
         }
         CHECK(names.size() == static_cast<size_t>(NodePreset::Count)); // Names are unique
+    }
+    ECS::Shutdown();
+}
+
+static void TestNodePresetsShapes()
+{
+    {
+        const Unique<Node> root = MakeSceneOfPresets();
 
         // A primitive: its own mesh and an opaque Phong material.
         Node* sphere = root->FindChild("Sphere");
@@ -229,6 +249,14 @@ static void TestNodePresets()
         const Node* cubeOnPlane = MakeCube(*plane, "Cube", glm::vec3(0.0f));
         CHECK(NodeBounds::GetWorldBounds(*cubeOnPlane, minimum, maximum));
         CHECK(NearlyEqual(maximum - minimum, glm::vec3(1.0f)));
+    }
+    ECS::Shutdown();
+}
+
+static void TestNodePresetsAim()
+{
+    {
+        const Unique<Node> root = MakeSceneOfPresets();
 
         // Lights shine down; the camera looks at the middle of the scene.
         CHECK(root->FindChild("Directional Light")->GetComponent<TransformComponent>()->GetForward().y < -0.5f);
@@ -241,6 +269,14 @@ static void TestNodePresets()
         CHECK(NearlyEqual(
             camera->GetComponent<TransformComponent>()->GetForward(), glm::normalize(glm::vec3(0.0f, -1.0f, -5.0f))
         ));
+    }
+    ECS::Shutdown();
+}
+
+static void TestNodePresetsPrimitiveColor()
+{
+    {
+        const Unique<Node> root = Node::Create("Scene");
 
         // AddPrimitiveMesh with a color.
         Node* colored = root->CreateChild("Colored");
@@ -250,8 +286,12 @@ static void TestNodePresets()
             colored->GetComponent<MeshMaterialComponent>()->GetMaterialDataAs<PhongMaterialData>();
         CHECK(coloredMaterial != nullptr && NearlyEqual(coloredMaterial->Diffuse.Green, 0.2f));
     }
+    ECS::Shutdown();
+}
 
-    // The default scene: a ground, a cube, a sphere and a sun.
+// The default scene: a ground, a cube, a sphere and a sun.
+static void TestNodePresetsDefaultScene()
+{
     {
         Unique<Node> root = Node::Create("Scene");
         NodePresets::CreateDefaultScene(*root);
@@ -322,6 +362,10 @@ std::vector<TestCase> GetScenePrimitivesTests()
         {"MeshPrimitivesClosed", TestMeshPrimitivesClosed},
         {"MeshPrimitivesTangents", TestMeshPrimitivesTangents},
         {"NodePresets", TestNodePresets},
+        {"NodePresetsShapes", TestNodePresetsShapes},
+        {"NodePresetsAim", TestNodePresetsAim},
+        {"NodePresetsPrimitiveColor", TestNodePresetsPrimitiveColor},
+        {"NodePresetsDefaultScene", TestNodePresetsDefaultScene},
         {"NodeBounds", TestNodeBounds},
     };
 }

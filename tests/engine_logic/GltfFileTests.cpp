@@ -335,9 +335,9 @@ void TestGltfAccessorBounds() {
 }
 
 // Ghi rồi đọc lại phải ra đúng document cũ, ở cả hai dạng file.
-void TestGltfWriterRoundTrip() {
-    std::cout << "[RUN] Writing glTF documents...\n";
-    using Model::GltfWriter;
+// A document that uses every part the writer has.
+static GltfDocument MakeFullGltfDocument()
+{
     GltfDocument document;
     document.Scenes = { { "main", { 0, 2 } } };
     document.Scene = 0;
@@ -413,11 +413,26 @@ void TestGltfWriterRoundTrip() {
     document.Animations[1] = {"", Model::GltfAnimationWrap::Loop, {{0, 1, Model::GltfAnimationPath::Scale}}, {{0, 0}}};
     document.ExtensionsUsed = {
         "KHR_lights_punctual", "KHR_materials_pbrSpecularGlossiness", "KHR_node_visibility", "KHR_texture_transform"};
+    return document;
+}
+
+void TestGltfWriterRoundTrip()
+{
+    std::cout << "[RUN] Writing glTF documents...\n";
+    using Model::GltfWriter;
+    const GltfDocument document = MakeFullGltfDocument();
 
     const std::string json = GltfWriter::WriteJson(document);
     assert(GltfReader::Read(AsBytes(json), {}) == document);
     assert(json.find("\"translation\": [0.1, -2.5, 1e-20]") != std::string::npos); // dạng ngắn nhất đọc lại đúng
     assert(json.find('\n') != std::string::npos);
+    std::cout << "  -> glTF writer JSON PASS!\n";
+}
+
+void TestGltfWriterRoundTripGlb()
+{
+    using Model::GltfWriter;
+    const GltfDocument document = MakeFullGltfDocument();
 
     const std::vector<unsigned char> glb = GltfWriter::WriteGlb(document);
     GltfDocument embedded = document;
@@ -437,7 +452,12 @@ void TestGltfWriterRoundTrip() {
         for (size_t k = end + 1; k < length; ++k) assert(bytes[20 + k] == ' ');
         assert(length % 4 == 0 && GltfReader::Read(bytes, {}) == embedded);
     }
+    std::cout << "  -> glTF writer GLB PASS!\n";
+}
 
+void TestGltfWriterSmallDocument()
+{
+    using Model::GltfWriter;
     // Đặc tả cấm mảng rỗng, và giá trị mặc định không cần ghi.
     GltfDocument small;
     small.Nodes.resize(1);
@@ -496,6 +516,8 @@ std::vector<TestCase> GetGltfFileTests()
         {"GltfAccessorValues", TestGltfAccessorValues},
         {"GltfAccessorBounds", TestGltfAccessorBounds},
         {"GltfWriterRoundTrip", TestGltfWriterRoundTrip},
+        {"GltfWriterRoundTripGlb", TestGltfWriterRoundTripGlb},
+        {"GltfWriterSmallDocument", TestGltfWriterSmallDocument},
         {"GltfReaderBufferLengths", TestGltfReaderBufferLengths},
     };
 }

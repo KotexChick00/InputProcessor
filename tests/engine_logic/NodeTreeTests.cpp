@@ -36,15 +36,16 @@ using namespace Model;
 
 namespace
 {
-void TestNodeTreeRoundTrip() {
-    std::cout << "[RUN] Exporting a Node tree and building it again...\n";
-    const auto root = WriteModelFiles("ip_gltf_export", {});
-    const std::string file = (root / "scene.glb").string();
-    const MeshData triangle = MakeTriangleScene().Nodes[0].Meshes[0].Data;
+    static MeshData RoundTripTriangle()
     {
-        ExportResources resources;
-        CoreEngine::ITexture* texture = resources.CreateTextureFromMemory(nullptr, 0);
-        const Unique<Node> scene = Node::Create("Scene");
+        return MakeTriangleScene().Nodes[0].Meshes[0].Data;
+    }
+
+    // A tree with a mesh of each kind of material and state, and each kind of light.
+    static Unique<Node> MakeNodeTreeToExport(CoreEngine::ITexture* texture)
+    {
+        const MeshData triangle = RoundTripTriangle();
+        Unique<Node> scene = Node::Create("Scene");
         Node* box = scene->CreateChild("box");
         box->AddComponent<TransformComponent>(glm::vec3(1, 2, 3), glm::angleAxis(0.7f, glm::normalize(glm::vec3(1, 1, 0))), glm::vec3(1, 2, 0.5f));
         box->AddComponent<MeshComponent>(triangle);
@@ -84,8 +85,15 @@ void TestNodeTreeRoundTrip() {
         Node* bulb = scene->CreateChild("bulb");
         bulb->AddComponent<TransformComponent>(glm::vec3(5, 0, 0));
         bulb->AddComponent<PointLightComponent>(ColorRGBA(1, 1, 1), 3.0f, 12.0f);
+        return scene;
+    }
 
-        const Model::ImportedScene read = Model::NodeTreeReader::Read(*scene, [&](CoreEngine::ITexture* wanted) {
+    // The tree read, written to file and built again.
+    static Unique<Node> OpenExported(
+        Node& scene, CoreEngine::ITexture* texture, ExportResources& resources, const std::string& file
+    )
+    {
+        const Model::ImportedScene read = Model::NodeTreeReader::Read(scene, [&](CoreEngine::ITexture* wanted) {
             assert(wanted == texture);
             return Model::ImportedTexture{ wanted, (std::filesystem::path(TEST_ASSET_DIR) / "features/textures/texture.png").string(), nullptr, {} };
         });
@@ -95,37 +103,118 @@ void TestNodeTreeRoundTrip() {
         assert(imported && imported->Warnings.empty());
         Unique<Node> again = Node::Create("Again");
         assert(Model::ModelNodeBuilder::Build(*imported, *again, "opened"));
-
-        const auto find = [&](const char* name) { Node* node = again->FindChild(name, true); assert(node); return node; };
-        const auto sameWorld = [&](const Node* node) {
-            const glm::mat4 a = node->GetComponent<TransformComponent>()->GetModelMatrix(), b = find(node->GetName().c_str())->GetComponent<TransformComponent>()->GetModelMatrix();
-            for (int i = 0; i < 16; ++i) if (!FloatEqual(a[i / 4][i % 4], b[i / 4][i % 4], 1e-5f)) return false;
-            return true;
-        };
-        for (const Node* node : { box, mirrored, quiet, sun, lamps, bulb }) assert(sameWorld(node));
-        const auto materialOf = [&](const char* name) { return find(name)->GetComponent<MeshMaterialComponent>()->GetMaterialDataAs<PhongMaterialData>(); };
-        const auto configOf = [&](const char* name) { return find(name)->GetComponent<MeshConfigComponent>(); };
-        const PhongMaterialData* boxMaterial = materialOf("box");
-        assert(boxMaterial->Specular.Red == 0.5f && boxMaterial->Shininess == 64 && boxMaterial->Diffuse.Green == 0.4f && boxMaterial->DiffuseTexture && boxMaterial->DoubleSided && !configOf("box"));
-        assert(find("box")->GetComponent<MeshComponent>()->GetMeshData().Positions == triangle.Positions);
-        assert(configOf("mirrored") && configOf("mirrored")->BlendOptions.Enabled && configOf("mirrored")->CullFaceOptions.Enabled && materialOf("mirrored")->Diffuse.Alpha == 0.5f);
-        assert(configOf("quiet") && !configOf("quiet")->CastShadows && !configOf("quiet")->BlendOptions.Enabled && materialOf("quiet")->UseVertexColor);
-        // "origin" có hai node: node rỗng ở chỗ cũ và node mang mesh ở gốc toạ độ thế giới.
-        size_t meshesAtOrigin = 0;
-        static_cast<const Node&>(*again).Traverse([&](const Node& node) {
-            if (node.GetName() == "origin" && node.HasComponent<MeshComponent>() && node.GetComponent<TransformComponent>()->GetModelMatrix() == glm::mat4(1)) ++meshesAtOrigin;
-        });
-        assert(meshesAtOrigin == 1);
-        const auto* sunLight = find("sun")->GetComponent<DirectionalLightComponent>();
-        assert(sunLight && sunLight->Intensity == 0.8f && sunLight->Color.Green == 0.96f && sunLight->Color.Blue == 0.9f && sunLight->CastShadows);
-        const auto* spotLight = find("lamps")->GetComponent<SpotLightComponent>();
-        assert(spotLight && spotLight->Range == 1000 && spotLight->Intensity == 7 && spotLight->InnerConeAngle == 0.2f && spotLight->OuterConeAngle == 0.4f && !spotLight->CastShadows);
-        const auto* pointLight = find("bulb")->GetComponent<PointLightComponent>();
-        assert(pointLight && pointLight->Range == 12 && pointLight->Intensity == 3);
+        return again;
     }
-    std::filesystem::remove_all(root);
-    std::cout << "  -> Node tree round trip PASS!\n";
-}
+
+    void TestNodeTreeRoundTrip()
+    {
+        std::cout << "[RUN] Exporting a Node tree and building it again...\n";
+        const auto root = WriteModelFiles("ip_gltf_export", {});
+        {
+            ExportResources resources;
+            CoreEngine::ITexture* texture = resources.CreateTextureFromMemory(nullptr, 0);
+            const Unique<Node> scene = MakeNodeTreeToExport(texture);
+            const Unique<Node> again = OpenExported(*scene, texture, resources, (root / "scene.glb").string());
+            const auto find = [&](const char* name) {
+                Node* node = again->FindChild(name, true);
+                assert(node);
+                return node;
+            };
+
+            const auto sameWorld = [&](const Node* node) {
+                const glm::mat4 a = node->GetComponent<TransformComponent>()->GetModelMatrix(),
+                                b = find(node->GetName().c_str())->GetComponent<TransformComponent>()->GetModelMatrix();
+                for (int i = 0; i < 16; ++i)
+                    if (!FloatEqual(a[i / 4][i % 4], b[i / 4][i % 4], 1e-5f)) return false;
+                return true;
+            };
+            for (const char* name : {"box", "mirrored", "quiet", "sun", "lamps", "bulb"})
+                assert(sameWorld(scene->FindChild(name, true)));
+            // "origin" có hai node: node rỗng ở chỗ cũ và node mang mesh ở gốc toạ độ thế giới.
+            size_t meshesAtOrigin = 0;
+            static_cast<const Node&>(*again).Traverse([&](const Node& node) {
+                if (node.GetName() == "origin" && node.HasComponent<MeshComponent>() &&
+                    node.GetComponent<TransformComponent>()->GetModelMatrix() == glm::mat4(1))
+                    ++meshesAtOrigin;
+            });
+            assert(meshesAtOrigin == 1);
+        }
+        std::filesystem::remove_all(root);
+        std::cout << "  -> Node tree round trip PASS!\n";
+    }
+
+    void TestNodeTreeRoundTripMaterials()
+    {
+        const auto root = WriteModelFiles("ip_gltf_export", {});
+        {
+            ExportResources resources;
+            CoreEngine::ITexture* texture = resources.CreateTextureFromMemory(nullptr, 0);
+            const Unique<Node> scene = MakeNodeTreeToExport(texture);
+            const Unique<Node> again = OpenExported(*scene, texture, resources, (root / "scene.glb").string());
+            const auto find = [&](const char* name) {
+                Node* node = again->FindChild(name, true);
+                assert(node);
+                return node;
+            };
+
+            const auto materialOf = [&](const char* name) {
+                return find(name)->GetComponent<MeshMaterialComponent>()->GetMaterialDataAs<PhongMaterialData>();
+            };
+            const auto configOf = [&](const char* name) {
+                return find(name)->GetComponent<MeshConfigComponent>();
+            };
+            const PhongMaterialData* boxMaterial = materialOf("box");
+            assert(
+                boxMaterial->Specular.Red == 0.5f && boxMaterial->Shininess == 64 &&
+                boxMaterial->Diffuse.Green == 0.4f && boxMaterial->DiffuseTexture && boxMaterial->DoubleSided &&
+                !configOf("box")
+            );
+            assert(
+                find("box")->GetComponent<MeshComponent>()->GetMeshData().Positions == RoundTripTriangle().Positions
+            );
+            assert(
+                configOf("mirrored") && configOf("mirrored")->BlendOptions.Enabled &&
+                configOf("mirrored")->CullFaceOptions.Enabled && materialOf("mirrored")->Diffuse.Alpha == 0.5f
+            );
+            assert(
+                configOf("quiet") && !configOf("quiet")->CastShadows && !configOf("quiet")->BlendOptions.Enabled &&
+                materialOf("quiet")->UseVertexColor
+            );
+        }
+        std::filesystem::remove_all(root);
+        std::cout << "  -> Node tree materials PASS!\n";
+    }
+
+    void TestNodeTreeRoundTripLights()
+    {
+        const auto root = WriteModelFiles("ip_gltf_export", {});
+        {
+            ExportResources resources;
+            CoreEngine::ITexture* texture = resources.CreateTextureFromMemory(nullptr, 0);
+            const Unique<Node> scene = MakeNodeTreeToExport(texture);
+            const Unique<Node> again = OpenExported(*scene, texture, resources, (root / "scene.glb").string());
+            const auto find = [&](const char* name) {
+                Node* node = again->FindChild(name, true);
+                assert(node);
+                return node;
+            };
+
+            const auto* sunLight = find("sun")->GetComponent<DirectionalLightComponent>();
+            assert(
+                sunLight && sunLight->Intensity == 0.8f && sunLight->Color.Green == 0.96f &&
+                sunLight->Color.Blue == 0.9f && sunLight->CastShadows
+            );
+            const auto* spotLight = find("lamps")->GetComponent<SpotLightComponent>();
+            assert(
+                spotLight && spotLight->Range == 1000 && spotLight->Intensity == 7 &&
+                spotLight->InnerConeAngle == 0.2f && spotLight->OuterConeAngle == 0.4f && !spotLight->CastShadows
+            );
+            const auto* pointLight = find("bulb")->GetComponent<PointLightComponent>();
+            assert(pointLight && pointLight->Range == 12 && pointLight->Intensity == 3);
+        }
+        std::filesystem::remove_all(root);
+        std::cout << "  -> Node tree lights PASS!\n";
+    }
 
 void TestNodeTreeReaderWarnings() {
     std::cout << "[RUN] Reporting what a Node tree export leaves out...\n";
@@ -231,7 +320,16 @@ void TestNodeTreeCameras()
             for (int column = 0; column < 4; ++column) assert(glm::length(before[column] - after[column]) < 1e-4f);
         }
     }
+    ECS::Shutdown();
+    std::cout << "  -> Cameras of a Node tree PASS!\n";
+}
 
+void TestNodeTreeCamerasAspectRatio()
+{
+    const auto folder = WriteModelFiles("ip_gltf_export", {});
+    const auto read = [](const Node& root) {
+        return Model::NodeTreeReader::Read(root, [](CoreEngine::ITexture*) { return Model::ImportedTexture(); });
+    };
     // Tỉ lệ: camera theo khung nhìn và chưa có tỉ lệ riêng thì file không nêu, camera khác thì giữ số của nó.
     const Unique<Node> ratioScene = Node::Create("Scene");
     const auto addRatio = [&](const char* name) {
@@ -252,7 +350,16 @@ void TestNodeTreeCameras()
     }
     assert(ratios.size() == 4 && ratios["follows"] == 0 && ratios["stated"] == 1.5f);
     assert(ratios["square"] == 1 && ratios["flat"] == 1);
+    ECS::Shutdown();
+    std::cout << "  -> Camera aspect ratios PASS!\n";
+}
 
+void TestNodeTreeCamerasUnwritable()
+{
+    const auto folder = WriteModelFiles("ip_gltf_export", {});
+    const auto read = [](const Node& root) {
+        return Model::NodeTreeReader::Read(root, [](CoreEngine::ITexture*) { return Model::ImportedTexture(); });
+    };
     // Camera mà glTF không ghi được: cảnh báo, còn node của nó vẫn được xuất.
     const std::vector<std::function<void(CameraComponent&)>> changes{
         [](CameraComponent& camera) { camera.SetPerspective(0.9f, 0.0f, 10.0f); },
@@ -366,12 +473,11 @@ void TestNodeTreeVisibility()
 }
 
 // Clip của animator đi một vòng qua file glTF rồi phải cho cùng chuyển động.
-void TestNodeTreeAnimations()
+// A robot with an arm and a hand, and an animator whose clips use what a file can and can't hold as it is.
+static Unique<Node> MakeAnimatedRobot(const std::shared_ptr<AnimatorController>& controller)
 {
-    std::cout << "[RUN] Exporting the clips of an animator and opening them again...\n";
     using Key = CoreEngine::KeyInterpolationSpec;
-    const auto root = WriteModelFiles("ip_gltf_export", {});
-    const Unique<Node> scene = Node::Create("Scene");
+    Unique<Node> scene = Node::Create("Scene");
     Node* robot = scene->CreateChild("robot");
     robot->AddComponent<TransformComponent>(glm::vec3(1, 0, 0));
     Node* arm = robot->CreateChild("arm");
@@ -379,7 +485,6 @@ void TestNodeTreeAnimations()
     Node* hand = arm->CreateChild("hand");
     hand->AddComponent<TransformComponent>(glm::vec3(0, 1, 0));
 
-    const auto controller = std::make_shared<AnimatorController>("robot");
     const auto wave = controller->CreateClip("wave", AnimationWrapMode::PingPong);
     auto* moves = wave->AddTrack<glm::vec3>("arm/hand", "Transform.Position"); // mỗi key một kiểu nội suy
     moves->AddKey(0.0f, {0, 1, 0}, Key::Linear);
@@ -407,6 +512,16 @@ void TestNodeTreeAnimations()
     cut->SetLength(2.5f); // ngắn hơn key cuối
     for (const auto& clip : controller->GetClips()) controller->AddState(clip->GetName(), clip);
     robot->AddComponent<AnimatorComponent>(controller)->SetPlayOnStart(false);
+    return scene;
+}
+
+void TestNodeTreeAnimations()
+{
+    std::cout << "[RUN] Exporting the clips of an animator and opening them again...\n";
+    const auto root = WriteModelFiles("ip_gltf_export", {});
+    const auto controller = std::make_shared<AnimatorController>("robot");
+    const Unique<Node> scene = MakeAnimatedRobot(controller);
+    Node* robot = scene->FindChild("robot");
 
     const Model::ImportedScene read = Model::NodeTreeReader::Read(*scene, [](CoreEngine::ITexture*) {
         return Model::ImportedTexture();
@@ -497,6 +612,17 @@ void TestNodeTreeAnimationWarnings()
     controller->AddParameter("speed", AnimatorParameterSpec::Float);
     assert(isReported("state machine"));
 
+    lamp->GetActor().DisableComponent<AnimatorComponent>();
+    assert(read(*scene).Animations.empty() && read(*scene).Warnings.size() == 1 && HasWarning(read(*scene), "'lamp'"));
+    ECS::Shutdown();
+    std::cout << "  -> Animator warnings PASS!\n";
+}
+
+void TestNodeTreeAnimationWarningsStateMachine()
+{
+    const auto read = [](const Node& root) {
+        return Model::NodeTreeReader::Read(root, [](CoreEngine::ITexture*) { return Model::ImportedTexture(); });
+    };
     // Tự phát, tốc độ, transition... thuộc máy trạng thái; animator bị tắt hoặc không có clip nào thì không xuất.
     const auto simple = [&](const std::function<void(AnimatorController&, AnimatorComponent&)>& change) {
         const Unique<Node> other = Node::Create("Scene");
@@ -532,9 +658,15 @@ void TestNodeTreeAnimationWarnings()
             HasWarning(result, "'node'")
         );
     }
-    lamp->GetActor().DisableComponent<AnimatorComponent>();
-    assert(read(*scene).Animations.empty() && read(*scene).Warnings.size() == 1 && HasWarning(read(*scene), "'lamp'"));
+    ECS::Shutdown();
+    std::cout << "  -> State machine warnings PASS!\n";
+}
 
+void TestNodeTreeAnimationWarningsTwoAnimators()
+{
+    const auto read = [](const Node& root) {
+        return Model::NodeTreeReader::Read(root, [](CoreEngine::ITexture*) { return Model::ImportedTexture(); });
+    };
     // Hai animator: khi mở lại chỉ còn một, trên node gốc.
     const Unique<Node> crowd = Node::Create("Scene");
     for (const char* name : {"first", "second"})
@@ -678,12 +810,18 @@ std::vector<TestCase> GetNodeTreeTests()
 {
     return {
         {"NodeTreeRoundTrip", TestNodeTreeRoundTrip},
+        {"NodeTreeRoundTripMaterials", TestNodeTreeRoundTripMaterials},
+        {"NodeTreeRoundTripLights", TestNodeTreeRoundTripLights},
         {"NodeTreeReaderWarnings", TestNodeTreeReaderWarnings},
         {"NodeTreeReaderRoot", TestNodeTreeReaderRoot},
         {"NodeTreeCameras", TestNodeTreeCameras},
+        {"NodeTreeCamerasAspectRatio", TestNodeTreeCamerasAspectRatio},
+        {"NodeTreeCamerasUnwritable", TestNodeTreeCamerasUnwritable},
         {"NodeTreeVisibility", TestNodeTreeVisibility},
         {"NodeTreeAnimations", TestNodeTreeAnimations},
         {"NodeTreeAnimationWarnings", TestNodeTreeAnimationWarnings},
+        {"NodeTreeAnimationWarningsStateMachine", TestNodeTreeAnimationWarningsStateMachine},
+        {"NodeTreeAnimationWarningsTwoAnimators", TestNodeTreeAnimationWarningsTwoAnimators},
         {"NodeTreeReaderRenderStates", TestNodeTreeReaderRenderStates},
         {"NodeTreeSingleNode", TestNodeTreeSingleNode},
     };

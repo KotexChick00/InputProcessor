@@ -8,18 +8,23 @@ using namespace Editor;
 // ViewportPicker
 // -----------------------------------------------------------------------------
 
+// Two cubes in front of a camera. The far one is created first.
+struct TwoCubes
+{
+    glm::vec2 Viewport{800.0f, 600.0f};
+    Unique<Node> Root = Node::Create("Scene");
+    const CameraComponent& Camera =
+        *MakeCamera(*Root, glm::vec3(0, 0, 10), glm::vec3(0), Viewport.x / Viewport.y)->GetComponent<CameraComponent>();
+    Node* FarCube = MakeCube(*Root, "Far", glm::vec3(0, 0, -5));
+    Node* NearCube = MakeCube(*Root, "Near", glm::vec3(0));
+    glm::vec2 Center = Viewport * 0.5f;
+};
+
 static void TestViewportPicker()
 {
-    const glm::vec2 viewport(800.0f, 600.0f);
     {
-        Unique<Node> root = Node::Create("Scene");
-        const Node* cameraNode = MakeCamera(*root, glm::vec3(0, 0, 10), glm::vec3(0), viewport.x / viewport.y);
-        const CameraComponent& camera = *cameraNode->GetComponent<CameraComponent>();
-
-        // The far cube is created first: the closest hit wins, not the first in the tree.
-        Node* farCube = MakeCube(*root, "Far", glm::vec3(0, 0, -5));
-        Node* nearCube = MakeCube(*root, "Near", glm::vec3(0));
-        const glm::vec2 center = viewport * 0.5f;
+        const TwoCubes scene;
+        const auto& [viewport, root, camera, farCube, nearCube, center] = scene;
 
         CHECK(
             NearlyEqual(ToScreen(camera, glm::vec3(0), viewport).x, center.x) &&
@@ -33,6 +38,15 @@ static void TestViewportPicker()
         CHECK(ViewportPicker::Pick(*root, camera, center, viewport) == farCube);
         nearCube->GetComponent<MeshComponent>()->SetEnabled(true);
         CHECK(ViewportPicker::Pick(*root, camera, center, glm::vec2(0.0f)) == nullptr);
+    }
+    ECS::Shutdown();
+}
+
+static void TestViewportPickerTransforms()
+{
+    {
+        const TwoCubes scene;
+        const auto& [viewport, root, camera, farCube, nearCube, center] = scene;
 
         // The box follows the node's translation and scale (tested in the node's own space).
         const glm::vec2 right = ToScreen(camera, glm::vec3(1.5f, 0, 0), viewport);
@@ -58,6 +72,15 @@ static void TestViewportPicker()
             ViewportPicker::Pick(*root, camera, ToScreen(camera, glm::vec3(0.0f, 3.0f, 0.0f), viewport), viewport) ==
             child
         );
+    }
+    ECS::Shutdown();
+}
+
+static void TestViewportPickerRays()
+{
+    {
+        const TwoCubes scene;
+        const auto& [viewport, root, camera, farCube, nearCube, center] = scene;
 
         // Rays and projection.
         glm::vec3 origin;
@@ -72,8 +95,13 @@ static void TestViewportPicker()
         glm::vec2 screen;
         CHECK(!ViewportPicker::WorldToScreen(camera, glm::vec3(0, 0, 20), viewport, screen)); // Behind the camera
     }
+    ECS::Shutdown();
+}
 
-    // A flat mesh (the ground plane) is hit seen from above; a mesh without a TransformComponent sits at the origin.
+// A flat mesh (the ground plane) is hit seen from above; a mesh without a TransformComponent sits at the origin.
+static void TestViewportPickerFlatMesh()
+{
+    const glm::vec2 viewport(800.0f, 600.0f);
     {
         Unique<Node> root = Node::Create("Scene");
         const Node* cameraNode = MakeCamera(*root, glm::vec3(0, 5, 5), glm::vec3(0), viewport.x / viewport.y);
@@ -204,6 +232,9 @@ std::vector<TestCase> GetViewportTests()
     return {
         {"FrameStatistics", TestFrameStatistics},
         {"ViewportPicker", TestViewportPicker},
+        {"ViewportPickerTransforms", TestViewportPickerTransforms},
+        {"ViewportPickerRays", TestViewportPickerRays},
+        {"ViewportPickerFlatMesh", TestViewportPickerFlatMesh},
         {"ViewportPickerFromInside", TestViewportPickerFromInside},
         {"ViewportPickerSkinned", TestViewportPickerSkinned},
         {"ViewportPickerTurnedAndBehind", TestViewportPickerTurnedAndBehind},

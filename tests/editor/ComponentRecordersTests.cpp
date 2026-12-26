@@ -65,7 +65,6 @@ static void CheckRecorder(
 
 static void TestComponentRecordersRoundTrip()
 {
-    const ColorRGBA color(0.1f, 0.2f, 0.3f, 0.4f);
     CheckRecorder<TransformComponent>(
         "Transform",
         {
@@ -92,6 +91,11 @@ static void TestComponentRecordersRoundTrip()
             [](MeshConfigComponent& config) { config.CastShadows = false; },
         }
     );
+}
+
+static void TestComponentRecordersRoundTripLights()
+{
+    const ColorRGBA color(0.1f, 0.2f, 0.3f, 0.4f);
     CheckRecorder<DirectionalLightComponent>(
         "Directional Light",
         {
@@ -123,6 +127,10 @@ static void TestComponentRecordersRoundTrip()
             [](SpotLightComponent& light) { light.ShadowBias = 0.5f; },
         }
     );
+}
+
+static void TestComponentRecordersRoundTripCameraAndSky()
+{
     CheckRecorder<CameraComponent>(
         "Camera",
         {
@@ -137,6 +145,10 @@ static void TestComponentRecordersRoundTrip()
     CheckRecorder<SkyboxComponent>(
         "Skybox", {[](SkyboxComponent& skybox) { skybox.CubeMap = GetPlaceholder<ICubeMap>(); }}
     );
+}
+
+static void TestComponentRecordersRoundTripAnimationAndSkin()
+{
     CheckRecorder<AnimatorComponent>(
         "Animator",
         {
@@ -409,6 +421,9 @@ std::vector<TestCase> GetComponentRecordersTests()
 {
     return {
         {"ComponentRecordersRoundTrip", TestComponentRecordersRoundTrip},
+        {"ComponentRecordersRoundTripLights", TestComponentRecordersRoundTripLights},
+        {"ComponentRecordersRoundTripCameraAndSky", TestComponentRecordersRoundTripCameraAndSky},
+        {"ComponentRecordersRoundTripAnimationAndSkin", TestComponentRecordersRoundTripAnimationAndSkin},
         {"ComponentRecordersMaterial", TestComponentRecordersMaterial},
         {"ComponentRecordersRemove", TestComponentRecordersRemove},
         {"ComponentRecordersMesh", TestComponentRecordersMesh},

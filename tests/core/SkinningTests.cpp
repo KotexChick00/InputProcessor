@@ -202,7 +202,15 @@ static void TestSkinPoseBounds()
             }
         }
         CHECK(outside == 0);
+    }
+    ECS::Shutdown();
+}
 
+static void TestSkinPoseBoundsJointBoxes()
+{
+    ECS::Shutdown();
+    {
+        const SkinRig rig;
         // A box per joint with vertices: a joint no vertex follows doesn't widen the bounds
         CHECK(rig.Mesh().GetJointBoxes().size() == 2);
         MeshData oneJoint = rig.Data;
@@ -222,7 +230,15 @@ static void TestSkinPoseBounds()
         const SkinPalette palette = rig.Palette();
         const WorldBox box = SkinPose::GetBounds(rig.Mesh(), palette, rig.MeshWorld());
         CHECK(Contains(box, glm::vec3(rig.MeshWorld() * glm::vec4(past.Positions[0], 1.f))));
+    }
+    ECS::Shutdown();
+}
 
+static void TestSkinPoseBoundsSmallAndRigidMesh()
+{
+    ECS::Shutdown();
+    {
+        SkinRig rig;
         // A mesh of one vertex
         MeshData point;
         point.Positions = {{0.f, 2.f, 0.f}};
@@ -302,6 +318,8 @@ std::vector<TestCase> GetSkinningTests()
         {"MeshDataJoints", TestMeshDataJoints},
         {"SkinPosePalette", TestSkinPosePalette},
         {"SkinPoseBounds", TestSkinPoseBounds},
+        {"SkinPoseBoundsJointBoxes", TestSkinPoseBoundsJointBoxes},
+        {"SkinPoseBoundsSmallAndRigidMesh", TestSkinPoseBoundsSmallAndRigidMesh},
         {"SkinPoseWinding", TestSkinPoseWinding},
         {"SkinPoseWindingSiblings", TestSkinPoseWindingSiblings},
     };
