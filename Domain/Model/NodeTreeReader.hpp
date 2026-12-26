@@ -7,7 +7,7 @@
 namespace Model {
 	// Mesh có skin được đọc thế nào. Joints: kèm skin và các khớp, cho định dạng giữ được chúng. Pose: đỉnh đã đặt theo
 	// các khớp, như renderer đang vẽ (khớp ở đâu trong cảnh cũng tính), thành một node gốc không transform; cho định dạng
-	// chỉ giữ hình khối (normal và tangent của mesh đó không được đổi theo).
+	// chỉ giữ hình khối (normal được đổi theo; tangent thì không, vì không định dạng nào như vậy ghi nó).
 	enum class SkinExport {
 		Joints,
 		Pose

@@ -246,6 +246,62 @@ static void TestModelExportStlSkin()
     ECS::Shutdown();
 }
 
+// PLY and OBJ write the normals of a skinned mesh in the pose of its joints, like its positions.
+static void TestModelExportSkinNormals()
+{
+    const std::filesystem::path folder = std::filesystem::temp_directory_path() / "ip_model_export_skin_normals";
+    std::filesystem::remove_all(folder);
+    std::filesystem::create_directories(folder);
+    {
+        const Unique<Node> root = Node::Create("Scene");
+        const SkinnedStrip strip = MakeSkinnedStrip(*root);
+        MeshData data = strip.Mesh->GetComponent<MeshComponent>()->GetMeshData();
+        data.Normals.assign(data.Positions.size(), glm::vec3(0.0f, 0.0f, 1.0f));
+        strip.Mesh->GetComponent<MeshComponent>()->SetMeshData(std::move(data));
+        // The whole model is turned about X and the upper joint about Y, so the two halves face different ways.
+        const float quarter = glm::half_pi<float>();
+        strip.Model->GetComponent<TransformComponent>()->SetRotation(glm::angleAxis(quarter, glm::vec3(1, 0, 0)));
+        strip.Joint1->GetComponent<TransformComponent>()->SetRotation(glm::angleAxis(quarter, glm::vec3(0, 1, 0)));
+        const glm::vec3 lower(0.0f, -1.0f, 0.0f), upper(1.0f, 0.0f, 0.0f);
+
+        for (const char* name : {"strip.ply", "strip.obj"})
+        {
+            const std::string path = (folder / name).string();
+            CHECK(ModelExport::Save(path, *root, TextureLibrary()).Succeeded);
+            const Unique<Node> again = Node::Create("Again");
+            const ModelImportResult opened = ModelImport::Load(path, *again, "", nullptr, 1000);
+            std::vector<const MeshComponent*> meshes;
+            const std::function<void(const Node&)> collect = [&](const Node& node) {
+                if (const auto* mesh = node.GetComponent<MeshComponent>())
+                {
+                    meshes.push_back(mesh);
+                }
+                for (const auto& child : node.GetChildren())
+                {
+                    collect(*child);
+                }
+            };
+            if (opened.Root != nullptr)
+            {
+                collect(*opened.Root);
+            }
+            size_t lowerCount = 0, upperCount = 0;
+            for (const MeshComponent* mesh : meshes)
+            {
+                for (const glm::vec3& normal : mesh->GetMeshData().Normals)
+                {
+                    lowerCount += NearlyEqual(normal, lower) ? 1 : 0;
+                    upperCount += NearlyEqual(normal, upper) ? 1 : 0;
+                }
+            }
+            CHECK(lowerCount == 4);
+            CHECK(upperCount == 4);
+        }
+    }
+    std::filesystem::remove_all(folder);
+    ECS::Shutdown();
+}
+
 // A format that keeps only the shape reports the meshes it wrote, and says nothing about clips it writes none of.
 static void TestModelExportShapeOnlyReport()
 {
@@ -442,6 +498,7 @@ std::vector<TestCase> GetModelExportTests()
         {"ModelExportAddExtensionStl", TestModelExportAddExtensionStl},
         {"ModelExportStl", TestModelExportStl},
         {"ModelExportStlSkin", TestModelExportStlSkin},
+        {"ModelExportSkinNormals", TestModelExportSkinNormals},
         {"ModelExportShapeOnlyReport", TestModelExportShapeOnlyReport},
         {"ModelExportPly", TestModelExportPly},
         {"ModelExportDialogChoice", TestModelExportDialogChoice},

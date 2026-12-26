@@ -1,4 +1,5 @@
 #include <Model/AnimationTrackReader.hpp>
+#include <Model/Formats/MeshFlattener.hpp>
 #include <Model/NodeTreeReader.hpp>
 #include <Systems/Animation/AnimatorComponent.hpp>
 #include <Systems/Renderer/Components/CameraComponent.hpp>
@@ -484,8 +485,9 @@ namespace Model {
 				mHasPosedMesh = true;
 			}
 
-			// Đặt đỉnh theo các khớp như vertex shader, rồi mesh thôi là mesh có skin.
+			// Đặt đỉnh và normal theo các khớp như vertex shader, rồi mesh thôi là mesh có skin.
 			static void ApplyPose(CoreEngine::MeshData& data, const CoreEngine::SkinPalette& palette) {
+				const bool hasNormals = data.Normals.size() == data.Positions.size();
 				for (size_t vertex = 0; vertex < data.Positions.size(); ++vertex) {
 					glm::mat4 matrix(0.0f);
 					for (int i = 0; i < 4; ++i) {
@@ -496,6 +498,7 @@ namespace Model {
 						matrix += palette.JointMatrices[static_cast<size_t>(index)] * weight;
 					}
 					data.Positions[vertex] = glm::vec3(matrix * glm::vec4(data.Positions[vertex], 1.0f));
+					if (hasNormals) data.Normals[vertex] = TransformNormal(glm::mat3(matrix), data.Normals[vertex]);
 				}
 				if (palette.Mirrored) {
 					data.FillDefaultIndices();
