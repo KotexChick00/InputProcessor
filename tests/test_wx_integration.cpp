@@ -23,9 +23,31 @@
     #include "wx_integration/editor/EditorSceneApplication.hpp"
     #include "wx_integration/editor/EditorWindowApplication.hpp"
     #include "wx_integration/editor/EditorCommandApplication.hpp"
+    #include "wx_integration/editor/EditorCameraApplication.hpp"
+    #include "wx_integration/editor/EditorFieldsApplication.hpp"
+    #include "wx_integration/editor/EditorHierarchyApplication.hpp"
+    #include "wx_integration/editor/EditorFileDialogApplication.hpp"
 #endif
 #include <cstdlib>
 #include <iostream>
+
+#ifdef INPUTPROCESSOR_BUILD_EDITOR
+// One of the Editor's applications that work through a list of steps, in its real window.
+template <typename TApplication>
+static void CheckEditor(const char* title)
+{
+    CoreEngine::ApplicationConfiguration config{1100, 700, title};
+    config.RendererConfig.DepthOptions.Enabled = true;
+    config.RendererConfig.DepthOptions.PassFunc = CoreEngine::DepthPassFunc::Less;
+    config.RendererConfig.DepthOptions.Operation = CoreEngine::DepthOperation::ReadAndWrite;
+    auto* window = new Editor::WxEditorWindow(); // The application takes ownership
+    config.WindowPlatformSpec = CoreEngine::WindowPlatformSpec::Injection;
+    config.InjectedWindow = window;
+    TApplication app(config, *window);
+    app.Run();
+    assert(app.checked);
+}
+#endif
 
 int main() {
     ExitOnFailure();
@@ -212,6 +234,10 @@ int main() {
         app.Run();
         assert(app.checked);
     }
+    CheckEditor<EditorCameraApplication>("wx editor camera check");
+    CheckEditor<EditorFieldsApplication>("wx editor fields check");
+    CheckEditor<EditorHierarchyApplication>("wx editor hierarchy check");
+    CheckEditor<EditorFileDialogApplication>("wx editor file dialog check");
     {
         CoreEngine::ApplicationConfiguration config{1100, 700, "wx editor scene check"};
         auto* window = new AnsweringEditorWindow(); // The application takes ownership
@@ -225,5 +251,5 @@ int main() {
     std::cout
         << "wx application/input/resize/embedded texture/close/shadow/light/glTF material/texture color space/"
            "texture sampler/normal map/PBR material/skybox/environment/MSAA/frustum culling/skinning/resize/lifecycle/GPU release/input events/editor command/"
-           "editor window/editor scene integration PASS\n";
+           "editor window/editor camera/editor fields/editor hierarchy/editor file dialog/editor scene integration PASS\n";
 }
