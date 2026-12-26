@@ -50,14 +50,14 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="$(IPRoot)tests\test_core.cpp" />
-    <ClCompile Include="$(IPRoot)tests\core\ApplicationAndInputTests.cpp" />
-    <ClCompile Include="$(IPRoot)tests\core\LightAndShadowTests.cpp" />
-    <ClCompile Include="$(IPRoot)tests\core\MemoryTests.cpp" />
-    <ClCompile Include="$(IPRoot)tests\core\NodeAndTransformTests.cpp" />
-    <ClCompile Include="$(IPRoot)tests\core\ScriptTests.cpp" />
-    <ClCompile Include="$(IPRoot)tests\core\ServiceTests.cpp" />
-    <ClCompile Include="$(IPRoot)tests\core\SkinningTests.cpp" />
-    <ClCompile Include="$(IPRoot)tests\core\SkyboxAndEnvironmentTests.cpp" />
+    <ClCompile Include="$(IPRoot)tests\core\application\ApplicationAndInputTests.cpp" />
+    <ClCompile Include="$(IPRoot)tests\core\memory\MemoryTests.cpp" />
+    <ClCompile Include="$(IPRoot)tests\core\renderer\LightAndShadowTests.cpp" />
+    <ClCompile Include="$(IPRoot)tests\core\renderer\SkinningTests.cpp" />
+    <ClCompile Include="$(IPRoot)tests\core\renderer\SkyboxAndEnvironmentTests.cpp" />
+    <ClCompile Include="$(IPRoot)tests\core\scene\NodeAndTransformTests.cpp" />
+    <ClCompile Include="$(IPRoot)tests\core\script\ScriptTests.cpp" />
+    <ClCompile Include="$(IPRoot)tests\core\service\ServiceTests.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="engine.vcxproj">

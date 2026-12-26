@@ -1,0 +1,334 @@
+#include "../../ActiveAssert.hpp"
+#include "../EngineLogicTests.hpp"
+#include "../TestHelpers.hpp"
+#include "../TestResources.hpp"
+#include "AssimpPbrTestHelpers.hpp"
+#include <Model/Formats/Gltf/GltfSceneExporter.hpp>
+#include <Model/Fallback/Assimp/AssimpMaterialReader.hpp>
+#include <Model/Fallback/Assimp/AssimpSceneImporter.hpp>
+#include <Model/Formats/MetallicRoughnessPacker.hpp>
+#include <Model/ModelNodeBuilder.hpp>
+#include <Model/NodeTreeReader.hpp>
+#include <assimp/scene.h>
+#include <stb_image.h>
+#include <stb_image_write.h>
+#include <algorithm>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <memory>
+#include <string>
+#include <utility>
+#include <variant>
+#include <vector>
+
+using namespace AssimpPbrTestHelpers;
+
+namespace
+{
+    void SetMap(aiMaterial& material, aiTextureType type, const std::string& name)
+    {
+        const aiString path(name);
+        material.AddProperty(&path, AI_MATKEY_TEXTURE(type, 0));
+    }
+
+    // aiScene chỉ có vật liệu và ảnh nhúng PNG: AssimpMaterialReader không xem gì khác.
+    std::unique_ptr<aiScene> MakeScene(const std::vector<Bytes>& images, unsigned int materialCount)
+    {
+        auto scene = std::make_unique<aiScene>(); // giải phóng vật liệu và ảnh
+        scene->mNumTextures = static_cast<unsigned int>(images.size());
+        scene->mTextures = new aiTexture*[images.size()];
+        for (size_t i = 0; i < images.size(); ++i)
+        {
+            auto* texture = new aiTexture;
+            texture->mWidth = static_cast<unsigned int>(images[i].size());
+            texture->mHeight = 0;
+            texture->pcData = new aiTexel[images[i].size() / sizeof(aiTexel) + 1];
+            std::memcpy(texture->pcData, images[i].data(), images[i].size());
+            scene->mTextures[i] = texture;
+        }
+        scene->mNumMaterials = materialCount;
+        scene->mMaterials = new aiMaterial*[materialCount];
+        for (unsigned int i = 0; i < materialCount; ++i)
+        {
+            scene->mMaterials[i] = new aiMaterial;
+        }
+        return scene;
+    }
+
+    Model::ImportedMaterial ReadMaterial(Model::AssimpMaterialReader& reader, unsigned int index)
+    {
+        aiMesh mesh;
+        mesh.mMaterialIndex = index;
+        return reader.Read(mesh);
+    }
+
+    void TestSceneImportPbrDetection()
+    {
+        std::cout << "[RUN] Telling a metallic-roughness material from a Phong one...\n";
+        const float factor = 0.0f;
+        aiMaterial metallic;
+        metallic.AddProperty(&factor, 1, AI_MATKEY_METALLIC_FACTOR);
+        assert(Model::IsMetallicRoughness(metallic, false));
+
+        aiMaterial roughness; // Assimp tự suy ra hệ số này từ ShininessExponent của FBX
+        roughness.AddProperty(&factor, 1, AI_MATKEY_ROUGHNESS_FACTOR);
+        assert(!Model::IsMetallicRoughness(roughness, true) && !Model::IsMetallicRoughness(roughness, false));
+
+        aiMaterial metalness;
+        SetMap(metalness, aiTextureType_METALNESS, "metal.png");
+        assert(Model::IsMetallicRoughness(metalness, false) && Model::IsMetallicRoughness(metalness, true));
+
+        aiMaterial roughnessMap;
+        SetMap(roughnessMap, aiTextureType_DIFFUSE_ROUGHNESS, "rough.png");
+        assert(Model::IsMetallicRoughness(roughnessMap, false));
+
+        // Vật liệu Phong cũ của FBX: Assimp xếp map ReflectionFactor vào ô metalness.
+        aiMaterial reflection;
+        SetMap(reflection, aiTextureType_METALNESS, "shine.png");
+        const aiString path("shine.png");
+        reflection.AddProperty(&path, "$raw.ReflectionFactor|file", aiTextureType_UNKNOWN, 0);
+        assert(!Model::IsMetallicRoughness(reflection, true));
+
+        assert(!Model::IsMetallicRoughness(aiMaterial(), false) && !Model::IsMetallicRoughness(aiMaterial(), true));
+        std::cout << "  -> PBR detection PASS!\n";
+    }
+
+    void TestSceneImportPbrObj()
+    {
+        std::cout << "[RUN] Importing the metallic-roughness materials of an OBJ file...\n";
+        const std::vector<std::string> names = {
+            "factors", "rough", "metalmap", "roughmap", "samefile", "missing", "colored", "phong"};
+        std::string obj = "mtllib pbr.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nvt 0 0\n";
+        for (const std::string& name : names)
+        {
+            obj += "usemtl " + name + "\nf 1/1 2/1 3/1\n";
+        }
+        const auto root = WriteModelFiles(
+            "ip_pbr_obj",
+            {{"pbr.obj", obj},
+             {"pbr.mtl",
+              "newmtl factors\nPm 0.25\nPr 0.5\nKd 0.5 0.5 0.5\nKe 1 0 0\n"
+              "newmtl rough\nPr 0.5\n"
+              "newmtl metalmap\nmap_Pm metal.png\n"
+              "newmtl roughmap\nmap_Pr rough.png\n"
+              "newmtl samefile\nmap_Pm orm.png\nmap_Pr orm.png\n"
+              "newmtl missing\nmap_Pm nowhere.png\n"
+              "newmtl colored\nPm 0.5\nmap_Kd color.png\nmap_Ke color.png\nmap_Ks color.png\n"
+              "newmtl phong\nmap_Kd color.png\n"}}
+        );
+        WriteBytes(root / "metal.png", GrayPng(2, 200));
+        WriteBytes(root / "rough.png", GrayPng(4, 50));
+        WriteBytes(root / "orm.png", GrayPng(2, 100));
+        WriteBytes(root / "color.png", GrayPng(2, 100));
+
+        ExportResources resources;
+        const auto scene =
+            Model::AssimpSceneImporter(&resources).ImportScene((root / "pbr.obj").string().c_str(), 1000);
+        assert(scene && scene->CountMeshes() == names.size());
+        const std::vector<Model::ImportedMaterial> materials = MaterialsOf(*scene);
+
+        const Model::ImportedPbr& factors = PbrOf(materials[0]);
+        assert(FloatEqual(factors.Metallic, 0.25f) && FloatEqual(factors.Roughness, 0.5f));
+        assert(materials[0].BaseColor == glm::vec4(0.5f, 0.5f, 0.5f, 1.0f));
+        assert(factors.Emissive == glm::vec3(1, 0, 0) && factors.EmissiveStrength == 1.0f);
+        assert(!factors.MetallicRoughnessTexture && !factors.OcclusionTexture);
+
+        assert(std::holds_alternative<Model::ImportedPhong>(materials[1].Shading));
+
+        const Model::ImportedPbr& metal = PbrOf(materials[2]);
+        assert(metal.Metallic == 1.0f && metal.Roughness == 1.0f);
+        CheckPacked(RecordOf(*scene, metal.MetallicRoughnessTexture).EmbeddedBytes, 2, 255, 200);
+        assert(ColorSpaceOf(metal.MetallicRoughnessTexture) == CoreEngine::TextureColorSpace::Linear);
+
+        const Model::ImportedPbr& rough = PbrOf(materials[3]);
+        assert(rough.Metallic == 0.0f && rough.Roughness == 1.0f);
+        CheckPacked(RecordOf(*scene, rough.MetallicRoughnessTexture).EmbeddedBytes, 4, 50, 255);
+
+        const Model::ImportedPbr& same = PbrOf(materials[4]);
+        assert(same.Metallic == 1.0f && same.Roughness == 1.0f);
+        const Model::ImportedTexture& whole = RecordOf(*scene, same.MetallicRoughnessTexture);
+        assert(whole.Source.ends_with("orm.png") && !whole.EmbeddedBytes);
+        assert(ColorSpaceOf(whole.Texture) == CoreEngine::TextureColorSpace::Linear);
+
+        const Model::ImportedPbr& missing = PbrOf(materials[5]);
+        assert(missing.Metallic == 0.0f && !missing.MetallicRoughnessTexture);
+        assert(HasWarning(*scene, "nowhere.png' can't be read"));
+
+        const Model::ImportedPbr& colored = PbrOf(materials[6]);
+        assert(ColorSpaceOf(materials[6].BaseColorTexture) == CoreEngine::TextureColorSpace::Srgb);
+        assert(ColorSpaceOf(colored.EmissiveTexture) == CoreEngine::TextureColorSpace::Srgb);
+        assert(colored.Emissive == glm::vec3(1.0f)); // có map mà màu đen
+        assert(std::holds_alternative<Model::ImportedPhong>(materials[7].Shading));
+        assert(ColorSpaceOf(materials[7].BaseColorTexture) == CoreEngine::TextureColorSpace::Linear);
+        assert(materials[6].BaseColorTexture != materials[7].BaseColorTexture);
+        assert(HasWarning(*scene, "material 'colored' has a specular map"));
+        assert(scene->Warnings.size() == 2);
+        std::filesystem::remove_all(root);
+        std::cout << "  -> OBJ PBR materials PASS!\n";
+    }
+
+    // Một ảnh nhúng dùng cho cả màu (sRGB) và số (tuyến tính), ở cả vật liệu PBR và Phong; cường độ emissive của file
+    // vẫn có tác dụng khi màu đen được thay bằng trắng.
+    void TestSceneImportPbrEmbedded()
+    {
+        std::cout << "[RUN] Sharing an embedded image between color spaces and material kinds...\n";
+        const auto scene = MakeScene({GrayPng(2, 128)}, 2);
+        const float metallic = 0.5f, intensity = 3.0f;
+        const aiColor3D black(0.0f, 0.0f, 0.0f);
+        for (unsigned int i = 0; i < 2; ++i)
+        {
+            aiMaterial& material = *scene->mMaterials[i];
+            material.AddProperty(&black, 1, AI_MATKEY_COLOR_EMISSIVE);
+            material.AddProperty(&intensity, 1, AI_MATKEY_EMISSIVE_INTENSITY);
+            SetMap(material, aiTextureType_DIFFUSE, "*0");
+            SetMap(material, aiTextureType_EMISSIVE, "*0");
+        }
+        scene->mMaterials[0]->AddProperty(&metallic, 1, AI_MATKEY_METALLIC_FACTOR);
+        SetMap(*scene->mMaterials[0], aiTextureType_AMBIENT_OCCLUSION, "*0");
+
+        ExportResources resources;
+        Model::ImportedScene result;
+        Model::AssimpMaterialReader reader(&resources, *scene, "", result);
+        const Model::ImportedMaterial first = ReadMaterial(reader, 0);
+        const Model::ImportedMaterial second = ReadMaterial(reader, 1);
+
+        const Model::ImportedPbr& pbr = PbrOf(first);
+        assert(pbr.Emissive == glm::vec3(1.0f) && pbr.EmissiveStrength == 3.0f);
+        assert(ColorSpaceOf(first.BaseColorTexture) == CoreEngine::TextureColorSpace::Srgb);
+        assert(ColorSpaceOf(pbr.EmissiveTexture) == CoreEngine::TextureColorSpace::Srgb);
+        assert(ColorSpaceOf(pbr.OcclusionTexture) == CoreEngine::TextureColorSpace::Linear);
+
+        const auto* phong = std::get_if<Model::ImportedPhong>(&second.Shading);
+        assert(phong && phong->Emissive == glm::vec3(3.0f));
+        assert(ColorSpaceOf(second.BaseColorTexture) == CoreEngine::TextureColorSpace::Linear);
+        assert(first.BaseColorTexture != second.BaseColorTexture);
+        assert(result.Textures.size() == 2 && result.Warnings.empty());
+        std::cout << "  -> Embedded image in two color spaces PASS!\n";
+    }
+
+    void TestMetallicRoughnessPack()
+    {
+        std::cout << "[RUN] Packing a metallic and a roughness map...\n";
+        const Bytes metallic = GrayPng(2, 200), roughness = GrayPng(4, 50);
+        const Bytes noise = {'n', 'o', 't', ' ', 'a', 'n', ' ', 'i', 'm', 'a', 'g', 'e'};
+        CheckPacked(Model::MetallicRoughnessPacker::Pack(&metallic, &roughness), 4, 50, 200);
+        CheckPacked(Model::MetallicRoughnessPacker::Pack(nullptr, &roughness), 4, 50, 255);
+        CheckPacked(Model::MetallicRoughnessPacker::Pack(&metallic, nullptr), 2, 255, 200);
+        assert(!Model::MetallicRoughnessPacker::Pack(&noise, &roughness));
+        assert(!Model::MetallicRoughnessPacker::Pack(&metallic, &noise));
+        std::cout << "  -> Packing PASS!\n";
+    }
+
+    // Ảnh ghép rộng bằng ảnh rộng hơn và cao bằng ảnh cao hơn: hai ảnh nhỏ có thể cho một ảnh khổng lồ. Quá 16384 mỗi
+    // chiều thì không ghép, vật liệu giữ hệ số của file.
+    void TestSceneImportPbrPackTooLarge()
+    {
+        std::cout << "[RUN] Refusing a packed image that is too large...\n";
+        constexpr int TooLong = 16385;
+        const Bytes wide = GrayPng(TooLong, 1, 200), tall = GrayPng(1, TooLong, 50);
+        assert(!Model::MetallicRoughnessPacker::Pack(&wide, &tall));
+        assert(!Model::MetallicRoughnessPacker::Pack(&wide, nullptr));
+        assert(!Model::MetallicRoughnessPacker::Pack(nullptr, &tall));
+
+        // Cả hai map, rồi chỉ một map quá dài: ảnh đọc được nên lời cảnh báo không nói là không đọc được.
+        for (const bool hasBoth : {true, false})
+        {
+            const auto scene = MakeScene({wide, tall}, 1);
+            aiMaterial& source = *scene->mMaterials[0];
+            const aiString name("huge");
+            source.AddProperty(&name, AI_MATKEY_NAME);
+            const float metallic = 0.3f, roughness = 0.6f;
+            source.AddProperty(&metallic, 1, AI_MATKEY_METALLIC_FACTOR);
+            source.AddProperty(&roughness, 1, AI_MATKEY_ROUGHNESS_FACTOR);
+            SetMap(source, aiTextureType_METALNESS, "*0");
+            if (hasBoth)
+            {
+                SetMap(source, aiTextureType_DIFFUSE_ROUGHNESS, "*1");
+            }
+            ExportResources resources;
+            Model::ImportedScene result;
+            Model::AssimpMaterialReader reader(&resources, *scene, "", result);
+            const Model::ImportedMaterial material = ReadMaterial(reader, 0);
+            const Model::ImportedPbr& pbr = PbrOf(material);
+            assert(!pbr.MetallicRoughnessTexture && result.Textures.empty());
+            assert(pbr.Metallic == metallic && pbr.Roughness == roughness);
+            assert(result.Warnings.size() == 1);
+            assert(HasWarning(result, "material 'huge': its metallic and roughness maps can't be combined"));
+        }
+        std::cout << "  -> Too large packed image PASS!\n";
+    }
+
+    // Ảnh ghép không có file nào: export phải lấy được nó từ ImportedScene::Textures.
+    void TestSceneImportPbrPackedExport()
+    {
+        std::cout << "[RUN] Exporting a packed metallic-roughness image to glTF...\n";
+        const auto root = WriteModelFiles(
+            "ip_pbr_export",
+            {{"two.obj",
+              "mtllib two.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nvt 0 0\n"
+              "o first\nusemtl paint\nf 1/1 2/1 3/1\no second\nusemtl paint\nf 1/1 2/1 3/1\n"},
+             {"two.mtl", "newmtl paint\nmap_Pm metal.png\nmap_Pr rough.png\n"}}
+        );
+        WriteBytes(root / "metal.png", GrayPng(2, 200));
+        WriteBytes(root / "rough.png", GrayPng(4, 50));
+        {
+            ExportResources resources;
+            const auto scene =
+                Model::AssimpSceneImporter(&resources).ImportScene((root / "two.obj").string().c_str(), 1000);
+            assert(scene && scene->CountMeshes() == 2 && scene->Warnings.empty());
+            // Hai mesh cùng vật liệu: một ảnh ghép, và hai map không được nạp riêng.
+            assert(scene->Textures.size() == 1);
+            assert(scene->Textures[0].Source.find("metallic roughness") != std::string::npos);
+            CheckPacked(scene->Textures[0].EmbeddedBytes, 4, 50, 200);
+            for (const Model::ImportedMaterial& material : MaterialsOf(*scene))
+            {
+                assert(PbrOf(material).MetallicRoughnessTexture == scene->Textures[0].Texture);
+            }
+
+            const Unique<CoreEngine::Node> tree = CoreEngine::Node::Create("Scene");
+            assert(Model::ModelNodeBuilder::Build(*scene, *tree, "model"));
+            const Model::ImportedScene read = Model::NodeTreeReader::Read(
+                *tree, [&](const CoreEngine::ITexture* wanted) { return RecordOf(*scene, wanted); }
+            );
+            const std::string file = (root / "two.glb").string();
+            const bool isWritten = Model::GltfSceneExporter().ExportScene(read, file.c_str());
+            assert(isWritten);
+            const auto again = FileSceneImporter(&resources).ImportScene(file.c_str(), 1000);
+            assert(again && again->CountMeshes() == 2);
+            for (const Model::ImportedMaterial& material : MaterialsOf(*again))
+            {
+                assert(PbrOf(material).MetallicRoughnessTexture);
+            }
+        }
+        CoreEngine::ECS::Shutdown();
+        std::filesystem::remove_all(root);
+
+        // Hai map là ảnh nhúng trong file model (FBX).
+        const auto embedded = MakeScene({GrayPng(2, 200), GrayPng(4, 50)}, 1);
+        SetMap(*embedded->mMaterials[0], aiTextureType_METALNESS, "*0");
+        SetMap(*embedded->mMaterials[0], aiTextureType_DIFFUSE_ROUGHNESS, "*1");
+        ExportResources resources;
+        Model::ImportedScene result;
+        Model::AssimpMaterialReader reader(&resources, *embedded, "", result);
+        const Model::ImportedMaterial material = ReadMaterial(reader, 0);
+        assert(result.Warnings.empty() && result.Textures.size() == 1);
+        assert(result.Textures[0].Texture == PbrOf(material).MetallicRoughnessTexture);
+        assert(result.Textures[0].Source.find("metallic roughness") != std::string::npos);
+        CheckPacked(result.Textures[0].EmbeddedBytes, 4, 50, 200);
+        std::cout << "  -> Packed image export PASS!\n";
+    }
+}
+
+std::vector<TestCase> GetAssimpPbrTests()
+{
+    return {
+        {"SceneImportPbrDetection", TestSceneImportPbrDetection},
+        {"SceneImportPbrObj", TestSceneImportPbrObj},
+        {"SceneImportPbrEmbedded", TestSceneImportPbrEmbedded},
+        {"MetallicRoughnessPack", TestMetallicRoughnessPack},
+        {"SceneImportPbrPackTooLarge", TestSceneImportPbrPackTooLarge},
+        {"SceneImportPbrPackedExport", TestSceneImportPbrPackedExport},
+    };
+}

@@ -50,12 +50,12 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="$(IPRoot)tests\test_animation.cpp" />
-    <ClCompile Include="$(IPRoot)tests\animation\AnimatablePropertyTests.cpp" />
-    <ClCompile Include="$(IPRoot)tests\animation\AnimationSystemTests.cpp" />
-    <ClCompile Include="$(IPRoot)tests\animation\AnimatorCrossFadeTests.cpp" />
-    <ClCompile Include="$(IPRoot)tests\animation\AnimatorStopTests.cpp" />
-    <ClCompile Include="$(IPRoot)tests\animation\ClipTests.cpp" />
-    <ClCompile Include="$(IPRoot)tests\animation\StateMachineTests.cpp" />
+    <ClCompile Include="$(IPRoot)tests\animation\animator\AnimationSystemTests.cpp" />
+    <ClCompile Include="$(IPRoot)tests\animation\animator\AnimatorStopTests.cpp" />
+    <ClCompile Include="$(IPRoot)tests\animation\clip\ClipTests.cpp" />
+    <ClCompile Include="$(IPRoot)tests\animation\property\AnimatablePropertyTests.cpp" />
+    <ClCompile Include="$(IPRoot)tests\animation\state_machine\AnimatorCrossFadeTests.cpp" />
+    <ClCompile Include="$(IPRoot)tests\animation\state_machine\StateMachineTests.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="engine.vcxproj">

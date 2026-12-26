@@ -145,7 +145,7 @@ tests = ['test_core', 'test_animation', 'test_engine_logic', 'test_wx_integratio
 # Every test is one file, plus the folder of its tests (same list as CMakeLists.txt).
 test_src = {t: [f'tests\\{t}.cpp'] for t in tests}
 for folder in ['core', 'animation', 'engine_logic']:
-    test_src[f'test_{folder}'] += g(f'tests/{folder}/*.cpp')
+    test_src[f'test_{folder}'] += g(f'tests/{folder}/**/*.cpp')
 # test_wx_integration also runs the Editor with its real window, built from its sources without its main().
 test_src['test_wx_integration'] += [f for f in g('Editor/**/*.cpp') if f != 'Editor\\main.cpp']
 test_extras = {t: test_extra for t in tests}
@@ -161,7 +161,7 @@ for t in tests:
     write(os.path.join(OUT, f'{t}.vcxproj'), project(t, 'Application', test_src[t], refs=['engine'], extra=test_extras[t]))
 
 # test_editor: Editor logic without a window or GL, built from these Editor sources (same list as CMakeLists.txt).
-editor_test_src = ['tests\\test_editor.cpp'] + g('tests/editor/*.cpp') + [
+editor_test_src = ['tests\\test_editor.cpp'] + g('tests/editor/**/*.cpp') + [
     'Editor\\Animation\\AnimationEditing.cpp', 'Editor\\Animation\\AnimatorGraphLayout.cpp', 'Editor\\Animation\\AnimatorSelection.cpp', 'Editor\\Animation\\TrackTargets.cpp', 'Editor\\Assets\\TextureLibrary.cpp', 'Editor\\Gizmo\\GizmoMeshes.cpp', 'Editor\\Gizmo\\LightGizmo.cpp',
     'Editor\\Gizmo\\SelectionBoundsGizmo.cpp', 'Editor\\Gizmo\\TransformGizmo.cpp', 'Editor\\History\\ComponentRecorders.cpp', 'Editor\\History\\ControllerRecord.cpp', 'Editor\\History\\HistoryStack.cpp',
     'Editor\\History\\SceneHistory.cpp', 'Editor\\History\\SceneNodeIds.cpp', 'Editor\\History\\SceneRecord.cpp', 'Editor\\History\\SceneStep.cpp',
